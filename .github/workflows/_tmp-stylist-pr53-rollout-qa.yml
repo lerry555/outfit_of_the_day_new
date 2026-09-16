@@ -25,11 +25,11 @@ jobs:
         run: |
           set -euo pipefail
           git fetch origin stylist-simple-agent brain-v1-experiment hardening/stylist-deterministic-shell-20260913 qa/stylist-v2-rollout-cleanup-20260916
-          test "$(git rev-parse origin/stylist-simple-agent)" = "74fe519641a1d8c3dc9181583f1bc4d49da2f4a8"
+          test "$(git rev-parse origin/stylist-simple-agent)" = "610cb8e1f1457c38065b4cb7cd637bc16d43eb5c"
           test "$(git rev-parse origin/brain-v1-experiment)" = "7a465683ea20bfb6c5feab2dd1c645f82ff5f754"
           test "$(git rev-parse origin/hardening/stylist-deterministic-shell-20260913)" = "035a65f45b782bf4cac023e3ff960f1fb1113bcf"
           test "$(git rev-parse origin/qa/stylist-v2-rollout-cleanup-20260916)" = "$GITHUB_SHA"
-          git merge-base --is-ancestor 74fe519641a1d8c3dc9181583f1bc4d49da2f4a8 HEAD
+          git merge-base --is-ancestor 610cb8e1f1457c38065b4cb7cd637bc16d43eb5c HEAD
 
       - name: Use Node 20
         uses: actions/setup-node@v4

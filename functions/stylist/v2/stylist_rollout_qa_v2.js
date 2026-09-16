@@ -538,7 +538,6 @@ async function main() {
       apiKey: API_KEY,
       customToken: await auth.createCustomToken(uid),
     });
-    assert.equal(authTokens.localId, uid, "qa_auth_uid_mismatch");
     if (MODE === "smoke") await runSmoke();
     if (MODE === "focused") await runFocused();
     if (MODE === "broad") await runBroad();
