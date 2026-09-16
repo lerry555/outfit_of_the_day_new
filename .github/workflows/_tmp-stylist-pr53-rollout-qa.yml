@@ -50,7 +50,7 @@ jobs:
       - name: Completeness regression contract
         run: node --test functions/stylist/v2/stylist_selection_architecture_v2.test.js
 
-      - name: Minimal production smoke
+      - name: Focused production QA - 8 scenarios
         shell: bash
         run: |
           set -euo pipefail
@@ -58,7 +58,7 @@ jobs:
           echo "::add-mask::$FIREBASE_WEB_API_KEY"
           export FIREBASE_WEB_API_KEY
           export GOOGLE_CLOUD_PROJECT=outfitoftheday-4d401
-          export STYLIST_QA_MODE=smoke
-          export STYLIST_QA_MAX_COST_USD=0.50
-          export STYLIST_QA_NEXT_TURN_RESERVE_USD=0.20
+          export STYLIST_QA_MODE=focused
+          export STYLIST_QA_MAX_COST_USD=2.00
+          export STYLIST_QA_NEXT_TURN_RESERVE_USD=0.35
           node functions/stylist/v2/stylist_rollout_qa_v2.js
