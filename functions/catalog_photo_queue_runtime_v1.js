@@ -2,7 +2,7 @@
 
 const crypto = require("crypto");
 const {sha256, catalogPhotoPatch, isPublishable} = require("./catalog_photo_runtime_v1");
-const {decideDispatch} = require("./catalog_photo_live_readiness_v1");
+const {decideDispatch, queueAllowedByScope} = require("./catalog_photo_live_readiness_v1");
 
 const PRODUCT_STUDIO_FAMILIES = new Set(["footwear", "shoes", "accessory", "accessories", "bag"]);
 
@@ -28,7 +28,7 @@ function manifestRequirement(item) {
 function createCatalogPhotoQueueIssuer({queueStore, sourceReader, findWardrobeItem, configProvider, logger = console}) {
   if (!queueStore || !sourceReader || !findWardrobeItem || !configProvider) throw new Error("CATALOG_QUEUE_ISSUER_DEPENDENCY_MISSING");
   async function enqueueWhenReady({uid, item, sourceStoragePath}) {
-    const config = configProvider();
+    const config = await configProvider();
     if (config?.queueEnabled !== true) return {kind: "QUEUE_ISSUER_OFF"};
     if (!config.generationModel || !config.validationModel || config.imageSize !== "1K") return {kind: "QUEUE_ISSUER_CONFIGURATION_INVALID"};
     if (!item?.id || item.uid && item.uid !== uid || item.storagePath !== sourceStoragePath || !isOriginalStoragePath(sourceStoragePath) || !sourceStoragePath.startsWith(`wardrobe/${uid}/`)) {
@@ -167,7 +167,7 @@ function createCatalogPhotoQueueWorker({db, queueStore, sourceReader, candidateR
 
   return {
     async runOnce({batchSize = 20} = {}) {
-      const config = configProvider();
+      const config = await configProvider();
       if (config?.queueEnabled !== true || config?.providerReady !== true) return {kind: "QUEUE_WORKER_OFF", processed: 0};
       const readiness = decideDispatch({activation: config.activation || {}, budget: config.budget || {}});
       if (!readiness.ok) return {kind: readiness.code, processed: 0};
@@ -177,7 +177,8 @@ function createCatalogPhotoQueueWorker({db, queueStore, sourceReader, candidateR
         db.collection("catalogPhotoQueue").where("state", "==", "PENDING").orderBy("enqueuedAtMs").limit(batchSize).get(),
         db.collection("catalogPhotoOperations").doc("global").get(),
       ]);
-      const ordered = fairOrder(pendingSnap.docs.map(doc => doc.data()), operationsSnap.data()?.fairCursorUid || null);
+      const ordered = fairOrder(pendingSnap.docs.map(doc => doc.data()), operationsSnap.data()?.fairCursorUid || null)
+        .filter(queue => queueAllowedByScope({readiness, queueId: queue.queueId}));
       const claimed = [];
       for (const queue of ordered) {
         const claim = await queueStore.claim({queueId: queue.queueId, estimateEur, leaseMs, fairCursorUid: queue.uid});

@@ -33,6 +33,11 @@ service cloud.firestore {
     match /catalogPhotoBudgets/{budgetId} {
       allow read, create, update, delete: if false;
     }
+    // A CANARY rollout scope is server-only. It is an additional gate, never
+    // a client-configurable feature flag.
+    match /catalogPhotoCanaryControl/{controlId} {
+      allow read, create, update, delete: if false;
+    }
     match /catalogPhotoCanaryAuthorizations/{authorizationId} {
       allow read, create, update, delete: if false;
     }

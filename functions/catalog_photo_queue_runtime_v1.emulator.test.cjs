@@ -35,7 +35,7 @@ async function reset() {
 function dependencies(configOverride = null) {
   const sourceReader = {async read(path) { const bytes = sources.get(path); if (!bytes) throw new Error("SOURCE_NOT_FOUND"); return {bytes, contentType: "image/jpeg"}; }};
   const queueStore = createFirestoreCatalogPhotoQueueStore({db, clock: () => currentNow});
-  const configProvider = () => configOverride || ({queueEnabled: true, providerReady: true, generationModel: "fake-nano", validationModel: "fake-carbon", imageSize: "1K", generationThinkingLevel: "minimal", activation:{mode:"CANARY",queueEnabled:true,providerReady:true,dispatchPaused:false,rolloutId:"fixture",expiresAtMs:currentNow+100000,maxApprovedItems:5},budget:{approved:true,pricingVerified:true,expiresAtMs:currentNow+100000,maxEstimatedEur:100}});
+  const configProvider = () => configOverride || ({queueEnabled: true, providerReady: true, generationModel: "fake-nano", validationModel: "fake-carbon", imageSize: "1K", generationThinkingLevel: "minimal", activation:{mode:"FULL_LIVE",queueEnabled:true,providerReady:true,dispatchPaused:false,rolloutId:"fixture",expiresAtMs:currentNow+100000},budget:{approved:true,pricingVerified:true,expiresAtMs:currentNow+100000,maxEstimatedEur:100}});
   const issuer = createCatalogPhotoQueueIssuer({
     queueStore, sourceReader, configProvider,
     findWardrobeItem: async ({uid, sourceStoragePath}) => [...items.values()].find(item => item.uid === uid && item.storagePath === sourceStoragePath) || null,
@@ -158,9 +158,10 @@ test("OFF and DRY_RUN modes never dispatch either provider", async () => {
 test("CANARY, LIMITED_LIVE and FULL_LIVE process only with a current approved scope", async () => {
   for (const mode of ["CANARY", "LIMITED_LIVE", "FULL_LIVE"]) {
     await reset();
-    const activation={mode,queueEnabled:true,providerReady:true,dispatchPaused:false,rolloutId:`fixture-${mode}`,expiresAtMs:currentNow+100000,...(mode === "CANARY" ? {maxApprovedItems:5} : {})};
+    const activation={mode,queueEnabled:true,providerReady:true,dispatchPaused:false,rolloutId:`fixture-${mode}`,expiresAtMs:currentNow+100000,...(mode === "CANARY" ? {maxApprovedItems:5,allowedQueueIds:[]} : {})};
     const config={queueEnabled:true,providerReady:true,generationModel:"fake-nano",validationModel:"fake-carbon",imageSize:"1K",generationThinkingLevel:"minimal",activation,budget:{approved:true,pricingVerified:true,expiresAtMs:currentNow+100000,maxEstimatedEur:100}};
     const {issuer,worker}=dependencies(config); const item=makeItem("mode",mode); await issue(issuer,item);
+    if (mode === "CANARY") activation.allowedQueueIds=[(await db.collection("catalogPhotoQueue").where("uid","==","mode").get()).docs[0].data().queueId];
     assert.equal((await worker.runOnce()).processed,1); assert.equal(calls.generation,1); assert.equal(calls.validation,1);
   }
   for (const invalid of [

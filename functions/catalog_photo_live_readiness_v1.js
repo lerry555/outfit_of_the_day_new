@@ -13,9 +13,15 @@ function decideDispatch({activation = {}, budget = {}, nowMs = Date.now()}) {
   if (activation.dispatchPaused === true) return {ok: false, code: "LIVE_DISPATCH_PAUSED"};
   if (!activation.rolloutId || !Number.isFinite(activation.expiresAtMs) || nowMs >= activation.expiresAtMs) return {ok: false, code: "LIVE_SCOPE_MISSING_OR_EXPIRED"};
   if (mode === "CANARY" && (!Number.isInteger(activation.maxApprovedItems) || activation.maxApprovedItems < 1 || activation.maxApprovedItems > 5)) return {ok: false, code: "LIVE_CANARY_SCOPE_INVALID"};
+  if (mode === "CANARY" && (!Array.isArray(activation.allowedQueueIds) || activation.allowedQueueIds.length < 1 || activation.allowedQueueIds.length > activation.maxApprovedItems || activation.allowedQueueIds.some(id => typeof id !== "string" || !/^[a-f0-9]{64}$/.test(id)))) return {ok: false, code: "LIVE_CANARY_ALLOWLIST_INVALID"};
   if (budget.approved !== true || !budget.pricingVerified || !Number.isFinite(budget.expiresAtMs) || nowMs >= budget.expiresAtMs) return {ok: false, code: "LIVE_BUDGET_UNAPPROVED_OR_EXPIRED"};
   if (!Number.isFinite(budget.maxEstimatedEur) || budget.maxEstimatedEur <= 0) return {ok: false, code: "LIVE_BUDGET_INVALID"};
-  return {ok: true, mode, rolloutId: activation.rolloutId, notGuaranteedBillingCap: true};
+  return {ok: true, mode, rolloutId: activation.rolloutId, allowedQueueIds: activation.allowedQueueIds || [], notGuaranteedBillingCap: true};
 }
 
-module.exports = {MODES, decideDispatch};
+function queueAllowedByScope({readiness, queueId}) {
+  if (!readiness?.ok) return false;
+  return readiness.mode !== "CANARY" || readiness.allowedQueueIds.includes(queueId);
+}
+
+module.exports = {MODES, decideDispatch, queueAllowedByScope};

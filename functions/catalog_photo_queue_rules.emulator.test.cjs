@@ -20,5 +20,6 @@ test("clients cannot write catalog queue control-plane documents", async () => {
   await assertFails(firestore.doc("catalogPhotoQueue/q").set({state: "PENDING"}));
   await assertFails(firestore.doc("catalogPhotoOperations/global").set({enabled: true}));
   await assertFails(firestore.doc("catalogPhotoBudgets/current").set({maxEstimatedEur: 999}));
+  await assertFails(firestore.doc("catalogPhotoCanaryControl/current").set({mode: "CANARY"}));
   assert.ok(true);
 });

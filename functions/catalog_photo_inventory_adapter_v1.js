@@ -10,6 +10,8 @@ function sanitizeWardrobeItem(uid, doc) {
   return {
     uid,
     id: doc.id,
+    canonicalFamily: typeof data.canonicalFamily === "string" ? data.canonicalFamily : null,
+    category: typeof data.category === "string" ? data.category : null,
     storagePath: typeof data.storagePath === "string" ? data.storagePath : null,
     processing: data.processing && typeof data.processing === "object" ? {
       cutout: data.processing.cutout || null,

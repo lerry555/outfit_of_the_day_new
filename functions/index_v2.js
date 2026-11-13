@@ -16,6 +16,7 @@ const admin = require("firebase-admin");
 const {createFirebaseStorageCatalogAdapter, createNoRetryGeminiTransport, createGeminiAdapters} = require("./catalog_photo_live_adapters_v1");
 const {createFirestoreCatalogPhotoQueueStore} = require("./catalog_photo_queue_store_v1");
 const {createCatalogPhotoQueueIssuer, createCatalogPhotoQueueWorker} = require("./catalog_photo_queue_runtime_v1");
+const {createCanaryConfigProvider} = require("./catalog_photo_canary_activation_v1");
 const {resolveGeminiSecret} = require("./clothing_vision/gemini_secret_binding");
 const {evaluate: evaluateCatalogPhotoObservation, select: selectCatalogCandidate} = require("./catalog_photo_policy_v2_9");
 const {GEMINI_V29_OBSERVATION_SCHEMA} = require("./catalog_photo_observation_schema_v2_9");
@@ -42,10 +43,16 @@ const db = admin.firestore();
 // Both production gates are code-owned. Only the local Functions Emulator
 // test fixture may opt into a fake provider; deploy configuration cannot.
 const emulatorCatalogE2e = queueEmulatorOnly;
-function catalogQueueConfig() {
-  if (!emulatorCatalogE2e) return {queueEnabled: false, providerReady: false};
-  return {queueEnabled: true, providerReady: true, generationModel: "gemini-nano-banana-2.1", validationModel: "gemini-4-carbon", imageSize: "1K", generationThinkingLevel: "minimal", activation: {mode:"CANARY",queueEnabled:true,providerReady:true,dispatchPaused:false,rolloutId:"emulator-only",expiresAtMs:Date.now()+600000,maxApprovedItems:5}, budget: {approved:true,pricingVerified:true,expiresAtMs:Date.now()+600000,maxEstimatedEur:100}};
-}
+const catalogQueueConfig = emulatorCatalogE2e
+  ? () => ({queueEnabled: true, providerReady: true, generationModel: "gemini-nano-banana-2.1", validationModel: "gemini-4-carbon", imageSize: "1K", generationThinkingLevel: "minimal", activation: {mode:"CANARY",queueEnabled:true,providerReady:true,dispatchPaused:false,rolloutId:"emulator-only",expiresAtMs:Date.now()+600000,maxApprovedItems:5,allowedQueueIds:["a".repeat(64),"b".repeat(64),"c".repeat(64),"d".repeat(64),"e".repeat(64)]}, budget: {approved:true,pricingVerified:true,expiresAtMs:Date.now()+600000,maxEstimatedEur:100}})
+  : createCanaryConfigProvider({
+    db,
+    // A separate future code deployment must deliberately change both values.
+    // Environment variables and Firestore cannot activate provider dispatch.
+    codeCanaryCapability: false,
+    codeProviderBinding: false,
+    providerConfig: {generationModel: "gemini-nano-banana-2.1", validationModel: "gemini-4-carbon", imageSize: "1K", generationThinkingLevel: "minimal"},
+  });
 function emulatorMockTransport() {
   return {post: async (payload, {job} = {}) => {
     const mode = job?.manifestRequirement?.e2eMode || "PASS";
