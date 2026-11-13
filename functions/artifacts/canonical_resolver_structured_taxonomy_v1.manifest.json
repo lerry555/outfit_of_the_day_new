@@ -1,0 +1,14 @@
+{
+  "kind": "structured_taxonomy_artifact",
+  "status": "artifact_ready",
+  "manifestVersion": 1,
+  "schemaVersion": 1,
+  "artifactId": "CanonicalResolverStructuredTaxonomyArtifact",
+  "artifactVersion": "canonical-resolver-structured-taxonomy-artifact-v1",
+  "artifactPath": "artifacts/canonical_resolver_structured_taxonomy_v1.json",
+  "artifactContentSha256": "34cac678be2a8507be12903ad53dfc77e7c81fd448a5f7712bbeba00f771e6dc",
+  "sourceDartPath": "lib/utils/canonical_resolver.dart",
+  "sourceDartSha256": "a64093e476211922ec0445e95d19d1fe7daae3cf4da09375b500a6c99f3fdab4",
+  "entryCount": 47,
+  "generationCommand": "node functions/scripts/generate_deploy_taxonomy_artifacts.js"
+}

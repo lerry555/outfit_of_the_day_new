@@ -1,13 +1,24 @@
 "use strict";
 
 // Keep every existing Gen1 export untouched. V2 is added beside the legacy
-// entrypoints so rollback is only a client/function-name switch.
-const legacy = require("./index");
+// entrypoints so rollback is only a client/function-name switch. The explicit
+// dual emulator guard is used only by the isolated queue ingress E2E: it
+// prevents unrelated legacy callable initialization from contaminating a
+// Storage-event test. It cannot be enabled in deployed Functions.
+const queueEmulatorOnly = process.env.FUNCTIONS_EMULATOR === "true" &&
+  process.env.CATALOG_AI_EMULATOR_E2E === "true";
+const legacy = queueEmulatorOnly ? {} : require("./index");
 module.exports = legacy;
 
 const functions = require("firebase-functions");
 const logger = require("firebase-functions/logger");
 const admin = require("firebase-admin");
+const {createFirebaseStorageCatalogAdapter, createNoRetryGeminiTransport, createGeminiAdapters} = require("./catalog_photo_live_adapters_v1");
+const {createFirestoreCatalogPhotoQueueStore} = require("./catalog_photo_queue_store_v1");
+const {createCatalogPhotoQueueIssuer, createCatalogPhotoQueueWorker} = require("./catalog_photo_queue_runtime_v1");
+const {resolveGeminiSecret} = require("./clothing_vision/gemini_secret_binding");
+const {evaluate: evaluateCatalogPhotoObservation, select: selectCatalogCandidate} = require("./catalog_photo_policy_v2_9");
+const {GEMINI_V29_OBSERVATION_SCHEMA} = require("./catalog_photo_observation_schema_v2_9");
 const {
   OPENAI_API_KEY_SECRET,
   resolveOpenAISecret,
@@ -27,6 +38,36 @@ const {
 
 if (!admin.apps.length) admin.initializeApp();
 const db = admin.firestore();
+
+// Both production gates are code-owned. Only the local Functions Emulator
+// test fixture may opt into a fake provider; deploy configuration cannot.
+const emulatorCatalogE2e = queueEmulatorOnly;
+function catalogQueueConfig() {
+  if (!emulatorCatalogE2e) return {queueEnabled: false, providerReady: false};
+  return {queueEnabled: true, providerReady: true, generationModel: "gemini-nano-banana-2.1", validationModel: "gemini-4-carbon", imageSize: "1K", generationThinkingLevel: "minimal"};
+}
+function emulatorMockTransport() {
+  return {post: async (payload, {job} = {}) => {
+    const mode = job?.manifestRequirement?.e2eMode || "PASS";
+    const generation = payload?.response_format?.type === "image";
+    if (mode === "TIMEOUT_GENERATION" && generation) throw new Error("EMULATOR_GENERATION_TIMEOUT");
+    if (mode === "TIMEOUT_VALIDATION" && !generation) throw new Error("EMULATOR_VALIDATION_TIMEOUT");
+    if (!generation) return mode === "INVALID_OBSERVATION" ? {output_text: "not-json"} : {output_text: JSON.stringify({schemaVersion: "catalog-identity-observation-v2.9", differences: mode === "REJECT" ? [{id:"identity",featureType:"COLOUR",originalAppearance:"blue",candidateAppearance:"red",differenceType:"COLOUR_CHANGED",visibility:{original:"CLEAR",candidate:"CLEAR"},evidenceStrength:"CONFIRMED",identitySalience:"HIGH",practicalImpact:"IDENTITY_BREAKING",impactReason:"fixture",uncertaintyReason:""}] : [], catalog: {presentationTypeObserved: "GHOST_MANNEQUIN", ghostMannequin: "PASS", background: "PASS", shapeNaturalness: "PASS", garmentVisibility: "PASS", composition: "PASS", artifacts: "PASS"}, unresolvedQuestions: []})};
+    return {output_image: {data: Buffer.from("emulator-catalog-candidate").toString("base64")}};
+  }};
+}
+function createCatalogQueueDependencies() {
+  const storage = createFirebaseStorageCatalogAdapter({bucket: admin.storage().bucket()});
+  const transport = emulatorCatalogE2e ? emulatorMockTransport() : createNoRetryGeminiTransport({providerReady: false, getApiKey: resolveGeminiSecret});
+  const ai = createGeminiAdapters({
+    transport,
+    generationPrompt: () => "Create one premium e-commerce catalog image from the supplied garment only: a front-facing product view with the complete item visible, a neutral studio background and a soft natural shadow. Use no human model and no visible mannequin. Preserve the exact colour, silhouette, construction, logos, text, trims, pockets, zips, seams, patterns and characteristic wear. Do not invent, remove, relocate or replace identifying details. Use ghost mannequin presentation for garments and product studio for footwear or accessories.",
+    validationPrompt: () => "Compare the original and candidate garment image. Report concrete visual evidence only. Separate identity preservation from catalog presentation; minor unreadable label or micro-text deviations are not automatically identity changes.",
+    validationSchema: GEMINI_V29_OBSERVATION_SCHEMA,
+    normalizeAndEvaluate: ({text, job}) => { const evaluation = evaluateCatalogPhotoObservation(JSON.parse(text), job.manifestRequirement || {}); return {...evaluation, selector: selectCatalogCandidate({candidateId: job.queueId || job.jobId, evaluation})}; },
+  });
+  return {...storage, ...ai, sourceReader: storage.sourceReader, candidateReader: storage.sourceReader, queueStore: createFirestoreCatalogPhotoQueueStore({db}), findWardrobeItem: async ({uid, sourceStoragePath}) => { const snapshot = await db.collection("users").doc(uid).collection("wardrobe").where("storagePath", "==", sourceStoragePath).limit(2).get(); return snapshot.size === 1 ? {id: snapshot.docs[0].id, ...snapshot.docs[0].data()} : null; }};
+}
 
 module.exports.stylistChatV2 = functions
   .region("us-east1")
@@ -49,3 +90,15 @@ module.exports.stylistChatV2 = functions
     // before a rules deployment is available.
     sessionRepository: createServerOnlyFirestoreStylistSessionRepositoryV2(db),
   }));
+
+module.exports.catalogPhotoOnWardrobeCreate = functions.region("us-central1").storage.object()
+  .onFinalize(createCatalogPhotoQueueIssuer({...createCatalogQueueDependencies(), configProvider: catalogQueueConfig, logger}).onStorageFinalize);
+
+module.exports.catalogPhotoQueueOnWardrobeProcessingReady = functions.region("us-central1")
+  .firestore.document("users/{uid}/wardrobe/{itemId}").onWrite((change, context) => {
+    if (!change.after.exists) return null;
+    return createCatalogPhotoQueueIssuer({...createCatalogQueueDependencies(), configProvider: catalogQueueConfig, logger}).onWardrobeWrite(change.after, context);
+  });
+
+module.exports.catalogPhotoQueueWorker = functions.region("us-central1").pubsub.schedule("every 1 minutes")
+  .onRun(() => createCatalogPhotoQueueWorker({db, ...createCatalogQueueDependencies(), configProvider: catalogQueueConfig, estimateEur: 0.05, logger}).runOnce());

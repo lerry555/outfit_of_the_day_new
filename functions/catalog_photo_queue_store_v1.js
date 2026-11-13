@@ -1,0 +1,207 @@
+"use strict";
+
+const crypto = require("crypto");
+const {eligibleForQueue, budgetDecision, concurrencyDecision, TERMINAL} = require("./catalog_photo_queue_v1");
+
+const ACTIVE = new Set(["CLAIMED_NOT_DISPATCHED", "DISPATCH_INTENT_RECORDED"]);
+const DISPATCH_PHASES = new Set(["GENERATION", "VALIDATION"]);
+
+// Server-only Firestore control plane. Every mutation is one transaction;
+// provider/network calls deliberately live outside this adapter.
+function createFirestoreCatalogPhotoQueueStore({db, clock = () => Date.now()}) {
+  const queues = db.collection("catalogPhotoQueue");
+  const operations = db.collection("catalogPhotoOperations").doc("global");
+  const budgets = db.collection("catalogPhotoBudgets");
+  const now = () => clock();
+  const audit = (queue, event) => [...(queue.audit || []), {event, atMs: now()}];
+  const decrement = value => Math.max(0, Number(value || 0) - 1);
+
+  function releaseReservation(tx, operationSnap, budgetSnap, queue) {
+    tx.set(operations, {activeLeases: decrement(operationSnap.data()?.activeLeases), updatedAtMs: now()}, {merge: true});
+    tx.set(budgets.doc(queue.budgetId || "current"), {
+      reservedEstimatedEur: Math.max(0, Number(budgetSnap.data()?.reservedEstimatedEur || 0) - Number(queue.estimatedEur || 0)),
+      updatedAtMs: now(),
+    }, {merge: true});
+  }
+
+  return {
+    async get(queueId) {
+      const snapshot = await queues.doc(queueId).get();
+      return snapshot.exists ? snapshot.data() : null;
+    },
+
+    async enqueue({item, sourceSha256, manifestRequirement = {}, providerConfig = {}}) {
+      const eligible = eligibleForQueue({item, sourceSha256});
+      if (!eligible.ok) return {kind: eligible.code};
+      return db.runTransaction(async tx => {
+        const ref = queues.doc(eligible.queueId);
+        if ((await tx.get(ref)).exists) return {kind: "QUEUE_ALREADY_EXISTS", queueId: eligible.queueId};
+        tx.create(ref, {
+          queueId: eligible.queueId, uid: item.uid, itemId: item.id,
+          sourceStoragePath: item.storagePath, sourceSha256, manifestRequirement,
+          generationModel: providerConfig.generationModel || null,
+          validationModel: providerConfig.validationModel || null,
+          imageSize: providerConfig.imageSize || null,
+          generationThinkingLevel: providerConfig.generationThinkingLevel || null,
+          state: "PENDING",
+          generationCalls: 0, validationCalls: 0, enqueuedAtMs: now(),
+          audit: [{event: "ENQUEUED", atMs: now()}],
+        });
+        return {kind: "ENQUEUED", queueId: eligible.queueId};
+      });
+    },
+
+    async claim({queueId, leaseToken = crypto.randomUUID(), estimateEur, budgetId = "current", leaseMs = 120000, fairCursorUid = null}) {
+      return db.runTransaction(async tx => {
+        const queueRef = queues.doc(queueId), budgetRef = budgets.doc(budgetId);
+        const [queueSnap, operationSnap, budgetSnap] = await Promise.all([tx.get(queueRef), tx.get(operations), tx.get(budgetRef)]);
+        if (!queueSnap.exists) return {kind: "QUEUE_NOT_FOUND"};
+        const queue = queueSnap.data();
+        if (queue.state !== "PENDING") return {kind: "QUEUE_NOT_PENDING", state: queue.state};
+        const operation = operationSnap.exists ? operationSnap.data() : {};
+        const budget = budgetSnap.exists ? budgetSnap.data() : {};
+        const budgetCheck = budgetDecision({operations: operation, budget, estimateEur});
+        if (!budgetCheck.ok) return {kind: budgetCheck.code};
+        const concurrency = concurrencyDecision({operations: operation});
+        if (!concurrency.ok) return {kind: concurrency.code};
+        tx.update(queueRef, {
+          state: "CLAIMED_NOT_DISPATCHED", leaseToken, leaseExpiresAtMs: now() + leaseMs,
+          estimatedEur: estimateEur, budgetId, audit: audit(queue, "CLAIMED"),
+        });
+        tx.set(operations, {activeLeases: concurrency.nextActiveLeases, ...(fairCursorUid ? {fairCursorUid} : {}), updatedAtMs: now()}, {merge: true});
+        tx.set(budgetRef, {reservedEstimatedEur: Number(budget.reservedEstimatedEur || 0) + estimateEur, updatedAtMs: now()}, {merge: true});
+        return {kind: "CLAIMED", leaseToken};
+      });
+    },
+
+    async recordDispatchIntent({queueId, leaseToken, phase}) {
+      if (!DISPATCH_PHASES.has(phase)) throw new Error("QUEUE_DISPATCH_PHASE_INVALID");
+      return db.runTransaction(async tx => {
+        const ref = queues.doc(queueId), snapshot = await tx.get(ref);
+        if (!snapshot.exists) return {kind: "QUEUE_NOT_FOUND"};
+        const queue = snapshot.data();
+        const alreadyAttempted = phase === "GENERATION" ? queue.generationCalls : queue.validationCalls;
+        const validPhase = phase === "GENERATION"
+          ? Number(queue.generationCalls || 0) === 0
+          : Number(queue.generationCalls || 0) === 1 && !!queue.candidate;
+        if (queue.state !== "CLAIMED_NOT_DISPATCHED" || queue.leaseToken !== leaseToken || alreadyAttempted || !validPhase) return {kind: "DISPATCH_INTENT_BLOCKED", state: queue.state};
+        tx.update(ref, {
+          state: "DISPATCH_INTENT_RECORDED", dispatchPhase: phase, dispatchIntentAtMs: now(),
+          ...(phase === "GENERATION" ? {generationCalls: 1, generationRequestId: crypto.randomUUID()} : {validationCalls: 1}),
+          audit: audit(queue, `DISPATCH_INTENT_${phase}`),
+        });
+        return {kind: "DISPATCH_INTENT_RECORDED", phase};
+      });
+    },
+
+    // Written after a known successful generation response and candidate save.
+    // generationCalls remains 1 so a subsequent worker can only validate.
+    async recordGenerationResult({queueId, leaseToken, candidate, usageMetadata = null}) {
+      return db.runTransaction(async tx => {
+        const ref = queues.doc(queueId), snapshot = await tx.get(ref);
+        if (!snapshot.exists) return {kind: "QUEUE_NOT_FOUND"};
+        const queue = snapshot.data();
+        if (queue.state !== "DISPATCH_INTENT_RECORDED" || queue.dispatchPhase !== "GENERATION" || queue.leaseToken !== leaseToken) return {kind: "GENERATION_RESULT_BLOCKED", state: queue.state};
+        tx.update(ref, {
+          state: "CLAIMED_NOT_DISPATCHED", candidate, generationUsageMetadata: usageMetadata,
+          dispatchPhase: null, audit: audit(queue, "GENERATION_RESULT_RECORDED"),
+        });
+        return {kind: "GENERATION_RESULT_RECORDED"};
+      });
+    },
+
+    async releaseBeforeDispatch({queueId, leaseToken, budgetId = "current"}) {
+      return db.runTransaction(async tx => {
+        const queueRef = queues.doc(queueId);
+        const [queueSnap, operationSnap, budgetSnap] = await Promise.all([tx.get(queueRef), tx.get(operations), tx.get(budgets.doc(budgetId))]);
+        if (!queueSnap.exists) return {kind: "QUEUE_NOT_FOUND"};
+        const queue = queueSnap.data();
+        if (queue.state !== "CLAIMED_NOT_DISPATCHED" || queue.leaseToken !== leaseToken || Number(queue.generationCalls || 0) !== 0) return {kind: "RELEASE_BLOCKED", state: queue.state};
+        tx.update(queueRef, {state: "PENDING", leaseToken: null, leaseExpiresAtMs: null, audit: audit(queue, "RELEASED_BEFORE_DISPATCH")});
+        releaseReservation(tx, operationSnap, budgetSnap, queue);
+        return {kind: "RELEASED"};
+      });
+    },
+
+    async finalize({queueId, leaseToken, state, usageMetadata = null, observedEur = null, budgetId = "current", reason = null}) {
+      if (!TERMINAL.has(state)) throw new Error("QUEUE_TERMINAL_STATE_INVALID");
+      return db.runTransaction(async tx => {
+        const queueRef = queues.doc(queueId);
+        const [queueSnap, operationSnap, budgetSnap] = await Promise.all([tx.get(queueRef), tx.get(operations), tx.get(budgets.doc(budgetId))]);
+        if (!queueSnap.exists) return {kind: "QUEUE_NOT_FOUND"};
+        const queue = queueSnap.data();
+        if (TERMINAL.has(queue.state)) return {kind: "FINALIZE_IDEMPOTENT", state: queue.state};
+        if (!ACTIVE.has(queue.state) || queue.leaseToken !== leaseToken) return {kind: "FINALIZE_BLOCKED", state: queue.state};
+        const charge = Number.isFinite(observedEur) ? observedEur : Number(queue.estimatedEur || 0);
+        tx.update(queueRef, {state, leaseToken: null, leaseExpiresAtMs: null, usageMetadata, observedEur: charge, reason, finalizedAtMs: now(), audit: audit(queue, `FINALIZED_${state}`)});
+        releaseReservation(tx, operationSnap, budgetSnap, queue);
+        tx.set(budgets.doc(queue.budgetId || budgetId), {committedEstimatedEur: Number(budgetSnap.data()?.committedEstimatedEur || 0) + charge, updatedAtMs: now()}, {merge: true});
+        return {kind: "FINALIZED", state};
+      });
+    },
+
+    async approve({queueId, leaseToken, itemPatch, usageMetadata = null, observedEur = null}) {
+      return db.runTransaction(async tx => {
+        const queueRef = queues.doc(queueId), queueSnap = await tx.get(queueRef);
+        if (!queueSnap.exists) return {kind: "QUEUE_NOT_FOUND"};
+        const queue = queueSnap.data();
+        if (queue.state === "APPROVED") return {kind: "APPROVE_IDEMPOTENT"};
+        if (queue.state !== "DISPATCH_INTENT_RECORDED" || queue.dispatchPhase !== "VALIDATION" || queue.leaseToken !== leaseToken) return {kind: "APPROVE_BLOCKED", state: queue.state};
+        const itemRef = db.collection("users").doc(queue.uid).collection("wardrobe").doc(queue.itemId);
+        const [operationSnap, budgetSnap, itemSnap] = await Promise.all([tx.get(operations), tx.get(budgets.doc(queue.budgetId || "current")), tx.get(itemRef)]);
+        if (!itemSnap.exists || itemSnap.data().storagePath !== queue.sourceStoragePath) return {kind: "APPROVE_SOURCE_CHANGED"};
+        const charge = Number.isFinite(observedEur) ? observedEur : Number(queue.estimatedEur || 0);
+        tx.set(itemRef, itemPatch, {merge: true});
+        tx.update(queueRef, {state: "APPROVED", leaseToken: null, leaseExpiresAtMs: null, usageMetadata, observedEur: charge, finalizedAtMs: now(), audit: audit(queue, "FINALIZED_APPROVED")});
+        releaseReservation(tx, operationSnap, budgetSnap, queue);
+        tx.set(budgets.doc(queue.budgetId || "current"), {committedEstimatedEur: Number(budgetSnap.data()?.committedEstimatedEur || 0) + charge, updatedAtMs: now()}, {merge: true});
+        return {kind: "APPROVED"};
+      });
+    },
+
+    async reconcileExpiredLease({queueId, budgetId = "current"}) {
+      return db.runTransaction(async tx => {
+        const queueRef = queues.doc(queueId);
+        const [queueSnap, operationSnap, budgetSnap] = await Promise.all([tx.get(queueRef), tx.get(operations), tx.get(budgets.doc(budgetId))]);
+        if (!queueSnap.exists) return {kind: "QUEUE_NOT_FOUND"};
+        const queue = queueSnap.data();
+        if (!ACTIVE.has(queue.state) || Number(queue.leaseExpiresAtMs || 0) > now()) return {kind: "LEASE_NOT_EXPIRED", state: queue.state};
+        if (queue.state === "CLAIMED_NOT_DISPATCHED") {
+          tx.update(queueRef, {state: "PENDING", leaseToken: null, leaseExpiresAtMs: null, audit: audit(queue, "LEASE_EXPIRED_BEFORE_DISPATCH")});
+          releaseReservation(tx, operationSnap, budgetSnap, queue);
+          return {kind: "EXPIRED_RELEASED_BEFORE_DISPATCH"};
+        }
+        const charge = Number(queue.estimatedEur || 0);
+        tx.update(queueRef, {state: "AMBIGUOUS", leaseToken: null, leaseExpiresAtMs: null, finalizedAtMs: now(), reason: `LEASE_EXPIRED_AFTER_${queue.dispatchPhase || "DISPATCH"}`, audit: audit(queue, "LEASE_EXPIRED_AFTER_DISPATCH")});
+        releaseReservation(tx, operationSnap, budgetSnap, queue);
+        tx.set(budgets.doc(queue.budgetId || budgetId), {committedEstimatedEur: Number(budgetSnap.data()?.committedEstimatedEur || 0) + charge, updatedAtMs: now()}, {merge: true});
+        return {kind: "EXPIRED_AMBIGUOUS"};
+      });
+    },
+
+    async listExpired({limit = 100}) {
+      const [claimed, dispatched] = await Promise.all([
+        queues.where("state", "==", "CLAIMED_NOT_DISPATCHED").limit(limit).get(),
+        queues.where("state", "==", "DISPATCH_INTENT_RECORDED").limit(limit).get(),
+      ]);
+      return [...claimed.docs, ...dispatched.docs].map(doc => doc.data()).filter(queue => Number(queue.leaseExpiresAtMs || 0) <= now());
+    },
+
+    async pause() {
+      return db.runTransaction(async tx => {
+        const snapshot = await tx.get(operations);
+        tx.set(operations, {...(snapshot.exists ? snapshot.data() : {}), enabled: false, killSwitch: true, updatedAtMs: now()}, {merge: true});
+        return {kind: "PAUSED"};
+      });
+    },
+    async resume() {
+      return db.runTransaction(async tx => {
+        const snapshot = await tx.get(operations);
+        tx.set(operations, {...(snapshot.exists ? snapshot.data() : {}), enabled: true, killSwitch: false, updatedAtMs: now()}, {merge: true});
+        return {kind: "RESUMED"};
+      });
+    },
+  };
+}
+
+module.exports = {createFirestoreCatalogPhotoQueueStore, ACTIVE, DISPATCH_PHASES};

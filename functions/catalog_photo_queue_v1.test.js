@@ -1,0 +1,32 @@
+"use strict";
+const test=require("node:test"), assert=require("node:assert/strict");
+const q=require("./catalog_photo_queue_v1");
+const hash="a".repeat(64), item={uid:"u",id:"i",storagePath:"wardrobe/u/source.jpg",processing:{}};
+
+test("queue skips an approved source and produces one deterministic identity per original version",()=>{
+  const first=q.eligibleForQueue({item,sourceSha256:hash});
+  assert.equal(first.ok,true);
+  assert.equal(first.queueId,q.eligibleForQueue({item,sourceSha256:hash}).queueId);
+  assert.notEqual(first.queueId,q.eligibleForQueue({item,sourceSha256:"b".repeat(64)}).queueId);
+  const approved={...item,catalogPhoto:{state:"APPROVED",displayEligible:true,sourceStoragePath:item.storagePath,sourceSha256:hash,candidateSha256:hash,validation:{practicalRecognizabilityVerdict:"ACCEPT",catalogQualityVerdict:"PASS",overallVerdict:"PASS"}}};
+  assert.equal(q.eligibleForQueue({item:approved,sourceSha256:hash}).code,"QUEUE_ALREADY_APPROVED");
+});
+
+test("pending image processing and invalid source identity never enter the queue",()=>{
+  assert.equal(q.eligibleForQueue({item:{...item,processing:{cutout:"running"}},sourceSha256:hash}).code,"QUEUE_SOURCE_PROCESSING_PENDING");
+  assert.equal(q.eligibleForQueue({item,sourceSha256:"bad"}).code,"QUEUE_SOURCE_HASH_INVALID");
+});
+
+test("global budget, kill switch and two-slot concurrency are independent gates",()=>{
+  const operations={enabled:true,providerReady:true,killSwitch:false,activeLeases:1,maxConcurrentGenerations:2};
+  const budget={pricingVerified:true,expiresAtMs:Date.now()+60000,committedEstimatedEur:.2,reservedEstimatedEur:.1,maxEstimatedEur:1};
+  assert.equal(q.claimDecision({queueItem:{state:"PENDING"},operations,budget,estimateEur:.1}).ok,true);
+  assert.equal(q.claimDecision({queueItem:{state:"PENDING"},operations:{...operations,activeLeases:2},budget,estimateEur:.1}).code,"QUEUE_CAPACITY_PAUSED");
+  assert.equal(q.claimDecision({queueItem:{state:"PENDING"},operations:{...operations,killSwitch:true},budget,estimateEur:.1}).code,"QUEUE_KILL_SWITCH");
+  assert.equal(q.claimDecision({queueItem:{state:"PENDING"},operations,budget:{...budget,maxEstimatedEur:.31},estimateEur:.1}).code,"QUEUE_GLOBAL_BUDGET_EXHAUSTED");
+});
+
+test("terminal ambiguous work is never eligible for an automatic repeat",()=>{
+  assert.deepEqual(q.terminalResult({state:"AMBIGUOUS",generationCalls:1,validationCalls:0}),{state:"AMBIGUOUS",releaseLease:true,retryAutomatically:false,preserveFallback:true});
+  assert.throws(()=>q.terminalResult({state:"AMBIGUOUS",generationCalls:2,validationCalls:0}),/SINGLE_ATTEMPT/);
+});

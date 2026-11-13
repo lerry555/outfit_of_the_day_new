@@ -1,0 +1,5 @@
+"use strict";
+const test=require("node:test"),assert=require("node:assert/strict");
+const {createNoRetryGeminiTransport,buildGenerationPayload,buildValidationPayload}=require("./catalog_photo_live_adapters_v1");
+test("blocked transport does not read key or make network call",async()=>{let keys=0,calls=0;const t=createNoRetryGeminiTransport({providerReady:false,getApiKey:()=>{keys++;return "secret"},fetchImpl:async()=>{calls++}});await assert.rejects(()=>t.post({}),/NOT_RELEASED/);assert.equal(keys,0);assert.equal(calls,0)});
+test("generation and validation payloads carry only supplied binary inputs",()=>{const s={bytes:Buffer.from("source"),mimeType:"image/jpeg"},c={bytes:Buffer.from("candidate"),contentType:"image/jpeg"};const g=buildGenerationPayload({model:"m",prompt:"p",source:s}),v=buildValidationPayload({model:"m",prompt:"p",schema:{type:"object"},source:s,candidate:c});assert.equal(g.input.length,2);assert.equal(g.response_format.image_size,"1K");assert.equal(g.generation_config.thinking_level,"minimal");assert.equal(v.input.length,3);assert.equal(v.response_format.mime_type,"application/json")});

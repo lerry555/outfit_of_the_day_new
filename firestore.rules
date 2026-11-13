@@ -24,6 +24,25 @@ service cloud.firestore {
       allow read, create, update, delete: if false;
     }
 
+    match /catalogPhotoQueue/{queueId} {
+      allow read, create, update, delete: if false;
+    }
+    match /catalogPhotoOperations/{operationId} {
+      allow read, create, update, delete: if false;
+    }
+    match /catalogPhotoBudgets/{budgetId} {
+      allow read, create, update, delete: if false;
+    }
+    match /catalogPhotoCanaryAuthorizations/{authorizationId} {
+      allow read, create, update, delete: if false;
+    }
+    match /catalogPhotoCanaryRequests/{requestId} {
+      allow read, create, update, delete: if false;
+    }
+    match /catalogPhotoJobs/{jobId} {
+      allow read, create, update, delete: if false;
+    }
+
     function signedIn() {
       return request.auth != null;
     }
@@ -33,7 +52,7 @@ service cloud.firestore {
     }
 
     function wardrobeBackendOwnedKeys() {
-      return ['qualificationAuthority', 'wardrobeProfile'];
+      return ['qualificationAuthority', 'wardrobeProfile', 'catalogPhoto'];
     }
 
     function wardrobeBackendFieldsAbsentOnCreate() {
@@ -100,16 +119,6 @@ service cloud.firestore {
       allow read, create, update, delete: if false;
     }
 
-    // Wishlist transition receipts and refresh leases are server-only. They
-    // contain delivery state and fanout metadata, never user-writable intent.
-    match /wishlistEvents/{eventId} {
-      allow read, create, update, delete: if false;
-    }
-
-    match /wishlistRefreshLeases/{userId} {
-      allow read, create, update, delete: if false;
-    }
-
     // Active Shopping orchestration state is server-owned. Clients receive
     // sanitized callable responses only; opaque IDs are not direct access.
     match /shoppingSessions/{sessionId} {
@@ -144,6 +153,11 @@ service cloud.firestore {
 
       // Whole-document delete remains owner-allowed (existing product behavior).
       allow delete: if isOwner(userId);
+    }
+
+    match /users/{userId}/wardrobeAuditSnapshots/{snapshotId} {
+      allow read: if isOwner(userId);
+      allow create, update, delete: if false;
     }
 
     // ✅ User profile document
@@ -191,32 +205,17 @@ service cloud.firestore {
       allow read, create, update, delete: if false;
     }
 
-    // AI Stylist V2 canonical session state is server-written. The owner may
-    // read the sanitized canonical session document, but all mutations happen
-    // through trusted backend code. Immutable turn receipts are server-only.
-    match /users/{userId}/stylistSessionsV2/{chatId} {
-      allow read: if isOwner(userId);
-      allow create, update, delete: if false;
-    }
-
-    match /users/{userId}/stylistSessionsV2/{chatId}/turns/{turnId} {
-      allow read, create, update, delete: if false;
-    }
-
     // ✅ Remaining user subcollections (trips, stylistChats, …)
     // Wardrobe writes are NOT granted here — firstSegment != 'wardrobe' so the
     // OR-match cannot bypass the wardrobe-specific boundary above.
-    // Backend-owned V2 state must also be excluded because Firestore allow
-    // expressions across overlapping matches are ORed.
     match /users/{userId}/{firstSegment}/{document=**} {
       allow read: if isOwner(userId)
-        && firstSegment != 'wishlistV2'
-        && firstSegment != 'stylistSessionsV2';
+        && firstSegment != 'wishlistV2';
       allow write: if isOwner(userId)
         && firstSegment != 'wardrobe'
         && firstSegment != 'wishlist'
         && firstSegment != 'wishlistV2'
-        && firstSegment != 'stylistSessionsV2';
+        && firstSegment != 'wardrobeAuditSnapshots';
     }
 
     // ✅ STARŠIA ŠTRUKTÚRA ŠATNÍKA (ak ju ešte používaš)

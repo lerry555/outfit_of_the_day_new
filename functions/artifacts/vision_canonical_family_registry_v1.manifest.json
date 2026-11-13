@@ -1,0 +1,14 @@
+{
+  "kind": "family_registry_artifact",
+  "status": "artifact_ready",
+  "manifestVersion": 1,
+  "schemaVersion": 1,
+  "artifactId": "VisionCanonicalFamilyRegistryArtifact",
+  "artifactVersion": "vision-canonical-family-registry-artifact-v1",
+  "artifactPath": "artifacts/vision_canonical_family_registry_v1.json",
+  "artifactContentSha256": "8e13baae0fa7f3a6223dff5c525b93e7b065dc72c61d73b6a776bdf2514f6fb9",
+  "sourceDartPath": "lib/domain/wardrobe_profile/vision_family_identity.dart",
+  "sourceDartSha256": "29bc311b33111e9ac5fca8a7d7310351d398664c37b08008ed6f5d2525dda829",
+  "entryCount": 41,
+  "generationCommand": "node functions/scripts/generate_deploy_taxonomy_artifacts.js"
+}

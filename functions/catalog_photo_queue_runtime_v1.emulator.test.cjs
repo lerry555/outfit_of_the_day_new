@@ -1,0 +1,141 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const test = require("node:test");
+const admin = require("firebase-admin");
+const {createFirestoreCatalogPhotoQueueStore} = require("./catalog_photo_queue_store_v1");
+const {createCatalogPhotoQueueIssuer, createCatalogPhotoQueueWorker} = require("./catalog_photo_queue_runtime_v1");
+
+const projectId = process.env.GCLOUD_PROJECT || "demo-catalog-queue-runtime";
+if (!admin.apps.length) admin.initializeApp({projectId});
+const db = admin.firestore();
+const sources = new Map();
+const items = new Map();
+const calls = {generation: 0, validation: 0};
+let currentNow = Date.now();
+
+const key = (uid, id) => `${uid}/${id}`;
+function makeItem(uid, id, mode = "PASS") {
+  const storagePath = `wardrobe/${uid}/${id}.jpg`;
+  const data = {id, uid, storagePath, canonicalFamily: "sweatshirt", processing: {cutout: "done", product: "done"}, e2eMode: mode};
+  items.set(key(uid, id), data);
+  sources.set(storagePath, Buffer.from(`source:${uid}:${id}`));
+  return data;
+}
+async function clearCollection(name) {
+  const snapshot = await db.collection(name).get();
+  await Promise.all(snapshot.docs.map(doc => doc.ref.delete()));
+}
+async function reset() {
+  for (const name of ["catalogPhotoQueue", "catalogPhotoOperations", "catalogPhotoBudgets", "users"]) await clearCollection(name);
+  sources.clear(); items.clear(); calls.generation = 0; calls.validation = 0; currentNow = Date.now();
+  await db.collection("catalogPhotoOperations").doc("global").set({enabled: true, providerReady: true, killSwitch: false, activeLeases: 0, maxConcurrentGenerations: 2});
+  await db.collection("catalogPhotoBudgets").doc("current").set({pricingVerified: true, expiresAtMs: Date.now() + 600000, maxEstimatedEur: 20, committedEstimatedEur: 0, reservedEstimatedEur: 0});
+}
+function dependencies() {
+  const sourceReader = {async read(path) { const bytes = sources.get(path); if (!bytes) throw new Error("SOURCE_NOT_FOUND"); return {bytes, contentType: "image/jpeg"}; }};
+  const queueStore = createFirestoreCatalogPhotoQueueStore({db, clock: () => currentNow});
+  const configProvider = () => ({queueEnabled: true, providerReady: true, generationModel: "fake-nano", validationModel: "fake-carbon", imageSize: "1K", generationThinkingLevel: "minimal"});
+  const issuer = createCatalogPhotoQueueIssuer({
+    queueStore, sourceReader, configProvider,
+    findWardrobeItem: async ({uid, sourceStoragePath}) => [...items.values()].find(item => item.uid === uid && item.storagePath === sourceStoragePath) || null,
+    logger: {info() {}},
+  });
+  const candidateWriter = {async write({job, bytes}) { const storagePath = `wardrobe_ai_candidates/${job.uid}/${job.itemId}/${job.queueId}.jpg`; sources.set(storagePath, bytes); return {id: job.queueId.slice(0, 12), storagePath, downloadUrl: `https://example.invalid/${job.queueId}`}; }};
+  const generator = {async generate({job}) { calls.generation++; const mode = items.get(key(job.uid, job.itemId)).e2eMode; if (mode === "GENERATION_TIMEOUT") throw new Error("GENERATION_TIMEOUT"); return {bytes: Buffer.from(`candidate:${job.uid}:${job.itemId}`), contentType: "image/jpeg", usageMetadata: {inputTokens: 10}}; }};
+  const validator = {async validate({job}) { calls.validation++; const mode = items.get(key(job.uid, job.itemId)).e2eMode; if (mode === "VALIDATION_TIMEOUT") throw new Error("VALIDATION_TIMEOUT"); if (mode === "REJECT") return {practicalRecognizabilityVerdict: "REJECT", catalogQualityVerdict: "FAIL", overallVerdict: "FAIL", usageMetadata: {outputTokens: 4}}; if (mode === "INVALID") throw new Error("VALIDATION_RESPONSE_INVALID"); return {practicalRecognizabilityVerdict: "ACCEPT", catalogQualityVerdict: "PASS", overallVerdict: "PASS", usageMetadata: {outputTokens: 4}}; }};
+  const worker = createCatalogPhotoQueueWorker({db, queueStore, sourceReader, candidateWriter, generator, validator, configProvider, estimateEur: .01, leaseMs: 1000, clock: () => currentNow, logger: {error() {}}});
+  return {queueStore, issuer, worker};
+}
+async function persistItem(item) { await db.collection("users").doc(item.uid).collection("wardrobe").doc(item.id).set(item); }
+async function issue(issuer, item) { await persistItem(item); return issuer.onStorageFinalize({name: item.storagePath}); }
+async function drain(worker, times = 100) { for (let i = 0; i < times; i++) { const result = await worker.runOnce(); if (!result.processed) return; } throw new Error("QUEUE_DID_NOT_DRAIN"); }
+
+test.beforeEach(reset);
+
+test("upload issuer is idempotent, waits for processing, and skips a valid approved source", async () => {
+  const {issuer} = dependencies();
+  const item = makeItem("u1", "shirt");
+  assert.equal((await issue(issuer, item)).kind, "ENQUEUED");
+  assert.equal((await issuer.onStorageFinalize({name: item.storagePath})).kind, "QUEUE_ALREADY_EXISTS");
+  const waiting = makeItem("u1", "waiting"); waiting.processing.product = "queued";
+  assert.equal((await issue(issuer, waiting)).kind, "QUEUE_ISSUER_WAITING_FOR_PROCESSING");
+  waiting.processing.product = "done";
+  assert.equal((await issuer.onWardrobeWrite({data: () => waiting}, {params: {uid: "u1", itemId: "waiting"}})).kind, "ENQUEUED");
+  const approved = makeItem("u1", "approved");
+  const sourceHash = require("./catalog_photo_runtime_v1").sha256(sources.get(approved.storagePath));
+  approved.catalogPhoto = {state: "APPROVED", displayEligible: true, sourceStoragePath: approved.storagePath, sourceSha256: sourceHash, candidateSha256: "b".repeat(64), validation: {practicalRecognizabilityVerdict: "ACCEPT", catalogQualityVerdict: "PASS", overallVerdict: "PASS"}};
+  assert.equal((await issue(issuer, approved)).kind, "QUEUE_ALREADY_APPROVED");
+  assert.equal(calls.generation, 0, "issuer never dispatches a provider call");
+  assert.equal(calls.validation, 0, "issuer never dispatches validation");
+});
+
+test("100 uploads queue safely and worker finalizes its first two leases", async () => {
+  const {issuer, worker} = dependencies();
+  const all = [...Array(100)].map((_, index) => makeItem("bulk", `item-${index}`));
+  await Promise.all(all.map(item => issue(issuer, item)));
+  assert.equal((await db.collection("catalogPhotoQueue").get()).size, 100);
+  const first = await worker.runOnce();
+  assert.equal(first.processed, 2, JSON.stringify(first));
+  assert.equal(calls.generation, 2); assert.equal(calls.validation, 2);
+  const approvedQueues = await db.collection("catalogPhotoQueue").where("state", "==", "APPROVED").get();
+  assert.equal(approvedQueues.size, 2);
+  assert.equal((await db.collection("catalogPhotoQueue").where("state", "==", "PENDING").get()).size, 98);
+  const approvedItem = await db.collection("users").doc("bulk").collection("wardrobe").doc(approvedQueues.docs[0].data().itemId).get();
+  assert.equal(approvedItem.data().catalogPhoto.state, "APPROVED");
+});
+
+test("fair scheduling, concurrency, fallback and budget/kill guards are enforced", async () => {
+  const {issuer, worker, queueStore} = dependencies();
+  const a1 = makeItem("a", "one"), a2 = makeItem("a", "two"), b1 = makeItem("b", "one", "REJECT");
+  await Promise.all([issue(issuer, a1), issue(issuer, a2), issue(issuer, b1)]);
+  await worker.runOnce();
+  assert.equal(calls.generation, 2, "first fair batch is capped at global concurrency two");
+  assert.equal((await db.collection("users").doc("b").collection("wardrobe").doc("one").get()).data().catalogPhoto, undefined);
+  await worker.runOnce();
+  const rejected = await db.collection("catalogPhotoQueue").where("itemId", "==", "one").where("uid", "==", "b").get();
+  assert.equal(rejected.docs[0].data().state, "FALLBACK");
+  await queueStore.pause();
+  const stopped = makeItem("c", "stopped"); await issue(issuer, stopped);
+  assert.equal((await worker.runOnce()).processed, 0); assert.equal(calls.generation, 3);
+  await queueStore.resume();
+  await db.collection("catalogPhotoBudgets").doc("current").update({maxEstimatedEur: 0});
+  assert.equal((await worker.runOnce()).processed, 0);
+  assert.equal((await db.collection("catalogPhotoQueue").where("itemId", "==", "stopped").get()).docs[0].data().state, "PENDING");
+});
+
+test("crashes before and after dispatch are safe; both provider phases are never retried", async () => {
+  const {issuer, worker, queueStore} = dependencies();
+  const before = makeItem("u", "before"), after = makeItem("u", "after"), timeout = makeItem("u", "timeout", "GENERATION_TIMEOUT"), validationTimeout = makeItem("u", "validation-timeout", "VALIDATION_TIMEOUT");
+  await Promise.all([issue(issuer, before), issue(issuer, after), issue(issuer, timeout), issue(issuer, validationTimeout)]);
+  const queued = await db.collection("catalogPhotoQueue").get();
+  const beforeQueue = queued.docs.find(doc => doc.data().itemId === "before").data();
+  const beforeClaim = await queueStore.claim({queueId: beforeQueue.queueId, estimateEur: .01, leaseMs: 1});
+  currentNow += 10000;
+  assert.equal((await queueStore.reconcileExpiredLease({queueId: beforeQueue.queueId})).kind, "EXPIRED_RELEASED_BEFORE_DISPATCH");
+  const afterQueue = (await db.collection("catalogPhotoQueue").get()).docs.find(doc => doc.data().itemId === "after").data();
+  const afterClaim = await queueStore.claim({queueId: afterQueue.queueId, estimateEur: .01, leaseMs: 1});
+  assert.equal((await queueStore.recordDispatchIntent({queueId: afterQueue.queueId, leaseToken: afterClaim.leaseToken, phase: "GENERATION"})).kind, "DISPATCH_INTENT_RECORDED");
+  currentNow += 10000;
+  assert.equal((await queueStore.reconcileExpiredLease({queueId: afterQueue.queueId})).kind, "EXPIRED_AMBIGUOUS");
+  await drain(worker);
+  const timeoutQueue = (await db.collection("catalogPhotoQueue").get()).docs.find(doc => doc.data().itemId === "timeout").data();
+  assert.equal(timeoutQueue.state, "AMBIGUOUS");
+  const generationCalls = calls.generation;
+  const validationCalls = calls.validation;
+  await worker.runOnce();
+  assert.equal(calls.generation, generationCalls, "ambiguous generation is not retried");
+  const validationTimeoutQueue = (await db.collection("catalogPhotoQueue").get()).docs.find(doc => doc.data().itemId === "validation-timeout").data();
+  assert.equal(validationTimeoutQueue.state, "AMBIGUOUS");
+  await worker.runOnce();
+  assert.equal(calls.validation, validationCalls, "ambiguous validation is not retried");
+});
+
+test("two workers cannot claim one job twice", async () => {
+  const {issuer, worker} = dependencies();
+  const item = makeItem("u", "concurrent"); await issue(issuer, item);
+  await Promise.all([worker.runOnce(), worker.runOnce()]);
+  assert.equal(calls.generation, 1); assert.equal(calls.validation, 1);
+  const queue = (await db.collection("catalogPhotoQueue").get()).docs[0].data();
+  assert.equal(queue.state, "APPROVED");
+});
