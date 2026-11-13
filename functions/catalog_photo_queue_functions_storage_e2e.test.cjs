@@ -18,6 +18,9 @@ const uid = "queue-e2e-owner", itemId = "queue-e2e-item";
 const path = `wardrobe/${uid}/queue-e2e.jpg`;
 const bytes = Buffer.from("queue-functions-storage-source");
 const expectedHash = crypto.createHash("sha256").update(bytes).digest("hex");
+const approvedPath = `wardrobe/${uid}/queue-e2e-approved.jpg`;
+const approvedBytes = Buffer.from("queue-functions-storage-approved-source");
+const approvedHash = crypto.createHash("sha256").update(approvedBytes).digest("hex");
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 async function eventually(read, predicate, label) {
@@ -47,5 +50,30 @@ async function eventually(read, predicate, label) {
   assert.equal(queue[0].state, "PENDING");
   assert.equal(queue[0].generationCalls, 0);
   assert.equal(queue[0].validationCalls, 0);
-  process.stdout.write(JSON.stringify({event: "STORAGE_FINALIZE_DELIVERED", queueState: queue[0].state, providerCalls: 0}) + "\n");
+
+  // A second finalize for the exact same source must resolve the same
+  // deterministic queue document instead of creating paid work twice.
+  await bucket.file(path).save(bytes, {contentType: "image/jpeg"});
+  await eventually(async () => (await db.collection("catalogPhotoQueue").where("uid", "==", uid).get()).docs, docs => docs.length === 1, "duplicate-event-idempotency");
+
+  // An already APPROVED source is still delivered as a Storage event, but is
+  // never enqueued again.
+  await db.collection("users").doc(uid).collection("wardrobe").doc("queue-e2e-approved-item").set({
+    storagePath: approvedPath, canonicalFamily: "sweatshirt",
+    processing: {cutout: "done", product: "done"}, testFixture: true,
+    catalogPhoto: {
+      state: "APPROVED", displayEligible: true, sourceStoragePath: approvedPath,
+      sourceSha256: approvedHash, candidateSha256: "c".repeat(64),
+      validation: {practicalRecognizabilityVerdict: "ACCEPT", catalogQualityVerdict: "PASS", overallVerdict: "PASS"},
+    },
+  });
+  await bucket.file(approvedPath).save(approvedBytes, {contentType: "image/jpeg"});
+  await sleep(1200);
+  const finalQueue = await db.collection("catalogPhotoQueue").where("uid", "==", uid).get();
+  assert.equal(finalQueue.size, 1);
+  assert.equal((await db.collection("catalogPhotoBudgets").get()).empty, true);
+  process.stdout.write(JSON.stringify({event: "STORAGE_FINALIZE_DELIVERED", duplicateEvent: "IDEMPOTENT", approvedSource: "SKIPPED", queueState: queue[0].state, worker: "OFF", providerCalls: 0, budgetDocuments: 0}) + "\n");
+  // Admin SDK keeps gRPC handles alive after assertions; end the black-box
+  // runner deterministically so Emulator shutdown cannot hide a passing test.
+  process.exit(0);
 })().catch(error => { console.error(error.stack || error); process.exitCode = 1; });

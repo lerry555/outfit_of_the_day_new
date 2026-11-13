@@ -1,13 +1,13 @@
 {
-  "functions": {"source": "functions"},
+  "functions": {"source": "functions/emulator_catalog_only"},
   "firestore": {"rules": "firestore.rules"},
   "storage": {"rules": "storage.queue-emulator.rules"},
   "emulators": {
-    "functions": {"host": "127.0.0.1", "port": 15001},
-    "firestore": {"host": "127.0.0.1", "port": 18081},
-    "storage": {"host": "127.0.0.1", "port": 19199},
-    "eventarc": {"host": "127.0.0.1", "port": 19299},
-    "pubsub": {"host": "127.0.0.1", "port": 18085},
+    "functions": {"host": "127.0.0.1", "port": 15002},
+    "firestore": {"host": "127.0.0.1", "port": 18082},
+    "storage": {"host": "127.0.0.1", "port": 19198},
+    "eventarc": {"host": "127.0.0.1", "port": 19298},
+    "pubsub": {"host": "127.0.0.1", "port": 18086},
     "ui": {"enabled": false}
   }
 }
