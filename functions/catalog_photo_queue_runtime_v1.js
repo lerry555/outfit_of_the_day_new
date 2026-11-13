@@ -2,6 +2,7 @@
 
 const crypto = require("crypto");
 const {sha256, catalogPhotoPatch, isPublishable} = require("./catalog_photo_runtime_v1");
+const {decideDispatch} = require("./catalog_photo_live_readiness_v1");
 
 const PRODUCT_STUDIO_FAMILIES = new Set(["footwear", "shoes", "accessory", "accessories", "bag"]);
 
@@ -168,6 +169,8 @@ function createCatalogPhotoQueueWorker({db, queueStore, sourceReader, candidateR
     async runOnce({batchSize = 20} = {}) {
       const config = configProvider();
       if (config?.queueEnabled !== true || config?.providerReady !== true) return {kind: "QUEUE_WORKER_OFF", processed: 0};
+      const readiness = decideDispatch({activation: config.activation || {}, budget: config.budget || {}});
+      if (!readiness.ok) return {kind: readiness.code, processed: 0};
       const expired = await queueStore.listExpired({limit: batchSize});
       await Promise.all(expired.map(queue => queueStore.reconcileExpiredLease({queueId: queue.queueId})));
       const [pendingSnap, operationsSnap] = await Promise.all([

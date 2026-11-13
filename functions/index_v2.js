@@ -44,7 +44,7 @@ const db = admin.firestore();
 const emulatorCatalogE2e = queueEmulatorOnly;
 function catalogQueueConfig() {
   if (!emulatorCatalogE2e) return {queueEnabled: false, providerReady: false};
-  return {queueEnabled: true, providerReady: true, generationModel: "gemini-nano-banana-2.1", validationModel: "gemini-4-carbon", imageSize: "1K", generationThinkingLevel: "minimal"};
+  return {queueEnabled: true, providerReady: true, generationModel: "gemini-nano-banana-2.1", validationModel: "gemini-4-carbon", imageSize: "1K", generationThinkingLevel: "minimal", activation: {mode:"CANARY",queueEnabled:true,providerReady:true,dispatchPaused:false,rolloutId:"emulator-only",expiresAtMs:Date.now()+600000,maxApprovedItems:5}, budget: {approved:true,pricingVerified:true,expiresAtMs:Date.now()+600000,maxEstimatedEur:100}};
 }
 function emulatorMockTransport() {
   return {post: async (payload, {job} = {}) => {

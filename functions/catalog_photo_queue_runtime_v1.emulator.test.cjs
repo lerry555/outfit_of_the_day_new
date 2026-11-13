@@ -32,10 +32,10 @@ async function reset() {
   await db.collection("catalogPhotoOperations").doc("global").set({enabled: true, providerReady: true, killSwitch: false, activeLeases: 0, maxConcurrentGenerations: 2});
   await db.collection("catalogPhotoBudgets").doc("current").set({pricingVerified: true, expiresAtMs: Date.now() + 600000, maxEstimatedEur: 20, committedEstimatedEur: 0, reservedEstimatedEur: 0});
 }
-function dependencies() {
+function dependencies(configOverride = null) {
   const sourceReader = {async read(path) { const bytes = sources.get(path); if (!bytes) throw new Error("SOURCE_NOT_FOUND"); return {bytes, contentType: "image/jpeg"}; }};
   const queueStore = createFirestoreCatalogPhotoQueueStore({db, clock: () => currentNow});
-  const configProvider = () => ({queueEnabled: true, providerReady: true, generationModel: "fake-nano", validationModel: "fake-carbon", imageSize: "1K", generationThinkingLevel: "minimal"});
+  const configProvider = () => configOverride || ({queueEnabled: true, providerReady: true, generationModel: "fake-nano", validationModel: "fake-carbon", imageSize: "1K", generationThinkingLevel: "minimal", activation:{mode:"CANARY",queueEnabled:true,providerReady:true,dispatchPaused:false,rolloutId:"fixture",expiresAtMs:currentNow+100000,maxApprovedItems:5},budget:{approved:true,pricingVerified:true,expiresAtMs:currentNow+100000,maxEstimatedEur:100}});
   const issuer = createCatalogPhotoQueueIssuer({
     queueStore, sourceReader, configProvider,
     findWardrobeItem: async ({uid, sourceStoragePath}) => [...items.values()].find(item => item.uid === uid && item.storagePath === sourceStoragePath) || null,
@@ -138,4 +138,38 @@ test("two workers cannot claim one job twice", async () => {
   assert.equal(calls.generation, 1); assert.equal(calls.validation, 1);
   const queue = (await db.collection("catalogPhotoQueue").get()).docs[0].data();
   assert.equal(queue.state, "APPROVED");
+});
+
+test("OFF and DRY_RUN modes never dispatch either provider", async () => {
+  for (const config of [
+    {queueEnabled:false, providerReady:false},
+    {queueEnabled:true, providerReady:true, activation:{mode:"DRY_RUN",queueEnabled:true,providerReady:true,dispatchPaused:false,rolloutId:"dry",expiresAtMs:currentNow+100000,maxApprovedItems:5},budget:{approved:true,pricingVerified:true,expiresAtMs:currentNow+100000,maxEstimatedEur:100}},
+  ]) {
+    await reset();
+    const {issuer, worker} = dependencies(config);
+    const item=makeItem("gated", config.activation?.mode || "off"); await persistItem(item);
+    // Queueing may be OFF; seed a pending item to prove manual worker invocation also stops.
+    if (config.queueEnabled) await issuer.onStorageFinalize({name:item.storagePath});
+    assert.equal((await worker.runOnce()).processed,0);
+    assert.equal(calls.generation,0); assert.equal(calls.validation,0);
+  }
+});
+
+test("CANARY, LIMITED_LIVE and FULL_LIVE process only with a current approved scope", async () => {
+  for (const mode of ["CANARY", "LIMITED_LIVE", "FULL_LIVE"]) {
+    await reset();
+    const activation={mode,queueEnabled:true,providerReady:true,dispatchPaused:false,rolloutId:`fixture-${mode}`,expiresAtMs:currentNow+100000,...(mode === "CANARY" ? {maxApprovedItems:5} : {})};
+    const config={queueEnabled:true,providerReady:true,generationModel:"fake-nano",validationModel:"fake-carbon",imageSize:"1K",generationThinkingLevel:"minimal",activation,budget:{approved:true,pricingVerified:true,expiresAtMs:currentNow+100000,maxEstimatedEur:100}};
+    const {issuer,worker}=dependencies(config); const item=makeItem("mode",mode); await issue(issuer,item);
+    assert.equal((await worker.runOnce()).processed,1); assert.equal(calls.generation,1); assert.equal(calls.validation,1);
+  }
+  for (const invalid of [
+    {activation:{mode:"CANARY",queueEnabled:true,providerReady:true,dispatchPaused:false,rolloutId:"expired",expiresAtMs:currentNow-1,maxApprovedItems:5},budget:{approved:true,pricingVerified:true,expiresAtMs:currentNow+1000,maxEstimatedEur:100}},
+    {activation:{mode:"CANARY",queueEnabled:true,providerReady:true,dispatchPaused:true,rolloutId:"paused",expiresAtMs:currentNow+1000,maxApprovedItems:5},budget:{approved:true,pricingVerified:true,expiresAtMs:currentNow+1000,maxEstimatedEur:100}},
+    {activation:{mode:"CANARY",queueEnabled:true,providerReady:true,dispatchPaused:false,rolloutId:"price",expiresAtMs:currentNow+1000,maxApprovedItems:5},budget:{approved:true,pricingVerified:true,expiresAtMs:currentNow-1,maxEstimatedEur:100}},
+  ]) {
+    await reset(); const config={queueEnabled:true,providerReady:true,generationModel:"fake-nano",validationModel:"fake-carbon",imageSize:"1K",generationThinkingLevel:"minimal",...invalid};
+    const {issuer,worker}=dependencies(config); const item=makeItem("blocked",invalid.activation.rolloutId); await issue(issuer,item);
+    assert.equal((await worker.runOnce()).processed,0); assert.equal(calls.generation,0); assert.equal(calls.validation,0);
+  }
 });
