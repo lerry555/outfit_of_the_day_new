@@ -41,18 +41,19 @@ async function stableSource(storagePath) {
   const [after] = await file.getMetadata(); if (String(after.generation || "") !== generation) fail("BATCH_CANARY_SOURCE_GENERATION_CHANGED");
   return {generation, sourceSha256:hash.digest("hex")};
 }
-async function revalidate(selection, {allowFreshExisting = false} = {}) {
+async function revalidate(selection, {allowFreshExisting = false, allowTerminalExisting = false} = {}) {
   const rows=[];
   for (const row of selection.selection) {
     const itemSnap=await db.doc(`users/${row.uid}/wardrobe/${row.itemId}`).get(); if (!itemSnap.exists) fail("BATCH_CANARY_ITEM_MISSING");
     const item={...itemSnap.data(),id:itemSnap.id,uid:row.uid};
-    if (!ready(item) || item.catalogPhoto?.state === "APPROVED" || !validPath(item.uid,item.storagePath)) fail("BATCH_CANARY_ITEM_NOT_ELIGIBLE");
+    const queue=await db.doc(`catalogPhotoQueue/${row.queueId}`).get();
+    const terminalExisting=queue.exists && ["APPROVED","FALLBACK","REJECTED","AMBIGUOUS"].includes(String(queue.data()?.state||""));
+    if (!ready(item) || (item.catalogPhoto?.state === "APPROVED" && !(allowTerminalExisting && terminalExisting)) || !validPath(item.uid,item.storagePath)) fail("BATCH_CANARY_ITEM_NOT_ELIGIBLE");
     const source=await stableSource(item.storagePath);
     if (source.generation!==String(row.storageGeneration||"") || source.sourceSha256!==row.sourceSha256) fail("BATCH_CANARY_SOURCE_REVALIDATION_FAILED");
     const eligible=eligibleForQueue({item,sourceSha256:source.sourceSha256}); if (!eligible.ok || eligible.queueId!==row.queueId) fail("BATCH_CANARY_QUEUE_ID_REVALIDATION_FAILED");
-    const queue=await db.doc(`catalogPhotoQueue/${row.queueId}`).get();
-    if (queue.exists) { const q=queue.data()||{}; const fresh=q.state==="PENDING" && !q.dispatchIntent && Number(q.generationCalls||0)===0 && Number(q.validationCalls||0)===0; if (!allowFreshExisting || !fresh) fail("BATCH_CANARY_QUEUE_ALREADY_EXISTS"); }
-    rows.push({item,...source,queueId:row.queueId,family:row.canonicalFamily||"unspecified"});
+    if (queue.exists) { const q=queue.data()||{}; const fresh=q.state==="PENDING" && !q.dispatchIntent && Number(q.generationCalls||0)===0 && Number(q.validationCalls||0)===0; if (!(allowTerminalExisting && terminalExisting) && (!allowFreshExisting || !fresh)) fail("BATCH_CANARY_QUEUE_ALREADY_EXISTS"); }
+    rows.push({item,...source,queueId:row.queueId,family:row.canonicalFamily||"unspecified",state:queue.exists ? String(queue.data()?.state||"") : null});
   }
   return rows;
 }
@@ -76,10 +77,12 @@ async function main() {
     if (!control.exists || !operations.exists || !budget.exists) fail("BATCH_CANARY_CONTROL_MISSING");
     await db.runTransaction(async tx=>{tx.update(control.ref,{dispatchPaused:true,stoppedAt:admin.firestore.FieldValue.serverTimestamp(),stopReason:"operator_emergency_stop"});tx.update(operations.ref,{enabled:false,killSwitch:true,stoppedAt:admin.firestore.FieldValue.serverTimestamp()});}); result("BATCH_CANARY_STOPPED",selection.selection);return;
   }
-  const rows=await revalidate(selection,{allowFreshExisting:action[0]==="resume"});
+  const rows=await revalidate(selection,{allowFreshExisting:action[0]==="resume",allowTerminalExisting:action[0]==="resume"});
   if (action[0]==="resume") {
     const {control,operations,budget}=await safelyStopped(); const c=control.data()||{}, b=budget.data()||{};
     if (!control.exists || c.rolloutId!==rolloutId || c.mode!=="CANARY" || c.dispatchPaused!==true || millis(c.expiresAtMs)<=now || c.maxApprovedItems!==scope.maxApprovedItems || !Array.isArray(c.allowedQueueIds) || c.allowedQueueIds.length!==scope.maxApprovedItems || !scope.allowedQueueIds.every(id=>c.allowedQueueIds.includes(id)) || b.rolloutBudgetEur!==budgetEur) fail("BATCH_CANARY_RESUME_SCOPE_INVALID");
+    const pending = rows.filter(row => row.state === "PENDING");
+    if (pending.length !== 1) fail("BATCH_CANARY_RESUME_REQUIRES_EXACTLY_ONE_FRESH_JOB");
     await db.runTransaction(async tx=>{tx.update(control.ref,{dispatchPaused:false,resumedAt:admin.firestore.FieldValue.serverTimestamp()});tx.update(operations.ref,{enabled:true,killSwitch:false,resumedAt:admin.firestore.FieldValue.serverTimestamp()});}); result("BATCH_CANARY_RESUMED",rows);return;
   }
   await safelyStopped(); const store=createFirestoreCatalogPhotoQueueStore({db});
