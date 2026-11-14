@@ -58,6 +58,28 @@ async function findCandidate() {
   const item = candidates[0];
   return {...item, ...(await bytesAndStableGeneration(item.storagePath))};
 }
+
+// If a previous invocation was interrupted after the idempotent enqueue but
+// before it wrote the paused rollout control, it may resume *only* that one
+// demonstrably fresh, undispatched PENDING queue record. This avoids creating
+// another source-version identity and never accepts a record with any
+// dispatch/lease/candidate evidence.
+async function findSingleFreshPreparedQueue() {
+  const pending = await db.collection("catalogPhotoQueue").where("state", "==", "PENDING").get();
+  if (pending.empty) return null;
+  if (pending.size !== 1) fail("ONE_IMAGE_PENDING_QUEUE_AMBIGUOUS");
+  const queue = pending.docs[0].data() || {};
+  if (Number(queue.generationCalls || 0) !== 0 || Number(queue.validationCalls || 0) !== 0 || queue.dispatchIntent || queue.leaseToken || queue.candidate) fail("ONE_IMAGE_PENDING_QUEUE_NOT_FRESH");
+  const itemSnap = await db.doc(`users/${queue.uid}/wardrobe/${queue.itemId}`).get();
+  if (!itemSnap.exists) fail("ONE_IMAGE_PENDING_ITEM_MISSING");
+  const item = {...itemSnap.data(), id: itemSnap.id, uid: queue.uid};
+  if (!ready(item) || item.storagePath !== queue.sourceStoragePath || !originalPath(item.uid, item.storagePath)) fail("ONE_IMAGE_PENDING_IDENTITY_INVALID");
+  const verified = await bytesAndStableGeneration(item.storagePath);
+  if (verified.sourceSha256 !== queue.sourceSha256) fail("ONE_IMAGE_PENDING_SOURCE_HASH_CHANGED");
+  const eligible = eligibleForQueue({item, sourceSha256: verified.sourceSha256});
+  if (!eligible.ok || eligible.queueId !== queue.queueId) fail("ONE_IMAGE_PENDING_QUEUE_ID_INVALID");
+  return {item: {...item, ...verified}, queueId: queue.queueId};
+}
 function requireCurrentManifest() {
   const now = Date.now();
   if (manifest.status !== "VERIFIED_BLOCKING_UNTIL_EXPLICIT_LIVE_APPROVAL" || manifest.dispatchAllowed !== false) fail("PRICING_MANIFEST_STATUS_INVALID");
@@ -94,7 +116,8 @@ async function main() {
     console.log(JSON.stringify({kind: "ONE_IMAGE_CANARY_RESUMED", rolloutId: c.rolloutId, allowedItems: 1}, null, 2));
     return;
   }
-  const item = await findCandidate();
+  const prepared = await findSingleFreshPreparedQueue();
+  const item = prepared?.item || await findCandidate();
   const queueStore = createFirestoreCatalogPhotoQueueStore({db});
   if (!isExecute) {
     // Use the same pure eligibility/ID policy as the store, without writing.
@@ -103,13 +126,15 @@ async function main() {
     console.log(JSON.stringify(publicPlan({item, queueId: eligible.queueId, rolloutId: "pending-approved-rollout", expiresAtMs: now + ROLLOUT_TTL_MS}), null, 2));
     return;
   }
-  const queued = await queueStore.enqueue({item, sourceSha256: item.sourceSha256, manifestRequirement: {requireGhostMannequin: true, requestedPresentationType: "GHOST_MANNEQUIN"}, providerConfig: {generationModel: manifest.generationModel, validationModel: manifest.validationModel, imageSize: "1K", generationThinkingLevel: "minimal"}});
+  const queued = prepared
+    ? {kind: "ENQUEUED", queueId: prepared.queueId, recoveredPreparedQueue: true}
+    : await queueStore.enqueue({item, sourceSha256: item.sourceSha256, manifestRequirement: {requireGhostMannequin: true, requestedPresentationType: "GHOST_MANNEQUIN"}, providerConfig: {generationModel: manifest.generationModel, validationModel: manifest.validationModel, imageSize: "1K", generationThinkingLevel: "minimal"}});
   if (queued.kind !== "ENQUEUED") fail(`ONE_IMAGE_ENQUEUE_${queued.kind}`);
   const rolloutId = `canary-one-image-${new Date(now).toISOString().replace(/[-:.TZ]/g, "").slice(0, 12)}`;
   const expiresAtMs = Math.min(now + ROLLOUT_TTL_MS, timestampMs(manifest.expiresAt), timestampMs(manifest.exchangeRate.expiresAt));
   if (expiresAtMs <= now) fail("ONE_IMAGE_ROLLOUT_EXPIRED");
   await db.runTransaction(async tx => {
-    const controlRef = db.doc("catalogPhotoCanaryControl/current"), historyRef = db.doc(`catalogPhotoCanaryControl/history/${rolloutId}`), operationsRef = db.doc("catalogPhotoOperations/global"), budgetRef = db.doc("catalogPhotoBudgets/current");
+    const controlRef = db.doc("catalogPhotoCanaryControl/current"), historyRef = db.doc(`catalogPhotoCanaryControlHistory/${rolloutId}`), operationsRef = db.doc("catalogPhotoOperations/global"), budgetRef = db.doc("catalogPhotoBudgets/current");
     const [controlSnap, operationsSnap, budgetSnap, queueSnap] = await Promise.all([tx.get(controlRef), tx.get(operationsRef), tx.get(budgetRef), tx.get(db.doc(`catalogPhotoQueue/${queued.queueId}`))]);
     if (!queueSnap.exists || queueSnap.data().state !== "PENDING") fail("ONE_IMAGE_QUEUE_CHANGED");
     const previous = controlSnap.data() || {}, operations = operationsSnap.data() || {}, budget = budgetSnap.data() || {};
