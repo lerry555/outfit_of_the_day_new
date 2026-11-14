@@ -17,7 +17,7 @@ const {createFirebaseStorageCatalogAdapter, createNoRetryGeminiTransport, create
 const {createFirestoreCatalogPhotoQueueStore} = require("./catalog_photo_queue_store_v1");
 const {createCatalogPhotoQueueIssuer, createCatalogPhotoQueueWorker} = require("./catalog_photo_queue_runtime_v1");
 const {createCanaryConfigProvider} = require("./catalog_photo_canary_activation_v1");
-const {resolveGeminiSecret} = require("./clothing_vision/gemini_secret_binding");
+const {GEMINI_API_KEY_SECRET, resolveGeminiSecret} = require("./clothing_vision/gemini_secret_binding");
 const {evaluate: evaluateCatalogPhotoObservation, select: selectCatalogCandidate} = require("./catalog_photo_policy_v2_9");
 const {GEMINI_V29_OBSERVATION_SCHEMA} = require("./catalog_photo_observation_schema_v2_9");
 const {
@@ -107,5 +107,7 @@ module.exports.catalogPhotoQueueOnWardrobeProcessingReady = functions.region("us
     return createCatalogPhotoQueueIssuer({...createCatalogQueueDependencies(), configProvider: catalogQueueConfig, logger}).onWardrobeWrite(change.after, context);
   });
 
-module.exports.catalogPhotoQueueWorker = functions.region("us-central1").pubsub.schedule("every 1 minutes")
+// Only the worker can send an external Gemini request.  Bind the secret here
+// (and nowhere on ingress functions) so it is available only to that runtime.
+module.exports.catalogPhotoQueueWorker = functions.region("us-central1").runWith({secrets: [GEMINI_API_KEY_SECRET]}).pubsub.schedule("every 1 minutes")
   .onRun(() => createCatalogPhotoQueueWorker({db, ...createCatalogQueueDependencies(), configProvider: catalogQueueConfig, estimateEur: 0.05, logger}).runOnce());

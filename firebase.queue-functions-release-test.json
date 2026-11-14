@@ -8,6 +8,7 @@
     "storage": {"host": "127.0.0.1", "port": 29199},
     "eventarc": {"host": "127.0.0.1", "port": 29299},
     "pubsub": {"host": "127.0.0.1", "port": 28085},
+    "hub": {"host": "127.0.0.1", "port": 24401},
     "ui": {"enabled": false}
   }
 }

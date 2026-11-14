@@ -42,7 +42,7 @@ function dependencies(configOverride = null) {
     logger: {info() {}},
   });
   const candidateWriter = {async write({job, bytes}) { const storagePath = `wardrobe_ai_candidates/${job.uid}/${job.itemId}/${job.queueId}.jpg`; sources.set(storagePath, bytes); return {id: job.queueId.slice(0, 12), storagePath, downloadUrl: `https://example.invalid/${job.queueId}`}; }};
-  const generator = {async generate({job}) { calls.generation++; const mode = items.get(key(job.uid, job.itemId)).e2eMode; if (mode === "GENERATION_TIMEOUT") throw new Error("GENERATION_TIMEOUT"); return {bytes: Buffer.from(`candidate:${job.uid}:${job.itemId}`), contentType: "image/jpeg", usageMetadata: {inputTokens: 10}}; }};
+  const generator = {async generate({job}) { calls.generation++; const mode = items.get(key(job.uid, job.itemId)).e2eMode; if (mode === "GENERATION_TIMEOUT") throw new Error("GENERATION_TIMEOUT"); if (mode === "SECRET_UNAVAILABLE") throw new Error("gemini_secret_unavailable"); return {bytes: Buffer.from(`candidate:${job.uid}:${job.itemId}`), contentType: "image/jpeg", usageMetadata: {inputTokens: 10}}; }};
   const validator = {async validate({job}) { calls.validation++; const mode = items.get(key(job.uid, job.itemId)).e2eMode; if (mode === "VALIDATION_TIMEOUT") throw new Error("VALIDATION_TIMEOUT"); if (mode === "REJECT") return {practicalRecognizabilityVerdict: "REJECT", catalogQualityVerdict: "FAIL", overallVerdict: "FAIL", usageMetadata: {outputTokens: 4}}; if (mode === "INVALID") throw new Error("VALIDATION_RESPONSE_INVALID"); return {practicalRecognizabilityVerdict: "ACCEPT", catalogQualityVerdict: "PASS", overallVerdict: "PASS", usageMetadata: {outputTokens: 4}}; }};
   const worker = createCatalogPhotoQueueWorker({db, queueStore, sourceReader, candidateWriter, generator, validator, configProvider, estimateEur: .01, leaseMs: 1000, clock: () => currentNow, logger: {error() {}}});
   return {queueStore, issuer, worker};
@@ -138,6 +138,32 @@ test("two workers cannot claim one job twice", async () => {
   assert.equal(calls.generation, 1); assert.equal(calls.validation, 1);
   const queue = (await db.collection("catalogPhotoQueue").get()).docs[0].data();
   assert.equal(queue.state, "APPROVED");
+});
+
+test("a known pre-dispatch secret failure releases reservation without false provider spend or retry", async () => {
+  const {issuer, worker} = dependencies();
+  const item = makeItem("safe", "secret-unavailable", "SECRET_UNAVAILABLE");
+  await issue(issuer, item);
+  const first = await worker.runOnce();
+  assert.equal(first.processed, 1);
+  const queue = (await db.collection("catalogPhotoQueue").get()).docs[0].data();
+  assert.equal(queue.state, "FALLBACK");
+  assert.equal(queue.generationCalls, 1, "attempt remains terminal under no-retry policy");
+  assert.equal(queue.validationCalls, 0);
+  assert.equal(queue.reason, "gemini_secret_unavailable");
+  assert.equal(queue.chargedEur, 0);
+  assert.equal(queue.observedEur, null);
+  assert.equal(queue.billingBasis, "NO_PROVIDER_DISPATCH");
+  assert.ok(queue.audit.some(entry => entry.event === "FINALIZED_PRE_DISPATCH_FAILURE"));
+  const [operations, budget] = await Promise.all([
+    db.collection("catalogPhotoOperations").doc("global").get(),
+    db.collection("catalogPhotoBudgets").doc("current").get(),
+  ]);
+  assert.equal(operations.data().activeLeases, 0);
+  assert.equal(budget.data().reservedEstimatedEur, 0);
+  assert.equal(budget.data().committedEstimatedEur, 0);
+  await worker.runOnce();
+  assert.equal(calls.generation, 1, "terminal pre-dispatch failure is never retried");
 });
 
 test("OFF and DRY_RUN modes never dispatch either provider", async () => {

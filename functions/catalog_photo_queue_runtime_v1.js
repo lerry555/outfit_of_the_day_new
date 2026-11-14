@@ -100,6 +100,12 @@ function ambiguousTransportError(error) {
   return /(?:AMBIGUOUS|TIMEOUT|AbortError|network)/i.test(String(error?.message || error));
 }
 
+// These errors are raised before createNoRetryGeminiTransport can construct
+// an HTTP request. Do not infer this from arbitrary provider error text.
+function establishedPreDispatchError(error) {
+  return /^(?:gemini_secret_unavailable|gemini_api_key_missing|CATALOG_AI_PROVIDER_NOT_RELEASED)$/.test(String(error?.message || error));
+}
+
 function usageOf(value) {
   return value?.usageMetadata || value?.usage || null;
 }
@@ -126,6 +132,9 @@ function createCatalogPhotoQueueWorker({db, queueStore, sourceReader, candidateR
         try {
           generated = await generator.generate({job: queue, source, maxCalls: 1, retry: false});
         } catch (error) {
+          if (establishedPreDispatchError(error)) {
+            return queueStore.finalizePreDispatchFailure({queueId, leaseToken, reason: error.message});
+          }
           return finalize(queue, leaseToken, ambiguousTransportError(error) ? "AMBIGUOUS" : "FALLBACK", {reason: error.message});
         }
         if (!generated?.bytes || !Buffer.isBuffer(generated.bytes) || !generated.bytes.length) return finalize(queue, leaseToken, "FALLBACK", {reason: "GENERATION_OUTPUT_INVALID", usageMetadata: usageOf(generated)});
@@ -194,4 +203,4 @@ function createCatalogPhotoQueueWorker({db, queueStore, sourceReader, candidateR
   };
 }
 
-module.exports = {isOriginalStoragePath, processingReady, manifestRequirement, createCatalogPhotoQueueIssuer, fairOrder, createCatalogPhotoQueueWorker};
+module.exports = {isOriginalStoragePath, processingReady, manifestRequirement, establishedPreDispatchError, createCatalogPhotoQueueIssuer, fairOrder, createCatalogPhotoQueueWorker};

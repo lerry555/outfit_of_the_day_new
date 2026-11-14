@@ -132,11 +132,42 @@ function createFirestoreCatalogPhotoQueueStore({db, clock = () => Date.now()}) {
         const queue = queueSnap.data();
         if (TERMINAL.has(queue.state)) return {kind: "FINALIZE_IDEMPOTENT", state: queue.state};
         if (!ACTIVE.has(queue.state) || queue.leaseToken !== leaseToken) return {kind: "FINALIZE_BLOCKED", state: queue.state};
-        const charge = Number.isFinite(observedEur) ? observedEur : Number(queue.estimatedEur || 0);
-        tx.update(queueRef, {state, leaseToken: null, leaseExpiresAtMs: null, usageMetadata, observedEur: charge, reason, finalizedAtMs: now(), audit: audit(queue, `FINALIZED_${state}`)});
+        const hasObservedCharge = Number.isFinite(observedEur);
+        const charge = hasObservedCharge ? observedEur : Number(queue.estimatedEur || 0);
+        tx.update(queueRef, {state, leaseToken: null, leaseExpiresAtMs: null, usageMetadata,
+          // Keep provider-observed usage/cost distinct from the conservative
+          // application estimate used when the provider does not expose cost.
+          observedEur: hasObservedCharge ? observedEur : null, chargedEur: charge,
+          billingBasis: hasObservedCharge ? "OBSERVED" : "ESTIMATED", reason,
+          finalizedAtMs: now(), audit: audit(queue, `FINALIZED_${state}`)});
         releaseReservation(tx, operationSnap, budgetSnap, queue);
         tx.set(budgets.doc(queue.budgetId || budgetId), {committedEstimatedEur: Number(budgetSnap.data()?.committedEstimatedEur || 0) + charge, updatedAtMs: now()}, {merge: true});
         return {kind: "FINALIZED", state};
+      });
+    },
+
+    // A locally established failure before any provider HTTP dispatch (for
+    // example a missing bound secret) is terminal under no-retry policy, but
+    // must not be recorded as provider spend. The dispatch intent remains in
+    // the audit trail, while its reservation and lease are released exactly
+    // once. This method intentionally cannot be used after validation, where
+    // a successful generation may already have been billable.
+    async finalizePreDispatchFailure({queueId, leaseToken, reason, budgetId = "current"}) {
+      return db.runTransaction(async tx => {
+        const queueRef = queues.doc(queueId);
+        const [queueSnap, operationSnap, budgetSnap] = await Promise.all([tx.get(queueRef), tx.get(operations), tx.get(budgets.doc(budgetId))]);
+        if (!queueSnap.exists) return {kind: "QUEUE_NOT_FOUND"};
+        const queue = queueSnap.data();
+        if (TERMINAL.has(queue.state)) return {kind: "FINALIZE_IDEMPOTENT", state: queue.state};
+        if (queue.state !== "DISPATCH_INTENT_RECORDED" || queue.dispatchPhase !== "GENERATION" || queue.leaseToken !== leaseToken) {
+          return {kind: "PRE_DISPATCH_FINALIZE_BLOCKED", state: queue.state};
+        }
+        tx.update(queueRef, {state: "FALLBACK", leaseToken: null, leaseExpiresAtMs: null,
+          usageMetadata: null, observedEur: null, chargedEur: 0,
+          billingBasis: "NO_PROVIDER_DISPATCH", reason, finalizedAtMs: now(),
+          audit: audit(queue, "FINALIZED_PRE_DISPATCH_FAILURE")});
+        releaseReservation(tx, operationSnap, budgetSnap, queue);
+        return {kind: "FINALIZED_PRE_DISPATCH_FAILURE", state: "FALLBACK"};
       });
     },
 
