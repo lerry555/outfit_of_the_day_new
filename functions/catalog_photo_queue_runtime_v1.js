@@ -174,10 +174,12 @@ function createCatalogPhotoQueueWorker({db, queueStore, sourceReader, candidateR
       const expired = await queueStore.listExpired({limit: batchSize});
       await Promise.all(expired.map(queue => queueStore.reconcileExpiredLease({queueId: queue.queueId})));
       const [pendingSnap, operationsSnap] = await Promise.all([
-        db.collection("catalogPhotoQueue").where("state", "==", "PENDING").orderBy("enqueuedAtMs").limit(batchSize).get(),
+        // Avoid a production composite-index dependency. Fair scheduling sorts
+        // the PENDING records locally before it selects this bounded batch.
+        db.collection("catalogPhotoQueue").where("state", "==", "PENDING").get(),
         db.collection("catalogPhotoOperations").doc("global").get(),
       ]);
-      const ordered = fairOrder(pendingSnap.docs.map(doc => doc.data()), operationsSnap.data()?.fairCursorUid || null)
+      const ordered = fairOrder(pendingSnap.docs.map(doc => doc.data()), operationsSnap.data()?.fairCursorUid || null).slice(0, batchSize)
         .filter(queue => queueAllowedByScope({readiness, queueId: queue.queueId}));
       const claimed = [];
       for (const queue of ordered) {
