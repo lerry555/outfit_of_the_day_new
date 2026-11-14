@@ -8,7 +8,7 @@ const path = require("path");
 const crypto = require("crypto");
 const admin = require("firebase-admin");
 const {createFirestoreCatalogPhotoQueueStore} = require("../catalog_photo_queue_store_v1");
-const {eligibleForQueue} = require("../catalog_photo_queue_v1");
+const {eligibleForQueue, queueId} = require("../catalog_photo_queue_v1");
 const manifest = require("../catalog_photo_pricing_manifest_v1.json");
 const {PROJECT_ID, validateBatchActivation} = require("../catalog_photo_batch_activation_command_v1");
 
@@ -51,7 +51,9 @@ async function revalidate(selection, {allowFreshExisting = false, allowTerminalE
     if (!ready(item) || (item.catalogPhoto?.state === "APPROVED" && !(allowTerminalExisting && terminalExisting)) || !validPath(item.uid,item.storagePath)) fail("BATCH_CANARY_ITEM_NOT_ELIGIBLE");
     const source=await stableSource(item.storagePath);
     if (source.generation!==String(row.storageGeneration||"") || source.sourceSha256!==row.sourceSha256) fail("BATCH_CANARY_SOURCE_REVALIDATION_FAILED");
-    const eligible=eligibleForQueue({item,sourceSha256:source.sourceSha256}); if (!eligible.ok || eligible.queueId!==row.queueId) fail("BATCH_CANARY_QUEUE_ID_REVALIDATION_FAILED");
+    const eligible=eligibleForQueue({item,sourceSha256:source.sourceSha256});
+    const expectedQueueId=eligible.ok ? eligible.queueId : (allowTerminalExisting && terminalExisting ? queueId({uid:item.uid,itemId:item.id,sourceStoragePath:item.storagePath,sourceSha256:source.sourceSha256}) : null);
+    if (expectedQueueId!==row.queueId) fail("BATCH_CANARY_QUEUE_ID_REVALIDATION_FAILED");
     if (queue.exists) { const q=queue.data()||{}; const fresh=q.state==="PENDING" && !q.dispatchIntent && Number(q.generationCalls||0)===0 && Number(q.validationCalls||0)===0; if (!(allowTerminalExisting && terminalExisting) && (!allowFreshExisting || !fresh)) fail("BATCH_CANARY_QUEUE_ALREADY_EXISTS"); }
     rows.push({item,...source,queueId:row.queueId,family:row.canonicalFamily||"unspecified",state:queue.exists ? String(queue.data()?.state||"") : null});
   }
