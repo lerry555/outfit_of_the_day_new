@@ -156,6 +156,11 @@ function createCatalogPhotoQueueWorker({db, queueStore, sourceReader, candidateR
 
   async function processClaim(queueId, leaseToken) {
     let queue = await queueStore.get(queueId);
+    // A just-generated candidate is already in memory. Reuse it for this
+    // invocation's validation instead of downloading the same object again.
+    // After a crash this remains null and the persisted candidate is read
+    // normally, preserving recovery semantics and lineage.
+    let inMemoryCandidate = null;
     if (!queue || queue.leaseToken !== leaseToken) return {kind: "WORKER_LEASE_LOST"};
     try {
       const source = await sourceReader.read(queue.sourceStoragePath);
@@ -182,8 +187,9 @@ function createCatalogPhotoQueueWorker({db, queueStore, sourceReader, candidateR
         } catch (error) {
           return finalize(queue, leaseToken, "AMBIGUOUS", {reason: `CANDIDATE_PERSISTENCE:${error.message}`, usageMetadata: usageOf(generated), responseDiagnostics: diagnosticsOf(generated)});
         }
-        candidate = {...candidate, sha256: sha256(generated.bytes), bytes: generated.bytes, contentType: generated.contentType || "image/jpeg"};
-        const {bytes: candidateBytes, ...candidateRecord} = candidate;
+        candidate = {...candidate, sha256: sha256(generated.bytes), contentType: generated.contentType || "image/jpeg"};
+        inMemoryCandidate = generated.bytes;
+        const candidateRecord = candidate;
         const recorded = await queueStore.recordGenerationResult({queueId, leaseToken, candidate: candidateRecord, usageMetadata: usageOf(generated), responseDiagnostics: diagnosticsOf(generated)});
         if (recorded.kind !== "GENERATION_RESULT_RECORDED") return recorded;
         queue = await queueStore.get(queueId);
@@ -194,7 +200,7 @@ function createCatalogPhotoQueueWorker({db, queueStore, sourceReader, candidateR
       if (validationIntent.kind !== "DISPATCH_INTENT_RECORDED") return validationIntent;
       let validation;
       try {
-        const candidateBytes = await candidateReader.read(queue.candidate.storagePath);
+        const candidateBytes = inMemoryCandidate ? {bytes: inMemoryCandidate, contentType: queue.candidate.contentType} : await candidateReader.read(queue.candidate.storagePath);
         const dispatched = await withLeaseHeartbeat({queueId, leaseToken, phase: "VALIDATION", invoke: () => validator.validate({job: queue, source, candidate: {...queue.candidate, bytes: candidateBytes.bytes, contentType: candidateBytes.contentType || queue.candidate.contentType || "image/jpeg"}, maxCalls: 1, retry: false})});
         if (!dispatched.ok) return finalize(queue, leaseToken, "AMBIGUOUS", {reason: dispatched.reason});
         validation = dispatched.value;

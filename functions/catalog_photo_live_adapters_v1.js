@@ -53,7 +53,11 @@ function strictBase64ToBuffer(value, diagnostics) {
     throw new CatalogProviderResponseError("CATALOG_AI_IMAGE_BASE64_INVALID", diagnostics);
   }
   const bytes = Buffer.from(value, "base64");
-  if (!bytes.length || bytes.toString("base64") !== value) {
+  // The strict alphabet, padding and multiple-of-four checks above establish
+  // canonical Base64 before decoding. Avoid re-encoding a full 1K image only
+  // to compare it: that transient second string was a needless peak-memory
+  // copy in the worker.
+  if (!bytes.length) {
     throw new CatalogProviderResponseError("CATALOG_AI_IMAGE_BASE64_INVALID", diagnostics);
   }
   return bytes;
@@ -202,6 +206,15 @@ function createFirebaseStorageCatalogAdapter({bucket}) {
 }
 
 function createNoRetryGeminiTransport({fetchImpl = fetch, getApiKey, providerReady = false, timeoutMs = 90000}) {
+  async function jsonBody(response) {
+    // Native fetch parses directly from the body stream. The text fallback is
+    // retained only for small test doubles and avoids changing the transport
+    // contract; it is not used by production Response instances.
+    if (typeof response?.json === "function") {
+      try { return await response.json(); } catch (_) { return null; }
+    }
+    try { return JSON.parse(await response.text()); } catch (_) { return null; }
+  }
   async function post(payload) {
     if (providerReady !== true) throw new Error("CATALOG_AI_PROVIDER_NOT_RELEASED");
     const key = getApiKey(); // never called while blocked
@@ -210,16 +223,13 @@ function createNoRetryGeminiTransport({fetchImpl = fetch, getApiKey, providerRea
     try {
       response = await fetchImpl("https://generativelanguage.googleapis.com/v1beta/interactions", {method: "POST", signal, headers: {"Content-Type": "application/json", "x-goog-api-key": key, "Api-Revision": "2026-05-20"}, body: JSON.stringify(payload)});
     } catch (e) { throw new Error(`CATALOG_AI_TRANSPORT_AMBIGUOUS:${e?.name || "network"}`); }
-    const raw = await response.text();
+    const parsed = await jsonBody(response);
     if (!response.ok) {
-      let errorBody = null;
-      try { errorBody = JSON.parse(raw); } catch (_) {}
-      const diagnostics = safeResponseDiagnostics(errorBody, {httpStatus: response.status});
+      const diagnostics = safeResponseDiagnostics(parsed, {httpStatus: response.status});
       diagnostics.parserReason = "HTTP_NON_SUCCESS";
       throw new CatalogProviderResponseError(`CATALOG_AI_HTTP_${response.status}`, diagnostics);
     }
-    let parsed;
-    try { parsed = JSON.parse(raw); } catch (_) { throw new CatalogProviderResponseError("CATALOG_AI_RESPONSE_JSON_INVALID", {httpStatus: response.status, parserReason: "RESPONSE_JSON_INVALID"}); }
+    if (!parsed || typeof parsed !== "object") throw new CatalogProviderResponseError("CATALOG_AI_RESPONSE_JSON_INVALID", {httpStatus: response.status, parserReason: "RESPONSE_JSON_INVALID"});
     Object.defineProperty(parsed, "__catalogTransportMeta", {value: {httpStatus: response.status}, enumerable: false});
     return parsed;
   }

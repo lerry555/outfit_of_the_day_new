@@ -4,8 +4,8 @@
   "currency": "EUR",
   "generationModel": "gemini-nano-banana-2.1",
   "validationModel": "gemini-4-carbon",
-  "verifiedAt": "2026-11-14T15:00:00+01:00",
-  "expiresAt": "2026-11-15T15:00:00+01:00",
+  "verifiedAt": "2026-11-14T18:25:00+01:00",
+  "expiresAt": "2026-11-15T18:25:00+01:00",
   "serviceTier": "standard",
   "sources": {
     "geminiPricing": "https://ai.google.dev/gemini-api/docs/pricing",
@@ -13,7 +13,7 @@
     "models": "https://ai.google.dev/gemini-api/docs/models",
     "usdEur": "https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html"
   },
-  "exchangeRate": {"base":"EUR","quote":"USD","eurToUsd":1.1052,"usdToEur":0.904813609,"observedDate":"2026-11-13","expiresAt":"2026-11-15T15:00:00+01:00"},
+  "exchangeRate": {"base":"EUR","quote":"USD","eurToUsd":1.1052,"usdToEur":0.904813609,"observedDate":"2026-11-13","expiresAt":"2026-11-15T18:25:00+01:00"},
   "pricingUsdPerMillionTokens": {
     "generationInputTextImageVideo":1.5,
     "generationOutputTextAndThinking":7.5,

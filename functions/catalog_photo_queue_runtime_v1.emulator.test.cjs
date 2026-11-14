@@ -19,7 +19,12 @@ function makeItem(uid, id, mode = "PASS") {
   const storagePath = `wardrobe/${uid}/${id}.jpg`;
   const data = {id, uid, storagePath, canonicalFamily: "sweatshirt", processing: {cutout: "done", product: "done"}, e2eMode: mode};
   items.set(key(uid, id), data);
-  sources.set(storagePath, Buffer.from(`source:${uid}:${id}`));
+  // Deliberately large, deterministic emulator-only fixtures exercise the
+  // runtime's Buffer lifetime under the production concurrency limit of two.
+  // They are not image data sent to any real provider.
+  sources.set(storagePath, mode === "LARGE_LONG_PROVIDER"
+    ? Buffer.alloc(20 * 1024 * 1024, id.charCodeAt(0) || 65)
+    : Buffer.from(`source:${uid}:${id}`));
   return data;
 }
 async function clearCollection(name) {
@@ -42,7 +47,7 @@ function dependencies(configOverride = null) {
     logger: {info() {}},
   });
   const candidateWriter = {async write({job, bytes}) { const storagePath = `wardrobe_ai_candidates/${job.uid}/${job.itemId}/${job.queueId}.jpg`; sources.set(storagePath, bytes); return {id: job.queueId.slice(0, 12), storagePath, downloadUrl: `https://example.invalid/${job.queueId}`}; }};
-  const generator = {async generate({job}) { calls.generation++; const mode = items.get(key(job.uid, job.itemId)).e2eMode; if (mode === "LONG_PROVIDER") await new Promise(resolve => setTimeout(resolve, 1250)); if (mode === "GENERATION_TIMEOUT") throw new Error("GENERATION_TIMEOUT"); if (mode === "SECRET_UNAVAILABLE") throw new Error("gemini_secret_unavailable"); if (mode === "IMAGE_OUTPUT_MISSING") { const error=new Error("CATALOG_AI_IMAGE_OUTPUT_MISSING"); error.diagnostics={httpStatus:200,providerInteractionIdPresent:true,imageBlockCount:0,textBlockCount:1,imageMimeTypePresent:false,imageReferencePresent:false,usageMetadataPresent:false,parserReason:"IMAGE_BLOCK_MISSING"}; throw error; } return {bytes: Buffer.from(`candidate:${job.uid}:${job.itemId}`), contentType: "image/jpeg", usageMetadata: {inputTokens: 10}}; }};
+  const generator = {async generate({job, source}) { calls.generation++; const mode = items.get(key(job.uid, job.itemId)).e2eMode; if (mode === "LONG_PROVIDER" || mode === "LARGE_LONG_PROVIDER") await new Promise(resolve => setTimeout(resolve, 1250)); if (mode === "GENERATION_TIMEOUT") throw new Error("GENERATION_TIMEOUT"); if (mode === "SECRET_UNAVAILABLE") throw new Error("gemini_secret_unavailable"); if (mode === "IMAGE_OUTPUT_MISSING") { const error=new Error("CATALOG_AI_IMAGE_OUTPUT_MISSING"); error.diagnostics={httpStatus:200,providerInteractionIdPresent:true,imageBlockCount:0,textBlockCount:1,imageMimeTypePresent:false,imageReferencePresent:false,usageMetadataPresent:false,parserReason:"IMAGE_BLOCK_MISSING"}; throw error; } return {bytes: mode === "LARGE_LONG_PROVIDER" ? Buffer.from(source.bytes) : Buffer.from(`candidate:${job.uid}:${job.itemId}`), contentType: "image/jpeg", usageMetadata: {inputTokens: 10}}; }};
   const validator = {async validate({job}) { calls.validation++; const mode = items.get(key(job.uid, job.itemId)).e2eMode; if (mode === "LONG_PROVIDER") await new Promise(resolve => setTimeout(resolve, 1250)); if (mode === "VALIDATION_TIMEOUT") throw new Error("VALIDATION_TIMEOUT"); if (mode === "REJECT") return {practicalRecognizabilityVerdict: "REJECT", catalogQualityVerdict: "FAIL", overallVerdict: "FAIL", usageMetadata: {outputTokens: 4}}; if (mode === "REJECT_DIAGNOSTIC") return {practicalRecognizabilityVerdict: "REJECT", catalogQualityVerdict: "FAIL", overallVerdict: "FAIL", usageMetadata: {outputTokens: 4}, diagnostics: {httpStatus:200,responseStatus:"completed",responseParserBranch:"MODEL_OUTPUT_TEXT",validationDisposition:"EXPLICIT_REJECT",normalizedVerdict:{practicalRecognizabilityVerdict:"REJECT",catalogQualityVerdict:"FAIL",overallVerdict:"FAIL"},rejectionReasonCodes:["IDENTITY_REJECT"],qualityFlags:{background:"PASS"},usageMetadataPresent:true}, validationOutcome:{practicalRecognizabilityVerdict:"REJECT",catalogQualityVerdict:"FAIL",overallVerdict:"FAIL",disposition:"EXPLICIT_REJECT",rejectionReasonCodes:["IDENTITY_REJECT"]}}; if (mode === "INVALID") throw new Error("VALIDATION_RESPONSE_INVALID"); return {practicalRecognizabilityVerdict: "ACCEPT", catalogQualityVerdict: "PASS", overallVerdict: "PASS", usageMetadata: {outputTokens: 4}}; }};
   const worker = createCatalogPhotoQueueWorker({db, queueStore, sourceReader, candidateWriter, generator, validator, configProvider, estimateEur: .01, leaseMs: 1000, clock: () => currentNow, logger: {error() {}}});
   return {queueStore, issuer, worker};
@@ -151,6 +156,50 @@ test("long generation and validation renew the fenced lease without a second dis
   assert.equal(calls.validation, 1);
   assert.ok(queue.audit.filter(entry => entry.event === "LEASE_RENEWED").length >= 2,
     "both provider phases renew the original fenced lease");
+});
+
+test("two large slow jobs stay fenced and complete under concurrency two", async () => {
+  const {issuer, worker} = dependencies();
+  const before = process.memoryUsage().external;
+  const first = makeItem("memory", "large-one", "LARGE_LONG_PROVIDER");
+  const second = makeItem("memory", "large-two", "LARGE_LONG_PROVIDER");
+  await Promise.all([issue(issuer, first), issue(issuer, second)]);
+  const result = await worker.runOnce();
+  assert.equal(result.processed, 2);
+  assert.equal(calls.generation, 2);
+  assert.equal(calls.validation, 2);
+  const queues = await db.collection("catalogPhotoQueue").get();
+  assert.equal(queues.docs.filter(doc => doc.data().state === "APPROVED").length, 2);
+  assert.ok(queues.docs.every(doc => doc.data().audit.some(entry => entry.event === "LEASE_RENEWED")), "large slow jobs retain their fencing lease");
+  // Fixture lifetime is bounded to two 20 MiB sources and two candidates; the
+  // assertion catches accidental unbounded copying without pretending to be a
+  // production RSS measurement.
+  const externalDelta = process.memoryUsage().external - before;
+  console.log(JSON.stringify({kind: "QUEUE_MEMORY_STRESS", fixtureBytesPerJob: 20 * 1024 * 1024, concurrentJobs: 2, externalDeltaBytes: externalDelta}));
+  assert.ok(externalDelta < 180 * 1024 * 1024);
+});
+
+test("a newly written candidate is validated from the same bounded buffer", async () => {
+  const {issuer, worker} = dependencies();
+  const item = makeItem("memory", "reuse-candidate");
+  await issue(issuer, item);
+  const originalRead = sources.get(item.storagePath);
+  let candidateReads = 0;
+  // The persisted candidate is deliberately unavailable to prove the worker
+  // does not download a duplicate during the same generation invocation.
+  const originalGet = sources.get.bind(sources);
+  sources.get = path => {
+    if (String(path).startsWith("wardrobe_ai_candidates/")) candidateReads++;
+    return originalGet(path);
+  };
+  try {
+    await worker.runOnce();
+  } finally {
+    sources.get = originalGet;
+  }
+  assert.ok(originalRead.length > 0);
+  assert.equal(candidateReads, 0);
+  assert.equal(calls.generation, 1); assert.equal(calls.validation, 1);
 });
 
 test("a known pre-dispatch secret failure releases reservation without false provider spend or retry", async () => {

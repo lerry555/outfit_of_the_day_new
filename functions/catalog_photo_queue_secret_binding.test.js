@@ -19,7 +19,7 @@ test("Gemini secret contract is exact and resolver never exposes its value", () 
 
 test("only the scheduled catalog worker declares the Gemini secret binding", () => {
   assert.match(source, /const \{GEMINI_API_KEY_SECRET, resolveGeminiSecret\} = require\("\.\/clothing_vision\/gemini_secret_binding"\);/);
-  assert.match(source, /catalogPhotoQueueWorker = functions\.region\("us-central1"\)\.runWith\(\{\s*timeoutSeconds: 540,\s*secrets: \[GEMINI_API_KEY_SECRET\],\s*\}\)\.pubsub\.schedule/s);
+  assert.match(source, /catalogPhotoQueueWorker = functions\.region\("us-central1"\)\.runWith\(\{\s*timeoutSeconds: 540,[\s\S]*?memory: "512MB",\s*secrets: \[GEMINI_API_KEY_SECRET\],\s*\}\)\.pubsub\.schedule/s);
   assert.doesNotMatch(source, /catalogPhotoOnWardrobeCreate = functions\.region\("us-central1"\)\.runWith\(\{secrets: \[GEMINI_API_KEY_SECRET\]/);
   assert.doesNotMatch(source, /catalogPhotoQueueOnWardrobeProcessingReady = functions\.region\("us-central1"\)\.runWith\(\{secrets: \[GEMINI_API_KEY_SECRET\]/);
 });
