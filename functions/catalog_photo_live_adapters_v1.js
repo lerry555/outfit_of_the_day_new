@@ -7,6 +7,97 @@ const sharp = require("sharp");
 const {FieldValue}=require("firebase-admin/firestore");
 const {assertSafeReplay} = require("./catalog_photo_runtime_v1");
 
+const ALLOWED_IMAGE_MIME_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
+
+class CatalogProviderResponseError extends Error {
+  constructor(message, diagnostics) {
+    super(message);
+    this.name = "CatalogProviderResponseError";
+    // This is deliberately structural only: it must remain safe to persist in
+    // the job audit and never contains raw provider output or image data.
+    this.diagnostics = diagnostics || null;
+  }
+}
+
+function usageMetadataOf(response) {
+  return response?.usage_metadata || response?.usageMetadata || response?.usage || null;
+}
+
+function modelOutputBlocks(response) {
+  const steps = Array.isArray(response?.steps) ? response.steps : [];
+  return steps.flatMap(step => step?.type === "model_output" && Array.isArray(step.content) ? step.content : []);
+}
+
+function safeResponseDiagnostics(response, transportMeta = null) {
+  const blocks = modelOutputBlocks(response);
+  const images = blocks.filter(block => block?.type === "image");
+  const texts = blocks.filter(block => block?.type === "text");
+  const direct = response?.output_image && typeof response.output_image === "object" ? response.output_image : null;
+  return {
+    httpStatus: Number.isInteger(transportMeta?.httpStatus) ? transportMeta.httpStatus : null,
+    providerInteractionIdPresent: typeof (response?.id || response?.interaction_id) === "string",
+    responseStatus: typeof (response?.status || response?.state) === "string" ? (response.status || response.state) : null,
+    outputImagePresent: !!direct,
+    outputImageDataPresent: typeof direct?.data === "string" && direct.data.length > 0,
+    modelOutputBlockCount: blocks.length,
+    imageBlockCount: images.length,
+    textBlockCount: texts.length,
+    imageMimeTypePresent: !!(direct?.mime_type || direct?.mimeType || images.some(block => block?.mime_type || block?.mimeType)),
+    imageReferencePresent: !!(direct?.uri || direct?.image_uri || direct?.file_uri || images.some(block => block?.uri || block?.image_uri || block?.file_uri)),
+    usageMetadataPresent: !!usageMetadataOf(response),
+  };
+}
+
+function strictBase64ToBuffer(value, diagnostics) {
+  if (typeof value !== "string" || !value.length || value.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(value)) {
+    throw new CatalogProviderResponseError("CATALOG_AI_IMAGE_BASE64_INVALID", diagnostics);
+  }
+  const bytes = Buffer.from(value, "base64");
+  if (!bytes.length || bytes.toString("base64") !== value) {
+    throw new CatalogProviderResponseError("CATALOG_AI_IMAGE_BASE64_INVALID", diagnostics);
+  }
+  return bytes;
+}
+
+async function parseGeneratedImage(response) {
+  const diagnostics = safeResponseDiagnostics(response, response?.__catalogTransportMeta || null);
+  const direct = response?.output_image;
+  // `output_image` is documented as the final image convenience property.
+  // A REST response can instead require the documented model-output steps
+  // traversal, particularly when the result contains interleaved content.
+  const blocks = [direct, ...modelOutputBlocks(response).filter(block => block?.type === "image")];
+  const block = blocks.find(value => typeof value?.data === "string" && value.data.length > 0);
+  if (!block) {
+    diagnostics.parserReason = diagnostics.imageReferencePresent ? "IMAGE_REFERENCE_UNSUPPORTED" : "IMAGE_BLOCK_MISSING";
+    throw new CatalogProviderResponseError("CATALOG_AI_IMAGE_OUTPUT_MISSING", diagnostics);
+  }
+  const bytes = strictBase64ToBuffer(block.data, diagnostics);
+  let metadata;
+  try {
+    metadata = await sharp(bytes).metadata();
+  } catch (_) {
+    diagnostics.parserReason = "IMAGE_DECODE_FAILED";
+    throw new CatalogProviderResponseError("CATALOG_AI_IMAGE_MALFORMED", diagnostics);
+  }
+  const actualMimeType = metadata.format === "jpeg" ? "image/jpeg" : metadata.format === "png" ? "image/png" : metadata.format === "webp" ? "image/webp" : null;
+  const declaredMimeType = block.mime_type || block.mimeType || null;
+  // The response format is a request, not an integrity assertion.  The image
+  // bytes are authoritative when the provider omits MIME metadata; when it
+  // does declare MIME it must agree with the decoded image.
+  if (!actualMimeType || (declaredMimeType && (!ALLOWED_IMAGE_MIME_TYPES.has(declaredMimeType) || declaredMimeType !== actualMimeType)) || !metadata.width || !metadata.height) {
+    diagnostics.parserReason = "IMAGE_MIME_OR_METADATA_INVALID";
+    throw new CatalogProviderResponseError("CATALOG_AI_IMAGE_MALFORMED", diagnostics);
+  }
+  diagnostics.parserReason = "IMAGE_EXTRACTED";
+  return {bytes, contentType: actualMimeType, usageMetadata: usageMetadataOf(response), diagnostics};
+}
+
+function outputTextOf(response) {
+  if (typeof response?.output_text === "string") return response.output_text;
+  const text = modelOutputBlocks(response).find(block => block?.type === "text" && typeof block.text === "string")?.text;
+  return typeof text === "string" ? text : null;
+}
+
 function createFirestoreCatalogJobStore({db, admin}) {
   const jobs = db.collection("catalogPhotoJobs");
   return {
@@ -64,8 +155,17 @@ function createNoRetryGeminiTransport({fetchImpl = fetch, getApiKey, providerRea
       response = await fetchImpl("https://generativelanguage.googleapis.com/v1beta/interactions", {method: "POST", signal, headers: {"Content-Type": "application/json", "x-goog-api-key": key, "Api-Revision": "2026-05-20"}, body: JSON.stringify(payload)});
     } catch (e) { throw new Error(`CATALOG_AI_TRANSPORT_AMBIGUOUS:${e?.name || "network"}`); }
     const raw = await response.text();
-    if (!response.ok) throw new Error(`CATALOG_AI_HTTP_${response.status}`);
-    try { return JSON.parse(raw); } catch (_) { throw new Error("CATALOG_AI_RESPONSE_JSON_INVALID"); }
+    if (!response.ok) {
+      let errorBody = null;
+      try { errorBody = JSON.parse(raw); } catch (_) {}
+      const diagnostics = safeResponseDiagnostics(errorBody, {httpStatus: response.status});
+      diagnostics.parserReason = "HTTP_NON_SUCCESS";
+      throw new CatalogProviderResponseError(`CATALOG_AI_HTTP_${response.status}`, diagnostics);
+    }
+    let parsed;
+    try { parsed = JSON.parse(raw); } catch (_) { throw new CatalogProviderResponseError("CATALOG_AI_RESPONSE_JSON_INVALID", {httpStatus: response.status, parserReason: "RESPONSE_JSON_INVALID"}); }
+    Object.defineProperty(parsed, "__catalogTransportMeta", {value: {httpStatus: response.status}, enumerable: false});
+    return parsed;
   }
   return {post};
 }
@@ -90,16 +190,15 @@ function createGeminiAdapters({transport, generationPrompt, validationPrompt, va
   return {
     generator: {async generate({job, source}) {
       const response = await transport.post(buildGenerationPayload({model: job.generationModel, prompt: generationPrompt(job), source, imageSize: job.imageSize, thinkingLevel: job.generationThinkingLevel}), {job});
-      const data = response?.output_image?.data;
-      if (typeof data !== "string" || !data) throw new Error("CATALOG_AI_IMAGE_OUTPUT_MISSING");
-      return {bytes: Buffer.from(data, "base64"), contentType: "image/jpeg", raw: response};
+      return parseGeneratedImage(response);
     }},
     validator: {async validate({job, source, candidate}) {
       const response = await transport.post(buildValidationPayload({model: job.validationModel, prompt: validationPrompt(job), schema: validationSchema, source, candidate}), {job});
-      if (typeof response?.output_text !== "string") throw new Error("CATALOG_AI_VALIDATION_OUTPUT_MISSING");
-      return normalizeAndEvaluate({rawResponse: response, text: response.output_text, job});
+      const text = outputTextOf(response);
+      if (typeof text !== "string") throw new CatalogProviderResponseError("CATALOG_AI_VALIDATION_OUTPUT_MISSING", safeResponseDiagnostics(response, response?.__catalogTransportMeta || null));
+      return {...normalizeAndEvaluate({rawResponse: response, text, job}), usageMetadata: usageMetadataOf(response), diagnostics: safeResponseDiagnostics(response, response?.__catalogTransportMeta || null)};
     }},
   };
 }
 
-module.exports = {createFirestoreCatalogJobStore, createFirebaseStorageCatalogAdapter, createNoRetryGeminiTransport, buildGenerationPayload, buildValidationPayload, createGeminiAdapters};
+module.exports = {CatalogProviderResponseError, safeResponseDiagnostics, parseGeneratedImage, outputTextOf, usageMetadataOf, createFirestoreCatalogJobStore, createFirebaseStorageCatalogAdapter, createNoRetryGeminiTransport, buildGenerationPayload, buildValidationPayload, createGeminiAdapters};

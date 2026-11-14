@@ -42,7 +42,7 @@ function dependencies(configOverride = null) {
     logger: {info() {}},
   });
   const candidateWriter = {async write({job, bytes}) { const storagePath = `wardrobe_ai_candidates/${job.uid}/${job.itemId}/${job.queueId}.jpg`; sources.set(storagePath, bytes); return {id: job.queueId.slice(0, 12), storagePath, downloadUrl: `https://example.invalid/${job.queueId}`}; }};
-  const generator = {async generate({job}) { calls.generation++; const mode = items.get(key(job.uid, job.itemId)).e2eMode; if (mode === "GENERATION_TIMEOUT") throw new Error("GENERATION_TIMEOUT"); if (mode === "SECRET_UNAVAILABLE") throw new Error("gemini_secret_unavailable"); return {bytes: Buffer.from(`candidate:${job.uid}:${job.itemId}`), contentType: "image/jpeg", usageMetadata: {inputTokens: 10}}; }};
+  const generator = {async generate({job}) { calls.generation++; const mode = items.get(key(job.uid, job.itemId)).e2eMode; if (mode === "GENERATION_TIMEOUT") throw new Error("GENERATION_TIMEOUT"); if (mode === "SECRET_UNAVAILABLE") throw new Error("gemini_secret_unavailable"); if (mode === "IMAGE_OUTPUT_MISSING") { const error=new Error("CATALOG_AI_IMAGE_OUTPUT_MISSING"); error.diagnostics={httpStatus:200,providerInteractionIdPresent:true,imageBlockCount:0,textBlockCount:1,imageMimeTypePresent:false,imageReferencePresent:false,usageMetadataPresent:false,parserReason:"IMAGE_BLOCK_MISSING"}; throw error; } return {bytes: Buffer.from(`candidate:${job.uid}:${job.itemId}`), contentType: "image/jpeg", usageMetadata: {inputTokens: 10}}; }};
   const validator = {async validate({job}) { calls.validation++; const mode = items.get(key(job.uid, job.itemId)).e2eMode; if (mode === "VALIDATION_TIMEOUT") throw new Error("VALIDATION_TIMEOUT"); if (mode === "REJECT") return {practicalRecognizabilityVerdict: "REJECT", catalogQualityVerdict: "FAIL", overallVerdict: "FAIL", usageMetadata: {outputTokens: 4}}; if (mode === "INVALID") throw new Error("VALIDATION_RESPONSE_INVALID"); return {practicalRecognizabilityVerdict: "ACCEPT", catalogQualityVerdict: "PASS", overallVerdict: "PASS", usageMetadata: {outputTokens: 4}}; }};
   const worker = createCatalogPhotoQueueWorker({db, queueStore, sourceReader, candidateWriter, generator, validator, configProvider, estimateEur: .01, leaseMs: 1000, clock: () => currentNow, logger: {error() {}}});
   return {queueStore, issuer, worker};
@@ -164,6 +164,19 @@ test("a known pre-dispatch secret failure releases reservation without false pro
   assert.equal(budget.data().committedEstimatedEur, 0);
   await worker.runOnce();
   assert.equal(calls.generation, 1, "terminal pre-dispatch failure is never retried");
+});
+
+test("post-dispatch missing image is terminal and stores only structural diagnostics", async () => {
+  const {issuer, worker} = dependencies();
+  const item = makeItem("safe", "missing-image", "IMAGE_OUTPUT_MISSING");
+  await issue(issuer, item);
+  await worker.runOnce();
+  const queue = (await db.collection("catalogPhotoQueue").get()).docs[0].data();
+  assert.equal(queue.state, "FALLBACK");
+  assert.equal(queue.generationCalls, 1); assert.equal(queue.validationCalls, 0);
+  assert.equal(queue.reason, "CATALOG_AI_IMAGE_OUTPUT_MISSING");
+  assert.deepEqual(queue.responseDiagnostics, {httpStatus:200,providerInteractionIdPresent:true,imageBlockCount:0,textBlockCount:1,imageMimeTypePresent:false,imageReferencePresent:false,usageMetadataPresent:false,parserReason:"IMAGE_BLOCK_MISSING"});
+  assert.equal(JSON.stringify(queue.responseDiagnostics).includes("candidate:"), false);
 });
 
 test("OFF and DRY_RUN modes never dispatch either provider", async () => {

@@ -110,12 +110,16 @@ function usageOf(value) {
   return value?.usageMetadata || value?.usage || null;
 }
 
+function diagnosticsOf(value) {
+  return value?.diagnostics || value?.responseDiagnostics || null;
+}
+
 function createCatalogPhotoQueueWorker({db, queueStore, sourceReader, candidateReader = sourceReader, candidateWriter, generator, validator, configProvider, estimateEur, logger = console, leaseMs = 120000, clock = () => Date.now()}) {
   for (const value of [db, queueStore, sourceReader, candidateWriter, generator, validator, configProvider]) if (!value) throw new Error("CATALOG_QUEUE_WORKER_DEPENDENCY_MISSING");
   if (!Number.isFinite(estimateEur) || estimateEur <= 0) throw new Error("CATALOG_QUEUE_ESTIMATE_INVALID");
 
   async function finalize(queue, leaseToken, state, details = {}) {
-    return queueStore.finalize({queueId: queue.queueId, leaseToken, state, usageMetadata: details.usageMetadata || null, observedEur: details.observedEur, reason: details.reason || null});
+    return queueStore.finalize({queueId: queue.queueId, leaseToken, state, usageMetadata: details.usageMetadata || null, responseDiagnostics: details.responseDiagnostics || null, observedEur: details.observedEur, reason: details.reason || null});
   }
 
   async function processClaim(queueId, leaseToken) {
@@ -135,18 +139,18 @@ function createCatalogPhotoQueueWorker({db, queueStore, sourceReader, candidateR
           if (establishedPreDispatchError(error)) {
             return queueStore.finalizePreDispatchFailure({queueId, leaseToken, reason: error.message});
           }
-          return finalize(queue, leaseToken, ambiguousTransportError(error) ? "AMBIGUOUS" : "FALLBACK", {reason: error.message});
+          return finalize(queue, leaseToken, ambiguousTransportError(error) ? "AMBIGUOUS" : "FALLBACK", {reason: error.message, responseDiagnostics: diagnosticsOf(error)});
         }
-        if (!generated?.bytes || !Buffer.isBuffer(generated.bytes) || !generated.bytes.length) return finalize(queue, leaseToken, "FALLBACK", {reason: "GENERATION_OUTPUT_INVALID", usageMetadata: usageOf(generated)});
+        if (!generated?.bytes || !Buffer.isBuffer(generated.bytes) || !generated.bytes.length) return finalize(queue, leaseToken, "FALLBACK", {reason: "GENERATION_OUTPUT_INVALID", usageMetadata: usageOf(generated), responseDiagnostics: diagnosticsOf(generated)});
         let candidate;
         try {
           candidate = await candidateWriter.write({job: queue, bytes: generated.bytes, contentType: generated.contentType || "image/jpeg"});
         } catch (error) {
-          return finalize(queue, leaseToken, "AMBIGUOUS", {reason: `CANDIDATE_PERSISTENCE:${error.message}`, usageMetadata: usageOf(generated)});
+          return finalize(queue, leaseToken, "AMBIGUOUS", {reason: `CANDIDATE_PERSISTENCE:${error.message}`, usageMetadata: usageOf(generated), responseDiagnostics: diagnosticsOf(generated)});
         }
         candidate = {...candidate, sha256: sha256(generated.bytes), bytes: generated.bytes, contentType: generated.contentType || "image/jpeg"};
         const {bytes: candidateBytes, ...candidateRecord} = candidate;
-        const recorded = await queueStore.recordGenerationResult({queueId, leaseToken, candidate: candidateRecord, usageMetadata: usageOf(generated)});
+        const recorded = await queueStore.recordGenerationResult({queueId, leaseToken, candidate: candidateRecord, usageMetadata: usageOf(generated), responseDiagnostics: diagnosticsOf(generated)});
         if (recorded.kind !== "GENERATION_RESULT_RECORDED") return recorded;
         queue = await queueStore.get(queueId);
       }
@@ -159,7 +163,7 @@ function createCatalogPhotoQueueWorker({db, queueStore, sourceReader, candidateR
         const candidateBytes = await candidateReader.read(queue.candidate.storagePath);
         validation = await validator.validate({job: queue, source, candidate: {...queue.candidate, bytes: candidateBytes.bytes, contentType: candidateBytes.contentType || queue.candidate.contentType || "image/jpeg"}, maxCalls: 1, retry: false});
       } catch (error) {
-        return finalize(queue, leaseToken, ambiguousTransportError(error) ? "AMBIGUOUS" : "FALLBACK", {reason: error.message});
+        return finalize(queue, leaseToken, ambiguousTransportError(error) ? "AMBIGUOUS" : "FALLBACK", {reason: error.message, responseDiagnostics: diagnosticsOf(error)});
       }
       const combinedUsage = {generation: queue.generationUsageMetadata || null, validation: usageOf(validation)};
       if (!isPublishable(validation)) return finalize(queue, leaseToken, "FALLBACK", {reason: "VALIDATION_NOT_ACCEPT_PASS", usageMetadata: combinedUsage});

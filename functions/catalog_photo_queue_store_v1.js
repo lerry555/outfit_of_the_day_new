@@ -142,7 +142,7 @@ function createFirestoreCatalogPhotoQueueStore({db, clock = () => Date.now()}) {
 
     // Written after a known successful generation response and candidate save.
     // generationCalls remains 1 so a subsequent worker can only validate.
-    async recordGenerationResult({queueId, leaseToken, candidate, usageMetadata = null}) {
+    async recordGenerationResult({queueId, leaseToken, candidate, usageMetadata = null, responseDiagnostics = null}) {
       return db.runTransaction(async tx => {
         const ref = queues.doc(queueId), snapshot = await tx.get(ref);
         if (!snapshot.exists) return {kind: "QUEUE_NOT_FOUND"};
@@ -150,6 +150,7 @@ function createFirestoreCatalogPhotoQueueStore({db, clock = () => Date.now()}) {
         if (queue.state !== "DISPATCH_INTENT_RECORDED" || queue.dispatchPhase !== "GENERATION" || queue.leaseToken !== leaseToken) return {kind: "GENERATION_RESULT_BLOCKED", state: queue.state};
         tx.update(ref, {
           state: "CLAIMED_NOT_DISPATCHED", candidate, generationUsageMetadata: usageMetadata,
+          generationResponseDiagnostics: responseDiagnostics,
           dispatchPhase: null, audit: audit(queue, "GENERATION_RESULT_RECORDED"),
         });
         return {kind: "GENERATION_RESULT_RECORDED"};
@@ -169,7 +170,7 @@ function createFirestoreCatalogPhotoQueueStore({db, clock = () => Date.now()}) {
       });
     },
 
-    async finalize({queueId, leaseToken, state, usageMetadata = null, observedEur = null, budgetId = "current", reason = null}) {
+    async finalize({queueId, leaseToken, state, usageMetadata = null, observedEur = null, budgetId = "current", reason = null, responseDiagnostics = null}) {
       if (!TERMINAL.has(state)) throw new Error("QUEUE_TERMINAL_STATE_INVALID");
       return db.runTransaction(async tx => {
         const queueRef = queues.doc(queueId);
@@ -180,7 +181,7 @@ function createFirestoreCatalogPhotoQueueStore({db, clock = () => Date.now()}) {
         if (!ACTIVE.has(queue.state) || queue.leaseToken !== leaseToken) return {kind: "FINALIZE_BLOCKED", state: queue.state};
         const hasObservedCharge = Number.isFinite(observedEur);
         const charge = hasObservedCharge ? observedEur : Number(queue.estimatedEur || 0);
-        tx.update(queueRef, {state, leaseToken: null, leaseExpiresAtMs: null, usageMetadata,
+        tx.update(queueRef, {state, leaseToken: null, leaseExpiresAtMs: null, usageMetadata, responseDiagnostics,
           // Keep provider-observed usage/cost distinct from the conservative
           // application estimate used when the provider does not expose cost.
           observedEur: hasObservedCharge ? observedEur : null, chargedEur: charge,
