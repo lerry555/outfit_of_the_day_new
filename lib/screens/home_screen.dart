@@ -285,7 +285,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   Future<void> _bootstrapHomeWithGps() async {
     _syncWeatherFromSharedCache();
-    await UserLocationService.instance.ensureResolved();
+    await UserLocationService.instance.ensureResolved(requestPermission: false);
     if (!mounted) return;
     final gpsCity = UserLocationService.instance.cityShortLabel;
     final cachedCity = _weatherSnapToday?.cityName.split(',').first.trim();
@@ -471,7 +471,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _loadWeatherOnce() async {
-    await UserLocationService.instance.ensureResolved();
+    await UserLocationService.instance.ensureResolved(requestPermission: false);
     final city = UserLocationService.instance.cityLabel;
     final svc = HourlyWeatherService();
     final now = DateTime.now();
