@@ -117,6 +117,10 @@ module.exports.catalogPhotoQueueOnWardrobeProcessingReady = functions.region("us
 // artificial post-dispatch AMBIGUOUS result.
 module.exports.catalogPhotoQueueWorker = functions.region("us-central1").runWith({
   timeoutSeconds: 540,
+  // A paired generation/validation invocation exceeded the former 256 MiB
+  // ceiling in production.  512 MiB preserves the same bounded runtime while
+  // leaving enough headroom for source/candidate buffers and Firestore SDK.
+  memory: "512MB",
   secrets: [GEMINI_API_KEY_SECRET],
 }).pubsub.schedule("every 1 minutes")
   // The reservation is code-owned and comes from the audited manifest.  It

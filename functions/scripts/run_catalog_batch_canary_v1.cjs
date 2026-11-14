@@ -69,8 +69,12 @@ async function main() {
   if (!Number.isFinite(expiresAtMs)||expiresAtMs<=now) fail("BATCH_CANARY_EFFECTIVE_EXPIRY_INVALID");
   if (!action.length) { const rows=await revalidate(selection,{allowFreshExisting:true}); result("BATCH_CANARY_DRY_RUN",rows); return; }
   if (action[0]==="stop") {
-    const {control,operations,budget}=await safelyStopped(); if (!control.exists) fail("BATCH_CANARY_CONTROL_MISSING");
-    await db.runTransaction(async tx=>{tx.update(control.ref,{dispatchPaused:true,stoppedAt:admin.firestore.FieldValue.serverTimestamp()});tx.update(operations.ref,{enabled:false,killSwitch:true,stoppedAt:admin.firestore.FieldValue.serverTimestamp()});}); result("BATCH_CANARY_STOPPED",selection.selection);return;
+    // Emergency stop must remain possible while an already-dispatched request
+    // holds a lease.  It blocks *new* claims and deliberately leaves those
+    // fenced leases/audit records untouched for normal terminal handling.
+    const [control,operations,budget]=await Promise.all([db.doc("catalogPhotoCanaryControl/current").get(),db.doc("catalogPhotoOperations/global").get(),db.doc("catalogPhotoBudgets/current").get()]);
+    if (!control.exists || !operations.exists || !budget.exists) fail("BATCH_CANARY_CONTROL_MISSING");
+    await db.runTransaction(async tx=>{tx.update(control.ref,{dispatchPaused:true,stoppedAt:admin.firestore.FieldValue.serverTimestamp(),stopReason:"operator_emergency_stop"});tx.update(operations.ref,{enabled:false,killSwitch:true,stoppedAt:admin.firestore.FieldValue.serverTimestamp()});}); result("BATCH_CANARY_STOPPED",selection.selection);return;
   }
   const rows=await revalidate(selection,{allowFreshExisting:action[0]==="resume"});
   if (action[0]==="resume") {
