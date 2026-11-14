@@ -4806,18 +4806,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   void _precacheHomeOutfitImages(List<_HeroOutfitItem> items) {
-    if (!mounted) return;
-    final ctx = context;
-    for (final item in items) {
-      final url = item.imageUrl?.trim();
-      if (url == null || url.isEmpty) continue;
-      if (!_homeHeroImagePrecacheScheduled.add(url)) continue;
-      unawaited(
-        precacheImage(NetworkImage(url), ctx).then((_) {
-          _homeHeroNetworkImageLoadedUrls.add(url);
-        }),
-      );
-    }
+    // Visible tiles own demand-driven image loading. A background batch here
+    // can decode every hero image while Android is handling navigation.
+    if (!mounted || items.isEmpty) return;
   }
 
   void _logHomeAiOutfitOnce(String message) {
