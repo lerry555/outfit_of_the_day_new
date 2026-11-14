@@ -123,6 +123,37 @@ function createCatalogPhotoQueueWorker({db, queueStore, sourceReader, candidateR
     return queueStore.finalize({queueId: queue.queueId, leaseToken, state, usageMetadata: details.usageMetadata || null, responseDiagnostics: details.responseDiagnostics || null, validationDiagnostics: details.validationDiagnostics || null, validationOutcome: details.validationOutcome || null, observedEur: details.observedEur, reason: details.reason || null});
   }
 
+  // Provider calls can outlive the original claim TTL. Renewing preserves the
+  // same fencing token and never modifies persisted dispatch intent/counters;
+  // if ownership cannot be maintained, the result is terminal AMBIGUOUS rather
+  // than a second attempt.
+  async function withLeaseHeartbeat({queueId, leaseToken, phase, invoke}) {
+    if (typeof queueStore.renewLease !== "function") return {ok: true, value: await invoke()};
+    const initial = await queueStore.renewLease({queueId, leaseToken, leaseMs});
+    if (initial.kind !== "LEASE_RENEWED") return {ok: false, reason: `LEASE_RENEWAL_${phase}_BLOCKED`};
+    let renewalFailed = false;
+    let renewing = false;
+    const intervalMs = Math.max(1000, Math.floor(leaseMs / 3));
+    const heartbeat = setInterval(async () => {
+      if (renewing || renewalFailed) return;
+      renewing = true;
+      try {
+        const renewed = await queueStore.renewLease({queueId, leaseToken, leaseMs});
+        if (renewed.kind !== "LEASE_RENEWED") renewalFailed = true;
+      } catch (_) {
+        renewalFailed = true;
+      } finally {
+        renewing = false;
+      }
+    }, intervalMs);
+    try {
+      const value = await invoke();
+      return renewalFailed ? {ok: false, reason: `LEASE_RENEWAL_${phase}_LOST`} : {ok: true, value};
+    } finally {
+      clearInterval(heartbeat);
+    }
+  }
+
   async function processClaim(queueId, leaseToken) {
     let queue = await queueStore.get(queueId);
     if (!queue || queue.leaseToken !== leaseToken) return {kind: "WORKER_LEASE_LOST"};
@@ -135,7 +166,9 @@ function createCatalogPhotoQueueWorker({db, queueStore, sourceReader, candidateR
         if (generationIntent.kind !== "DISPATCH_INTENT_RECORDED") return generationIntent;
         let generated;
         try {
-          generated = await generator.generate({job: queue, source, maxCalls: 1, retry: false});
+          const dispatched = await withLeaseHeartbeat({queueId, leaseToken, phase: "GENERATION", invoke: () => generator.generate({job: queue, source, maxCalls: 1, retry: false})});
+          if (!dispatched.ok) return finalize(queue, leaseToken, "AMBIGUOUS", {reason: dispatched.reason});
+          generated = dispatched.value;
         } catch (error) {
           if (establishedPreDispatchError(error)) {
             return queueStore.finalizePreDispatchFailure({queueId, leaseToken, reason: error.message});
@@ -162,7 +195,9 @@ function createCatalogPhotoQueueWorker({db, queueStore, sourceReader, candidateR
       let validation;
       try {
         const candidateBytes = await candidateReader.read(queue.candidate.storagePath);
-        validation = await validator.validate({job: queue, source, candidate: {...queue.candidate, bytes: candidateBytes.bytes, contentType: candidateBytes.contentType || queue.candidate.contentType || "image/jpeg"}, maxCalls: 1, retry: false});
+        const dispatched = await withLeaseHeartbeat({queueId, leaseToken, phase: "VALIDATION", invoke: () => validator.validate({job: queue, source, candidate: {...queue.candidate, bytes: candidateBytes.bytes, contentType: candidateBytes.contentType || queue.candidate.contentType || "image/jpeg"}, maxCalls: 1, retry: false})});
+        if (!dispatched.ok) return finalize(queue, leaseToken, "AMBIGUOUS", {reason: dispatched.reason});
+        validation = dispatched.value;
       } catch (error) {
         return finalize(queue, leaseToken, ambiguousTransportError(error) ? "AMBIGUOUS" : "FALLBACK", {reason: error.message, responseDiagnostics: diagnosticsOf(error), validationDiagnostics: diagnosticsOf(error)});
       }

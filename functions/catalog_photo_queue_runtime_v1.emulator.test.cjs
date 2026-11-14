@@ -42,8 +42,8 @@ function dependencies(configOverride = null) {
     logger: {info() {}},
   });
   const candidateWriter = {async write({job, bytes}) { const storagePath = `wardrobe_ai_candidates/${job.uid}/${job.itemId}/${job.queueId}.jpg`; sources.set(storagePath, bytes); return {id: job.queueId.slice(0, 12), storagePath, downloadUrl: `https://example.invalid/${job.queueId}`}; }};
-  const generator = {async generate({job}) { calls.generation++; const mode = items.get(key(job.uid, job.itemId)).e2eMode; if (mode === "GENERATION_TIMEOUT") throw new Error("GENERATION_TIMEOUT"); if (mode === "SECRET_UNAVAILABLE") throw new Error("gemini_secret_unavailable"); if (mode === "IMAGE_OUTPUT_MISSING") { const error=new Error("CATALOG_AI_IMAGE_OUTPUT_MISSING"); error.diagnostics={httpStatus:200,providerInteractionIdPresent:true,imageBlockCount:0,textBlockCount:1,imageMimeTypePresent:false,imageReferencePresent:false,usageMetadataPresent:false,parserReason:"IMAGE_BLOCK_MISSING"}; throw error; } return {bytes: Buffer.from(`candidate:${job.uid}:${job.itemId}`), contentType: "image/jpeg", usageMetadata: {inputTokens: 10}}; }};
-  const validator = {async validate({job}) { calls.validation++; const mode = items.get(key(job.uid, job.itemId)).e2eMode; if (mode === "VALIDATION_TIMEOUT") throw new Error("VALIDATION_TIMEOUT"); if (mode === "REJECT") return {practicalRecognizabilityVerdict: "REJECT", catalogQualityVerdict: "FAIL", overallVerdict: "FAIL", usageMetadata: {outputTokens: 4}}; if (mode === "REJECT_DIAGNOSTIC") return {practicalRecognizabilityVerdict: "REJECT", catalogQualityVerdict: "FAIL", overallVerdict: "FAIL", usageMetadata: {outputTokens: 4}, diagnostics: {httpStatus:200,responseStatus:"completed",responseParserBranch:"MODEL_OUTPUT_TEXT",validationDisposition:"EXPLICIT_REJECT",normalizedVerdict:{practicalRecognizabilityVerdict:"REJECT",catalogQualityVerdict:"FAIL",overallVerdict:"FAIL"},rejectionReasonCodes:["IDENTITY_REJECT"],qualityFlags:{background:"PASS"},usageMetadataPresent:true}, validationOutcome:{practicalRecognizabilityVerdict:"REJECT",catalogQualityVerdict:"FAIL",overallVerdict:"FAIL",disposition:"EXPLICIT_REJECT",rejectionReasonCodes:["IDENTITY_REJECT"]}}; if (mode === "INVALID") throw new Error("VALIDATION_RESPONSE_INVALID"); return {practicalRecognizabilityVerdict: "ACCEPT", catalogQualityVerdict: "PASS", overallVerdict: "PASS", usageMetadata: {outputTokens: 4}}; }};
+  const generator = {async generate({job}) { calls.generation++; const mode = items.get(key(job.uid, job.itemId)).e2eMode; if (mode === "LONG_PROVIDER") await new Promise(resolve => setTimeout(resolve, 1250)); if (mode === "GENERATION_TIMEOUT") throw new Error("GENERATION_TIMEOUT"); if (mode === "SECRET_UNAVAILABLE") throw new Error("gemini_secret_unavailable"); if (mode === "IMAGE_OUTPUT_MISSING") { const error=new Error("CATALOG_AI_IMAGE_OUTPUT_MISSING"); error.diagnostics={httpStatus:200,providerInteractionIdPresent:true,imageBlockCount:0,textBlockCount:1,imageMimeTypePresent:false,imageReferencePresent:false,usageMetadataPresent:false,parserReason:"IMAGE_BLOCK_MISSING"}; throw error; } return {bytes: Buffer.from(`candidate:${job.uid}:${job.itemId}`), contentType: "image/jpeg", usageMetadata: {inputTokens: 10}}; }};
+  const validator = {async validate({job}) { calls.validation++; const mode = items.get(key(job.uid, job.itemId)).e2eMode; if (mode === "LONG_PROVIDER") await new Promise(resolve => setTimeout(resolve, 1250)); if (mode === "VALIDATION_TIMEOUT") throw new Error("VALIDATION_TIMEOUT"); if (mode === "REJECT") return {practicalRecognizabilityVerdict: "REJECT", catalogQualityVerdict: "FAIL", overallVerdict: "FAIL", usageMetadata: {outputTokens: 4}}; if (mode === "REJECT_DIAGNOSTIC") return {practicalRecognizabilityVerdict: "REJECT", catalogQualityVerdict: "FAIL", overallVerdict: "FAIL", usageMetadata: {outputTokens: 4}, diagnostics: {httpStatus:200,responseStatus:"completed",responseParserBranch:"MODEL_OUTPUT_TEXT",validationDisposition:"EXPLICIT_REJECT",normalizedVerdict:{practicalRecognizabilityVerdict:"REJECT",catalogQualityVerdict:"FAIL",overallVerdict:"FAIL"},rejectionReasonCodes:["IDENTITY_REJECT"],qualityFlags:{background:"PASS"},usageMetadataPresent:true}, validationOutcome:{practicalRecognizabilityVerdict:"REJECT",catalogQualityVerdict:"FAIL",overallVerdict:"FAIL",disposition:"EXPLICIT_REJECT",rejectionReasonCodes:["IDENTITY_REJECT"]}}; if (mode === "INVALID") throw new Error("VALIDATION_RESPONSE_INVALID"); return {practicalRecognizabilityVerdict: "ACCEPT", catalogQualityVerdict: "PASS", overallVerdict: "PASS", usageMetadata: {outputTokens: 4}}; }};
   const worker = createCatalogPhotoQueueWorker({db, queueStore, sourceReader, candidateWriter, generator, validator, configProvider, estimateEur: .01, leaseMs: 1000, clock: () => currentNow, logger: {error() {}}});
   return {queueStore, issuer, worker};
 }
@@ -138,6 +138,19 @@ test("two workers cannot claim one job twice", async () => {
   assert.equal(calls.generation, 1); assert.equal(calls.validation, 1);
   const queue = (await db.collection("catalogPhotoQueue").get()).docs[0].data();
   assert.equal(queue.state, "APPROVED");
+});
+
+test("long generation and validation renew the fenced lease without a second dispatch", async () => {
+  const {issuer, worker} = dependencies();
+  const item = makeItem("lease", "long-provider", "LONG_PROVIDER");
+  await issue(issuer, item);
+  await worker.runOnce();
+  const queue = (await db.collection("catalogPhotoQueue").get()).docs[0].data();
+  assert.equal(queue.state, "APPROVED");
+  assert.equal(calls.generation, 1);
+  assert.equal(calls.validation, 1);
+  assert.ok(queue.audit.filter(entry => entry.event === "LEASE_RENEWED").length >= 2,
+    "both provider phases renew the original fenced lease");
 });
 
 test("a known pre-dispatch secret failure releases reservation without false provider spend or retry", async () => {

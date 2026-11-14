@@ -110,5 +110,12 @@ module.exports.catalogPhotoQueueOnWardrobeProcessingReady = functions.region("us
 
 // Only the worker can send an external Gemini request.  Bind the secret here
 // (and nowhere on ingress functions) so it is available only to that runtime.
-module.exports.catalogPhotoQueueWorker = functions.region("us-central1").runWith({secrets: [GEMINI_API_KEY_SECRET]}).pubsub.schedule("every 1 minutes")
+// A provider response can legitimately outlast the Gen1 default 60-second
+// invocation. The worker renews its fenced lease while waiting; 540 seconds
+// is Gen1's documented ceiling and avoids a runtime timeout creating an
+// artificial post-dispatch AMBIGUOUS result.
+module.exports.catalogPhotoQueueWorker = functions.region("us-central1").runWith({
+  timeoutSeconds: 540,
+  secrets: [GEMINI_API_KEY_SECRET],
+}).pubsub.schedule("every 1 minutes")
   .onRun(() => createCatalogPhotoQueueWorker({db, ...createCatalogQueueDependencies(), configProvider: catalogQueueConfig, estimateEur: 0.05, logger}).runOnce());

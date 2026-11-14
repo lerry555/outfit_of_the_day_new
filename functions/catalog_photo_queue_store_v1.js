@@ -140,6 +140,21 @@ function createFirestoreCatalogPhotoQueueStore({db, clock = () => Date.now()}) {
       });
     },
 
+    // The worker renews only its own active lease. This never changes the
+    // dispatch state, call counters, budget reservation or fencing token, so
+    // it cannot authorize a second provider attempt.
+    async renewLease({queueId, leaseToken, leaseMs = 120000}) {
+      if (!Number.isFinite(leaseMs) || leaseMs <= 0) throw new Error("QUEUE_LEASE_MS_INVALID");
+      return db.runTransaction(async tx => {
+        const ref = queues.doc(queueId), snapshot = await tx.get(ref);
+        if (!snapshot.exists) return {kind: "QUEUE_NOT_FOUND"};
+        const queue = snapshot.data();
+        if (!ACTIVE.has(queue.state) || queue.leaseToken !== leaseToken) return {kind: "LEASE_RENEWAL_BLOCKED", state: queue.state};
+        tx.update(ref, {leaseExpiresAtMs: now() + leaseMs, audit: audit(queue, "LEASE_RENEWED")});
+        return {kind: "LEASE_RENEWED", leaseExpiresAtMs: now() + leaseMs};
+      });
+    },
+
     // Written after a known successful generation response and candidate save.
     // generationCalls remains 1 so a subsequent worker can only validate.
     async recordGenerationResult({queueId, leaseToken, candidate, usageMetadata = null, responseDiagnostics = null}) {
