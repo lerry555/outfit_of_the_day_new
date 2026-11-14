@@ -49,8 +49,8 @@ const catalogQueueConfig = emulatorCatalogE2e
     db,
     // A separate future code deployment must deliberately change both values.
     // Environment variables and Firestore cannot activate provider dispatch.
-    codeCanaryCapability: false,
-    codeProviderBinding: false,
+    codeCanaryCapability: true,
+    codeProviderBinding: true,
     providerConfig: {generationModel: "gemini-nano-banana-2.1", validationModel: "gemini-4-carbon", imageSize: "1K", generationThinkingLevel: "minimal"},
   });
 function emulatorMockTransport() {
@@ -65,7 +65,7 @@ function emulatorMockTransport() {
 }
 function createCatalogQueueDependencies() {
   const storage = createFirebaseStorageCatalogAdapter({bucket: admin.storage().bucket()});
-  const transport = emulatorCatalogE2e ? emulatorMockTransport() : createNoRetryGeminiTransport({providerReady: false, getApiKey: resolveGeminiSecret});
+  const transport = emulatorCatalogE2e ? emulatorMockTransport() : createNoRetryGeminiTransport({providerReady: true, getApiKey: resolveGeminiSecret});
   const ai = createGeminiAdapters({
     transport,
     generationPrompt: () => "Create one premium e-commerce catalog image from the supplied garment only: a front-facing product view with the complete item visible, a neutral studio background and a soft natural shadow. Use no human model and no visible mannequin. Preserve the exact colour, silhouette, construction, logos, text, trims, pockets, zips, seams, patterns and characteristic wear. Do not invent, remove, relocate or replace identifying details. Use ghost mannequin presentation for garments and product studio for footwear or accessories.",
