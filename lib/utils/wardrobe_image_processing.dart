@@ -5,13 +5,13 @@ import '../widgets/wardrobe_processing_spinner.dart';
 import 'wardrobe_image_url_priority.dart';
 
 /// Decode budget for wardrobe grid/preview tiles (~3-across on a phone).
-const int kWardrobeTileImageCacheWidth = 384;
+const int kWardrobeTileImageCacheWidth = 256;
 
 /// Decode budget for Home hero tiles. Bounded; never full camera resolution.
 const int kHomeHeroImageCacheWidth = 720;
 
 /// Decode budget for the clothing-detail hero (bounded, not full camera resolution).
-const int kWardrobeDetailImageCacheWidth = 1080;
+const int kWardrobeDetailImageCacheWidth = 720;
 
 /// Visible preview tiles per category row. Only three tiles are on screen;
 /// decoding extra network images on the UI thread caused wardrobe ANRs.

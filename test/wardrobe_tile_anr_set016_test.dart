@@ -8,8 +8,8 @@ import 'package:outfitofTheDay/utils/wardrobe_image_processing.dart';
 void main() {
   test('wardrobe category preview only mounts the visible tile count', () {
     expect(kWardrobeCategoryPreviewTileCount, 3);
-    expect(kWardrobeTileImageCacheWidth, 384);
-    expect(kWardrobeDetailImageCacheWidth, 1080);
+    expect(kWardrobeTileImageCacheWidth, 256);
+    expect(kWardrobeDetailImageCacheWidth, 720);
   });
 
   test('V2 uiProjection category is used when canonical type is absent', () {

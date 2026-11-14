@@ -20,6 +20,11 @@ import 'utils/home_debug_logging.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Keep decoded wardrobe images bounded on constrained Android devices.
+  // Cards and details remain demand-loaded; evicted images are safely decoded
+  // again instead of retaining hundreds of megabytes of native bitmaps.
+  PaintingBinding.instance.imageCache.maximumSize = 80;
+  PaintingBinding.instance.imageCache.maximumSizeBytes = 32 << 20;
   verifyWardrobeV2ProductionFlags();
   StylistQaAppSession.ensureInitialized();
   await ColorNamingService.instance.load();

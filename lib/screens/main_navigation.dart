@@ -33,9 +33,11 @@ class _MainNavigationState extends State<MainNavigation> {
 
   int _currentIndex = 0;
 
-  /// Hidden tabs are created only when first selected. IndexedStack lays out
-  /// every supplied child, so eager creation used to start Home, Wardrobe and
-  /// Stylist bootstraps together during the first interactive frame.
+  /// Construct expensive tabs only on first use. They are deliberately not
+  /// retained as offstage [IndexedStack] children: an offstage Home plus an
+  /// offstage Wardrobe still owns their live image streams and decoded camera
+  /// bitmaps. On constrained Android devices that grew native memory until
+  /// input dispatch could time out after repeated tab/detail navigation.
   late final List<Widget?> _screens;
 
   @override
@@ -98,13 +100,10 @@ class _MainNavigationState extends State<MainNavigation> {
 
   @override
   Widget build(BuildContext context) {
-    final indexedChildren = List<Widget>.generate(
-      _screens.length,
-      (index) => index == _currentIndex
-          ? _ensureScreenCreated(index)
-          : (_screens[index] ?? const SizedBox.shrink()),
-      growable: false,
-    );
+    // Keep exactly one image-heavy tab mounted. Its Firestore stream resumes
+    // normally when revisited, while inactive tabs release their decoded
+    // images instead of competing for the Android UI process memory.
+    final activeScreen = _ensureScreenCreated(_currentIndex);
     return PopScope(
       canPop: false,
       onPopInvoked: (didPop) {
@@ -119,7 +118,7 @@ class _MainNavigationState extends State<MainNavigation> {
         }
       },
       child: Scaffold(
-        body: IndexedStack(index: _currentIndex, children: indexedChildren),
+        body: activeScreen,
         bottomNavigationBar: Container(
           decoration: BoxDecoration(
             gradient: const LinearGradient(
