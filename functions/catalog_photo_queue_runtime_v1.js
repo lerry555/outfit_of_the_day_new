@@ -119,7 +119,7 @@ function createCatalogPhotoQueueWorker({db, queueStore, sourceReader, candidateR
   if (!Number.isFinite(estimateEur) || estimateEur <= 0) throw new Error("CATALOG_QUEUE_ESTIMATE_INVALID");
 
   async function finalize(queue, leaseToken, state, details = {}) {
-    return queueStore.finalize({queueId: queue.queueId, leaseToken, state, usageMetadata: details.usageMetadata || null, responseDiagnostics: details.responseDiagnostics || null, observedEur: details.observedEur, reason: details.reason || null});
+    return queueStore.finalize({queueId: queue.queueId, leaseToken, state, usageMetadata: details.usageMetadata || null, responseDiagnostics: details.responseDiagnostics || null, validationDiagnostics: details.validationDiagnostics || null, validationOutcome: details.validationOutcome || null, observedEur: details.observedEur, reason: details.reason || null});
   }
 
   async function processClaim(queueId, leaseToken) {
@@ -163,12 +163,12 @@ function createCatalogPhotoQueueWorker({db, queueStore, sourceReader, candidateR
         const candidateBytes = await candidateReader.read(queue.candidate.storagePath);
         validation = await validator.validate({job: queue, source, candidate: {...queue.candidate, bytes: candidateBytes.bytes, contentType: candidateBytes.contentType || queue.candidate.contentType || "image/jpeg"}, maxCalls: 1, retry: false});
       } catch (error) {
-        return finalize(queue, leaseToken, ambiguousTransportError(error) ? "AMBIGUOUS" : "FALLBACK", {reason: error.message, responseDiagnostics: diagnosticsOf(error)});
+        return finalize(queue, leaseToken, ambiguousTransportError(error) ? "AMBIGUOUS" : "FALLBACK", {reason: error.message, responseDiagnostics: diagnosticsOf(error), validationDiagnostics: diagnosticsOf(error)});
       }
       const combinedUsage = {generation: queue.generationUsageMetadata || null, validation: usageOf(validation)};
-      if (!isPublishable(validation)) return finalize(queue, leaseToken, "FALLBACK", {reason: "VALIDATION_NOT_ACCEPT_PASS", usageMetadata: combinedUsage});
+      if (!isPublishable(validation)) return finalize(queue, leaseToken, "FALLBACK", {reason: "VALIDATION_NOT_ACCEPT_PASS", usageMetadata: combinedUsage, responseDiagnostics: diagnosticsOf(validation), validationDiagnostics: diagnosticsOf(validation), validationOutcome: validation.validationOutcome || null});
       const patch = catalogPhotoPatch({job: queue, candidate: queue.candidate, validation, downloadUrl: queue.candidate.downloadUrl});
-      return queueStore.approve({queueId, leaseToken, itemPatch: patch, usageMetadata: combinedUsage});
+      return queueStore.approve({queueId, leaseToken, itemPatch: patch, usageMetadata: combinedUsage, validationDiagnostics: diagnosticsOf(validation), validationOutcome: validation.validationOutcome || null});
     } catch (error) {
       // Any unknown exception after a claim is fail-safe. If no dispatch intent
       // exists release is intentionally not automatic; lease reconciliation

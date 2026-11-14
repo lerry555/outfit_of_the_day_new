@@ -1,0 +1,8 @@
+{
+  "firestore": {"rules": "firestore.rules"},
+  "emulators": {
+    "firestore": {"port": 18080},
+    "hub": {"port": 14400},
+    "ui": {"enabled": false}
+  }
+}

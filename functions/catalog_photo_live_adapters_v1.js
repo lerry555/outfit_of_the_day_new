@@ -93,9 +93,65 @@ async function parseGeneratedImage(response) {
 }
 
 function outputTextOf(response) {
-  if (typeof response?.output_text === "string") return response.output_text;
+  return outputTextResult(response).text;
+}
+
+// Interactions returns the final convenience field for ordinary structured
+// responses and model_output content for interleaved execution. Keep the
+// branch as a safe enum so a terminal queue record can distinguish a provider
+// response shape from a policy decision without retaining model text.
+function outputTextResult(response) {
+  if (typeof response?.output_text === "string") return {text: response.output_text, branch: "OUTPUT_TEXT"};
   const text = modelOutputBlocks(response).find(block => block?.type === "text" && typeof block.text === "string")?.text;
-  return typeof text === "string" ? text : null;
+  return typeof text === "string" ? {text, branch: "MODEL_OUTPUT_TEXT"} : {text: null, branch: "TEXT_MISSING"};
+}
+
+const VERDICTS = new Set(["ACCEPT", "REJECT", "REVIEW", "PASS", "FAIL"]);
+const CATALOG_FLAGS = ["background", "shapeNaturalness", "garmentVisibility", "composition", "artifacts", "ghostMannequin", "presentationTypeObserved"];
+const SAFE_CONTRACT_CODES = new Set(["V29_ROOT_INVALID", "V29_DIFFERENCE_INVALID", "V29_CONFIRMED_NOT_ASSESSABLE", "V29_CATALOG_INVALID"]);
+const SAFE_PRESENTATION = new Set(["GHOST_MANNEQUIN", "PRODUCT_STUDIO", "FLAT_LAY", "HANGER", "MODEL", "PRODUCT_CUTOUT", "OTHER", "UNCERTAIN"]);
+const SAFE_CATALOG_STATES = new Set(["PASS", "FAIL", "REVIEW", "NOT_REQUIRED"]);
+
+function safeVerdict(value) { return VERDICTS.has(value) ? value : null; }
+function safeQualityFlag(flag, value) {
+  if (flag === "presentationTypeObserved") return SAFE_PRESENTATION.has(value) ? value : null;
+  return SAFE_CATALOG_STATES.has(value) ? value : null;
+}
+
+function rejectionReasonCodes(observation, evaluation) {
+  const reasons = new Set();
+  const catalog = observation?.catalog || {};
+  const differences = Array.isArray(observation?.differences) ? observation.differences : [];
+  if (evaluation?.practicalRecognizabilityVerdict === "REJECT") reasons.add("IDENTITY_REJECT");
+  if (evaluation?.practicalRecognizabilityVerdict === "REVIEW") reasons.add("IDENTITY_REVIEW");
+  if (evaluation?.catalogQualityVerdict === "FAIL") reasons.add("CATALOG_QUALITY_FAIL");
+  if (evaluation?.catalogQualityVerdict === "REVIEW") reasons.add("CATALOG_QUALITY_REVIEW");
+  if (catalog.ghostMannequin === "FAIL") reasons.add("GHOST_MANNEQUIN_FAIL");
+  if (catalog.presentationTypeObserved && catalog.presentationTypeObserved !== "GHOST_MANNEQUIN" && catalog.presentationTypeObserved !== "PRODUCT_STUDIO") reasons.add("PRESENTATION_NOT_ELIGIBLE");
+  for (const flag of ["background", "shapeNaturalness", "garmentVisibility", "composition", "artifacts"]) {
+    if (catalog[flag] === "FAIL") reasons.add(`CATALOG_${flag.replace(/[A-Z]/g, letter => `_${letter}`).toUpperCase()}_FAIL`);
+  }
+  for (const detail of differences) {
+    if (detail?.practicalImpact === "IDENTITY_BREAKING") reasons.add("IDENTITY_BREAKING_DIFFERENCE");
+    if (detail?.practicalImpact === "UNKNOWN") reasons.add("IDENTITY_UNCERTAIN");
+    if (detail?.practicalImpact === "MATERIAL" && ["HIGH", "DEFINING"].includes(detail?.identitySalience) && detail?.evidenceStrength === "CONFIRMED") reasons.add("MATERIAL_HIGH_SALIENCE_DIFFERENCE");
+  }
+  return [...reasons].sort();
+}
+
+function validationDiagnostics({response, parserBranch, disposition, evaluation = null, observation = null, contractCode = null}) {
+  const diagnostics = safeResponseDiagnostics(response, response?.__catalogTransportMeta || null);
+  diagnostics.responseParserBranch = parserBranch;
+  diagnostics.validationDisposition = disposition;
+  diagnostics.normalizedVerdict = evaluation ? {
+    practicalRecognizabilityVerdict: safeVerdict(evaluation.practicalRecognizabilityVerdict),
+    catalogQualityVerdict: safeVerdict(evaluation.catalogQualityVerdict),
+    overallVerdict: safeVerdict(evaluation.overallVerdict),
+  } : null;
+  diagnostics.rejectionReasonCodes = rejectionReasonCodes(observation, evaluation);
+  diagnostics.qualityFlags = observation?.catalog ? Object.fromEntries(CATALOG_FLAGS.map(flag => [flag, safeQualityFlag(flag, observation.catalog[flag])])) : null;
+  diagnostics.contractCode = SAFE_CONTRACT_CODES.has(contractCode) ? contractCode : null;
+  return diagnostics;
 }
 
 function createFirestoreCatalogJobStore({db, admin}) {
@@ -194,11 +250,34 @@ function createGeminiAdapters({transport, generationPrompt, validationPrompt, va
     }},
     validator: {async validate({job, source, candidate}) {
       const response = await transport.post(buildValidationPayload({model: job.validationModel, prompt: validationPrompt(job), schema: validationSchema, source, candidate}), {job});
-      const text = outputTextOf(response);
-      if (typeof text !== "string") throw new CatalogProviderResponseError("CATALOG_AI_VALIDATION_OUTPUT_MISSING", safeResponseDiagnostics(response, response?.__catalogTransportMeta || null));
-      return {...normalizeAndEvaluate({rawResponse: response, text, job}), usageMetadata: usageMetadataOf(response), diagnostics: safeResponseDiagnostics(response, response?.__catalogTransportMeta || null)};
+      const extracted = outputTextResult(response);
+      if (typeof extracted.text !== "string") {
+        throw new CatalogProviderResponseError("CATALOG_AI_VALIDATION_OUTPUT_MISSING", validationDiagnostics({response, parserBranch: extracted.branch, disposition: "OUTPUT_MISSING"}));
+      }
+      let observation;
+      try {
+        observation = JSON.parse(extracted.text);
+      } catch (_) {
+        throw new CatalogProviderResponseError("CATALOG_AI_VALIDATION_JSON_INVALID", validationDiagnostics({response, parserBranch: extracted.branch, disposition: "MALFORMED_JSON"}));
+      }
+      let evaluation;
+      try {
+        evaluation = normalizeAndEvaluate({rawResponse: response, text: extracted.text, job});
+      } catch (error) {
+        throw new CatalogProviderResponseError("CATALOG_AI_VALIDATION_CONTRACT_INVALID", validationDiagnostics({response, parserBranch: extracted.branch, disposition: "INVALID_CONTRACT", observation, contractCode: String(error?.message || "")}));
+      }
+      const publishable = evaluation?.practicalRecognizabilityVerdict === "ACCEPT" && evaluation?.catalogQualityVerdict === "PASS" && evaluation?.overallVerdict === "PASS";
+      const diagnostics = validationDiagnostics({response, parserBranch: extracted.branch, disposition: publishable ? "ACCEPT_PASS" : evaluation?.practicalRecognizabilityVerdict === "REJECT" ? "EXPLICIT_REJECT" : "NOT_ACCEPT_PASS", evaluation, observation});
+      const validationOutcome = {
+        practicalRecognizabilityVerdict: diagnostics.normalizedVerdict.practicalRecognizabilityVerdict,
+        catalogQualityVerdict: diagnostics.normalizedVerdict.catalogQualityVerdict,
+        overallVerdict: diagnostics.normalizedVerdict.overallVerdict,
+        disposition: diagnostics.validationDisposition,
+        rejectionReasonCodes: diagnostics.rejectionReasonCodes,
+      };
+      return {...evaluation, usageMetadata: usageMetadataOf(response), diagnostics, validationOutcome};
     }},
   };
 }
 
-module.exports = {CatalogProviderResponseError, safeResponseDiagnostics, parseGeneratedImage, outputTextOf, usageMetadataOf, createFirestoreCatalogJobStore, createFirebaseStorageCatalogAdapter, createNoRetryGeminiTransport, buildGenerationPayload, buildValidationPayload, createGeminiAdapters};
+module.exports = {CatalogProviderResponseError, safeResponseDiagnostics, parseGeneratedImage, outputTextOf, outputTextResult, usageMetadataOf, validationDiagnostics, createFirestoreCatalogJobStore, createFirebaseStorageCatalogAdapter, createNoRetryGeminiTransport, buildGenerationPayload, buildValidationPayload, createGeminiAdapters};
