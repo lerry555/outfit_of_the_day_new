@@ -83,8 +83,12 @@ async function main() {
   if (action[0]==="resume") {
     const {control,operations,budget}=await safelyStopped(); const c=control.data()||{}, b=budget.data()||{};
     if (!control.exists || c.rolloutId!==rolloutId || c.mode!=="CANARY" || c.dispatchPaused!==true || millis(c.expiresAtMs)<=now || c.maxApprovedItems!==scope.maxApprovedItems || !Array.isArray(c.allowedQueueIds) || c.allowedQueueIds.length!==scope.maxApprovedItems || !scope.allowedQueueIds.every(id=>c.allowedQueueIds.includes(id)) || b.rolloutBudgetEur!==budgetEur) fail("BATCH_CANARY_RESUME_SCOPE_INVALID");
+    // A bounded CANARY resumes the exact approved allowlist, not a single
+    // arbitrary job. Terminal rows remain historical evidence; only the
+    // still-PENDING subset can be newly claimed, and it may never exceed the
+    // immutable allowlist cap verified above.
     const pending = rows.filter(row => row.state === "PENDING");
-    if (pending.length !== 1) fail("BATCH_CANARY_RESUME_REQUIRES_EXACTLY_ONE_FRESH_JOB");
+    if (pending.length < 1 || pending.length > scope.maxApprovedItems) fail("BATCH_CANARY_RESUME_PENDING_SCOPE_INVALID");
     await db.runTransaction(async tx=>{tx.update(control.ref,{dispatchPaused:false,resumedAt:admin.firestore.FieldValue.serverTimestamp()});tx.update(operations.ref,{enabled:true,killSwitch:false,resumedAt:admin.firestore.FieldValue.serverTimestamp()});}); result("BATCH_CANARY_RESUMED",rows);return;
   }
   await safelyStopped(); const store=createFirestoreCatalogPhotoQueueStore({db});
