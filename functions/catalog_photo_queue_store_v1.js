@@ -69,12 +69,18 @@ function createFirestoreCatalogPhotoQueueStore({db, clock = () => Date.now()}) {
         if (recoverySnap.exists) return {kind: "RECOVERY_QUEUE_ALREADY_EXISTS", queueId: recoveryId};
         if (!originalSnap.exists) return {kind: "RECOVERY_ORIGINAL_QUEUE_NOT_FOUND"};
         const original = originalSnap.data();
-        const provenNoProviderDispatch = original.state === "FALLBACK" &&
-          original.billingBasis === "NO_PROVIDER_DISPATCH" &&
-          Number(original.chargedEur || 0) === 0 &&
+        const commonNoDispatchEvidence = original.state === "FALLBACK" &&
           Number(original.generationCalls || 0) === 1 &&
           Number(original.validationCalls || 0) === 0 &&
+          !original.candidate && !original.generationUsageMetadata && !original.usageMetadata &&
           /^gemini_(?:secret_unavailable|api_key_missing)$/.test(String(original.reason || ""));
+        // Legacy records created before billingBasis existed are accepted only
+        // with the same narrow, server-generated evidence. Their legacy
+        // committed estimate remains untouched; a separate audit correction
+        // is still required before a new production budget is approved.
+        const provenNoProviderDispatch = commonNoDispatchEvidence &&
+          ((original.billingBasis === "NO_PROVIDER_DISPATCH" && Number(original.chargedEur || 0) === 0) ||
+           (original.billingBasis == null && original.chargedEur == null));
         if (!provenNoProviderDispatch) return {kind: "RECOVERY_ORIGINAL_NOT_PROVEN_NO_PROVIDER_DISPATCH"};
         tx.create(recoveryRef, {
           queueId: recoveryId, uid: item.uid, itemId: item.id,
