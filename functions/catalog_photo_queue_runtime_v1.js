@@ -3,8 +3,7 @@
 const crypto = require("crypto");
 const {sha256, catalogPhotoPatch, isPublishable} = require("./catalog_photo_runtime_v1");
 const {decideDispatch, queueAllowedByScope} = require("./catalog_photo_live_readiness_v1");
-
-const PRODUCT_STUDIO_FAMILIES = new Set(["footwear", "shoes", "accessory", "accessories", "bag"]);
+const {PRESENTATION_PROFILES, presentationProfileForItem} = require("./catalog_photo_generation_prompt_v1");
 
 function isOriginalStoragePath(path) {
   return /^wardrobe\/([^/]+)\/[^/]+$/.test(String(path || ""));
@@ -16,10 +15,12 @@ function processingReady(item) {
 }
 
 function manifestRequirement(item) {
-  const productStudio = PRODUCT_STUDIO_FAMILIES.has(String(item?.canonicalFamily || item?.category || "").toLowerCase());
+  const profile = presentationProfileForItem(item);
+  const productStudio = profile !== PRESENTATION_PROFILES.GHOST_MANNEQUIN_GARMENT;
   return {
     requireGhostMannequin: !productStudio,
     requestedPresentationType: productStudio ? "PRODUCT_STUDIO" : "GHOST_MANNEQUIN",
+    presentationProfile: profile,
   };
 }
 

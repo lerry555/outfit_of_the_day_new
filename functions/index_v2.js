@@ -16,6 +16,7 @@ const admin = require("firebase-admin");
 const {createFirebaseStorageCatalogAdapter, createNoRetryGeminiTransport, createGeminiAdapters} = require("./catalog_photo_live_adapters_v1");
 const {createFirestoreCatalogPhotoQueueStore} = require("./catalog_photo_queue_store_v1");
 const {createCatalogPhotoQueueIssuer, createCatalogPhotoQueueWorker} = require("./catalog_photo_queue_runtime_v1");
+const {buildCatalogGenerationPrompt} = require("./catalog_photo_generation_prompt_v1");
 const {createCanaryConfigProvider} = require("./catalog_photo_canary_activation_v1");
 const {GEMINI_API_KEY_SECRET, resolveGeminiSecret} = require("./clothing_vision/gemini_secret_binding");
 const {evaluate: evaluateCatalogPhotoObservation, select: selectCatalogCandidate} = require("./catalog_photo_policy_v2_9");
@@ -68,7 +69,7 @@ function createCatalogQueueDependencies() {
   const transport = emulatorCatalogE2e ? emulatorMockTransport() : createNoRetryGeminiTransport({providerReady: true, getApiKey: resolveGeminiSecret});
   const ai = createGeminiAdapters({
     transport,
-    generationPrompt: () => "Create one premium e-commerce catalog image from the supplied garment only: a front-facing product view with the complete item visible, a neutral studio background and a soft natural shadow. Use no human model and no visible mannequin. Preserve the exact colour, silhouette, construction, logos, text, trims, pockets, zips, seams, patterns and characteristic wear. Do not invent, remove, relocate or replace identifying details. Use ghost mannequin presentation for garments and product studio for footwear or accessories.",
+    generationPrompt: buildCatalogGenerationPrompt,
     validationPrompt: () => "Compare the original and candidate garment image. Report concrete visual evidence only. Separate identity preservation from catalog presentation; minor unreadable label or micro-text deviations are not automatically identity changes.",
     validationSchema: GEMINI_V29_OBSERVATION_SCHEMA,
     normalizeAndEvaluate: ({text, job}) => { const evaluation = evaluateCatalogPhotoObservation(JSON.parse(text), job.manifestRequirement || {}); return {...evaluation, selector: selectCatalogCandidate({candidateId: job.queueId || job.jobId, evaluation})}; },

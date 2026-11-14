@@ -1,18 +1,23 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const fs = require("fs");
-const path = require("path");
 const {normalise, evaluate} = require("./catalog_photo_policy_v2_9");
 
 const requirement = {requireGhostMannequin: true, requestedPresentationType: "GHOST_MANNEQUIN"};
 function detail(overrides = {}) { return {id:"d1",featureType:"LABEL",originalAppearance:"visible original detail",candidateAppearance:"visible candidate detail",differenceType:"MISSING",visibility:{original:"CLEAR",candidate:"CLEAR"},evidenceStrength:"CONFIRMED",identitySalience:"LOW",practicalImpact:"MINOR",impactReason:"non-defining visible label",uncertaintyReason:"",...overrides}; }
 function observation(differences = [detail()]) { return {schemaVersion:"catalog-identity-observation-v2.9",differences,catalog:{presentationTypeObserved:"GHOST_MANNEQUIN",background:"PASS",shapeNaturalness:"PASS",garmentVisibility:"PASS",composition:"PASS",artifacts:"PASS",ghostMannequin:"PASS"},unresolvedQuestions:[]}; }
-function historical(relative) {
-  const envelope = JSON.parse(fs.readFileSync(path.join(__dirname, "..", relative), "utf8"));
-  const raw = JSON.parse(envelope.raw);
-  const output = raw.steps.find(step => step.type === "model_output");
-  return JSON.parse(output.content.map(part => part.text || "").join(""));
+// A sanitized policy fixture preserves the material semantics of a prior
+// accepted validation without depending on an untracked raw provider reply.
+// Raw provider output can contain user-image descriptions and must not be a
+// release-time test dependency.
+function sanitizedHistoricalAcceptObservation() {
+  return observation([
+    detail({featureType:"LABEL", differenceType:"MISSING", identitySalience:"MEDIUM", practicalImpact:"MATERIAL", impactReason:"non-defining external label"}),
+    detail({id:"d2", featureType:"LABEL", differenceType:"ALTERED", identitySalience:"LOW", practicalImpact:"MINOR", impactReason:"minor internal label simplification"}),
+    detail({id:"d3", featureType:"LOGO", differenceType:"TEXT_DISTORTION", identitySalience:"HIGH", practicalImpact:"MINOR", impactReason:"recognizable logo has only micro-text distortion"}),
+    detail({id:"d4", featureType:"ZIP", differenceType:"MISSING", identitySalience:"LOW", practicalImpact:"MINOR", impactReason:"small zipper-pull omission"}),
+    detail({id:"d5", featureType:"PANEL", differenceType:"PERSPECTIVE_ONLY", identitySalience:"HIGH", practicalImpact:"NONE", evidenceStrength:"PROBABLE", impactReason:"three-dimensional presentation reveals a folded source detail"}),
+  ]);
 }
 
 test("valid V2.9 observation produces an explicit deterministic pass", () => {
@@ -29,8 +34,8 @@ test("missing, extra, or incoherent observation data is rejected locally", () =>
   const incoherent = observation([detail({visibility:{original:"NOT_ASSESSABLE",candidate:"CLEAR"}})]);
   assert.throws(() => normalise(incoherent), /V29_CONFIRMED_NOT_ASSESSABLE/);
 });
-test("historical Carbon Chelsea response remains a practical accept", () => {
-  const record = historical(".local_audit/catalog_identity_intelligent_observations_v2_9_2026-11-12/authorized_chelsea_gemini_4_carbon_v2_9_2026-11-12/model_response.json");
+test("sanitized historical Carbon acceptance semantics remain a practical accept", () => {
+  const record = sanitizedHistoricalAcceptObservation();
   const result = evaluate(record, requirement);
   assert.equal(result.practicalRecognizabilityVerdict, "ACCEPT");
   assert.equal(result.catalogQualityVerdict, "PASS");
