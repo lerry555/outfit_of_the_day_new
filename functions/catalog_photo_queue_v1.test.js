@@ -30,3 +30,12 @@ test("terminal ambiguous work is never eligible for an automatic repeat",()=>{
   assert.deepEqual(q.terminalResult({state:"AMBIGUOUS",generationCalls:1,validationCalls:0}),{state:"AMBIGUOUS",releaseLease:true,retryAutomatically:false,preserveFallback:true});
   assert.throws(()=>q.terminalResult({state:"AMBIGUOUS",generationCalls:2,validationCalls:0}),/SINGLE_ATTEMPT/);
 });
+
+test("recovery identity is deterministic but requires an explicit distinct rollout",()=>{
+  const base={uid:"u",itemId:"i",sourceStoragePath:"wardrobe/u/source.jpg",sourceSha256:hash};
+  const first=q.recoveryQueueId({...base,recoveryRolloutId:"canary-recovery-001"});
+  assert.equal(first,q.recoveryQueueId({...base,recoveryRolloutId:"canary-recovery-001"}));
+  assert.notEqual(first,q.recoveryQueueId({...base,recoveryRolloutId:"canary-recovery-002"}));
+  assert.notEqual(first,q.queueId(base));
+  assert.throws(()=>q.recoveryQueueId({...base,recoveryRolloutId:"x"}),/RECOVERY_ROLLOUT_INVALID/);
+});

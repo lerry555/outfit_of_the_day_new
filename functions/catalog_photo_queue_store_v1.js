@@ -1,7 +1,7 @@
 "use strict";
 
 const crypto = require("crypto");
-const {eligibleForQueue, budgetDecision, concurrencyDecision, TERMINAL} = require("./catalog_photo_queue_v1");
+const {eligibleForQueue, recoveryQueueId, budgetDecision, concurrencyDecision, TERMINAL} = require("./catalog_photo_queue_v1");
 
 const ACTIVE = new Set(["CLAIMED_NOT_DISPATCHED", "DISPATCH_INTENT_RECORDED"]);
 const DISPATCH_PHASES = new Set(["GENERATION", "VALIDATION"]);
@@ -48,6 +48,46 @@ function createFirestoreCatalogPhotoQueueStore({db, clock = () => Date.now()}) {
           audit: [{event: "ENQUEUED", atMs: now()}],
         });
         return {kind: "ENQUEUED", queueId: eligible.queueId};
+      });
+    },
+
+    // Normal Storage/Firestore ingress never calls this. It creates a new
+    // identity only after the original record proves no provider HTTP request
+    // could have occurred, so ambiguous or billed attempts remain terminal.
+    async enqueueNoProviderDispatchRecovery({item, sourceSha256, recoveryRolloutId, manifestRequirement = {}, providerConfig = {}}) {
+      const eligible = eligibleForQueue({item, sourceSha256});
+      if (!eligible.ok) return {kind: eligible.code};
+      let recoveryId;
+      try {
+        recoveryId = recoveryQueueId({uid: item.uid, itemId: item.id, sourceStoragePath: item.storagePath, sourceSha256, recoveryRolloutId});
+      } catch (error) {
+        return {kind: error.message};
+      }
+      return db.runTransaction(async tx => {
+        const originalRef = queues.doc(eligible.queueId), recoveryRef = queues.doc(recoveryId);
+        const [originalSnap, recoverySnap] = await Promise.all([tx.get(originalRef), tx.get(recoveryRef)]);
+        if (recoverySnap.exists) return {kind: "RECOVERY_QUEUE_ALREADY_EXISTS", queueId: recoveryId};
+        if (!originalSnap.exists) return {kind: "RECOVERY_ORIGINAL_QUEUE_NOT_FOUND"};
+        const original = originalSnap.data();
+        const provenNoProviderDispatch = original.state === "FALLBACK" &&
+          original.billingBasis === "NO_PROVIDER_DISPATCH" &&
+          Number(original.chargedEur || 0) === 0 &&
+          Number(original.generationCalls || 0) === 1 &&
+          Number(original.validationCalls || 0) === 0 &&
+          /^gemini_(?:secret_unavailable|api_key_missing)$/.test(String(original.reason || ""));
+        if (!provenNoProviderDispatch) return {kind: "RECOVERY_ORIGINAL_NOT_PROVEN_NO_PROVIDER_DISPATCH"};
+        tx.create(recoveryRef, {
+          queueId: recoveryId, uid: item.uid, itemId: item.id,
+          sourceStoragePath: item.storagePath, sourceSha256, manifestRequirement,
+          generationModel: providerConfig.generationModel || null,
+          validationModel: providerConfig.validationModel || null,
+          imageSize: providerConfig.imageSize || null,
+          generationThinkingLevel: providerConfig.generationThinkingLevel || null,
+          recoveryOfQueueId: eligible.queueId, recoveryRolloutId,
+          state: "PENDING", generationCalls: 0, validationCalls: 0,
+          enqueuedAtMs: now(), audit: [{event: "RECOVERY_ENQUEUED_NO_PROVIDER_DISPATCH", atMs: now()}],
+        });
+        return {kind: "RECOVERY_ENQUEUED", queueId: recoveryId};
       });
     },
 

@@ -14,6 +14,16 @@ function queueId({uid, itemId, sourceStoragePath, sourceSha256}) {
   return crypto.createHash("sha256").update(`${QUEUE_VERSION}|${uid}|${itemId}|${sourceStoragePath}|${sourceSha256}`).digest("hex");
 }
 
+// Separate from the source-version identity. This is callable only through
+// the server-only recovery path after proof that no provider request happened.
+function recoveryQueueId({uid, itemId, sourceStoragePath, sourceSha256, recoveryRolloutId}) {
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]{2,127}$/.test(String(recoveryRolloutId || ""))) {
+    throw new Error("CATALOG_QUEUE_RECOVERY_ROLLOUT_INVALID");
+  }
+  const originalQueueId = queueId({uid, itemId, sourceStoragePath, sourceSha256});
+  return crypto.createHash("sha256").update(`${QUEUE_VERSION}|RECOVERY_NO_PROVIDER_DISPATCH_V1|${originalQueueId}|${recoveryRolloutId}`).digest("hex");
+}
+
 function hasValidApprovedCatalogPhoto(item) {
   const p = item?.catalogPhoto, v = p?.validation;
   return !!p && p.state === "APPROVED" && p.displayEligible === true &&
@@ -62,4 +72,4 @@ function terminalResult({state, generationCalls, validationCalls}) {
   return {state, releaseLease:true, retryAutomatically:false, preserveFallback:state !== "APPROVED"};
 }
 
-module.exports={QUEUE_VERSION,TERMINAL,queueId,hasValidApprovedCatalogPhoto,eligibleForQueue,budgetDecision,concurrencyDecision,claimDecision,terminalResult};
+module.exports={QUEUE_VERSION,TERMINAL,queueId,recoveryQueueId,hasValidApprovedCatalogPhoto,eligibleForQueue,budgetDecision,concurrencyDecision,claimDecision,terminalResult};
