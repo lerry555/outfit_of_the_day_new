@@ -18,6 +18,7 @@ const {createFirestoreCatalogPhotoQueueStore} = require("./catalog_photo_queue_s
 const {createCatalogPhotoQueueIssuer, createCatalogPhotoQueueWorker} = require("./catalog_photo_queue_runtime_v1");
 const {buildCatalogGenerationPrompt} = require("./catalog_photo_generation_prompt_v1");
 const {createCanaryConfigProvider} = require("./catalog_photo_canary_activation_v1");
+const catalogPricingManifest = require("./catalog_photo_pricing_manifest_v1.json");
 const {GEMINI_API_KEY_SECRET, resolveGeminiSecret} = require("./clothing_vision/gemini_secret_binding");
 const {evaluate: evaluateCatalogPhotoObservation, select: selectCatalogCandidate} = require("./catalog_photo_policy_v2_9");
 const {GEMINI_V29_OBSERVATION_SCHEMA} = require("./catalog_photo_observation_schema_v2_9");
@@ -118,4 +119,6 @@ module.exports.catalogPhotoQueueWorker = functions.region("us-central1").runWith
   timeoutSeconds: 540,
   secrets: [GEMINI_API_KEY_SECRET],
 }).pubsub.schedule("every 1 minutes")
-  .onRun(() => createCatalogPhotoQueueWorker({db, ...createCatalogQueueDependencies(), configProvider: catalogQueueConfig, estimateEur: 0.05, logger}).runOnce());
+  // The reservation is code-owned and comes from the audited manifest.  It
+  // must never silently fall back to a cheaper historical usage estimate.
+  .onRun(() => createCatalogPhotoQueueWorker({db, ...createCatalogQueueDependencies(), configProvider: catalogQueueConfig, estimateEur: catalogPricingManifest.estimate.conservativeEur, logger}).runOnce());
