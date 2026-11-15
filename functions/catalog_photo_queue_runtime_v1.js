@@ -45,7 +45,7 @@ function createCatalogPhotoQueueIssuer({queueStore, sourceReader, findWardrobeIt
     }
     const sourceSha256 = sha256(source.bytes);
     return queueStore.enqueue({
-      item: {...item, uid}, sourceSha256, manifestRequirement: manifestRequirement(item),
+      item: {...item, uid}, sourceSha256, sourceGeneration: source.generation || null, manifestRequirement: manifestRequirement(item),
       providerConfig: {
         generationModel: config.generationModel,
         validationModel: config.validationModel,
@@ -164,6 +164,9 @@ function createCatalogPhotoQueueWorker({db, queueStore, sourceReader, candidateR
     if (!queue || queue.leaseToken !== leaseToken) return {kind: "WORKER_LEASE_LOST"};
     try {
       const source = await sourceReader.read(queue.sourceStoragePath);
+      if (queue.sourceGeneration && String(source.generation || "") !== String(queue.sourceGeneration)) {
+        return finalize(queue, leaseToken, "REJECTED", {reason: "SOURCE_GENERATION_CHANGED"});
+      }
       if (sha256(source.bytes) !== queue.sourceSha256) return finalize(queue, leaseToken, "REJECTED", {reason: "SOURCE_HASH_CHANGED"});
 
       if (Number(queue.generationCalls || 0) === 0) {

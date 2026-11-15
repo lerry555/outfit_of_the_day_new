@@ -10,6 +10,7 @@ const projectId = process.env.GCLOUD_PROJECT || "demo-catalog-queue-runtime";
 if (!admin.apps.length) admin.initializeApp({projectId});
 const db = admin.firestore();
 const sources = new Map();
+const generations = new Map();
 const items = new Map();
 const calls = {generation: 0, validation: 0};
 let currentNow = Date.now();
@@ -25,6 +26,7 @@ function makeItem(uid, id, mode = "PASS") {
   sources.set(storagePath, mode === "LARGE_LONG_PROVIDER"
     ? Buffer.alloc(20 * 1024 * 1024, id.charCodeAt(0) || 65)
     : Buffer.from(`source:${uid}:${id}`));
+  generations.set(storagePath, "fixture-generation-1");
   return data;
 }
 async function clearCollection(name) {
@@ -33,12 +35,12 @@ async function clearCollection(name) {
 }
 async function reset() {
   for (const name of ["catalogPhotoQueue", "catalogPhotoOperations", "catalogPhotoBudgets", "users"]) await clearCollection(name);
-  sources.clear(); items.clear(); calls.generation = 0; calls.validation = 0; currentNow = Date.now();
+  sources.clear(); generations.clear(); items.clear(); calls.generation = 0; calls.validation = 0; currentNow = Date.now();
   await db.collection("catalogPhotoOperations").doc("global").set({enabled: true, providerReady: true, killSwitch: false, activeLeases: 0, maxConcurrentGenerations: 2});
   await db.collection("catalogPhotoBudgets").doc("current").set({pricingVerified: true, expiresAtMs: Date.now() + 600000, maxEstimatedEur: 20, committedEstimatedEur: 0, reservedEstimatedEur: 0});
 }
 function dependencies(configOverride = null) {
-  const sourceReader = {async read(path) { const bytes = sources.get(path); if (!bytes) throw new Error("SOURCE_NOT_FOUND"); return {bytes, contentType: "image/jpeg"}; }};
+  const sourceReader = {async read(path) { const bytes = sources.get(path); if (!bytes) throw new Error("SOURCE_NOT_FOUND"); return {bytes, contentType: "image/jpeg", generation: generations.get(path)}; }};
   const queueStore = createFirestoreCatalogPhotoQueueStore({db, clock: () => currentNow});
   const configProvider = () => configOverride || ({queueEnabled: true, providerReady: true, generationModel: "fake-nano", validationModel: "fake-carbon", imageSize: "1K", generationThinkingLevel: "minimal", activation:{mode:"FULL_LIVE",queueEnabled:true,providerReady:true,dispatchPaused:false,rolloutId:"fixture",expiresAtMs:currentNow+100000},budget:{approved:true,pricingVerified:true,expiresAtMs:currentNow+100000,maxEstimatedEur:100}});
   const issuer = createCatalogPhotoQueueIssuer({
@@ -143,6 +145,20 @@ test("two workers cannot claim one job twice", async () => {
   assert.equal(calls.generation, 1); assert.equal(calls.validation, 1);
   const queue = (await db.collection("catalogPhotoQueue").get()).docs[0].data();
   assert.equal(queue.state, "APPROVED");
+});
+
+test("a source generation change after explicit verification rejects before provider dispatch", async () => {
+  const {issuer, worker} = dependencies();
+  const item = makeItem("source", "generation-change");
+  await issue(issuer, item);
+  generations.set(item.storagePath, "fixture-generation-2");
+  const result = await worker.runOnce();
+  assert.equal(result.processed, 1);
+  const queue = (await db.collection("catalogPhotoQueue").get()).docs[0].data();
+  assert.equal(queue.state, "REJECTED");
+  assert.equal(queue.reason, "SOURCE_GENERATION_CHANGED");
+  assert.equal(calls.generation, 0);
+  assert.equal(calls.validation, 0);
 });
 
 test("long generation and validation renew the fenced lease without a second dispatch", async () => {

@@ -30,7 +30,7 @@ function createFirestoreCatalogPhotoQueueStore({db, clock = () => Date.now()}) {
       return snapshot.exists ? snapshot.data() : null;
     },
 
-    async enqueue({item, sourceSha256, manifestRequirement = {}, providerConfig = {}}) {
+    async enqueue({item, sourceSha256, sourceGeneration = null, manifestRequirement = {}, providerConfig = {}}) {
       const eligible = eligibleForQueue({item, sourceSha256});
       if (!eligible.ok) return {kind: eligible.code};
       return db.runTransaction(async tx => {
@@ -38,7 +38,10 @@ function createFirestoreCatalogPhotoQueueStore({db, clock = () => Date.now()}) {
         if ((await tx.get(ref)).exists) return {kind: "QUEUE_ALREADY_EXISTS", queueId: eligible.queueId};
         tx.create(ref, {
           queueId: eligible.queueId, uid: item.uid, itemId: item.id,
-          sourceStoragePath: item.storagePath, sourceSha256, manifestRequirement,
+          sourceStoragePath: item.storagePath, sourceSha256,
+          // New ingress may retain the immutable Storage generation.  Legacy
+          // records intentionally remain readable without inventing one.
+          ...(sourceGeneration ? {sourceGeneration: String(sourceGeneration)} : {}), manifestRequirement,
           generationModel: providerConfig.generationModel || null,
           validationModel: providerConfig.validationModel || null,
           imageSize: providerConfig.imageSize || null,
@@ -108,13 +111,23 @@ function createFirestoreCatalogPhotoQueueStore({db, clock = () => Date.now()}) {
     // FALLBACK.  Ambiguous attempts, approved items, changed sources and any
     // non-Carbon fallback are rejected fail-closed.  No scheduler/issuer calls
     // this method, so a fallback can never retry automatically.
-    async enqueueExplicitCarbonFallbackRetry({item, sourceSha256, originalQueueId, retryRolloutId, manifestRequirement = {}, providerConfig = {}}) {
+    async enqueueExplicitCarbonFallbackRetry({item, sourceSha256, originalQueueId, retryRolloutId, sourceGenerationEvidence, manifestRequirement = {}, providerConfig = {}}) {
       const eligible = eligibleForQueue({item, sourceSha256});
       if (!eligible.ok) return {kind: eligible.code};
       let retryId;
       try { retryId = fallbackRetryQueueId({uid:item.uid,itemId:item.id,sourceStoragePath:item.storagePath,sourceSha256,retryRolloutId}); }
       catch (error) { return {kind:error.message}; }
       if (originalQueueId !== eligible.queueId) return {kind:"FALLBACK_RETRY_ORIGINAL_ID_MISMATCH"};
+      // Historical records did not always persist the object generation.  An
+      // operator may bridge that omission only with an explicitly labelled
+      // SHA-proven current source and a current-generation precondition.
+      // This is not a claim that the historical generation is known.
+      const evidence = sourceGenerationEvidence || {};
+      if (evidence.historicalGenerationStatus !== "HISTORICAL_GENERATION_NOT_RECORDED" ||
+          typeof evidence.currentGeneration !== "string" || !evidence.currentGeneration ||
+          evidence.currentSourceSha256 !== sourceSha256 || !Number.isFinite(evidence.verifiedAtMs)) {
+        return {kind:"FALLBACK_RETRY_HISTORICAL_SOURCE_EVIDENCE_INVALID"};
+      }
       return db.runTransaction(async tx => {
         const originalRef=queues.doc(originalQueueId), retryRef=queues.doc(retryId);
         const [originalSnap,retrySnap]=await Promise.all([tx.get(originalRef),tx.get(retryRef)]);
@@ -123,9 +136,12 @@ function createFirestoreCatalogPhotoQueueStore({db, clock = () => Date.now()}) {
         const original=originalSnap.data()||{};
         const explicitlyCarbonRejected=original.state === "FALLBACK" && original.reason === "VALIDATION_NOT_ACCEPT_PASS" &&
           Number(original.generationCalls||0) === 1 && Number(original.validationCalls||0) === 1 &&
+          original.uid === item.uid && original.itemId === item.id &&
           original.sourceSha256 === sourceSha256 && original.sourceStoragePath === item.storagePath;
         if (!explicitlyCarbonRejected) return {kind:"FALLBACK_RETRY_ORIGINAL_NOT_ELIGIBLE"};
         tx.create(retryRef,{queueId:retryId,uid:item.uid,itemId:item.id,sourceStoragePath:item.storagePath,sourceSha256,
+          sourceGeneration:evidence.currentGeneration,
+          sourceGenerationEvidence:{historicalGenerationStatus:"HISTORICAL_GENERATION_NOT_RECORDED",currentGeneration:evidence.currentGeneration,currentSourceSha256:sourceSha256,verifiedAtMs:evidence.verifiedAtMs},
           manifestRequirement,generationModel:providerConfig.generationModel||null,validationModel:providerConfig.validationModel||null,
           imageSize:providerConfig.imageSize||null,generationThinkingLevel:providerConfig.generationThinkingLevel||null,
           correlationId:retryId,promptVersion:providerConfig.promptVersion||"NOT_RECORDED",workerRevision:providerConfig.workerRevision||"NOT_RECORDED",diagnosticsVersion:"catalog-forensic-v1",

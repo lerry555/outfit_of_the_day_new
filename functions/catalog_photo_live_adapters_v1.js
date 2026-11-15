@@ -213,7 +213,16 @@ function createFirestoreCatalogJobStore({db, admin}) {
 
 function createFirebaseStorageCatalogAdapter({bucket}) {
   return {
-    sourceReader: {async read(path) { const [bytes] = await bucket.file(path).download(); return {bytes}; }},
+    sourceReader: {async read(path) {
+      const file = bucket.file(path);
+      const [before] = await file.getMetadata();
+      const generation = String(before?.generation || "");
+      if (!generation) throw new Error("CATALOG_AI_SOURCE_GENERATION_MISSING");
+      const [bytes] = await file.download({ifGenerationMatch: generation});
+      const [after] = await file.getMetadata();
+      if (String(after?.generation || "") !== generation) throw new Error("CATALOG_AI_SOURCE_GENERATION_CHANGED");
+      return {bytes, generation};
+    }},
     candidateWriter: {async write({job, bytes, contentType}) {
       const metadata = await sharp(bytes).metadata();
       const candidateWidth = Number(metadata.width), candidateHeight = Number(metadata.height);
