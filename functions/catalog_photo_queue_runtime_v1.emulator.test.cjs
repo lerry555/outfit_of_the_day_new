@@ -63,7 +63,13 @@ test.beforeEach(reset);
 test("upload issuer is idempotent, waits for processing, and skips a valid approved source", async () => {
   const {issuer} = dependencies();
   const item = makeItem("u1", "shirt");
-  assert.equal((await issue(issuer, item)).kind, "ENQUEUED");
+  item.canonicalType = "tank_top";
+  item.colorProfile = {primary: {family: "black", hex: "#121214"}};
+  item.fieldConfidence = {canonicalType: .95, primaryColor: .98};
+  const issued = await issue(issuer, item);
+  assert.equal(issued.kind, "ENQUEUED");
+  const queued = await db.collection("catalogPhotoQueue").doc(issued.queueId).get();
+  assert.deepEqual(queued.data().analysisConstraints, {version: "catalog-analysis-constraints-v1", canonicalType: "tank_top", primaryColor: {family: "black", hex: "#121214"}, sourceImagePrecedence: true});
   assert.equal((await issuer.onStorageFinalize({name: item.storagePath})).kind, "QUEUE_ALREADY_EXISTS");
   const waiting = makeItem("u1", "waiting"); waiting.processing.product = "queued";
   assert.equal((await issue(issuer, waiting)).kind, "QUEUE_ISSUER_WAITING_FOR_PROCESSING");

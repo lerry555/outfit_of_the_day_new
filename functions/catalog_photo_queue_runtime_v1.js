@@ -3,7 +3,7 @@
 const crypto = require("crypto");
 const {sha256, catalogPhotoPatch, isPublishable} = require("./catalog_photo_runtime_v1");
 const {decideDispatch, queueAllowedByScope} = require("./catalog_photo_live_readiness_v1");
-const {PRESENTATION_PROFILES, presentationProfileForItem} = require("./catalog_photo_generation_prompt_v1");
+const {PRESENTATION_PROFILES, presentationProfileForItem, catalogAnalysisConstraintsForItem} = require("./catalog_photo_generation_prompt_v1");
 
 function isOriginalStoragePath(path) {
   return /^wardrobe\/([^/]+)\/[^/]+$/.test(String(path || ""));
@@ -45,7 +45,7 @@ function createCatalogPhotoQueueIssuer({queueStore, sourceReader, findWardrobeIt
     }
     const sourceSha256 = sha256(source.bytes);
     return queueStore.enqueue({
-      item: {...item, uid}, sourceSha256, sourceGeneration: source.generation || null, manifestRequirement: manifestRequirement(item),
+      item: {...item, uid}, sourceSha256, sourceGeneration: source.generation || null, analysisConstraints: catalogAnalysisConstraintsForItem(item), manifestRequirement: manifestRequirement(item),
       providerConfig: {
         generationModel: config.generationModel,
         validationModel: config.validationModel,

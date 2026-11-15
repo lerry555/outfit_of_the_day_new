@@ -30,7 +30,7 @@ function createFirestoreCatalogPhotoQueueStore({db, clock = () => Date.now()}) {
       return snapshot.exists ? snapshot.data() : null;
     },
 
-    async enqueue({item, sourceSha256, sourceGeneration = null, manifestRequirement = {}, providerConfig = {}}) {
+    async enqueue({item, sourceSha256, sourceGeneration = null, analysisConstraints = null, manifestRequirement = {}, providerConfig = {}}) {
       const eligible = eligibleForQueue({item, sourceSha256});
       if (!eligible.ok) return {kind: eligible.code};
       return db.runTransaction(async tx => {
@@ -41,7 +41,7 @@ function createFirestoreCatalogPhotoQueueStore({db, clock = () => Date.now()}) {
           sourceStoragePath: item.storagePath, sourceSha256,
           // New ingress may retain the immutable Storage generation.  Legacy
           // records intentionally remain readable without inventing one.
-          ...(sourceGeneration ? {sourceGeneration: String(sourceGeneration)} : {}), manifestRequirement,
+          ...(sourceGeneration ? {sourceGeneration: String(sourceGeneration)} : {}), ...(analysisConstraints ? {analysisConstraints} : {}), manifestRequirement,
           generationModel: providerConfig.generationModel || null,
           validationModel: providerConfig.validationModel || null,
           imageSize: providerConfig.imageSize || null,
@@ -111,7 +111,7 @@ function createFirestoreCatalogPhotoQueueStore({db, clock = () => Date.now()}) {
     // FALLBACK.  Ambiguous attempts, approved items, changed sources and any
     // non-Carbon fallback are rejected fail-closed.  No scheduler/issuer calls
     // this method, so a fallback can never retry automatically.
-    async enqueueExplicitCarbonFallbackRetry({item, sourceSha256, originalQueueId, retryRolloutId, sourceGenerationEvidence, manifestRequirement = {}, providerConfig = {}}) {
+    async enqueueExplicitCarbonFallbackRetry({item, sourceSha256, originalQueueId, retryRolloutId, sourceGenerationEvidence, analysisConstraints = null, manifestRequirement = {}, providerConfig = {}}) {
       const eligible = eligibleForQueue({item, sourceSha256});
       if (!eligible.ok) return {kind: eligible.code};
       let retryId;
@@ -141,7 +141,7 @@ function createFirestoreCatalogPhotoQueueStore({db, clock = () => Date.now()}) {
         if (!explicitlyCarbonRejected) return {kind:"FALLBACK_RETRY_ORIGINAL_NOT_ELIGIBLE"};
         tx.create(retryRef,{queueId:retryId,uid:item.uid,itemId:item.id,sourceStoragePath:item.storagePath,sourceSha256,
           sourceGeneration:evidence.currentGeneration,
-          sourceGenerationEvidence:{historicalGenerationStatus:"HISTORICAL_GENERATION_NOT_RECORDED",currentGeneration:evidence.currentGeneration,currentSourceSha256:sourceSha256,verifiedAtMs:evidence.verifiedAtMs},
+          sourceGenerationEvidence:{historicalGenerationStatus:"HISTORICAL_GENERATION_NOT_RECORDED",currentGeneration:evidence.currentGeneration,currentSourceSha256:sourceSha256,verifiedAtMs:evidence.verifiedAtMs}, ...(analysisConstraints ? {analysisConstraints} : {}),
           manifestRequirement,generationModel:providerConfig.generationModel||null,validationModel:providerConfig.validationModel||null,
           imageSize:providerConfig.imageSize||null,generationThinkingLevel:providerConfig.generationThinkingLevel||null,
           correlationId:retryId,promptVersion:providerConfig.promptVersion||"NOT_RECORDED",workerRevision:providerConfig.workerRevision||"NOT_RECORDED",diagnosticsVersion:"catalog-forensic-v1",
