@@ -223,7 +223,7 @@ function createFirestoreCatalogPhotoQueueStore({db, clock = () => Date.now()}) {
       });
     },
 
-    async finalize({queueId, leaseToken, state, usageMetadata = null, observedEur = null, budgetId = "current", reason = null, responseDiagnostics = null, validationDiagnostics = null, validationOutcome = null}) {
+    async finalize({queueId, leaseToken, state, usageMetadata = null, observedEur = null, budgetId = "current", reason = null, responseDiagnostics = null, validationDiagnostics = null, validationOutcome = null, validationObservation = null}) {
       if (!TERMINAL.has(state)) throw new Error("QUEUE_TERMINAL_STATE_INVALID");
       return db.runTransaction(async tx => {
         const queueRef = queues.doc(queueId);
@@ -234,7 +234,7 @@ function createFirestoreCatalogPhotoQueueStore({db, clock = () => Date.now()}) {
         if (!ACTIVE.has(queue.state) || queue.leaseToken !== leaseToken) return {kind: "FINALIZE_BLOCKED", state: queue.state};
         const hasObservedCharge = Number.isFinite(observedEur);
         const charge = hasObservedCharge ? observedEur : Number(queue.estimatedEur || 0);
-        tx.update(queueRef, {state, leaseToken: null, leaseExpiresAtMs: null, usageMetadata, responseDiagnostics, validationDiagnostics, validationOutcome,
+        tx.update(queueRef, {state, leaseToken: null, leaseExpiresAtMs: null, usageMetadata, responseDiagnostics, validationDiagnostics, validationOutcome, validationObservation,
           // Keep provider-observed usage/cost distinct from the conservative
           // application estimate used when the provider does not expose cost.
           observedEur: hasObservedCharge ? observedEur : null, chargedEur: charge,
@@ -271,7 +271,7 @@ function createFirestoreCatalogPhotoQueueStore({db, clock = () => Date.now()}) {
       });
     },
 
-    async approve({queueId, leaseToken, itemPatch, usageMetadata = null, observedEur = null, validationDiagnostics = null, validationOutcome = null}) {
+    async approve({queueId, leaseToken, itemPatch, usageMetadata = null, observedEur = null, validationDiagnostics = null, validationOutcome = null, validationObservation = null}) {
       return db.runTransaction(async tx => {
         const queueRef = queues.doc(queueId), queueSnap = await tx.get(queueRef);
         if (!queueSnap.exists) return {kind: "QUEUE_NOT_FOUND"};
@@ -283,7 +283,7 @@ function createFirestoreCatalogPhotoQueueStore({db, clock = () => Date.now()}) {
         if (!itemSnap.exists || itemSnap.data().storagePath !== queue.sourceStoragePath) return {kind: "APPROVE_SOURCE_CHANGED"};
         const charge = Number.isFinite(observedEur) ? observedEur : Number(queue.estimatedEur || 0);
         tx.set(itemRef, itemPatch, {merge: true});
-        tx.update(queueRef, {state: "APPROVED", leaseToken: null, leaseExpiresAtMs: null, usageMetadata, validationDiagnostics, validationOutcome, observedEur: charge, finalizedAtMs: now(), audit: audit(queue, "FINALIZED_APPROVED")});
+        tx.update(queueRef, {state: "APPROVED", leaseToken: null, leaseExpiresAtMs: null, usageMetadata, validationDiagnostics, validationOutcome, validationObservation, observedEur: charge, finalizedAtMs: now(), audit: audit(queue, "FINALIZED_APPROVED")});
         releaseReservation(tx, operationSnap, budgetSnap, queue);
         tx.set(budgets.doc(queue.budgetId || "current"), {committedEstimatedEur: Number(budgetSnap.data()?.committedEstimatedEur || 0) + charge, updatedAtMs: now()}, {merge: true});
         return {kind: "APPROVED"};

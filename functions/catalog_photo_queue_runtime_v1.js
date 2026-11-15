@@ -120,7 +120,7 @@ function createCatalogPhotoQueueWorker({db, queueStore, sourceReader, candidateR
   if (!Number.isFinite(estimateEur) || estimateEur <= 0) throw new Error("CATALOG_QUEUE_ESTIMATE_INVALID");
 
   async function finalize(queue, leaseToken, state, details = {}) {
-    return queueStore.finalize({queueId: queue.queueId, leaseToken, state, usageMetadata: details.usageMetadata || null, responseDiagnostics: details.responseDiagnostics || null, validationDiagnostics: details.validationDiagnostics || null, validationOutcome: details.validationOutcome || null, observedEur: details.observedEur, reason: details.reason || null});
+    return queueStore.finalize({queueId: queue.queueId, leaseToken, state, usageMetadata: details.usageMetadata || null, responseDiagnostics: details.responseDiagnostics || null, validationDiagnostics: details.validationDiagnostics || null, validationOutcome: details.validationOutcome || null, validationObservation: details.validationObservation || null, observedEur: details.observedEur, reason: details.reason || null});
   }
 
   // Provider calls can outlive the original claim TTL. Renewing preserves the
@@ -208,9 +208,9 @@ function createCatalogPhotoQueueWorker({db, queueStore, sourceReader, candidateR
         return finalize(queue, leaseToken, ambiguousTransportError(error) ? "AMBIGUOUS" : "FALLBACK", {reason: error.message, responseDiagnostics: diagnosticsOf(error), validationDiagnostics: diagnosticsOf(error)});
       }
       const combinedUsage = {generation: queue.generationUsageMetadata || null, validation: usageOf(validation)};
-      if (!isPublishable(validation)) return finalize(queue, leaseToken, "FALLBACK", {reason: "VALIDATION_NOT_ACCEPT_PASS", usageMetadata: combinedUsage, responseDiagnostics: diagnosticsOf(validation), validationDiagnostics: diagnosticsOf(validation), validationOutcome: validation.validationOutcome || null});
+      if (!isPublishable(validation)) return finalize(queue, leaseToken, "FALLBACK", {reason: "VALIDATION_NOT_ACCEPT_PASS", usageMetadata: combinedUsage, responseDiagnostics: diagnosticsOf(validation), validationDiagnostics: diagnosticsOf(validation), validationOutcome: validation.validationOutcome || null, validationObservation: validation.validationObservation || null});
       const patch = catalogPhotoPatch({job: queue, candidate: queue.candidate, validation, downloadUrl: queue.candidate.downloadUrl});
-      return queueStore.approve({queueId, leaseToken, itemPatch: patch, usageMetadata: combinedUsage, validationDiagnostics: diagnosticsOf(validation), validationOutcome: validation.validationOutcome || null});
+      return queueStore.approve({queueId, leaseToken, itemPatch: patch, usageMetadata: combinedUsage, validationDiagnostics: diagnosticsOf(validation), validationOutcome: validation.validationOutcome || null, validationObservation: validation.validationObservation || null});
     } catch (error) {
       // Any unknown exception after a claim is fail-safe. If no dispatch intent
       // exists release is intentionally not automatic; lease reconciliation

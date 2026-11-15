@@ -158,6 +158,31 @@ function validationDiagnostics({response, parserBranch, disposition, evaluation 
   return diagnostics;
 }
 
+// The provider's raw JSON is intentionally never persisted.  This bounded
+// projection retains the V2.9 evidence fields needed for a later audit while
+// excluding transport payloads, image data and unknown provider fields.
+function validationObservationForAudit(observation) {
+  if (!observation || typeof observation !== "object") return null;
+  const text = value => typeof value === "string" ? value.slice(0, 280) : "";
+  const detail = value => ({
+    id:text(value?.id), featureType:text(value?.featureType),
+    originalAppearance:text(value?.originalAppearance), candidateAppearance:text(value?.candidateAppearance),
+    differenceType:text(value?.differenceType), visibility:{original:text(value?.visibility?.original),candidate:text(value?.visibility?.candidate)},
+    evidenceStrength:text(value?.evidenceStrength), identitySalience:text(value?.identitySalience),
+    practicalImpact:text(value?.practicalImpact), impactReason:text(value?.impactReason), uncertaintyReason:text(value?.uncertaintyReason),
+  });
+  return {
+    schemaVersion:text(observation.schemaVersion),
+    differences:Array.isArray(observation.differences) ? observation.differences.slice(0,32).map(detail) : [],
+    catalog:observation.catalog && typeof observation.catalog === "object" ? {
+      presentationTypeObserved:text(observation.catalog.presentationTypeObserved), background:text(observation.catalog.background),
+      shapeNaturalness:text(observation.catalog.shapeNaturalness), garmentVisibility:text(observation.catalog.garmentVisibility),
+      composition:text(observation.catalog.composition), artifacts:text(observation.catalog.artifacts), ghostMannequin:text(observation.catalog.ghostMannequin),
+    } : null,
+    unresolvedQuestions:Array.isArray(observation.unresolvedQuestions) ? observation.unresolvedQuestions.slice(0,16).map(text) : [],
+  };
+}
+
 function createFirestoreCatalogJobStore({db, admin}) {
   const jobs = db.collection("catalogPhotoJobs");
   return {
@@ -285,9 +310,9 @@ function createGeminiAdapters({transport, generationPrompt, validationPrompt, va
         disposition: diagnostics.validationDisposition,
         rejectionReasonCodes: diagnostics.rejectionReasonCodes,
       };
-      return {...evaluation, usageMetadata: usageMetadataOf(response), diagnostics, validationOutcome};
+      return {...evaluation, usageMetadata: usageMetadataOf(response), diagnostics, validationOutcome, validationObservation: validationObservationForAudit(observation)};
     }},
   };
 }
 
-module.exports = {CatalogProviderResponseError, safeResponseDiagnostics, parseGeneratedImage, outputTextOf, outputTextResult, usageMetadataOf, validationDiagnostics, createFirestoreCatalogJobStore, createFirebaseStorageCatalogAdapter, createNoRetryGeminiTransport, buildGenerationPayload, buildValidationPayload, createGeminiAdapters};
+module.exports = {CatalogProviderResponseError, safeResponseDiagnostics, parseGeneratedImage, outputTextOf, outputTextResult, usageMetadataOf, validationDiagnostics, validationObservationForAudit, createFirestoreCatalogJobStore, createFirebaseStorageCatalogAdapter, createNoRetryGeminiTransport, buildGenerationPayload, buildValidationPayload, createGeminiAdapters};
