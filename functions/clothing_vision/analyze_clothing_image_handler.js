@@ -28,6 +28,7 @@ const {
 const {validateAnalyzerV2} = require("../wardrobe_analyzer_v2_contract");
 const {normalizeGeminiWardrobeAnalyzerV2Transport} = require("./gemini_wardrobe_analyzer_v2_transport");
 const {adaptAnalyzerV2ToClientResponse} = require("./production_response_adapter_v2");
+const {normaliseWardrobeType} = require("../wardrobe_type_context_v1");
 const {
   runOpenAiLegacyClothingAnalysis,
 } = require("./openai_legacy_clothing_analyzer");
@@ -160,6 +161,18 @@ function createAnalyzeClothingImageHandler(deps) {
     return {buffer, contentType};
   }
 
+  async function wardrobeTypeFor(uid) {
+    try {
+      const snapshot = await deps.admin.firestore().collection("users").doc(uid)
+        .collection("stylePreferences").doc("main").get();
+      return normaliseWardrobeType(snapshot.data()?.wardrobeType);
+    } catch (_) {
+      // Preference unavailability must never block a source-authoritative
+      // analysis. The safe fallback makes no wardrobe-type presumption.
+      return "unspecified";
+    }
+  }
+
   return async function analyzeClothingImageHandler(req, res) {
     if (req.method !== "POST") {
       return res.status(405).send("Metóda nie je povolená. Použite POST.");
@@ -195,6 +208,7 @@ function createAnalyzeClothingImageHandler(deps) {
         media.contentType : "image/jpeg";
       const imageBase64 = media.buffer.toString("base64");
       const requestFingerprint = crypto.randomUUID();
+      const wardrobeType = await wardrobeTypeFor(auth.uid);
 
       const requestTelemetryBase = {
         requestFingerprint,
@@ -234,6 +248,7 @@ function createAnalyzeClothingImageHandler(deps) {
         geminiResult = await gemini.analyze({
           mimeType,
           imageBase64,
+          wardrobeType,
         });
       } catch (e) {
         logger.error("analyzeClothingImage gemini failure", {
@@ -271,9 +286,10 @@ function createAnalyzeClothingImageHandler(deps) {
       const responseMeta = {
         provider: "GEMINI",
         modelId: gemini.modelId,
-        promptVersion: gemini.promptVersion,
-        promptHash: gemini.promptHash,
-        analyzerVersion: gemini.analyzerVersion,
+        promptVersion: geminiResult.promptMeta?.promptVersion || gemini.promptVersion,
+        promptHash: geminiResult.promptMeta?.promptHash || gemini.promptHash,
+        analyzerVersion: geminiResult.promptMeta?.analyzerVersion || gemini.analyzerVersion,
+        wardrobeTypeContext: wardrobeType,
         validationNotes: validated.notes,
         telemetry: geminiResult.telemetry,
       };

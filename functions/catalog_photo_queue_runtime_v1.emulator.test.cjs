@@ -46,6 +46,7 @@ function dependencies(configOverride = null) {
   const issuer = createCatalogPhotoQueueIssuer({
     queueStore, sourceReader, configProvider,
     findWardrobeItem: async ({uid, sourceStoragePath}) => [...items.values()].find(item => item.uid === uid && item.storagePath === sourceStoragePath) || null,
+    findWardrobeType: async () => "male",
     logger: {info() {}},
   });
   const candidateWriter = {async write({job, bytes}) { const storagePath = `wardrobe_ai_candidates/${job.uid}/${job.itemId}/${job.queueId}.jpg`; sources.set(storagePath, bytes); return {id: job.queueId.slice(0, 12), storagePath, downloadUrl: `https://example.invalid/${job.queueId}`}; }};
@@ -70,6 +71,7 @@ test("upload issuer is idempotent, waits for processing, and skips a valid appro
   assert.equal(issued.kind, "ENQUEUED");
   const queued = await db.collection("catalogPhotoQueue").doc(issued.queueId).get();
   assert.deepEqual(queued.data().analysisConstraints, {version: "catalog-analysis-constraints-v1", canonicalType: "tank_top", primaryColor: {family: "black", hex: "#121214"}, sourceImagePrecedence: true});
+  assert.deepEqual(queued.data().wardrobeTypeSnapshot, {version: "wardrobe-type-context-v1", wardrobeType: "male", provenance: "user_style_preferences"});
   assert.equal((await issuer.onStorageFinalize({name: item.storagePath})).kind, "QUEUE_ALREADY_EXISTS");
   const waiting = makeItem("u1", "waiting"); waiting.processing.product = "queued";
   assert.equal((await issue(issuer, waiting)).kind, "QUEUE_ISSUER_WAITING_FOR_PROCESSING");

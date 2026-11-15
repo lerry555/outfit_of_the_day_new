@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import 'login_screen.dart';
-import 'main_navigation.dart';
+import 'wardrobe_type_onboarding_gate.dart';
 
 class AuthGate extends StatelessWidget {
   const AuthGate({super.key});
@@ -28,7 +28,7 @@ class AuthGate extends StatelessWidget {
         }
 
         // ✅ prihlásený
-        return const MainNavigation();
+        return WardrobeTypeOnboardingGate(user: user);
       },
     );
   }

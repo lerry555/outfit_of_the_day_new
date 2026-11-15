@@ -1,4 +1,5 @@
 import 'styling_presentation.dart';
+import 'wardrobe_type.dart';
 
 /// Authoritative user-taste document: `users/{uid}/stylePreferences/main`.
 class UserStylePreferences {
@@ -13,6 +14,7 @@ class UserStylePreferences {
     this.shortsSize = '',
     this.shoeSize = '',
     this.stylingPresentation = StylingPresentation.noPreference,
+    this.wardrobeType = WardrobeType.unspecified,
   });
 
   static const empty = UserStylePreferences();
@@ -30,6 +32,7 @@ class UserStylePreferences {
   final String shortsSize;
   final String shoeSize;
   final StylingPresentation stylingPresentation;
+  final WardrobeType wardrobeType;
 
   bool get isEmpty =>
       favoriteColors.isEmpty &&
@@ -55,6 +58,7 @@ class UserStylePreferences {
       stylingPresentation: StylingPresentation.parse(
         data['stylingPresentation'] ?? data['wardrobeTarget'],
       ),
+      wardrobeType: WardrobeType.parse(data['wardrobeType']),
     );
   }
 

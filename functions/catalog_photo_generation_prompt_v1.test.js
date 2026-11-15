@@ -93,3 +93,17 @@ test("legacy jobs and conflicting analysis remain source-first and backwards com
   assert.doesNotMatch(conflicting,/ANALYSIS COLOUR CHECK/i);
   assert.match(conflicting,/source-supported width, length and straight\/relaxed versus fitted cut/i);
 });
+
+test("wardrobe type is a weak, immutable prompt context and unspecified stays neutral", () => {
+  const tank={version:ANALYSIS_CONSTRAINTS_VERSION,canonicalType:"tank_top",primaryColor:{family:"black",hex:"#121214"},secondaryColor:{family:"white",hex:"#F0F0F2"},sourceImagePrecedence:true};
+  const male=buildCatalogGenerationPrompt({...jobFor({canonicalFamily:"top"}),analysisConstraints:tank,wardrobeTypeSnapshot:{version:"wardrobe-type-context-v1",wardrobeType:"male",provenance:"user_style_preferences"}});
+  const female=buildCatalogGenerationPrompt({...jobFor({canonicalFamily:"top"}),analysisConstraints:tank,wardrobeTypeSnapshot:{version:"wardrobe-type-context-v1",wardrobeType:"female",provenance:"user_style_preferences"}});
+  const unknown=buildCatalogGenerationPrompt({...jobFor({canonicalFamily:"top"}),analysisConstraints:tank,wardrobeTypeSnapshot:{version:"wardrobe-type-context-v1",wardrobeType:"UNTRUSTED",provenance:"user_input"}});
+  assert.match(male,/predominantly male wardrobe/i);
+  assert.match(male,/Do not create female anatomical bust shaping/i);
+  assert.match(male,/tank_top/i);
+  assert.match(male,/primary black \(#121214\)/i);
+  assert.match(female,/Female garments may be straight, relaxed or oversized/i);
+  assert.doesNotMatch(female,/create female anatomical bust shaping/i);
+  assert.match(unknown,/Do not make male or female wardrobe assumptions/i);
+});

@@ -2,6 +2,7 @@
 
 const crypto = require("crypto");
 const {eligibleForQueue, recoveryQueueId, fallbackRetryQueueId, budgetDecision, concurrencyDecision, TERMINAL} = require("./catalog_photo_queue_v1");
+const {normaliseWardrobeTypeSnapshot} = require("./wardrobe_type_context_v1");
 
 const ACTIVE = new Set(["CLAIMED_NOT_DISPATCHED", "DISPATCH_INTENT_RECORDED"]);
 const DISPATCH_PHASES = new Set(["GENERATION", "VALIDATION"]);
@@ -30,7 +31,7 @@ function createFirestoreCatalogPhotoQueueStore({db, clock = () => Date.now()}) {
       return snapshot.exists ? snapshot.data() : null;
     },
 
-    async enqueue({item, sourceSha256, sourceGeneration = null, analysisConstraints = null, manifestRequirement = {}, providerConfig = {}}) {
+    async enqueue({item, sourceSha256, sourceGeneration = null, analysisConstraints = null, wardrobeTypeSnapshot = null, manifestRequirement = {}, providerConfig = {}}) {
       const eligible = eligibleForQueue({item, sourceSha256});
       if (!eligible.ok) return {kind: eligible.code};
       return db.runTransaction(async tx => {
@@ -41,7 +42,7 @@ function createFirestoreCatalogPhotoQueueStore({db, clock = () => Date.now()}) {
           sourceStoragePath: item.storagePath, sourceSha256,
           // New ingress may retain the immutable Storage generation.  Legacy
           // records intentionally remain readable without inventing one.
-          ...(sourceGeneration ? {sourceGeneration: String(sourceGeneration)} : {}), ...(analysisConstraints ? {analysisConstraints} : {}), manifestRequirement,
+          ...(sourceGeneration ? {sourceGeneration: String(sourceGeneration)} : {}), ...(analysisConstraints ? {analysisConstraints} : {}), ...(normaliseWardrobeTypeSnapshot(wardrobeTypeSnapshot) ? {wardrobeTypeSnapshot: normaliseWardrobeTypeSnapshot(wardrobeTypeSnapshot)} : {}), manifestRequirement,
           generationModel: providerConfig.generationModel || null,
           validationModel: providerConfig.validationModel || null,
           imageSize: providerConfig.imageSize || null,

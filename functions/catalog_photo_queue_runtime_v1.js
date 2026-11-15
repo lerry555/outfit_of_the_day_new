@@ -4,6 +4,7 @@ const crypto = require("crypto");
 const {sha256, catalogPhotoPatch, isPublishable} = require("./catalog_photo_runtime_v1");
 const {decideDispatch, queueAllowedByScope} = require("./catalog_photo_live_readiness_v1");
 const {PRESENTATION_PROFILES, presentationProfileForItem, catalogAnalysisConstraintsForItem} = require("./catalog_photo_generation_prompt_v1");
+const {wardrobeTypeSnapshot} = require("./wardrobe_type_context_v1");
 
 function isOriginalStoragePath(path) {
   return /^wardrobe\/([^/]+)\/[^/]+$/.test(String(path || ""));
@@ -26,7 +27,7 @@ function manifestRequirement(item) {
 
 // This ingress performs only server-side identity and readiness work. It never
 // touches Gemini; dispatch is owned exclusively by the scheduled worker.
-function createCatalogPhotoQueueIssuer({queueStore, sourceReader, findWardrobeItem, configProvider, logger = console}) {
+function createCatalogPhotoQueueIssuer({queueStore, sourceReader, findWardrobeItem, findWardrobeType = async () => "unspecified", configProvider, logger = console}) {
   if (!queueStore || !sourceReader || !findWardrobeItem || !configProvider) throw new Error("CATALOG_QUEUE_ISSUER_DEPENDENCY_MISSING");
   async function enqueueWhenReady({uid, item, sourceStoragePath}) {
     const config = await configProvider();
@@ -44,8 +45,11 @@ function createCatalogPhotoQueueIssuer({queueStore, sourceReader, findWardrobeIt
       return {kind: "QUEUE_ISSUER_SOURCE_UNAVAILABLE"};
     }
     const sourceSha256 = sha256(source.bytes);
+    // Freeze voluntary user context at enqueue. A later profile change must not
+    // alter an already-audited job or cause any new work by itself.
+    const wardrobeType = await findWardrobeType({uid});
     return queueStore.enqueue({
-      item: {...item, uid}, sourceSha256, sourceGeneration: source.generation || null, analysisConstraints: catalogAnalysisConstraintsForItem(item), manifestRequirement: manifestRequirement(item),
+      item: {...item, uid}, sourceSha256, sourceGeneration: source.generation || null, analysisConstraints: catalogAnalysisConstraintsForItem(item), wardrobeTypeSnapshot: wardrobeTypeSnapshot(wardrobeType), manifestRequirement: manifestRequirement(item),
       providerConfig: {
         generationModel: config.generationModel,
         validationModel: config.validationModel,

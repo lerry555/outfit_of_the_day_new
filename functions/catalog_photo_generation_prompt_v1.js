@@ -1,4 +1,5 @@
 "use strict";
+const {generationWardrobeTypeContext, normaliseWardrobeTypeSnapshot} = require("./wardrobe_type_context_v1");
 
 // Presentation is a generation instruction, not a validation relaxation.
 // The V2.9 policy remains the independent, fail-closed authority for whether
@@ -88,7 +89,7 @@ function analysisPrompt(rawConstraints) {
 
 function buildCatalogGenerationPrompt(job = {}) {
   const profile = presentationProfileForJob(job);
-  const common = `Create exactly one photorealistic professional e-commerce catalogue photograph of the supplied item only. ${IDENTITY_LOCK} ${STUDIO} ${NO_FLAT_LAY} Do not impose breasts, a waist, gendered anatomical contouring, narrower shoulders, or a fitted silhouette unless those construction features are clearly visible in the source. Preserve the source-supported width, length and straight/relaxed versus fitted cut.${analysisPrompt(job.analysisConstraints)}`;
+  const common = `Create exactly one photorealistic professional e-commerce catalogue photograph of the supplied item only. ${IDENTITY_LOCK} ${STUDIO} ${NO_FLAT_LAY} Do not impose breasts, a waist, gendered anatomical contouring, narrower shoulders, or a fitted silhouette unless those construction features are clearly visible in the source. Preserve the source-supported width, length and straight/relaxed versus fitted cut.${analysisPrompt(job.analysisConstraints)}${generationWardrobeTypeContext(job.wardrobeTypeSnapshot)}`;
   if (profile === PRESENTATION_PROFILES.GHOST_MANNEQUIN_GARMENT) {
     return `${common} REQUIRED PRESENTATION: a straight-on front product view in a three-dimensional ghost-mannequin presentation, as if naturally worn on a completely invisible form. Give the shoulders, sleeves, torso and hems realistic supported volume and natural proportions; keep the complete garment visible in frame. No visible body or mannequin may remain.`;
   }
@@ -98,4 +99,4 @@ function buildCatalogGenerationPrompt(job = {}) {
   return `${common} REQUIRED PRESENTATION: a three-dimensional, free-standing accessory product view from its most informative front or front-three-quarter angle. Keep the complete accessory visible and structurally natural; do not force it onto an invisible torso.`;
 }
 
-module.exports = {VISUAL_CONTRACT_VERSION, ANALYSIS_CONSTRAINTS_VERSION, PRESENTATION_PROFILES, presentationProfileForItem, presentationProfileForJob, catalogAnalysisConstraintsForItem, normaliseCatalogAnalysisConstraints, buildCatalogGenerationPrompt};
+module.exports = {VISUAL_CONTRACT_VERSION, ANALYSIS_CONSTRAINTS_VERSION, PRESENTATION_PROFILES, presentationProfileForItem, presentationProfileForJob, catalogAnalysisConstraintsForItem, normaliseCatalogAnalysisConstraints, buildCatalogGenerationPrompt, normaliseWardrobeTypeSnapshot};

@@ -22,6 +22,7 @@ const catalogPricingManifest = require("./catalog_photo_pricing_manifest_v1.json
 const {GEMINI_API_KEY_SECRET, resolveGeminiSecret} = require("./clothing_vision/gemini_secret_binding");
 const {evaluate: evaluateCatalogPhotoObservation, select: selectCatalogCandidate} = require("./catalog_photo_policy_v2_9");
 const {GEMINI_V29_OBSERVATION_SCHEMA} = require("./catalog_photo_observation_schema_v2_9");
+const {normaliseWardrobeType} = require("./wardrobe_type_context_v1");
 const {
   OPENAI_API_KEY_SECRET,
   resolveOpenAISecret,
@@ -75,7 +76,7 @@ function createCatalogQueueDependencies() {
     validationSchema: GEMINI_V29_OBSERVATION_SCHEMA,
     normalizeAndEvaluate: ({text, job}) => { const evaluation = evaluateCatalogPhotoObservation(JSON.parse(text), job.manifestRequirement || {}); return {...evaluation, selector: selectCatalogCandidate({candidateId: job.queueId || job.jobId, evaluation})}; },
   });
-  return {...storage, ...ai, sourceReader: storage.sourceReader, candidateReader: storage.sourceReader, queueStore: createFirestoreCatalogPhotoQueueStore({db}), findWardrobeItem: async ({uid, sourceStoragePath}) => { const snapshot = await db.collection("users").doc(uid).collection("wardrobe").where("storagePath", "==", sourceStoragePath).limit(2).get(); return snapshot.size === 1 ? {id: snapshot.docs[0].id, ...snapshot.docs[0].data()} : null; }};
+  return {...storage, ...ai, sourceReader: storage.sourceReader, candidateReader: storage.sourceReader, queueStore: createFirestoreCatalogPhotoQueueStore({db}), findWardrobeItem: async ({uid, sourceStoragePath}) => { const snapshot = await db.collection("users").doc(uid).collection("wardrobe").where("storagePath", "==", sourceStoragePath).limit(2).get(); return snapshot.size === 1 ? {id: snapshot.docs[0].id, ...snapshot.docs[0].data()} : null; }, findWardrobeType: async ({uid}) => { const snapshot = await db.collection("users").doc(uid).collection("stylePreferences").doc("main").get(); return normaliseWardrobeType(snapshot.data()?.wardrobeType); }};
 }
 
 module.exports.stylistChatV2 = functions
