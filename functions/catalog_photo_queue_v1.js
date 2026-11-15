@@ -24,6 +24,18 @@ function recoveryQueueId({uid, itemId, sourceStoragePath, sourceSha256, recovery
   return crypto.createHash("sha256").update(`${QUEUE_VERSION}|RECOVERY_NO_PROVIDER_DISPATCH_V1|${originalQueueId}|${recoveryRolloutId}`).digest("hex");
 }
 
+// A CARBON-rejected candidate may only receive another paid attempt through an
+// explicit, audited operator rollout.  It must never reuse the normal queue
+// identity (or the narrow pre-dispatch recovery identity), because both would
+// obscure the historic paid attempt.
+function fallbackRetryQueueId({uid, itemId, sourceStoragePath, sourceSha256, retryRolloutId}) {
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]{2,127}$/.test(String(retryRolloutId || ""))) {
+    throw new Error("CATALOG_QUEUE_FALLBACK_RETRY_ROLLOUT_INVALID");
+  }
+  const originalQueueId = queueId({uid, itemId, sourceStoragePath, sourceSha256});
+  return crypto.createHash("sha256").update(`${QUEUE_VERSION}|EXPLICIT_CARBON_FALLBACK_RETRY_V1|${originalQueueId}|${retryRolloutId}`).digest("hex");
+}
+
 function hasValidApprovedCatalogPhoto(item) {
   const p = item?.catalogPhoto, v = p?.validation;
   return !!p && p.state === "APPROVED" && p.displayEligible === true &&
@@ -72,4 +84,4 @@ function terminalResult({state, generationCalls, validationCalls}) {
   return {state, releaseLease:true, retryAutomatically:false, preserveFallback:state !== "APPROVED"};
 }
 
-module.exports={QUEUE_VERSION,TERMINAL,queueId,recoveryQueueId,hasValidApprovedCatalogPhoto,eligibleForQueue,budgetDecision,concurrencyDecision,claimDecision,terminalResult};
+module.exports={QUEUE_VERSION,TERMINAL,queueId,recoveryQueueId,fallbackRetryQueueId,hasValidApprovedCatalogPhoto,eligibleForQueue,budgetDecision,concurrencyDecision,claimDecision,terminalResult};

@@ -1,7 +1,7 @@
 "use strict";
 
 const crypto = require("crypto");
-const {eligibleForQueue, recoveryQueueId, budgetDecision, concurrencyDecision, TERMINAL} = require("./catalog_photo_queue_v1");
+const {eligibleForQueue, recoveryQueueId, fallbackRetryQueueId, budgetDecision, concurrencyDecision, TERMINAL} = require("./catalog_photo_queue_v1");
 
 const ACTIVE = new Set(["CLAIMED_NOT_DISPATCHED", "DISPATCH_INTENT_RECORDED"]);
 const DISPATCH_PHASES = new Set(["GENERATION", "VALIDATION"]);
@@ -94,6 +94,37 @@ function createFirestoreCatalogPhotoQueueStore({db, clock = () => Date.now()}) {
           enqueuedAtMs: now(), audit: [{event: "RECOVERY_ENQUEUED_NO_PROVIDER_DISPATCH", atMs: now()}],
         });
         return {kind: "RECOVERY_ENQUEUED", queueId: recoveryId};
+      });
+    },
+
+    // This is intentionally distinct from recovery: it is available only to a
+    // server-side, explicitly confirmed rollout after a Carbon terminal
+    // FALLBACK.  Ambiguous attempts, approved items, changed sources and any
+    // non-Carbon fallback are rejected fail-closed.  No scheduler/issuer calls
+    // this method, so a fallback can never retry automatically.
+    async enqueueExplicitCarbonFallbackRetry({item, sourceSha256, originalQueueId, retryRolloutId, manifestRequirement = {}, providerConfig = {}}) {
+      const eligible = eligibleForQueue({item, sourceSha256});
+      if (!eligible.ok) return {kind: eligible.code};
+      let retryId;
+      try { retryId = fallbackRetryQueueId({uid:item.uid,itemId:item.id,sourceStoragePath:item.storagePath,sourceSha256,retryRolloutId}); }
+      catch (error) { return {kind:error.message}; }
+      if (originalQueueId !== eligible.queueId) return {kind:"FALLBACK_RETRY_ORIGINAL_ID_MISMATCH"};
+      return db.runTransaction(async tx => {
+        const originalRef=queues.doc(originalQueueId), retryRef=queues.doc(retryId);
+        const [originalSnap,retrySnap]=await Promise.all([tx.get(originalRef),tx.get(retryRef)]);
+        if (retrySnap.exists) return {kind:"FALLBACK_RETRY_ALREADY_EXISTS",queueId:retryId};
+        if (!originalSnap.exists) return {kind:"FALLBACK_RETRY_ORIGINAL_NOT_FOUND"};
+        const original=originalSnap.data()||{};
+        const explicitlyCarbonRejected=original.state === "FALLBACK" && original.reason === "VALIDATION_NOT_ACCEPT_PASS" &&
+          Number(original.generationCalls||0) === 1 && Number(original.validationCalls||0) === 1 &&
+          original.sourceSha256 === sourceSha256 && original.sourceStoragePath === item.storagePath;
+        if (!explicitlyCarbonRejected) return {kind:"FALLBACK_RETRY_ORIGINAL_NOT_ELIGIBLE"};
+        tx.create(retryRef,{queueId:retryId,uid:item.uid,itemId:item.id,sourceStoragePath:item.storagePath,sourceSha256,
+          manifestRequirement,generationModel:providerConfig.generationModel||null,validationModel:providerConfig.validationModel||null,
+          imageSize:providerConfig.imageSize||null,generationThinkingLevel:providerConfig.generationThinkingLevel||null,
+          explicitRetryOfQueueId:originalQueueId,retryRolloutId,state:"PENDING",generationCalls:0,validationCalls:0,enqueuedAtMs:now(),
+          audit:[{event:"EXPLICIT_CARBON_FALLBACK_RETRY_ENQUEUED",atMs:now()}]});
+        return {kind:"FALLBACK_RETRY_ENQUEUED",queueId:retryId};
       });
     },
 

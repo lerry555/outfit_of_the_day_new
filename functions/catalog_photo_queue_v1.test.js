@@ -39,3 +39,12 @@ test("recovery identity is deterministic but requires an explicit distinct rollo
   assert.notEqual(first,q.queueId(base));
   assert.throws(()=>q.recoveryQueueId({...base,recoveryRolloutId:"x"}),/RECOVERY_ROLLOUT_INVALID/);
 });
+
+test("Carbon fallback retry identity is separate from normal and pre-dispatch recovery identities",()=>{
+  const base={uid:"u",itemId:"i",sourceStoragePath:"wardrobe/u/source.jpg",sourceSha256:hash};
+  const retry=q.fallbackRetryQueueId({...base,retryRolloutId:"carbon-retry-001"});
+  assert.equal(retry,q.fallbackRetryQueueId({...base,retryRolloutId:"carbon-retry-001"}));
+  assert.notEqual(retry,q.queueId(base));
+  assert.notEqual(retry,q.recoveryQueueId({...base,recoveryRolloutId:"carbon-retry-001"}));
+  assert.throws(()=>q.fallbackRetryQueueId({...base,retryRolloutId:"x"}),/FALLBACK_RETRY_ROLLOUT_INVALID/);
+});
