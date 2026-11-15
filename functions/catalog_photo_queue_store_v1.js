@@ -43,6 +43,12 @@ function createFirestoreCatalogPhotoQueueStore({db, clock = () => Date.now()}) {
           validationModel: providerConfig.validationModel || null,
           imageSize: providerConfig.imageSize || null,
           generationThinkingLevel: providerConfig.generationThinkingLevel || null,
+          // Safe forensic correlation fields: never include request payloads,
+          // URLs, credentials, image bytes, or arbitrary provider text.
+          correlationId: eligible.queueId,
+          promptVersion: providerConfig.promptVersion || "NOT_RECORDED",
+          workerRevision: providerConfig.workerRevision || "NOT_RECORDED",
+          diagnosticsVersion: "catalog-forensic-v1",
           state: "PENDING",
           generationCalls: 0, validationCalls: 0, enqueuedAtMs: now(),
           audit: [{event: "ENQUEUED", atMs: now()}],
@@ -122,6 +128,7 @@ function createFirestoreCatalogPhotoQueueStore({db, clock = () => Date.now()}) {
         tx.create(retryRef,{queueId:retryId,uid:item.uid,itemId:item.id,sourceStoragePath:item.storagePath,sourceSha256,
           manifestRequirement,generationModel:providerConfig.generationModel||null,validationModel:providerConfig.validationModel||null,
           imageSize:providerConfig.imageSize||null,generationThinkingLevel:providerConfig.generationThinkingLevel||null,
+          correlationId:retryId,promptVersion:providerConfig.promptVersion||"NOT_RECORDED",workerRevision:providerConfig.workerRevision||"NOT_RECORDED",diagnosticsVersion:"catalog-forensic-v1",
           explicitRetryOfQueueId:originalQueueId,retryRolloutId,state:"PENDING",generationCalls:0,validationCalls:0,enqueuedAtMs:now(),
           audit:[{event:"EXPLICIT_CARBON_FALLBACK_RETRY_ENQUEUED",atMs:now()}]});
         return {kind:"FALLBACK_RETRY_ENQUEUED",queueId:retryId};
