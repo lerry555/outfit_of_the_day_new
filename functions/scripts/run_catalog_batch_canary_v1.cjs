@@ -9,6 +9,7 @@ const crypto = require("crypto");
 const admin = require("firebase-admin");
 const {createFirestoreCatalogPhotoQueueStore} = require("../catalog_photo_queue_store_v1");
 const {eligibleForQueue, queueId} = require("../catalog_photo_queue_v1");
+const {manifestRequirement} = require("../catalog_photo_queue_runtime_v1");
 const manifest = require("../catalog_photo_pricing_manifest_v1.json");
 const {PROJECT_ID, validateBatchActivation} = require("../catalog_photo_batch_activation_command_v1");
 
@@ -92,7 +93,7 @@ async function main() {
     await db.runTransaction(async tx=>{tx.update(control.ref,{dispatchPaused:false,resumedAt:admin.firestore.FieldValue.serverTimestamp()});tx.update(operations.ref,{enabled:true,killSwitch:false,resumedAt:admin.firestore.FieldValue.serverTimestamp()});}); result("BATCH_CANARY_RESUMED",rows);return;
   }
   await safelyStopped(); const store=createFirestoreCatalogPhotoQueueStore({db});
-  for (const row of rows) {const r=await store.enqueue({item:row.item,sourceSha256:row.sourceSha256,manifestRequirement:{requireGhostMannequin:true,requestedPresentationType:"GHOST_MANNEQUIN"},providerConfig:{generationModel:manifest.generationModel,validationModel:manifest.validationModel,imageSize:"1K",generationThinkingLevel:"minimal"}});if (!["ENQUEUED","QUEUE_ALREADY_EXISTS"].includes(r.kind)||r.queueId!==row.queueId)fail("BATCH_CANARY_ENQUEUE_FAILED");}
+  for (const row of rows) {const r=await store.enqueue({item:row.item,sourceSha256:row.sourceSha256,manifestRequirement:manifestRequirement(row.item),providerConfig:{generationModel:manifest.generationModel,validationModel:manifest.validationModel,imageSize:"1K",generationThinkingLevel:"minimal",promptVersion:"catalog-visual-contract-v1"}});if (!["ENQUEUED","QUEUE_ALREADY_EXISTS"].includes(r.kind)||r.queueId!==row.queueId)fail("BATCH_CANARY_ENQUEUE_FAILED");}
   await db.runTransaction(async tx=>{const controlRef=db.doc("catalogPhotoCanaryControl/current"),historyRef=db.doc(`catalogPhotoCanaryControlHistory/${rolloutId}`),operationsRef=db.doc("catalogPhotoOperations/global"),budgetRef=db.doc("catalogPhotoBudgets/current");const [control,operations,budget]=await Promise.all([tx.get(controlRef),tx.get(operationsRef),tx.get(budgetRef)]);const o=operations.data()||{},b=budget.data()||{};if(o.enabled!==false||o.killSwitch!==true||Number(o.activeLeases||0)!==0||Number(b.reservedEstimatedEur||0)!==0)fail("BATCH_CANARY_STOP_STATE_CHANGED");if(control.exists)tx.set(historyRef,{...control.data(),archivedAt:admin.firestore.FieldValue.serverTimestamp(),archiveReason:"replaced_by_new_canary"});tx.set(controlRef,{mode:"CANARY",queueEnabled:true,providerReady:true,dispatchPaused:true,rolloutId,expiresAtMs,maxApprovedItems:scope.maxApprovedItems,allowedQueueIds:scope.allowedQueueIds,pricingManifestVersion:manifest.version,preparedAt:admin.firestore.FieldValue.serverTimestamp()});tx.set(operationsRef,{enabled:false,providerReady:true,killSwitch:true,activeLeases:0,maxConcurrentGenerations:2,rolloutId,updatedAtMs:now},{merge:true});tx.set(budgetRef,{approved:true,pricingVerified:true,expiresAtMs,rolloutBudgetEur:budgetEur,maxEstimatedEur:Number(b.committedEstimatedEur||0)+budgetEur,reservedEstimatedEur:0,rolloutId,pricingVersion:manifest.version,updatedAtMs:now},{merge:true});});
   result("BATCH_CANARY_PREPARED",rows);
 }

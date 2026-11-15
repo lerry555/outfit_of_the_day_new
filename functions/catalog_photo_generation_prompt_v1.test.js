@@ -1,7 +1,7 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const {PRESENTATION_PROFILES, presentationProfileForItem, buildCatalogGenerationPrompt} = require("./catalog_photo_generation_prompt_v1");
+const {VISUAL_CONTRACT_VERSION, PRESENTATION_PROFILES, presentationProfileForItem, buildCatalogGenerationPrompt} = require("./catalog_photo_generation_prompt_v1");
 const {manifestRequirement} = require("./catalog_photo_queue_runtime_v1");
 
 function jobFor(item) { return {manifestRequirement: {presentationProfile: presentationProfileForItem(item)}}; }
@@ -41,6 +41,15 @@ test("legacy queue jobs fail conservatively to the garment profile", () => {
   const prompt = buildCatalogGenerationPrompt({manifestRequirement: {requestedPresentationType: "GHOST_MANNEQUIN"}});
   assert.match(prompt, /ghost-mannequin presentation/i);
   assert.match(prompt, /Never create a flat lay/i);
+});
+
+test("central visual contract requires uniform framing without borrowing another item's identity", () => {
+  assert.equal(VISUAL_CONTRACT_VERSION, "catalog-visual-contract-v1");
+  const prompt = buildCatalogGenerationPrompt(jobFor({canonicalFamily:"top", canonicalType:"t-shirt"}));
+  assert.match(prompt, /uniform, neutral light-grey studio backdrop/i);
+  assert.match(prompt, /consistently scaled/i);
+  assert.match(prompt, /Do not create a floor, horizon, dramatic gradient, cast shadow or visible contact shadow/i);
+  assert.match(prompt, /Preserve the supplied item exactly/i);
 });
 
 test("queue issuer persists the exact presentation profile used by generation", () => {
