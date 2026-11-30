@@ -8,6 +8,7 @@ const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 const {pipeline} = require("node:stream/promises");
+const {approvedTransparentCatalogVariant} = require("../functions/catalog_photo_transparent_variant_v1");
 
 function sha256(value) {
   return crypto.createHash("sha256").update(value).digest("hex");
@@ -33,17 +34,9 @@ function transparentVariantState(item, ownerId, itemId) {
     ? catalog.transparentVariant
     : null;
   if (!isApprovedCatalogPhoto(catalog) || !variant) return "MISSING";
-  if (variant.state !== "APPROVED" || variant.alphaVerified !== true) {
-    return "UNVERIFIED";
-  }
-  if (variant.ownerId !== ownerId || variant.itemId !== itemId ||
-      variant.parentCandidateStoragePath !== catalog.candidateStoragePath ||
-      variant.parentCandidateSha256 !== catalog.candidateSha256 ||
-      typeof variant.storagePath !== "string" ||
-      !/^[a-f0-9]{64}$/.test(String(variant.sha256 || ""))) {
-    return "INVALID_LINEAGE";
-  }
-  return "VERIFIED";
+  return approvedTransparentCatalogVariant({item, uid: ownerId, itemId})
+    ? "VERIFIED"
+    : "INVALID_OR_UNVERIFIED";
 }
 
 function classifyItem({ownerId, id, data}) {

@@ -7,8 +7,13 @@ const ownerId = "owner";
 const approved = {
   state: "APPROVED",
   displayEligible: true,
+  sourceOwnerId: ownerId,
+  sourceStoragePath: "wardrobe/owner/original.jpg",
+  sourceSha256: "a".repeat(64),
+  sourceGeneration: "1",
   candidateStoragePath: "wardrobe_ai_candidates/owner/item/candidate.jpg",
   candidateSha256: "a".repeat(64),
+  candidateGeneration: "2",
   validation: {
     practicalRecognizabilityVerdict: "ACCEPT",
     catalogQualityVerdict: "PASS",
@@ -24,11 +29,20 @@ test("approved catalog without an exact alpha lineage remains opaque", () => {
 
 test("only exact approved transparent lineage is classified transparent", () => {
   const catalogPhoto = {...approved, transparentVariant: {
+    schemaVersion: "catalog-photo-transparent-variant-v1",
     state: "APPROVED", alphaVerified: true, ownerId, itemId: "item",
+    displayEligible: true,
     parentCandidateStoragePath: approved.candidateStoragePath,
     parentCandidateSha256: approved.candidateSha256,
+    parentCandidateGeneration: "2",
+    parentSourceStoragePath: "wardrobe/owner/original.jpg",
+    parentSourceSha256: "a".repeat(64),
+    parentSourceGeneration: "1",
     storagePath: "wardrobe_ai_catalog_variants/owner/item/alpha.png",
     sha256: "b".repeat(64),
+    generation: "3",
+    imageUrl: "https://example.test/alpha.png",
+    alphaValidation: {alphaChannelVerdict: "PASS", transparentPixelCount: 5},
   }};
   const row = classifyItem({ownerId, id: "item", data: {catalogPhoto}});
   assert.equal(row.status, "APPROVED_TRANSPARENT");
