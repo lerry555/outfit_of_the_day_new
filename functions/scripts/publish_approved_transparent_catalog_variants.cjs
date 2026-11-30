@@ -14,6 +14,17 @@ function arg(name) {
   return value && value.slice(name.length + 1);
 }
 
+function csvArg(name) {
+  const value = arg(name);
+  return value ? new Set(value.split(",").map(entry => entry.trim()).filter(Boolean)) : null;
+}
+
+function safeReportFile(name) {
+  const value = name || "publish_report.json";
+  if (!/^[A-Za-z0-9_.-]+\.json$/.test(value)) throw new Error("REPORT_FILE_INVALID");
+  return value;
+}
+
 function loadSegmentRows(reviewDir) {
   const validationReport = path.join(reviewDir, "local_alpha_validation_complete", "segment_report.json");
   const completeReport = path.join(reviewDir, "local_alpha_preview_complete", "segment_report.json");
@@ -44,6 +55,8 @@ function loadSegmentRows(reviewDir) {
 async function main() {
   if (!process.argv.includes("--execute-owner-authorized")) throw new Error("EXPLICIT_OWNER_AUTHORIZATION_REQUIRED");
   const ownerId = arg("--owner");
+  const requestedIds = csvArg("--item-ids");
+  const reportFile = safeReportFile(arg("--report-file"));
   const reviewDir = path.resolve(arg("--review-dir") || "");
   const projectId = arg("--project") || "outfitoftheday-4d401";
   const bucketName = arg("--bucket") || `${projectId}.firebasestorage.app`;
@@ -52,11 +65,15 @@ async function main() {
   if (inventory.readOnly !== true) throw new Error("PRIVATE_REVIEW_EVIDENCE_REQUIRED");
   const app = admin.initializeApp({credential:admin.credential.applicationDefault(),projectId,storageBucket:bucketName}, "catalog-transparent-operator");
   const db = admin.firestore(app), bucket = admin.storage(app).bucket();
-  const rows = inventory.rows.filter(row => row.status === "APPROVED_OPAQUE");
+  const eligibleRows = inventory.rows.filter(row => row.status === "APPROVED_OPAQUE");
+  const rows = requestedIds ? eligibleRows.filter(row => requestedIds.has(row.id)) : eligibleRows;
+  if (requestedIds && (rows.length !== requestedIds.size || !rows.length)) {
+    throw new Error("REQUESTED_ITEM_SCOPE_INVALID");
+  }
   const byId = loadSegmentRows(reviewDir);
   const samples = new Map(inventory.samples.map(sample => [sample.itemId, sample]));
   const report = {schemaVersion:"catalog-transparent-publish-report-v1", ownerId, published:[], skipped:[], failed:[]};
-  for (const row of rows) {
+  for (const [index, row] of rows.entries()) {
     try {
       const segmentation = byId.get(row.id), sample = samples.get(row.id);
       if (!segmentation || !sample) throw new Error("LOCAL_SEGMENTATION_EVIDENCE_MISSING");
@@ -64,8 +81,9 @@ async function main() {
     } catch (error) {
       report.failed.push({itemId:row.id, code:String(error.message || error)});
     }
+    console.error(`TRANSPARENT_VARIANT_PROCESSED ${index + 1}/${rows.length} ${row.id}`);
   }
-  fs.writeFileSync(path.join(reviewDir, "publish_report.json"), JSON.stringify(report, null, 2), {encoding:"utf8",flag:"wx"});
+  fs.writeFileSync(path.join(reviewDir, reportFile), JSON.stringify(report, null, 2), {encoding:"utf8",flag:"wx"});
   console.log(JSON.stringify({published:report.published.length,failed:report.failed.length,failedItems:report.failed},null,2));
   if (report.failed.length) process.exitCode = 2;
 }
