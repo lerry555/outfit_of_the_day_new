@@ -25,7 +25,10 @@ function approvedTransparentCatalogVariant({item, uid, itemId}) {
   const variant = photo?.transparentVariant;
   if (!photo || !variant || typeof variant !== "object") return null;
   const owner = text(photo.sourceOwnerId);
-  const expectedPrefix = `wardrobe_ai_catalog_variants/${owner}/${itemId}/`;
+  // Existing Storage rules already grant the owner read access to this exact
+  // candidate namespace. A dedicated transparent child prevents a rules
+  // expansion while keeping the derivative owner/item scoped.
+  const expectedPrefix = `wardrobe_ai_candidates/${owner}/${itemId}/transparent/`;
   const parentGeneration = text(photo.candidateGeneration);
   const sourceGeneration = text(photo.sourceGeneration);
   const alphaValidation = variant.alphaValidation;

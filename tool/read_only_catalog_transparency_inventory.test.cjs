@@ -38,7 +38,7 @@ test("only exact approved transparent lineage is classified transparent", () => 
     parentSourceStoragePath: "wardrobe/owner/original.jpg",
     parentSourceSha256: "a".repeat(64),
     parentSourceGeneration: "1",
-    storagePath: "wardrobe_ai_catalog_variants/owner/item/alpha.png",
+    storagePath: "wardrobe_ai_candidates/owner/item/transparent/alpha.png",
     sha256: "b".repeat(64),
     generation: "3",
     imageUrl: "https://example.test/alpha.png",

@@ -19,7 +19,7 @@ function item({mutateVariant} = {}) {
     parentCandidateGeneration: "2",
     parentSourceStoragePath: source, parentSourceSha256: sourceSha,
     parentSourceGeneration: "1",
-    storagePath: "wardrobe_ai_catalog_variants/owner/item/alpha.png",
+    storagePath: "wardrobe_ai_candidates/owner/item/transparent/alpha.png",
     sha256: "c".repeat(64), generation: "3",
     imageUrl: "https://example.test/alpha.png",
     alphaValidation: {alphaChannelVerdict: "PASS", transparentPixelCount: 42},
@@ -36,7 +36,7 @@ function item({mutateVariant} = {}) {
 
 test("accepts only an exact approved alpha derivative", () => {
   assert.equal(approvedTransparentCatalogVariant({item: item(), uid, itemId})?.storagePath,
-    "wardrobe_ai_catalog_variants/owner/item/alpha.png");
+    "wardrobe_ai_candidates/owner/item/transparent/alpha.png");
 });
 
 for (const [name, mutateVariant] of [

@@ -224,7 +224,7 @@ Map<String, dynamic>? _approvedTransparentCatalogVariant(
       (value['generation']?.toString().trim() ?? '').isEmpty ||
       !_isHttpUrl(value['imageUrl']?.toString()) ||
       !(value['storagePath']?.toString().trim() ?? '').startsWith(
-        'wardrobe_ai_catalog_variants/$owner/$itemId/',
+        'wardrobe_ai_candidates/$owner/$itemId/transparent/',
       )) {
     return null;
   }

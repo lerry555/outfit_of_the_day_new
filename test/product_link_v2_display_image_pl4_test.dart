@@ -264,7 +264,7 @@ void main() {
           'parentSourceSha256': 'a' * 64,
           'parentSourceGeneration': '1',
           'storagePath':
-              'wardrobe_ai_catalog_variants/$_uid/item-1/alpha.png',
+              'wardrobe_ai_candidates/$_uid/item-1/transparent/alpha.png',
           'sha256': 'c' * 64,
           'generation': '3',
           'imageUrl': 'https://example.test/transparent.png',
@@ -302,7 +302,7 @@ void main() {
           'parentSourceStoragePath': _storagePath,
           'parentSourceSha256': 'a' * 64,
           'storagePath':
-              'wardrobe_ai_catalog_variants/$_uid/item-1/alpha.png',
+              'wardrobe_ai_candidates/$_uid/item-1/transparent/alpha.png',
           'sha256': 'c' * 64,
           'generation': '3',
           'imageUrl': 'https://example.test/transparent.png',
