@@ -118,6 +118,7 @@ function parseArgs(argv) {
     // read-only mechanism is also used to prepare a complete owner-scoped
     // local review.  It can never select more than the owner's wardrobe.
     sampleCount: Math.max(0, Math.min(500, Number(args.get("--sample-count") || 0))),
+    downloadConcurrency: Math.max(1, Math.min(5, Number(args.get("--download-concurrency") || 4))),
   };
 }
 
@@ -145,7 +146,7 @@ async function stableDownload({bucket, storagePath, destination}) {
   return {generation, sha256: hash.digest("hex"), contentType: before.contentType || null};
 }
 
-async function readOnlyInventory({db, bucket, ownerId, outputDir, sampleCount}) {
+async function readOnlyInventory({db, bucket, ownerId, outputDir, sampleCount, downloadConcurrency = 4}) {
   const snapshot = await db.collection("users").doc(ownerId).collection("wardrobe").get();
   const rows = snapshot.docs
     .map(doc => classifyItem({ownerId, id: doc.id, data: doc.data()}))
@@ -160,20 +161,32 @@ async function readOnlyInventory({db, bucket, ownerId, outputDir, sampleCount}) 
   fs.mkdirSync(outputDir, {recursive: true});
   const samplesDir = path.join(outputDir, "approved_catalog_samples");
   if (sampleCount > 0) fs.mkdirSync(samplesDir, {recursive: true});
-  const samples = [];
-  for (const row of selectDiverseSample(rows, sampleCount)) {
+  const selected = selectDiverseSample(rows, sampleCount);
+  const samples = new Array(selected.length);
+  let next = 0;
+  async function downloadNext() {
+    const index = next++;
+    if (index >= selected.length) return;
+    const row = selected[index];
     const extension = path.extname(row.candidateStoragePath || "") || ".jpg";
     const destination = path.join(samplesDir, `${row.id}${extension.toLowerCase()}`);
     const evidence = await stableDownload({bucket, storagePath: row.candidateStoragePath, destination});
-    samples.push({
+    samples[index] = {
       itemId: row.id,
       localFile: destination,
       candidateGeneration: evidence.generation,
       candidateSha256: evidence.sha256,
       candidateShaMatchesDocument: evidence.sha256 === row.candidateSha256,
       contentType: evidence.contentType,
-    });
+    };
+    // Keep a long, entirely read-only inventory observable.  This is also
+    // useful if a single provider object is unavailable: the partial private
+    // workspace is never treated as a publishable manifest because
+    // inventory.json is written only after the complete loop succeeds.
+    console.error(`READ_ONLY_CANDIDATE_DOWNLOADED ${index + 1}/${selected.length} ${row.id}`);
+    return downloadNext();
   }
+  await Promise.all(Array.from({length: Math.min(downloadConcurrency, selected.length)}, downloadNext));
   const report = {
     schemaVersion: "catalog-transparency-read-only-inventory-v1",
     generatedAt: new Date().toISOString(),

@@ -14,6 +14,27 @@ function arg(name) {
   return value && value.slice(name.length + 1);
 }
 
+function loadSegmentRows(reviewDir) {
+  const reports = fs.readdirSync(reviewDir, {withFileTypes: true})
+    .filter(entry => entry.isDirectory() && entry.name.startsWith("local_alpha_"))
+    .map(entry => path.join(reviewDir, entry.name, "segment_report.json"))
+    .filter(reportPath => fs.existsSync(reportPath));
+  if (!reports.length) throw new Error("LOCAL_SEGMENTATION_REPORT_MISSING");
+  const rows = new Map();
+  for (const reportPath of reports) {
+    const report = JSON.parse(fs.readFileSync(reportPath, "utf8"));
+    if (report.localOnly !== true || !Array.isArray(report.rows)) {
+      throw new Error(`LOCAL_SEGMENTATION_REPORT_INVALID:${reportPath}`);
+    }
+    for (const row of report.rows) {
+      const itemId = path.basename(row.sourceFile || "", path.extname(row.sourceFile || ""));
+      if (!itemId || rows.has(itemId)) throw new Error(`LOCAL_SEGMENTATION_EVIDENCE_DUPLICATE:${itemId}`);
+      rows.set(itemId, row);
+    }
+  }
+  return rows;
+}
+
 async function main() {
   if (!process.argv.includes("--execute-owner-authorized")) throw new Error("EXPLICIT_OWNER_AUTHORIZATION_REQUIRED");
   const ownerId = arg("--owner");
@@ -22,12 +43,11 @@ async function main() {
   const bucketName = arg("--bucket") || `${projectId}.firebasestorage.app`;
   if (!ownerId || !reviewDir || !fs.existsSync(reviewDir)) throw new Error("OWNER_AND_PRIVATE_REVIEW_DIRECTORY_REQUIRED");
   const inventory = JSON.parse(fs.readFileSync(path.join(reviewDir, "inventory.json"), "utf8"));
-  const segment = JSON.parse(fs.readFileSync(path.join(reviewDir, "local_alpha_preview", "segment_report.json"), "utf8"));
-  if (inventory.readOnly !== true || segment.localOnly !== true) throw new Error("PRIVATE_REVIEW_EVIDENCE_REQUIRED");
+  if (inventory.readOnly !== true) throw new Error("PRIVATE_REVIEW_EVIDENCE_REQUIRED");
   const app = admin.initializeApp({credential:admin.credential.applicationDefault(),projectId,storageBucket:bucketName}, "catalog-transparent-operator");
   const db = admin.firestore(app), bucket = admin.storage(app).bucket();
   const rows = inventory.rows.filter(row => row.status === "APPROVED_OPAQUE");
-  const byId = new Map(segment.rows.map(row => [path.basename(row.sourceFile, path.extname(row.sourceFile)), row]));
+  const byId = loadSegmentRows(reviewDir);
   const samples = new Map(inventory.samples.map(sample => [sample.itemId, sample]));
   const report = {schemaVersion:"catalog-transparent-publish-report-v1", ownerId, published:[], skipped:[], failed:[]};
   for (const row of rows) {

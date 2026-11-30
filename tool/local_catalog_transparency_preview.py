@@ -22,6 +22,8 @@ def parser() -> argparse.ArgumentParser:
     value = argparse.ArgumentParser(description="Local catalog alpha preview")
     value.add_argument("--input-dir", required=True, type=Path)
     value.add_argument("--output-dir", required=True, type=Path)
+    value.add_argument("--start-index", type=int, default=0)
+    value.add_argument("--count", type=int)
     return value
 
 
@@ -156,11 +158,21 @@ def main() -> None:
         path for path in input_dir.iterdir()
         if path.is_file() and path.suffix.lower() in {".jpg", ".jpeg", ".png", ".webp"}
     )
+    if args.start_index < 0 or (args.count is not None and args.count <= 0):
+        raise RuntimeError("INVALID_BATCH_RANGE")
+    end_index = len(files) if args.count is None else args.start_index + args.count
+    files = files[args.start_index:end_index]
     if not files:
         raise RuntimeError("NO_SUPPORTED_INPUT_IMAGES")
     output_dir.mkdir(parents=True)
     session = new_session("isnet-general-use")
-    rows = [process(source, output_dir, session) for source in files]
+    rows = []
+    for index, source in enumerate(files, start=1):
+        rows.append(process(source, output_dir, session))
+        # The operation is deliberately local and sequential so model state is
+        # deterministic.  A progress signal makes a long private review
+        # observable without treating partial output as publishable.
+        print(f"LOCAL_ALPHA_SEGMENTED {index}/{len(files)} {source.stem}", flush=True)
     report = {
         "schemaVersion": "local-catalog-transparency-preview-v1",
         "localOnly": True,
