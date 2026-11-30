@@ -182,8 +182,9 @@ class _WardrobeArcCoverFlowState extends State<WardrobeArcCoverFlow>
     ScrollNotification notification,
     bool reducedMotion,
   ) {
-    if (reducedMotion || notification is! ScrollUpdateNotification)
+    if (reducedMotion || notification is! ScrollUpdateNotification) {
       return false;
+    }
     final delta = notification.scrollDelta?.abs() ?? 0;
     if (delta <= 0) return false;
     // 35% is the approved fabric-motion intensity. The value is bounded and
@@ -379,7 +380,7 @@ class _CoverFlowGarmentImage extends StatelessWidget {
       image: provider,
       fit: BoxFit.contain,
       filterQuality: FilterQuality.high,
-      errorBuilder: (_, __, ___) => const Center(
+      errorBuilder: (context, error, stackTrace) => const Center(
         child: Icon(Icons.broken_image_outlined, color: Colors.white38),
       ),
     );
@@ -445,7 +446,7 @@ class _WindMeshImageState extends State<_WindMeshImage> {
         image: widget.provider,
         fit: BoxFit.contain,
         filterQuality: FilterQuality.high,
-        errorBuilder: (_, __, ___) => const Center(
+        errorBuilder: (context, error, stackTrace) => const Center(
           child: Icon(Icons.broken_image_outlined, color: Colors.white38),
         ),
       );
