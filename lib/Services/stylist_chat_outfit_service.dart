@@ -7,6 +7,7 @@ import '../data/stylist_opinion.dart';
 import '../data/wardrobe_analysis.dart';
 import '../debug/stylist_chat_outfit_debug_collector.dart';
 import '../models/stylist_trip_window.dart';
+import '../models/stylist_chat_progress.dart';
 import '../utils/activity_outfit_identity.dart';
 import '../utils/comfort_target.dart';
 import '../utils/footwear_family_guidance.dart';
@@ -30,11 +31,16 @@ import '../utils/wardrobe_gap_analysis.dart';
 import '../utils/wardrobe_image_url_priority.dart';
 import '../domain/wardrobe_v2/wardrobe_item_v2.dart';
 import '../domain/wardrobe_v2/wardrobe_v2_adapters.dart';
+import '../domain/wardrobe_v2/wardrobe_v2_resolver.dart';
 import '../domain/wardrobe_v2/flexible_outfit_result_v2.dart';
 import '../domain/wardrobe_v2/flexible_candidate_matrix_v2.dart';
 import '../domain/wardrobe_v2/native_outfit_engine_v2.dart';
 import '../domain/wardrobe_v2/outfit_composition_v2.dart';
+import '../domain/wardrobe_v2/outfit_suitability_policy_v2.dart';
 import '../domain/wardrobe_v2/functional_suitability_v1.dart';
+import '../domain/wardrobe_v2/outfit_edit_executor_v1.dart';
+import '../domain/wardrobe_v2/outfit_edit_delta_v1.dart';
+import '../domain/wardrobe_v2/outfit_edit_plan_v1.dart';
 import '../domain/style_preferences/style_preferences_runtime.dart';
 import '../Services/hourly_weather_service.dart';
 import '../Services/outfit_generation_service.dart';
@@ -56,6 +62,7 @@ class StylistChatOutfitResult {
     this.finalExplanation,
     this.rejectAllReasonCodes = const <String>[],
     this.functionalAssessment,
+    this.outfitEditDelta,
   });
 
   final V2FlexibleOutfitResult flexibleOutfit;
@@ -74,6 +81,7 @@ class StylistChatOutfitResult {
   final String? finalExplanation;
   final List<String> rejectAllReasonCodes;
   final CandidateFunctionalAssessmentV1? functionalAssessment;
+  final OutfitEditDeltaV1? outfitEditDelta;
 }
 
 /// Explicit swap requests must either return their validated replacement or
@@ -224,10 +232,19 @@ class StylistChatOutfitService {
     String? groundedActivityType,
     BottomFamily? requestedBottomFamily,
     StylistSwapRequest? requestedSwap,
+    OutfitEditPlanV1? outfitEditPlan,
+    bool optionalUpperLayerRequested = false,
+    bool preserveCurrentOutfit = false,
+    String requiredUpperLayerFamily = '',
+    List<Set<String>> recentOutfitItemIdSets = const <Set<String>>[],
+    String presentationMode = 'normal',
+    String userRequest = '',
     StylistChatOutfitDebugCollector? debugCollector,
+    StylistChatProgressCallback? onProgress,
   }) async {
     final user = _auth.currentUser;
     if (user == null) return null;
+    onProgress?.call(StylistChatProgressPhase.analyzingWardrobe);
     final wardrobe = await _loadNormalizedWardrobe(user.uid);
     if (wardrobe.isEmpty) return null;
     final stylePreferences = await _stylePreferencesReader.loadForUid(user.uid);
@@ -310,20 +327,52 @@ class StylistChatOutfitService {
       ...excludedItemIds,
       ..._idsMatchingExcludeKeywords(wardrobe, excludeItemKeywords),
     };
-    final resolved = NativeWardrobeV2Runtime.resolveAll(wardrobe)
+    onProgress?.call(StylistChatProgressPhase.buildingOutfit);
+    final allResolved = NativeWardrobeV2Runtime.resolveAll(wardrobe);
+    var resolved = allResolved
         .where((item) => !excluded.contains(item.itemId))
         .where((item) {
           if (requestedBottomFamily == null) return true;
           if (!item.item.bodySlots.contains('lower_body')) return true;
           return _matchesRequestedBottomV2(item.item, requestedBottomFamily);
         })
+        .where((item) {
+          if (requiredUpperLayerFamily.trim().isEmpty) return true;
+          final isOptionalUpperLayer =
+              const {
+                'mid',
+                'outer',
+                'shell',
+              }.contains(item.item.layerPosition) &&
+              item.item.bodySlots.contains('upper_body');
+          if (!isOptionalUpperLayer) return true;
+          return _matchesRequiredUpperLayerFamily(
+            item.item.canonicalType,
+            requiredUpperLayerFamily,
+          );
+        })
         .toList(growable: false);
+    if (outfitEditPlan?.intent == OutfitEditIntentV1.createOutfit &&
+        outfitEditPlan!.hasCreateRequirements) {
+      resolved = OutfitEditExecutorV1.wardrobeForCreatePlan(
+        plan: outfitEditPlan,
+        wardrobe: resolved,
+      );
+      if (resolved.isEmpty) {
+        throw const StylistFrozenDecisionRejectedExceptionV1(
+          <String>['canonical_create_requirements_unavailable'],
+          explanation:
+              'V šatníku nemám kúsky, ktoré by splnili všetky tvoje požiadavky naraz.',
+        );
+      }
+    }
     if (resolved.isEmpty) return null;
     final context = V2CandidateMatrixContext(
       weatherProtectionRequired:
           weather.isRainy || weather.isWindy || wetGroundMuddy,
       minimumFormality: occasionProfile.isElevated ? 5 : 1,
       requiredOccasions: {occasionProfile.dressCode.id},
+      preferOnePiece: outfitEditPlan?.createPrefersOnePiece ?? false,
       maxCandidates: 6,
       tempC: weather.tempC,
       seasonKey: weather.seasonKey,
@@ -338,7 +387,134 @@ class StylistChatOutfitService {
       activityDurationMinutes: event.durationMinutes,
       terrain: terrain.name,
       wetGroundRisk: wetGroundMuddy,
+      optionalUpperLayerRequested:
+          optionalUpperLayerRequested ||
+          (outfitEditPlan?.createRequiresUpperLayer ?? false),
     );
+    final frozenResolvedContext = <String, dynamic>{
+      'activity': outfitIntent.activityType,
+      'occasion': occasionProfile.label,
+      'environment': event.locationLabel,
+      'weather':
+          '${weather.tempC}C rain=${weather.isRainy} '
+          'wind=${weather.isWindy} wetGround=$wetGroundMuddy '
+          'antecedentRain=$antecedentPrecipitation',
+      'formality': occasionProfile.dressCode.id,
+      'terrain': terrain.name,
+      if ((conversationHint ?? '').trim().isNotEmpty)
+        'userIntentContext': conversationHint!.trim(),
+      if (outfitEditPlan != null) 'outfitEditPlan': outfitEditPlan.toMap(),
+      'relevantKnownTimingFacts': <String, String>{
+        'eventDate':
+            '${event.date.year.toString().padLeft(4, '0')}-'
+            '${event.date.month.toString().padLeft(2, '0')}-'
+            '${event.date.day.toString().padLeft(2, '0')}',
+        'dayRelation': _dayRelation(event.date),
+        if (event.eventStartHour != null)
+          'eventStartHourLocal': event.eventStartHour.toString(),
+      },
+    };
+    if (outfitEditPlan?.intent == OutfitEditIntentV1.editCurrentOutfit) {
+      if (previousOutfitItemIds.isEmpty) {
+        throw const StylistFrozenDecisionRejectedExceptionV1(
+          <String>['current_outfit_missing'],
+          explanation:
+              'Aktuálny outfit nemám spoľahlivo uložený, preto ho nechcem čiastočne meniť.',
+        );
+      }
+      final current = OutfitEditExecutorV1.restoreCurrent(
+        wardrobe: allResolved,
+        currentItemIds: previousOutfitItemIds,
+        context: context,
+      );
+      if (current == null) {
+        throw const StylistFrozenDecisionRejectedExceptionV1(
+          <String>['current_outfit_restore_failed'],
+          explanation:
+              'Aktuálny outfit sa mi nepodarilo presne obnoviť podľa kúskov, preto ho nemením.',
+        );
+      }
+      final editCandidates = OutfitEditExecutorV1.generateCandidates(
+        plan: outfitEditPlan!,
+        current: current,
+        wardrobe: allResolved,
+        context: context,
+      );
+      if (editCandidates.isEmpty) {
+        throw const StylistFrozenDecisionRejectedExceptionV1(
+          <String>['atomic_outfit_edit_unavailable'],
+          explanation:
+              'Všetky požadované zmeny naraz sa mi nepodarilo bezpečne splniť, takže pôvodný outfit nechávam bez zmeny.',
+        );
+      }
+      final expectedFocusSlot = outfitEditPlan.focusSlotWireName;
+      if (expectedFocusSlot != null &&
+          editCandidates.any(
+            (candidate) =>
+                OutfitEditDeltaV1.between(
+                  before: current,
+                  after: candidate.outfit,
+                  plan: outfitEditPlan,
+                ).actualFocusSlot !=
+                expectedFocusSlot,
+          )) {
+        throw const StylistFrozenDecisionRejectedExceptionV1(
+          <String>['canonical_focus_delta_mismatch'],
+          explanation:
+              'Požadovanú výmenu sa nepodarilo izolovať na jeden konkrétny kus, preto outfit nemením.',
+        );
+      }
+      onProgress?.call(StylistChatProgressPhase.finalizing);
+      final decision = await const StylistFrozenCandidateDecisionServiceV1()
+          .resolve(
+            candidates: editCandidates,
+            resolvedContext: frozenResolvedContext,
+            presentationMode: outfitEditPlan.presentation,
+            focusSlot: expectedFocusSlot ?? '',
+            userRequest: userRequest,
+          );
+      final selectedId = decision.selectedCandidateId;
+      final accepted = selectedId == null
+          ? null
+          : editCandidates
+                .where((candidate) => candidate.candidateId == selectedId)
+                .firstOrNull;
+      if (!decision.selected || accepted == null) {
+        throw StylistFrozenDecisionRejectedExceptionV1(
+          decision.reasonCodes.isEmpty
+              ? const <String>['atomic_outfit_edit_rejected']
+              : decision.reasonCodes,
+          explanation: decision.explanation,
+        );
+      }
+      final editDelta = OutfitEditDeltaV1.between(
+        before: current,
+        after: accepted.outfit,
+        plan: outfitEditPlan,
+      );
+      return StylistChatOutfitResult(
+        flexibleOutfit: accepted.outfit,
+        wardrobeAnalysis: _wardrobeGapAnalysisV2(
+          accepted.outfit,
+          accepted.functionalAssessment,
+        ),
+        weather: weather,
+        occasionProfile: occasionProfile,
+        wetGroundMuddy: wetGroundMuddy,
+        outfitIntent: outfitIntent,
+        activityIdentity: ActivityOutfitIdentity.evaluateFlexible(
+          outfit: accepted.outfit,
+          intent: outfitIntent,
+          wetGroundMuddy: wetGroundMuddy,
+        ),
+        // The model selects only candidateId. Successful edit copy comes from
+        // the immutable BEFORE→AFTER delta and cannot invent changed items.
+        finalExplanation: editDelta.followUpTextSk,
+        rejectAllReasonCodes: decision.reasonCodes,
+        functionalAssessment: accepted.functionalAssessment,
+        outfitEditDelta: editDelta,
+      );
+    }
     var generated = V2FlexibleCandidateMatrix.generate(
       wardrobe: resolved,
       context: context,
@@ -349,6 +525,7 @@ class StylistChatOutfitService {
         context: V2CandidateMatrixContext(
           weatherProtectionRequired: context.weatherProtectionRequired,
           minimumFormality: 1,
+          preferOnePiece: context.preferOnePiece,
           maxCandidates: context.maxCandidates,
           tempC: context.tempC,
           seasonKey: context.seasonKey,
@@ -361,10 +538,29 @@ class StylistChatOutfitService {
           activityDurationMinutes: context.activityDurationMinutes,
           terrain: context.terrain,
           wetGroundRisk: context.wetGroundRisk,
+          optionalUpperLayerRequested: context.optionalUpperLayerRequested,
         ),
       );
     }
     if (generated.isEmpty) return null;
+    if (outfitEditPlan?.intent == OutfitEditIntentV1.createOutfit &&
+        outfitEditPlan!.hasCreateRequirements) {
+      generated = generated
+          .where(
+            (candidate) => OutfitEditExecutorV1.candidateSatisfiesCreatePlan(
+              plan: outfitEditPlan,
+              candidate: candidate.outfit,
+            ),
+          )
+          .toList(growable: false);
+      if (generated.isEmpty) {
+        throw const StylistFrozenDecisionRejectedExceptionV1(
+          <String>['canonical_create_requirements_unavailable'],
+          explanation:
+              'Nenašiel som celý vhodný outfit, ktorý by splnil všetky tvoje požiadavky naraz.',
+        );
+      }
+    }
     final matrix =
         generated
             .map((candidate) {
@@ -374,13 +570,9 @@ class StylistChatOutfitService {
               final warmth = warmthValues.isEmpty
                   ? 0.0
                   : warmthValues.reduce((a, b) => a + b) / warmthValues.length;
-              final targetWarmth = weather.tempC <= 5
-                  ? 8.0
-                  : weather.tempC <= 14
-                  ? 6.0
-                  : weather.tempC >= 26
-                  ? 2.0
-                  : 4.0;
+              final targetWarmth = OutfitSuitabilityPolicyV2.targetMeanWarmth(
+                weather.tempC,
+              );
               final comfort = (5 - (warmth - targetWarmth).abs())
                   .clamp(0, 5)
                   .toDouble();
@@ -411,11 +603,91 @@ class StylistChatOutfitService {
             .toList()
           ..sort((a, b) => b.score.compareTo(a.score));
     if (matrix.isEmpty) return null;
+    final matrixWithRequiredLayer = requiredUpperLayerFamily.trim().isEmpty
+        ? matrix
+        : matrix
+              .where(
+                (candidate) => candidate.outfit.items.any(
+                  (item) =>
+                      const {
+                        'mid',
+                        'outer',
+                        'shell',
+                      }.contains(item.item.layerPosition) &&
+                      item.item.bodySlots.contains('upper_body') &&
+                      _matchesRequiredUpperLayerFamily(
+                        item.item.canonicalType,
+                        requiredUpperLayerFamily,
+                      ),
+                ),
+              )
+              .toList(growable: false);
+    if (requiredUpperLayerFamily.trim().isNotEmpty &&
+        matrixWithRequiredLayer.isEmpty &&
+        !preserveCurrentOutfit) {
+      throw const StylistFrozenDecisionRejectedExceptionV1(
+        <String>['required_user_layer_unavailable'],
+        explanation:
+            'V šatníku som nenašiel vhodnú požadovanú vrstvu, takže ju nechcem potichu vynechať.',
+      );
+    }
 
+    onProgress?.call(StylistChatProgressPhase.finalizing);
     V2FlexibleOutfitResult? selected;
     String? finalExplanation;
     List<String> rejectAllReasonCodes = const <String>[];
-    if (requestedSwap != null && previousOutfitItemIds.isNotEmpty) {
+    if (preserveCurrentOutfit &&
+        requiredUpperLayerFamily.trim().isNotEmpty &&
+        previousOutfitItemIds.isNotEmpty) {
+      final current = _reconstructFrozenCurrentOutfit(
+        wardrobe: wardrobe,
+        previousOutfitItemIds: previousOutfitItemIds,
+        context: context,
+      );
+      if (current == null) {
+        throw const StylistFrozenDecisionRejectedExceptionV1(
+          <String>['current_outfit_restore_failed'],
+          explanation:
+              'Aktuálny outfit sa mi nepodarilo bezpečne obnoviť, preto ti ho nechcem potichu prehádzať.',
+        );
+      }
+      selected = _addRequiredUpperLayerToFrozenCurrent(
+        current: current,
+        wardrobe: resolved,
+        context: context,
+        requiredFamily: requiredUpperLayerFamily,
+      );
+      if (selected == null) {
+        throw const StylistFrozenDecisionRejectedExceptionV1(
+          <String>['required_user_layer_unavailable'],
+          explanation:
+              'K tomuto outfitu som v šatníku nenašiel vhodnú požadovanú vrstvu. Zvyšok outfitu som preto nezmenil.',
+        );
+      }
+      final lockedCandidate = V2FlexibleCandidate(
+        candidateId: 'locked_additive_layer',
+        outfit: selected,
+        score: 0,
+        scoreBreakdown: const <String, double>{},
+      );
+      final lockedExplanation =
+          await const StylistFrozenCandidateDecisionServiceV1().resolve(
+            candidates: <V2FlexibleCandidate>[lockedCandidate],
+            resolvedContext: frozenResolvedContext,
+            lockedSelection: true,
+            presentationMode: 'concise_full',
+            userRequest: userRequest,
+          );
+      if (!lockedExplanation.selected) {
+        throw StylistFrozenDecisionRejectedExceptionV1(
+          lockedExplanation.reasonCodes,
+          explanation: lockedExplanation.explanation,
+        );
+      }
+      finalExplanation = lockedExplanation.explanation.trim().isEmpty
+          ? null
+          : lockedExplanation.explanation.trim();
+    } else if (requestedSwap != null && previousOutfitItemIds.isNotEmpty) {
       final currentDocs = wardrobe.where((raw) {
         final id = OutfitGenerationService.wardrobeItemId(raw);
         return previousOutfitItemIds.contains(id);
@@ -430,6 +702,7 @@ class StylistChatOutfitService {
           eveningTempC: context.eveningTempC,
           seasonKey: context.seasonKey,
           activityType: context.activityType,
+          optionalUpperLayerRequested: context.optionalUpperLayerRequested,
         ),
       );
       final target = current == null
@@ -444,33 +717,52 @@ class StylistChatOutfitService {
             itemId: target.itemId,
             wardrobe: resolved,
             context: context,
+            // Any explicit one-slot swap may consider another compatible
+            // family in the same body slot. This is a global swap invariant,
+            // not a bottom/shorts exception; every other displayed item stays
+            // frozen and the normal suitability guards still apply.
+            allowCrossFamilySameSlot: true,
+            requireCoolerReplacement:
+                requestedSwap.thermalPreference ==
+                StylistSwapThermalPreference.cooler,
+            requireWarmerReplacement:
+                requestedSwap.thermalPreference ==
+                StylistSwapThermalPreference.warmer,
           ),
         );
+        final lockedCandidate = V2FlexibleCandidate(
+          candidateId: 'locked_swap',
+          outfit: selected,
+          score: 0,
+          scoreBreakdown: const <String, double>{},
+        );
+        final lockedExplanation =
+            await const StylistFrozenCandidateDecisionServiceV1().resolve(
+              candidates: <V2FlexibleCandidate>[lockedCandidate],
+              resolvedContext: frozenResolvedContext,
+              lockedSelection: true,
+              presentationMode: 'focused_item',
+              focusSlot: requestedSwap.slot.name,
+              userRequest: userRequest,
+            );
+        if (lockedExplanation.selected &&
+            lockedExplanation.explanation.trim().isNotEmpty) {
+          finalExplanation = lockedExplanation.explanation.trim();
+        }
       }
     } else {
+      final decisionPool = _preferNovelFullOutfitCandidates(
+        requiredUpperLayerFamily.trim().isEmpty
+            ? matrix
+            : matrixWithRequiredLayer,
+        recentOutfitItemIdSets,
+      );
       final decision = await const StylistFrozenCandidateDecisionServiceV1()
           .resolve(
-            candidates: matrix,
-            resolvedContext: <String, dynamic>{
-              'activity': outfitIntent.activityType,
-              'occasion': occasionProfile.label,
-              'environment': event.locationLabel,
-              'weather':
-                  '${weather.tempC}C rain=${weather.isRainy} '
-                  'wind=${weather.isWindy} wetGround=$wetGroundMuddy '
-                  'antecedentRain=$antecedentPrecipitation',
-              'formality': occasionProfile.dressCode.id,
-              'terrain': terrain.name,
-              'relevantKnownTimingFacts': <String, String>{
-                'eventDate':
-                    '${event.date.year.toString().padLeft(4, '0')}-'
-                    '${event.date.month.toString().padLeft(2, '0')}-'
-                    '${event.date.day.toString().padLeft(2, '0')}',
-                'dayRelation': _dayRelation(event.date),
-                if (event.eventStartHour != null)
-                  'eventStartHourLocal': event.eventStartHour.toString(),
-              },
-            },
+            candidates: decisionPool,
+            resolvedContext: frozenResolvedContext,
+            presentationMode: presentationMode,
+            userRequest: userRequest,
           );
       final selectedId = decision.selectedCandidateId;
       if (!decision.selected || selectedId == null) {
@@ -480,7 +772,7 @@ class StylistChatOutfitService {
           explanation: decision.explanation,
         );
       }
-      final accepted = matrix
+      final accepted = decisionPool
           .where((candidate) => candidate.candidateId == selectedId)
           .firstOrNull;
       if (accepted == null) return null;
@@ -512,6 +804,192 @@ class StylistChatOutfitService {
       functionalAssessment: selectedAssessment,
     );
   }
+
+  static List<V2FlexibleCandidate> _preferNovelFullOutfitCandidates(
+    List<V2FlexibleCandidate> candidates,
+    List<Set<String>> recentSets,
+  ) {
+    if (candidates.length <= 1 || recentSets.isEmpty) return candidates;
+    bool repeated(V2FlexibleCandidate candidate) {
+      final ids = candidate.outfit.items.map((item) => item.itemId).toSet();
+      return recentSets.any(
+        (recent) => recent.length == ids.length && recent.containsAll(ids),
+      );
+    }
+
+    final novel = candidates
+        .where((candidate) => !repeated(candidate))
+        .toList();
+    return novel.isEmpty
+        ? candidates
+        : List<V2FlexibleCandidate>.unmodifiable(novel);
+  }
+
+  static bool _matchesRequiredUpperLayerFamily(
+    String canonicalType,
+    String family,
+  ) {
+    final type = canonicalType.trim().toLowerCase();
+    return switch (family.trim().toLowerCase()) {
+      'hoodie' => const {'hoodie', 'zip_hoodie', 'sweatshirt'}.contains(type),
+      'sweater' => type.contains('sweater') || type.contains('pullover'),
+      'cardigan' => type.contains('cardigan'),
+      'blazer' => type.contains('blazer') || type.contains('suit_jacket'),
+      'coat' => type.contains('coat') || type.contains('trench'),
+      'jacket' =>
+        type.contains('jacket') ||
+            type.contains('parka') ||
+            type.contains('windbreaker'),
+      _ => true,
+    };
+  }
+
+  static V2FlexibleOutfitResult? _reconstructFrozenCurrentOutfit({
+    required List<Map<String, dynamic>> wardrobe,
+    required Set<String> previousOutfitItemIds,
+    required V2CandidateMatrixContext context,
+  }) {
+    final resolved = NativeWardrobeV2Runtime.resolveAll(wardrobe)
+        .where((item) => previousOutfitItemIds.contains(item.itemId))
+        .toList(growable: false);
+    if (resolved.length != previousOutfitItemIds.length) return null;
+    final hasOnePiece = resolved.any(
+      (item) => item.item.bodySlots.contains('full_body'),
+    );
+    final compositionItems = <OutfitCompositionItemV2>[];
+    for (final value in resolved) {
+      final item = value.item;
+      final String group;
+      final CompositionRoleV2 role;
+      final bool required;
+      if (item.bodySlots.contains('feet')) {
+        group = 'footwear';
+        role = CompositionRoleV2.core;
+        required = true;
+      } else if (item.bodySlots.contains('full_body')) {
+        group = 'full_body_core';
+        role = CompositionRoleV2.core;
+        required = true;
+      } else if (item.bodySlots.contains('lower_body') &&
+          !item.bodySlots.contains('upper_body')) {
+        group = 'lower_body_core';
+        role = CompositionRoleV2.core;
+        required = true;
+      } else if (const {'mid', 'outer', 'shell'}.contains(item.layerPosition)) {
+        group = 'layer_${item.layerPosition}';
+        role = CompositionRoleV2.conditional;
+        required = false;
+      } else if (item.bodySlots.contains('upper_body')) {
+        group = 'upper_body_core';
+        role = CompositionRoleV2.core;
+        required = true;
+      } else {
+        group = item.accessoryGroup ?? 'finishing';
+        role = CompositionRoleV2.finishing;
+        required = false;
+      }
+      compositionItems.add(
+        OutfitCompositionItemV2(
+          itemId: value.itemId,
+          item: item,
+          role: role,
+          compositionGroup: group,
+          required: required,
+          selectionReason: 'restore_frozen_current',
+        ),
+      );
+    }
+    final composition = OutfitCompositionV2(
+      template: hasOnePiece
+          ? OutfitTemplateV2.onePiece
+          : OutfitTemplateV2.separates,
+      items: compositionItems,
+    );
+    if (composition.compatibilityErrors().isNotEmpty) return null;
+    final result = V2FlexibleOutfitResult.fromComposition(
+      composition,
+      weatherProtectionRequired: context.weatherProtectionRequired,
+      minimumFormality: context.minimumFormality,
+      requiredFunctions: context.requiredFunctions,
+      displayByItemId: {for (final value in resolved) value.itemId: value.raw},
+    );
+    return result.validate().isEmpty ? result : null;
+  }
+
+  static V2FlexibleOutfitResult? _addRequiredUpperLayerToFrozenCurrent({
+    required V2FlexibleOutfitResult current,
+    required Iterable<ResolvedWardrobeItemV2> wardrobe,
+    required V2CandidateMatrixContext context,
+    required String requiredFamily,
+  }) {
+    final currentIds = current.items.map((item) => item.itemId).toSet();
+    V2FlexibleOutfitResult? best;
+    var bestScore = double.negativeInfinity;
+    for (final candidate in wardrobe) {
+      if (currentIds.contains(candidate.itemId)) continue;
+      final item = candidate.item;
+      if (!item.bodySlots.contains('upper_body') ||
+          !const {'mid', 'outer', 'shell'}.contains(item.layerPosition) ||
+          !_matchesRequiredUpperLayerFamily(
+            item.canonicalType,
+            requiredFamily,
+          )) {
+        continue;
+      }
+      if (OutfitSuitabilityPolicyV2.isPhysicallyUnsuitable(
+        item,
+        tempC: OutfitSuitabilityPolicyV2.effectiveTempC(
+          tempC: context.tempC,
+          feelsLikeC: context.feelsLikeC,
+        ),
+        seasonKey: context.seasonKey,
+        isRainy: context.isRainy || context.weatherProtectionRequired,
+        activityType: context.activityType,
+      )) {
+        continue;
+      }
+      final composition = OutfitCompositionV2(
+        template: current.template,
+        items: <OutfitCompositionItemV2>[
+          ...current.toComposition().items,
+          OutfitCompositionItemV2(
+            itemId: candidate.itemId,
+            item: item,
+            role: CompositionRoleV2.conditional,
+            compositionGroup: 'layer_user_required',
+            required: true,
+            selectionReason: 'user_required_additive_layer',
+          ),
+        ],
+      );
+      if (composition.compatibilityErrors().isNotEmpty) continue;
+      final next = V2FlexibleOutfitResult.fromComposition(
+        composition,
+        weatherProtectionRequired: context.weatherProtectionRequired,
+        minimumFormality: context.minimumFormality,
+        requiredFunctions: context.requiredFunctions,
+        displayByItemId: <String, Map<String, dynamic>>{
+          for (final existing in current.items)
+            existing.itemId: existing.display,
+          candidate.itemId: candidate.raw,
+        },
+      );
+      if (next.validate().isNotEmpty) continue;
+      final breakdown = V2FlexibleOutfitScorer.score(next, context);
+      final score = breakdown.values.fold(0.0, (a, b) => a + b);
+      if (score > bestScore) {
+        bestScore = score;
+        best = next;
+      }
+    }
+    return best;
+  }
+
+  @visibleForTesting
+  static bool requiredLayerFamilyMatchesForTest(
+    String canonicalType,
+    String family,
+  ) => _matchesRequiredUpperLayerFamily(canonicalType, family);
 
   static bool _matchesRequestedBottomV2(
     WardrobeItemV2 item,

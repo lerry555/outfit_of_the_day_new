@@ -1,6 +1,6 @@
 "use strict";
 
-// Production authority for the U/D/R Stylist path.  This module deliberately
+// Production authority for the U/D/R Stylist path. This module deliberately
 // accepts candidate IDs only: it can reject an unsafe/invalid candidate but it
 // can never substitute candidate zero (or any other positional fallback).
 
@@ -8,10 +8,19 @@ const {
   createOpenAiRoleTransport,
   createAnthropicExplanationTransport,
 } = require("./ai_stylist_role_transport_v1");
+const {
+  createConversationBrainExplanationTransportV1,
+} = require("./conversation_brain_v1");
+const {
+  CONVERSATION_BRAIN_VERSION,
+} = require("./conversation_brain_persona_v1");
 
 const CONTRACT_VERSION = 1;
 const MAX_CANDIDATES = 12;
 const MAX_ITEMS_PER_CANDIDATE = 8;
+const OUTFIT_SLOTS = new Set([
+  "top", "bottom", "shoes", "layers", "outerwear", "full_body", "accessories",
+]);
 
 function cleanText(value, max = 160) {
   const text = typeof value === "string" ? value.trim() : "";
@@ -31,6 +40,8 @@ function safeContext(value) {
     const text = cleanText(source[key]);
     if (text) context[key] = text;
   }
+  const userIntentContext = cleanText(source.userIntentContext, 600);
+  if (userIntentContext) context.userIntentContext = userIntentContext;
   if (source.relevantKnownTimingFacts && typeof source.relevantKnownTimingFacts === "object" &&
       !Array.isArray(source.relevantKnownTimingFacts)) {
     const timing = {};
@@ -105,7 +116,7 @@ function normalizeCompromiseDetails(value) {
 
 // This snapshot is immutable and must describe precisely the frozen item set.
 // It is retained server-side with IDs for correlation, then IDs are removed
-// before the payload reaches the user-facing explanation model.
+// before the payload reaches either user-facing explanation model.
 function normalizePresentationItems(value, itemIds) {
   if (value == null) return Object.freeze([]); // Allows already-released clients.
   if (!Array.isArray(value) || value.length !== itemIds.length) return null;
@@ -117,7 +128,8 @@ function normalizePresentationItems(value, itemIds) {
     const canonicalType = cleanText(raw.canonicalType, 80);
     const primaryColor = cleanText(raw.primaryColor, 80);
     if (!itemId || !name || !canonicalType || !primaryColor || byId.has(itemId)) return null;
-    byId.set(itemId, Object.freeze({itemId, name, canonicalType, primaryColor}));
+    const slot = OUTFIT_SLOTS.has(cleanText(raw.slot, 24)) ? cleanText(raw.slot, 24) : "";
+    byId.set(itemId, Object.freeze({itemId, name, canonicalType, primaryColor, slot}));
   }
   if (itemIds.some((id) => !byId.has(id))) return null;
   return Object.freeze(itemIds.map((id) => byId.get(id)));
@@ -136,7 +148,22 @@ function normalizeRequest(data, ownedItemIds) {
       new Set(candidates.map((candidate) => candidate.candidateId)).size !== candidates.length) {
     const error = new Error("invalid_frozen_candidates"); error.code = "invalid-argument"; throw error;
   }
-  return Object.freeze({resolvedContext: safeContext(data.resolvedContext), frozenCandidates: Object.freeze(candidates)});
+  const decisionMode = cleanText(data.decisionMode, 40) === "locked_selection" ?
+    "locked_selection" : "select_candidate";
+  const presentationMode = ["normal", "focused_item", "concise_full"].includes(
+    cleanText(data.presentationMode, 40),
+  ) ? cleanText(data.presentationMode, 40) : "normal";
+  const focusSlot = OUTFIT_SLOTS.has(cleanText(data.focusSlot, 24)) ?
+    cleanText(data.focusSlot, 24) : "";
+  const userRequest = cleanText(data.userRequest, 600);
+  return Object.freeze({
+    resolvedContext: safeContext(data.resolvedContext),
+    frozenCandidates: Object.freeze(candidates),
+    decisionMode,
+    presentationMode,
+    focusSlot,
+    userRequest,
+  });
 }
 
 function rejectAll(reasonCode, requested = null) {
@@ -172,29 +199,87 @@ function explanationPayload(normalized, decision) {
   return Object.freeze({
     contractVersion: "FrozenOutfitExplanationRequestV1",
     effectiveAction: decision.action,
-    // Never transmit candidate or item IDs to Claude. It receives only this
-    // presentation-safe description of the immutable selected set.
+    // Never transmit candidate or item IDs to a user-facing explanation model.
+    // It receives only this presentation-safe description of the immutable set.
     userFacingSelectedOutfit: selected ? selected.presentationItems.map((item) => ({
       name: item.name, canonicalType: item.canonicalType, primaryColor: item.primaryColor,
+      ...(item.slot ? {slot: item.slot} : {}),
     })) : [],
     userFacingContext: normalized.resolvedContext,
-    // This is deliberately separate from the outfit description. It is a
-    // caveat signal, not vocabulary for the end-user response.
+    presentationMode: normalized.presentationMode,
+    focusSlot: normalized.focusSlot,
+    userRequest: normalized.userRequest,
     internalCaveat: selected ? selected.compromiseClassification.level : "reject_all",
     userFacingCompromises: selected ? selected.compromiseDetails : [],
   });
 }
 
-function deterministicExplanation(decision) {
-  return decision.action === "reject_all" ?
-    "Z toho, čo máš, teraz neviem poskladať outfit, ktorý by som ti s čistým svedomím odporučil. Radšej ti poviem, čo v ňom chýba, než aby som predstieral, že je všetko v poriadku." :
-    "Toto je z tvojho šatníka najsilnejšia dostupná kombinácia. Ak je niektorý kúsok kompromis, ber ho ako najlepšiu aktuálnu možnosť, nie ako ideálne riešenie.";
+function listUserFacingItems(items) {
+  const names = (Array.isArray(items) ? items : [])
+    .map((item) => cleanText(item && item.name, 120))
+    .filter(Boolean);
+  if (!names.length) return "";
+  if (names.length === 1) return names[0];
+  if (names.length === 2) return `${names[0]} a ${names[1]}`;
+  return `${names.slice(0, -1).join(", ")} a ${names[names.length - 1]}`;
 }
 
-// Prompting is the primary UX control, but do not display an explanation that
-// nevertheless leaks a recognisable implementation term. This guard cannot
-// change the already validated decision; it only selects the safe prose
-// fallback for that same decision.
+function userFacingWeatherSummary(value) {
+  const raw = cleanText(value, 240);
+  if (!raw) return "";
+  const parts = [];
+  const temp = raw.match(/(-?\d+(?:\.\d+)?)\s*C\b/i);
+  if (temp) parts.push(`približne ${temp[1].replace(".", ",")} °C`);
+  if (/\brain=true\b/i.test(raw)) parts.push("s dažďom");
+  else if (/\brain=false\b/i.test(raw)) parts.push("bez dažďa");
+  if (/\bwind=true\b/i.test(raw)) parts.push("s vetrom");
+  return parts.join(", ");
+}
+
+function deterministicExplanation(decision, normalized = null) {
+  if (decision.action === "reject_all") {
+    return "Z toho, čo máš, ti teraz nechcem nasilu potvrdiť nevhodnú kombináciu.";
+  }
+  const selected = normalized && Array.isArray(normalized.frozenCandidates) ?
+    normalized.frozenCandidates.find((candidate) =>
+      candidate.candidateId === decision.selectedCandidateId) : null;
+  if (!selected) return "Vybral som ti najlepšiu dostupnú možnosť z tvojho šatníka.";
+
+  if (normalized.presentationMode === "focused_item") {
+    const focused = selected.presentationItems.find((item) =>
+      normalized.focusSlot && item.slot === normalized.focusSlot);
+    return focused && focused.name ?
+      `Zvolil by som ${focused.name} — k zvyšku outfitu mi sedia najlepšie.` :
+      "Požadovaný kus som zmenil bez zásahu do zvyšku outfitu.";
+  }
+  if (normalized.presentationMode === "concise_full") {
+    return "Jasné — outfit som upravil podľa tvojej požiadavky a zvyšok som zbytočne nemenil.";
+  }
+
+  const sentences = [];
+  const itemList = listUserFacingItems(selected.presentationItems);
+  const weatherSummary = userFacingWeatherSummary(
+    normalized.resolvedContext && normalized.resolvedContext.weather,
+  );
+  if (itemList) {
+    let summary = `Vybral som ${itemList} ako najsilnejšiu dostupnú kombináciu z tvojho šatníka.`;
+    if (weatherSummary) {
+      summary += ` Pri ${weatherSummary} mi táto voľba dáva najväčší zmysel.`;
+    }
+    sentences.push(summary);
+  }
+  const firstCompromise = selected.compromiseDetails && selected.compromiseDetails[0];
+  if (firstCompromise) {
+    const itemName = cleanText(firstCompromise.itemName, 120) || "jeden kúsok";
+    const ideal = cleanText(firstCompromise.idealReplacementDescription, 180);
+    sentences.push(ideal ?
+      `${itemName} je kompromis; ideálnejšia náhrada by bola ${ideal}.` :
+      `${itemName} je tu najlepší dostupný kompromis.`);
+  }
+  return sentences.slice(0, 2).join(" ") ||
+    "Vybral som ti najsilnejšiu dostupnú kombináciu z tvojho šatníka.";
+}
+
 function isUserFacingExplanationSafe(value) {
   const lower = cleanText(value, 1200).toLowerCase();
   if (!lower) return false;
@@ -206,21 +291,48 @@ function isUserFacingExplanationSafe(value) {
   ].some((pattern) => pattern.test(lower));
 }
 
+function brainRequested(data) {
+  return cleanText(data && data.conversationBrainVersion, 40) ===
+    CONVERSATION_BRAIN_VERSION;
+}
+
 function createFrozenStylistAuthority({resolveOpenAISecret, resolveAnthropicSecret, execute}) {
   if (typeof resolveOpenAISecret !== "function" || typeof resolveAnthropicSecret !== "function" ||
       typeof execute !== "function") throw new Error("frozen_stylist_authority_dependencies_missing");
   const decisionClient = createOpenAiRoleTransport({
     role: "finalCandidateDecision", credentialProvider: resolveOpenAISecret, execute,
   });
-  const explanationClient = createAnthropicExplanationTransport({
-    credentialProvider: resolveAnthropicSecret, execute,
+  const legacyExplanationClient = createAnthropicExplanationTransport({
+    credentialProvider: resolveAnthropicSecret,
+    execute,
+  });
+  const brainExplanationClient = createConversationBrainExplanationTransportV1({
+    credentialProvider: resolveOpenAISecret,
+    execute,
   });
   return Object.freeze({
     async resolve({data, ownedItemIds}) {
       const normalized = normalizeRequest(data, ownedItemIds);
       const eligible = normalized.frozenCandidates.filter((candidate) => candidate.eligible);
-      let decision = eligible.length ? null : rejectAll("no_valid_frozen_candidates");
+      let decision = null;
       let decisionProviderFailure = null;
+      if (normalized.decisionMode === "locked_selection") {
+        if (normalized.frozenCandidates.length !== 1 || eligible.length !== 1) {
+          decision = rejectAll("locked_selection_invalid");
+        } else {
+          const selected = eligible[0];
+          decision = Object.freeze({
+            action: "select_candidate",
+            selectedCandidateId: selected.candidateId,
+            requestedAction: "select_candidate",
+            requestedSelectedCandidateId: selected.candidateId,
+            requestedDecisionAccepted: true,
+            reasonCodes: Object.freeze([]),
+          });
+        }
+      } else if (!eligible.length) {
+        decision = rejectAll("no_valid_frozen_candidates");
+      }
       if (!decision) {
         const result = await decisionClient.run({
           contractVersion: "FrozenOutfitDecisionRequestV1",
@@ -248,10 +360,16 @@ function createFrozenStylistAuthority({resolveOpenAISecret, resolveAnthropicSecr
           decision = validateDecision(normalized.frozenCandidates, result.value);
         }
       }
-      const explanationResult = await explanationClient.run(explanationPayload(normalized, decision));
-      const explanationValid = explanationResult.ok &&
-        isUserFacingExplanationSafe(explanationResult.value.explanation);
-      const explanation = explanationValid ? explanationResult.value.explanation : deterministicExplanation(decision);
+      const useBrain = brainRequested(data);
+      const deterministicFocused = useBrain && normalized.presentationMode === "focused_item";
+      const explanationClient = useBrain ? brainExplanationClient : legacyExplanationClient;
+      const explanationResult = deterministicFocused ? null :
+        await explanationClient.run(explanationPayload(normalized, decision));
+      const explanationValid = deterministicFocused ||
+        (explanationResult.ok && isUserFacingExplanationSafe(explanationResult.value.explanation));
+      const explanation = deterministicFocused ? deterministicExplanation(decision, normalized) :
+        explanationValid ? explanationResult.value.explanation :
+          deterministicExplanation(decision, normalized);
       return Object.freeze({
         contractVersion: CONTRACT_VERSION,
         action: decision.action,
@@ -262,8 +380,9 @@ function createFrozenStylistAuthority({resolveOpenAISecret, resolveAnthropicSecr
         explanationFallback: !explanationValid,
         decisionProviderFailure,
         explanationProviderFailure: explanationValid ? null :
-          explanationResult.ok ? "explanation_user_facing_contract_invalid" :
-            explanationResult.failureCode || "explanation_provider_failure",
+          explanationResult && explanationResult.ok ? "explanation_user_facing_contract_invalid" :
+            explanationResult && explanationResult.failureCode || "explanation_provider_failure",
+        conversationBrainVersion: useBrain ? CONVERSATION_BRAIN_VERSION : null,
       });
     },
   });
@@ -271,6 +390,6 @@ function createFrozenStylistAuthority({resolveOpenAISecret, resolveAnthropicSecr
 
 module.exports = {
   CONTRACT_VERSION, normalizeRequest, validateDecision, explanationPayload,
-  deterministicExplanation, isUserFacingExplanationSafe,
+  deterministicExplanation, isUserFacingExplanationSafe, brainRequested,
   createFrozenStylistAuthority,
 };

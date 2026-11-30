@@ -53,11 +53,17 @@ class StylistFrozenDecisionRejectedExceptionV1 implements Exception {
 class StylistFrozenCandidateDecisionServiceV1 {
   const StylistFrozenCandidateDecisionServiceV1({this.functions});
 
+  static const conversationBrainVersion = 'brain_v1';
+
   final FirebaseFunctions? functions;
 
   Future<StylistFrozenCandidateDecisionResultV1> resolve({
     required List<V2FlexibleCandidate> candidates,
     required Map<String, dynamic> resolvedContext,
+    bool lockedSelection = false,
+    String presentationMode = 'normal',
+    String focusSlot = '',
+    String userRequest = '',
   }) async {
     if (candidates.isEmpty) {
       return StylistFrozenCandidateDecisionResultV1.rejectAllFallback;
@@ -69,7 +75,17 @@ class StylistFrozenCandidateDecisionServiceV1 {
       final result = await callable
           .call(<String, dynamic>{
             'contractVersion': 1,
+            // Explicit experiment opt-in. Older clients omit this marker and
+            // retain the settled explanation path on the shared callable.
+            'conversationBrainVersion': conversationBrainVersion,
             'resolvedContext': resolvedContext,
+            'decisionMode': lockedSelection
+                ? 'locked_selection'
+                : 'select_candidate',
+            'presentationMode': presentationMode,
+            if (focusSlot.trim().isNotEmpty) 'focusSlot': focusSlot.trim(),
+            if (userRequest.trim().isNotEmpty)
+              'userRequest': userRequest.trim(),
             'frozenCandidates': candidates
                 .map(_candidatePayload)
                 .toList(growable: false),
@@ -125,7 +141,7 @@ class StylistFrozenCandidateDecisionServiceV1 {
           .toList(growable: false),
       // Presentation data is an immutable description of this same frozen
       // candidate. The authority validates itemId membership before using it
-      // to build the Claude-only, user-facing explanation snapshot.
+      // to build the user-facing explanation snapshot.
       'presentationItems': candidate.outfit.items
           .map(
             (item) => <String, dynamic>{
@@ -133,6 +149,7 @@ class StylistFrozenCandidateDecisionServiceV1 {
               'name': _presentationName(item),
               'canonicalType': item.item.canonicalType,
               'primaryColor': item.item.colorProfile.primary.family,
+              'slot': _presentationSlot(item),
             },
           )
           .toList(growable: false),
@@ -168,6 +185,26 @@ class StylistFrozenCandidateDecisionServiceV1 {
             .toList(growable: false),
       },
     };
+  }
+
+  static String _presentationSlot(V2FlexibleOutfitItem item) {
+    if (item.item.bodySlots.contains('feet')) return 'shoes';
+    if (item.item.bodySlots.contains('full_body')) return 'full_body';
+    if (item.item.layerPosition == 'outer' ||
+        item.item.layerPosition == 'shell') {
+      return 'outerwear';
+    }
+    if (item.item.layerPosition == 'mid') return 'layers';
+    if (item.item.bodySlots.contains('lower_body') &&
+        !item.item.bodySlots.contains('upper_body')) {
+      return 'bottom';
+    }
+    if (item.item.bodySlots.contains('upper_body') &&
+        item.item.layerPosition != 'skin_base') {
+      return 'top';
+    }
+    if (item.item.accessoryGroup != null) return 'accessories';
+    return '';
   }
 
   static String _presentationName(V2FlexibleOutfitItem item) {

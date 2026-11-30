@@ -1,0 +1,135 @@
+name: Brain V1 unit checks
+
+on:
+  push:
+    branches:
+      - brain-v1-experiment
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  brain-v1-unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Use Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: functions/package-lock.json
+      - name: Install Function dependencies
+        working-directory: functions
+        run: npm ci --ignore-scripts
+      - name: Syntax check Brain V1 seams
+        run: |
+          node --check functions/stylist/conversation_brain_persona_v1.js
+          node --check functions/stylist/conversation_brain_v1.js
+          node --check functions/stylist/ai_model_registry.js
+          node --check functions/stylist/ai_router.js
+          node --check functions/stylist/chat_prompts.js
+          node --check functions/stylist/frozen_stylist_authority_v1.js
+          node --check functions/stylist/outfit_decision.js
+          node --check functions/stylist/openai_responses_web_search_v1.js
+          node --check functions/stylist/brain_live_qa_v1.js
+          node --check functions/stylist/brain_live_qa_firebase_launcher_v1.js
+      - name: Brain V1 focused contracts
+        run: >-
+          node --test
+          functions/stylist/conversation_brain_v1.test.js
+          functions/stylist/conversation_brain_chat_prompt_v1.test.js
+          functions/stylist/frozen_stylist_authority_v1.test.js
+          functions/stylist/frozen_stylist_brain_v1.test.js
+          functions/stylist/chat_prompts.test.js
+      - name: Universal Brain web research regression
+        run: >-
+          node --test
+          functions/stylist/openai_responses_web_search_v1.test.js
+          functions/stylist/conversation_brain_web_policy_v1.test.js
+          functions/stylist/brain_live_qa_v1.test.js
+          functions/stylist/brain_live_qa_firebase_launcher_v1.test.js
+      - name: Frozen explanation regression
+        run: node --test functions/stylist/frozen_stylist_explanation_user_facing_v1.test.js
+      - name: Secret binding regression
+        run: node --test functions/stylist/ai_stylist_role_secret_binding_v1.test.js
+      - name: Grounding regression
+        run: node --test functions/stylist/grounding_reply.test.js
+      - name: Home review preference regression
+        run: node --test functions/stylist/home_final_review_preferences.test.js
+      - name: Outfit decision regression
+        run: >-
+          node --test
+          functions/stylist/outfit_decision.test.js
+          functions/stylist/outfit_decision_known_location.test.js
+          functions/stylist/outfit_decision_travel_scope.test.js
+      - name: Style preference regression
+        run: node --test functions/stylist/style_preferences_context.test.js
+      - name: Wardrobe summary regression
+        run: node --test functions/stylist/wardrobe_doc_summary.test.js
+
+  brain-v1-flutter-seams:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Use Flutter stable
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Resolve Flutter dependencies
+        run: flutter pub get
+      - name: Analyze Brain V1 client seams
+        run: >-
+          flutter analyze --no-fatal-infos
+          lib/Services/stylist_chat_service.dart
+          lib/Services/stylist_frozen_candidate_decision_service.dart
+          lib/Services/stylist_travel_request_enricher.dart
+          lib/Services/stylist_destination_time_service.dart
+          lib/Services/stylist_global_location_service.dart
+          lib/models/outfit_context_state.dart
+          lib/models/stylist_resolved_location.dart
+          lib/utils/stylist_semantic_activity.dart
+          lib/utils/stylist_travel_context.dart
+          lib/utils/stylist_travel_endpoints.dart
+          lib/utils/stylist_destination_mention.dart
+          lib/utils/stylist_day_parser.dart
+          lib/utils/activity_traits_inferencer.dart
+          lib/utils/event_clarification.dart
+          lib/utils/dress_code_resolver.dart
+          lib/data/event_dress_code.dart
+          lib/utils/stylist_intent_resolver.dart
+          lib/utils/stylist_activity_terrain.dart
+      - name: Analyze Stylist progress seam
+        run: >-
+          flutter analyze --no-fatal-warnings --no-fatal-infos
+          lib/models/stylist_chat_progress.dart
+          lib/Services/stylist_chat_outfit_service.dart
+          lib/screens/stylist_chat_screen.dart
+      - name: Stylist progress regression
+        run: flutter test test/stylist_chat_progress_test.dart
+      - name: Brain V1 V2 offline bundle
+        run: flutter test test/brain_v1_v2_offline_bundle_test.dart
+      - name: Public research client merge regression
+        run: flutter test test/stylist_public_research_context_test.dart
+      - name: Conversation trajectory regression
+        run: flutter test test/stylist_conversation_grounding_eval_test.dart
+      - name: Explicit calendar date regression
+        run: flutter test test/stylist_day_parser_explicit_date_test.dart
+      - name: Explicit hike grounding regression
+        run: flutter test test/brain_v1_explicit_hike_grounding_test.dart
+      - name: Semantic activity regression
+        run: flutter test test/stylist_semantic_activity_test.dart
+      - name: Travel scope and timing regression
+        run: flutter test test/stylist_travel_context_test.dart
+      - name: Destination mention morphology regression
+        run: flutter test test/stylist_destination_mention_test.dart
+      - name: Destination timezone and DST regression
+        run: flutter test test/stylist_destination_time_service_test.dart
+      - name: No named-entity semantic authority regression
+        run: flutter test test/stylist_semantic_authority_no_named_entities_test.dart

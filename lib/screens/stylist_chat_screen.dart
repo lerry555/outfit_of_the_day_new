@@ -16,11 +16,11 @@ import '../debug/stylist_conversation_qa_runner.dart';
 import '../debug/stylist_location_qa_runner.dart';
 import '../Services/fcm_service.dart';
 import '../Services/hourly_weather_service.dart';
-import '../Services/outfit_generation_service.dart';
 import '../Services/stylist_chat_outfit_service.dart';
 import '../Services/stylist_frozen_candidate_decision_service.dart';
 import '../Services/stylist_udr_client_routing_v1.dart';
 import '../Services/stylist_chat_service.dart';
+import '../Services/stylist_simple_agent_service_v1.dart';
 import '../Services/stylist_chat_store.dart';
 import '../Services/stylist_job_consumer.dart';
 import '../Services/stylist_notification_intent.dart';
@@ -28,7 +28,11 @@ import '../Services/user_location_service.dart';
 import '../utils/slovak_city_locative.dart';
 import '../utils/slovak_outfit_instrumental.dart';
 import '../models/stylist_trip_window.dart';
+import '../models/stylist_chat_progress.dart';
+import '../widgets/stylist_quick_reply_buttons.dart';
+import '../widgets/stylist_suggested_item_card.dart';
 import '../utils/bottom_family_guidance.dart';
+import '../utils/footwear_family_guidance.dart';
 import '../utils/event_clarification.dart';
 import '../utils/stylist_bottom_request.dart';
 import '../utils/stylist_intent_resolver.dart';
@@ -41,6 +45,8 @@ import '../utils/stylist_city_suggester.dart';
 import '../utils/stylist_occasion_guidance.dart';
 import '../utils/stylist_outfit_explain_builder.dart';
 import '../utils/stylist_swap_request.dart';
+import '../utils/stylist_outfit_edit_routing.dart';
+import '../domain/wardrobe_v2/outfit_edit_plan_v1.dart';
 import '../utils/stylist_activity_terrain.dart';
 import '../utils/stylist_wardrobe_context_need.dart';
 import '../utils/stylist_conversation_signals.dart';
@@ -48,6 +54,7 @@ import '../utils/stylist_weather_tip.dart';
 import '../utils/stylist_weather_adjustment.dart';
 import '../utils/stylist_chat_entitlement.dart';
 import '../utils/wardrobe_image_url_priority.dart';
+import '../utils/stylist_welcome_message.dart';
 import '../models/outfit_context_state.dart';
 import '../models/shopping_ui_feature_flags.dart';
 import '../models/stylist_shopping_runtime.dart';
@@ -83,6 +90,20 @@ class StylistChatMessage {
   /// Job that produced this assistant turn. Used to dedupe notification hydration.
   final String? sourceJobId;
 
+  /// Structural marker for a one-slot outfit edit. Persisted so reopening a
+  /// chat never has to infer state from user-facing wording.
+  final String? outfitUpdateSlot;
+
+  /// Authoritative full outfit state returned by SIMPLE AGENT. This is kept
+  /// separately from [suggestedItems], which contains only the IDs the model
+  /// explicitly asked the UI to display on this turn.
+  final List<Map<String, dynamic>> resultingOutfitItems;
+
+  /// Explicit server-owned interaction hint. It is never inferred from Slovak
+  /// wording, so open questions do not accidentally receive Áno/Nie buttons.
+  final String quickReplyMode;
+  final String? quickReplyPrompt;
+
   const StylistChatMessage({
     required this.text,
     required this.isUser,
@@ -92,9 +113,13 @@ class StylistChatMessage {
     this.imageUrl,
     this.ephemeral = false,
     this.sourceJobId,
+    this.outfitUpdateSlot,
+    this.resultingOutfitItems = const <Map<String, dynamic>>[],
+    this.quickReplyMode = 'none',
+    this.quickReplyPrompt,
   });
 
-  StylistChatMessage copyWith({String? sourceJobId}) {
+  StylistChatMessage copyWith({String? sourceJobId, String? outfitUpdateSlot}) {
     return StylistChatMessage(
       text: text,
       isUser: isUser,
@@ -104,6 +129,10 @@ class StylistChatMessage {
       imageUrl: imageUrl,
       ephemeral: ephemeral,
       sourceJobId: sourceJobId ?? this.sourceJobId,
+      outfitUpdateSlot: outfitUpdateSlot ?? this.outfitUpdateSlot,
+      resultingOutfitItems: resultingOutfitItems,
+      quickReplyMode: quickReplyMode,
+      quickReplyPrompt: quickReplyPrompt,
     );
   }
 
@@ -117,11 +146,19 @@ class StylistChatMessage {
       if (imageUrl != null && imageUrl!.isNotEmpty) 'imageUrl': imageUrl,
       if (sourceJobId != null && sourceJobId!.isNotEmpty)
         'sourceJobId': sourceJobId,
+      if (outfitUpdateSlot != null && outfitUpdateSlot!.isNotEmpty)
+        'outfitUpdateSlot': outfitUpdateSlot,
+      if (resultingOutfitItems.isNotEmpty)
+        'resultingOutfitItems': resultingOutfitItems,
+      if (quickReplyMode == 'yes_no') 'quickReplyMode': quickReplyMode,
+      if (quickReplyPrompt != null && quickReplyPrompt!.trim().isNotEmpty)
+        'quickReplyPrompt': quickReplyPrompt,
     };
   }
 
   factory StylistChatMessage.fromMap(Map<String, dynamic> map) {
     final rawItems = map['suggestedItems'];
+    final rawResultItems = map['resultingOutfitItems'];
     final sourceJobId = (map['sourceJobId'] ?? '').toString().trim();
     return StylistChatMessage(
       text: (map['text'] ?? '').toString(),
@@ -139,6 +176,20 @@ class StylistChatMessage {
           ? null
           : map['imageUrl'].toString(),
       sourceJobId: sourceJobId.isEmpty ? null : sourceJobId,
+      outfitUpdateSlot:
+          (map['outfitUpdateSlot'] ?? '').toString().trim().isEmpty
+          ? null
+          : (map['outfitUpdateSlot'] ?? '').toString().trim(),
+      resultingOutfitItems: rawResultItems is List
+          ? rawResultItems
+                .whereType<Map>()
+                .map((e) => Map<String, dynamic>.from(e))
+                .toList(growable: false)
+          : const <Map<String, dynamic>>[],
+      quickReplyMode: map['quickReplyMode'] == 'yes_no' ? 'yes_no' : 'none',
+      quickReplyPrompt: (map['quickReplyPrompt'] ?? '').toString().trim().isEmpty
+          ? null
+          : (map['quickReplyPrompt'] ?? '').toString().trim(),
     );
   }
 }
@@ -168,6 +219,7 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
   final _storage = FirebaseStorage.instance;
   final _imagePicker = ImagePicker();
   final _stylistChatService = StylistChatService();
+  final _stylistSimpleAgentService = StylistSimpleAgentServiceV1();
   final _shoppingWishlistService = ShoppingWishlistV2Service();
   final _shoppingDetailsService = ShoppingCandidateDetailsService();
   final _stylistChatOutfitService = StylistChatOutfitService();
@@ -176,9 +228,12 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
   final _controller = TextEditingController();
   final _scrollController = ScrollController();
 
-  static const _greeting = StylistChatMessage(text: 'Ahoj :)', isUser: false);
+  final List<StylistChatMessage> _messages = <StylistChatMessage>[];
 
-  final List<StylistChatMessage> _messages = <StylistChatMessage>[_greeting];
+  StylistChatMessage _newWelcomeMessage() => StylistChatMessage(
+    text: pickStylistWelcomeMessage(),
+    isUser: false,
+  );
   StylistShoppingSessionState _shoppingState =
       const StylistShoppingSessionState();
 
@@ -228,7 +283,21 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
   String? _activePhotoUrl;
   String? _photoImproveHint;
   String _sendingStatusLabel = 'Stylista píše...';
+
+  void _setSendingProgress(StylistChatProgressPhase phase) {
+    if (!mounted || !_isSending) return;
+    final next = phase.labelSk;
+    if (_sendingStatusLabel == next) return;
+    setState(() => _sendingStatusLabel = next);
+  }
+
   Set<String> _lastOutfitItemIds = const {};
+  List<Set<String>> _recentOutfitItemIdSets = const <Set<String>>[];
+  bool _recentOutfitHistoryLoaded = false;
+  List<Map<String, dynamic>> _currentOutfitItems =
+      const <Map<String, dynamic>>[];
+  bool _currentOutfitUsedCompromise = false;
+  String _currentOutfitDecisionRationale = '';
   Map<String, dynamic>? _cachedWeatherContext;
   DateTime? _weatherCachedAt;
   int? _lastResolvedEventTempC;
@@ -247,6 +316,7 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
   @override
   void initState() {
     super.initState();
+    _messages.add(_newWelcomeMessage());
     _loadPremiumState();
     unawaited(FcmService.instance.init());
     unawaited(_bootstrapChatContext());
@@ -443,6 +513,10 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
   Future<void> _applyNormalizedJobResponse(
     Map<String, dynamic> response,
   ) async {
+    if (response['simpleAgent'] == true) {
+      _handleSimpleAgentResponse(response);
+      return;
+    }
     final lastUser = _messages.lastWhere(
       (m) => m.isUser && m.text.trim().isNotEmpty,
       orElse: () => const StylistChatMessage(text: '', isUser: true),
@@ -557,6 +631,7 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
             .where(
               (m) =>
                   !m.ephemeral &&
+                  (m.isUser || !isStylistWelcomeMessage(m.text)) &&
                   (m.text.trim().isNotEmpty || m.imageUrl != null),
             )
             .map((m) => m.toMap())
@@ -600,10 +675,11 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
   /// zmazaní aktívneho chatu.
   void _resetChatState() {
     if (!mounted) return;
+    _stylistSimpleAgentService.startNewConversation();
     setState(() {
       _messages
         ..clear()
-        ..add(_greeting);
+        ..add(_newWelcomeMessage());
       _activeChatId = null;
       _chatTitle = null;
       _chatTitleEdited = false;
@@ -614,6 +690,7 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
       _pendingImage = null;
       _isSending = false;
       _lastOutfitItemIds = const {};
+      _currentOutfitItems = const <Map<String, dynamic>>[];
       _outfitContextState = const OutfitContextState();
       _lastResolvedEventTempC = null;
       _unresolvableDestinations.clear();
@@ -658,7 +735,11 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
       setState(() {
         _messages
           ..clear()
-          ..addAll(loaded.isEmpty ? const [_greeting] : loaded);
+          ..addAll(
+            loaded.isEmpty
+                ? <StylistChatMessage>[_newWelcomeMessage()]
+                : loaded,
+          );
         _activeChatId = chatId;
         _chatTitle = (data?['title'] ?? '').toString();
         _chatTitleEdited = _chatTitle!.trim().isNotEmpty;
@@ -677,16 +758,17 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
             : data!['photoImproveHint'].toString();
         _pendingImage = null;
         _isSending = false;
-        _outfitContextState = OutfitContextState.buildFrom(
-          conversation: _conversationHintText(),
-          gpsCityLabel: UserLocationService.instance.cityLabel,
-          latestUserText: _messages
-              .lastWhere(
-                (message) => message.isUser,
-                orElse: () => const StylistChatMessage(text: '', isUser: true),
-              )
-              .text,
+        _currentOutfitItems = const <Map<String, dynamic>>[];
+        final restoredOutfit = _resolvedCurrentOutfitItems();
+        _currentOutfitItems = List<Map<String, dynamic>>.unmodifiable(
+          restoredOutfit,
         );
+        _lastOutfitItemIds = Set<String>.unmodifiable(
+          restoredOutfit
+              .map((item) => (item['id'] ?? '').toString().trim())
+              .where((id) => id.isNotEmpty),
+        );
+        _outfitContextState = const OutfitContextState();
         _lastResolvedEventTempC = null;
         _unresolvableDestinations.clear();
       });
@@ -758,122 +840,63 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
       _controller.clear();
       _userMessageCount += 1;
       _isSending = true;
-      _sendingStatusLabel = 'Stylista píše';
+      _sendingStatusLabel = StylistChatProgressPhase.resolvingContext.labelSk;
     });
     _scrollToBottom();
 
     try {
-      if (_shoppingState.isActive &&
-          StylistShoppingClientRouting.isNormalOutfitTopic(text)) {
-        _shoppingState = const StylistShoppingSessionState();
+      var history = _buildHistoryForBackend();
+      if (history.isNotEmpty &&
+          history.last['role'] == 'user' &&
+          history.last['content'] == text) {
+        history = history.sublist(0, history.length - 1);
       }
-      final useShoppingTransport =
-          ShoppingUiFeatureFlags.mayExposeCatalog &&
-          StylistShoppingClientRouting.shouldUseShoppingTransport(
-            text,
-            _shoppingState,
-          );
-      debugPrint('STYLIST CHAT conversation_gate_enter');
-      // The production U/D/R context authority (GPT-4o) owns semantic
-      // clarification. Keep this legacy gate available only for a disabled
-      // compatibility flow; it must not preempt the context callable.
-      if (!_useAiClarifyFlow &&
-          !useShoppingTransport &&
-          _blockIfConversationNeedsClarification(
-            sourceText: text,
-            blockWeatherAndAi: true,
-          )) {
-        return;
-      }
-      final history = _buildHistoryForBackend();
-      final sourceChoiceNeedsWardrobe =
-          _shoppingState.activeClarification == 'SHOPPING_SOURCE' &&
-          RegExp(
-            r'šatník|satnik|wardrobe|z mojich',
-          ).hasMatch(text.toLowerCase());
-      final needsWardrobe =
-          _messageNeedsWardrobeContext(text) || sourceChoiceNeedsWardrobe;
-      // GPS is useful for a routine local request, but not evidence that an
-      // ambiguous trip happens in the user's home city.
-      _outfitContextState = OutfitContextState.buildFrom(
-        conversation: _conversationHintText(),
-        gpsCityLabel: UserLocationService.instance.cityLabel,
-        previous: _outfitContextState,
-        latestUserText: text,
-      );
-      debugPrint(
-        'STYLIST CHAT grounding_state '
-        'status=${_outfitContextState.groundingStatus} '
-        'remote=${_outfitContextState.remoteActivityPlanned} '
-        'location=${_outfitContextState.activityLocationLabel ?? '-'} '
-        'correction=${_outfitContextState.userCorrectionDetected}',
-      );
-      final timing = Stopwatch()..start();
-      final weatherContext = await _resolveWeatherContextForRequest(
-        lightweight: !needsWardrobe,
-        allowGpsEventFallback:
-            _outfitContextState.groundingStatus == 'sufficient',
-      );
-      final weatherMs = timing.elapsedMilliseconds;
-      timing.reset();
-      final clientContext = _buildClientContext(
-        cityName: weatherContext['cityName']?.toString(),
-      );
-      debugPrint(
-        'STYLIST CHAT request needsWardrobe=$needsWardrobe weatherMs=$weatherMs',
-      );
-      if (!_useAiClarifyFlow && _shouldClarifyBeforeApiCall(text)) {
-        final clarification = _sanitizeStylistReplyForDisplay(
-          _localClarificationBeforeOutfit(),
-        );
-        setState(() {
-          _messages.add(StylistChatMessage(text: clarification, isUser: false));
-          _isSending = false;
-        });
-        _scrollToBottom();
-        return;
-      }
-      // AI-first: správu posielame backend AI. Lokálne pravidlá sú poistka
+      final restoredCurrent = _resolvedCurrentOutfitItems();
+      final currentIds = restoredCurrent
+          .map((item) => (item['id'] ?? '').toString().trim())
+          .where((id) => id.isNotEmpty)
+          .toList(growable: false);
+      // V2 resolves authoritative weather server-side from destination/eventLocation.
+      // Fetching Martin today+tomorrow here was pure latency and was ignored by
+      // the production bridge. Keep the legacy argument empty for compatibility.
+      const weatherContext = <String, dynamic>{};
+      final clientContext = _simpleAgentClientContext();
       final jobId = _newJobId();
       _inFlightJobId = jobId;
-      final shoppingRequestContext = useShoppingTransport
-          ? <String, dynamic>{
-              ..._shoppingState.toApiPayload(),
-              // One user turn retains this ID across callable retries, so a
-              // durable backend mutation cannot advance the pool twice.
-              'operationId': jobId,
-            }
-          : null;
-      var response = await _stylistChatService.sendMessage(
-        text,
+      _setSendingProgress(StylistChatProgressPhase.thinkingWithContext);
+      var response = await _stylistSimpleAgentService.sendTurn(
+        message: text,
         history: history,
+        currentOutfitItemIds: currentIds,
+        currentSelectionReasons: [
+          for (final item in restoredCurrent)
+            if ((item['stylistSelectionReason'] ?? '').toString().trim().isNotEmpty)
+              {
+                'itemId': (item['id'] ?? '').toString(),
+                'reason': item['stylistSelectionReason'].toString(),
+              },
+        ],
         weatherContext: weatherContext,
         clientContext: clientContext,
-        outfitContextState: _outfitContextState.toApiPayload(),
-        includeWardrobe: needsWardrobe,
+        shoppingContext: _shoppingState.toApiPayload(),
+        shoppingEnabled: ShoppingUiFeatureFlags.mayExposeCatalog,
         notifyJobId: jobId,
         chatId: _activeChatId,
-        shoppingContext: shoppingRequestContext,
       );
-      // Ak spadlo spojenie (appka bola na pozadí), funkcia na serveri aj tak
-      // dobehla a výsledok zapísala do Firestore – dotiahneme ho odtiaľ.
       response = await _recoverIfOffline(response, jobId);
-      debugPrint('STYLIST CHAT timing apiMs=${timing.elapsedMilliseconds}');
-      debugPrint('STYLIST UDR context_source=gpt4o');
       if (!mounted) {
         _inFlightJobId = null;
         return;
       }
       final start = _messages.length;
-      await _handleAssistantResponse(
-        userText: text,
-        response: response,
-        history: history,
-        weatherContext: weatherContext,
-        clientContext: clientContext,
-      );
+      if (_isShoppingAction((response['action'] ?? '').toString())) {
+        _handleShoppingResponse(response);
+      } else {
+        _handleSimpleAgentResponse(response);
+      }
       _stampMessagesWithJobId(start, jobId);
-      if (response['ok'] == true) {
+      if (response['simpleAgent'] == true ||
+          _isShoppingAction((response['action'] ?? '').toString())) {
         await _completeSuccessfulJob(jobId);
       }
       _inFlightJobId = null;
@@ -893,6 +916,132 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
       });
       _scrollToBottom();
     }
+  }
+
+  Future<void> _sendQuickReply(String text) async {
+    if (_isSending) return;
+    _controller
+      ..text = text
+      ..selection = TextSelection.collapsed(offset: text.length);
+    await _sendMessage();
+  }
+
+  Future<Map<String, dynamic>> _simpleAgentWeatherContext() async {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final tomorrow = today.add(const Duration(days: 1));
+    final city = UserLocationService.instance.cityShortLabel;
+    try {
+      final snapshots = await Future.wait([
+        _hourlyWeatherService.getWeatherForCityAndDate(city: city, date: today),
+        _hourlyWeatherService.getWeatherForCityAndDate(
+          city: city,
+          date: tomorrow,
+        ),
+      ]);
+      return <String, dynamic>{
+        'location': city,
+        'today': _snapshotToWeatherContext(snapshots[0]),
+        'tomorrow': _snapshotToWeatherContext(snapshots[1]),
+      };
+    } catch (_) {
+      await _ensureWeatherContext();
+      return <String, dynamic>{
+        'location': city,
+        'today': _weatherContextForApi(lightweight: false),
+      };
+    }
+  }
+
+  Map<String, dynamic> _simpleAgentClientContext() {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final tomorrow = today.add(const Duration(days: 1));
+    String dateKey(DateTime value) =>
+        '${value.year.toString().padLeft(4, '0')}-'
+        '${value.month.toString().padLeft(2, '0')}-'
+        '${value.day.toString().padLeft(2, '0')}';
+    final location = UserLocationService.instance.cityLabel.trim();
+    final lat = UserLocationService.instance.latitude;
+    final lon = UserLocationService.instance.longitude;
+    return <String, dynamic>{
+      'now': now.toIso8601String(),
+      'todayDateKey': dateKey(today),
+      'tomorrowDateKey': dateKey(tomorrow),
+      'timezoneOffsetMinutes': now.timeZoneOffset.inMinutes,
+      if (location.isNotEmpty) 'userGpsLocation': location,
+      if (lat != null) 'latitude': lat,
+      if (lon != null) 'longitude': lon,
+    };
+  }
+
+  void _handleSimpleAgentResponse(Map<String, dynamic> response) {
+    final reply = (response['stylistComment'] ?? response['reply'] ?? '')
+        .toString()
+        .trim();
+    if (response['ok'] != true || response['failClosed'] == true) {
+      setState(() {
+        _messages.add(
+          StylistChatMessage(
+            text: reply.isEmpty
+                ? 'Túto požiadavku sa mi nepodarilo bezpečne dokončiť, takže aktuálny outfit nemením.'
+                : reply,
+            isUser: false,
+          ),
+        );
+        _isSending = false;
+      });
+      _scrollToBottom();
+      return;
+    }
+
+    final resultingRaw = response['resultingOutfitItems'];
+    final displayRaw = response['displayItems'];
+    final resultingItems = resultingRaw is List
+        ? resultingRaw
+              .whereType<Map>()
+              .map((item) => Map<String, dynamic>.from(item))
+              .toList(growable: false)
+        : const <Map<String, dynamic>>[];
+    final displayItems = displayRaw is List
+        ? displayRaw
+              .whereType<Map>()
+              .map((item) => Map<String, dynamic>.from(item))
+              .toList(growable: false)
+        : const <Map<String, dynamic>>[];
+    final resultingIds = resultingItems
+        .map((item) => (item['id'] ?? '').toString().trim())
+        .where((id) => id.isNotEmpty)
+        .toSet();
+
+    if (resultingItems.isNotEmpty) {
+      _currentOutfitItems = List<Map<String, dynamic>>.unmodifiable(
+        resultingItems,
+      );
+      _lastOutfitItemIds = Set<String>.unmodifiable(resultingIds);
+    }
+    debugPrint(
+      'SIMPLE_AGENT_VALIDATED uiResult=${resultingIds.toList()} '
+      'uiDisplay=${displayItems.map((item) => item['id']).toList()}',
+    );
+    setState(() {
+      _messages.add(
+        StylistChatMessage(
+          text: reply,
+          isUser: false,
+          suggestedItems: displayItems,
+          resultingOutfitItems: resultingItems,
+          quickReplyMode: response['quickReplyMode'] == 'yes_no'
+              ? 'yes_no'
+              : 'none',
+          quickReplyPrompt: (response['quickReplyPrompt'] ?? '').toString().trim().isEmpty
+              ? null
+              : (response['quickReplyPrompt'] ?? '').toString().trim(),
+        ),
+      );
+      _isSending = false;
+    });
+    _scrollToBottom();
   }
 
   Future<void> _showImageSourceSheet() async {
@@ -1397,6 +1546,96 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
     return no.any(t.contains);
   }
 
+  Map<String, dynamic>? _brainOutfitDirective(Map<String, dynamic> response) {
+    final raw = response['outfitDirective'];
+    if (raw is! Map) return null;
+    return Map<String, dynamic>.from(raw);
+  }
+
+  String _brainDirectiveValue(
+    Map<String, dynamic>? directive,
+    String key,
+    String fallback,
+  ) {
+    final value = directive?[key]?.toString().trim().toLowerCase() ?? '';
+    return value.isEmpty ? fallback : value;
+  }
+
+  StylistSwapRequest? _legacySwapRequestForTurn(
+    Map<String, dynamic> response,
+    String userText,
+  ) {
+    final directive = _brainOutfitDirective(response);
+    if (directive != null) {
+      if (_brainDirectiveValue(directive, 'scope', 'none') != 'single_slot') {
+        return null;
+      }
+      final slot = switch (_brainDirectiveValue(directive, 'slot', 'none')) {
+        'top' => StylistSwapSlot.top,
+        'bottom' => StylistSwapSlot.bottom,
+        'shoes' => StylistSwapSlot.shoes,
+        'outerwear' => StylistSwapSlot.outerwear,
+        _ => null,
+      };
+      if (slot == null) return null;
+      final family = _brainDirectiveValue(directive, 'family', 'none');
+      final bottomFamily = slot == StylistSwapSlot.bottom
+          ? switch (family) {
+              'shorts' => BottomFamily.shorts,
+              'jeans' => BottomFamily.jeans,
+              'pants' => BottomFamily.pants,
+              'joggers' => BottomFamily.joggers,
+              _ => null,
+            }
+          : null;
+      final shoeFamily = slot == StylistSwapSlot.shoes
+          ? switch (family) {
+              'sneakers' => FootwearFamily.sneakers,
+              'boots' => FootwearFamily.boots,
+              'sandals' => FootwearFamily.sandals,
+              'formal_shoes' => FootwearFamily.formalShoes,
+              _ => null,
+            }
+          : null;
+      return StylistSwapRequest(
+        slot: slot,
+        bottomFamily: bottomFamily,
+        shoeFamily: shoeFamily,
+      );
+    }
+    return StylistSwapRequest.parse(userText);
+  }
+
+  bool _brainRequiresUpperLayer(Map<String, dynamic> response) {
+    final directive = _brainOutfitDirective(response);
+    return const {
+      'required_upper_layer',
+      'optional_upper_layer',
+    }.contains(_brainDirectiveValue(directive, 'extraLayer', 'none'));
+  }
+
+  String _brainRequiredUpperLayerFamily(Map<String, dynamic> response) {
+    final directive = _brainOutfitDirective(response);
+    return _brainDirectiveValue(directive, 'layerFamily', 'none');
+  }
+
+  bool _brainPreservesCurrentOutfitForLayer(Map<String, dynamic> response) {
+    final directive = _brainOutfitDirective(response);
+    if (directive == null || !_brainRequiresUpperLayer(response)) return false;
+    // Structural invariant: adding a requested layer to a visible full outfit
+    // is additive even if the model forgot the boolean flag.
+    return _brainDirectiveValue(directive, 'scope', 'none') == 'full_outfit' &&
+        _conversationAlreadyHasOutfitCards();
+  }
+
+  String _brainPresentationMode(Map<String, dynamic> response) {
+    final directive = _brainOutfitDirective(response);
+    final value = _brainDirectiveValue(directive, 'presentation', 'normal');
+    return const {'normal', 'focused_item', 'concise_full'}.contains(value)
+        ? value
+        : 'normal';
+  }
+
   Future<void> _handleAssistantResponse({
     required String userText,
     required Map<String, dynamic> response,
@@ -1434,7 +1673,33 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
 
     _mergeOutfitContextFromResponse(response);
 
+    final editRouting = StylistOutfitEditRoutingV1.resolve(
+      response: response,
+      userText: userText,
+      legacyResolver: _legacySwapRequestForTurn,
+    );
+    final canonicalPlan = editRouting.canonicalPlan;
     var effectiveAction = action;
+    if (editRouting.canonicalPlanInvalid) {
+      effectiveAction = 'chat';
+      response['reply'] =
+          'Tejto úprave som nerozumel dosť presne, takže aktuálny outfit nemením.';
+      debugPrint('STYLIST CHAT canonical_edit_plan_invalid fail_closed=true');
+    } else if (canonicalPlan?.intent == OutfitEditIntentV1.none &&
+        effectiveAction == 'generate_outfit') {
+      effectiveAction = 'chat';
+      debugPrint('STYLIST CHAT canonical_edit_plan_non_mutating=true');
+    }
+    if (effectiveAction == 'generate_outfit' &&
+        !_conversationAlreadyHasOutfitCards() &&
+        StylistConversationSignals.isContextOnlyPlanStatement(userText)) {
+      // A declared plan is context only. Grounding becoming sufficient does
+      // not mean the user asked us to style them. This client invariant is a
+      // safety net even if a conversational model over-eagerly requests D/R.
+      effectiveAction = 'chat';
+      response['reply'] = 'Jasné 🙂';
+      debugPrint('STYLIST CHAT generation_suppressed reason=context_only_plan');
+    }
     var requestedImpactFields = response['impactFields'] is List
         ? (response['impactFields'] as List)
               .map((value) => value.toString().trim().toLowerCase())
@@ -1456,10 +1721,15 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
       // directly so an otherwise good model reply cannot re-ask a resolved
       // field (or add a low-impact time question) before the destination and
       // activity are actually grounded.
-      response['reply'] = _groundingClarificationText(
-        _outfitContextState.unresolvedMaterialFields,
-        correction: _outfitContextState.userCorrectionDetected,
-      );
+      final brainReply = (response['reply'] ?? '').toString().trim();
+      final brainAlreadyClarified =
+          action == 'clarify' && brainReply.isNotEmpty;
+      if (!brainAlreadyClarified) {
+        response['reply'] = _groundingClarificationText(
+          _outfitContextState.unresolvedMaterialFields,
+          correction: _outfitContextState.userCorrectionDetected,
+        );
+      }
       debugPrint(
         'STYLIST CHAT grounding_blocked_generation '
         'fields=${_outfitContextState.unresolvedMaterialFields}',
@@ -1468,6 +1738,8 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
     if (_outfitContextState.groundingStatus == 'sufficient' &&
         _outfitContextState.userCorrectionDetected &&
         _conversationAlreadyHasOutfitCards() &&
+        (!editRouting.canonicalPlanPresent ||
+            canonicalPlan?.intent != OutfitEditIntentV1.none) &&
         effectiveAction != 'stop') {
       effectiveAction = 'generate_outfit';
       debugPrint('STYLIST CHAT material_correction_refresh=true');
@@ -1491,6 +1763,11 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
       // silently turn into an ungrounded outfit decision.
       effectiveAction = 'chat';
       debugPrint('STYLIST CHAT repeated_or_empty_clarification_blocked');
+    }
+    if (_outfitContextState.groundingStatus != 'needs_grounding' &&
+        canonicalPlan?.intent == OutfitEditIntentV1.createOutfit &&
+        effectiveAction != 'stop') {
+      effectiveAction = 'generate_outfit';
     }
 
     if (effectiveAction == 'clarify') {
@@ -1536,13 +1813,68 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
       return;
     }
 
-    // Univerzálna skratka „vymeň len tento kus“ má prednosť PRED akciou modelu:
+    if (canonicalPlan?.intent == OutfitEditIntentV1.editCurrentOutfit) {
+      if (!_conversationAlreadyHasOutfitCards()) {
+        setState(() {
+          _messages.add(
+            const StylistChatMessage(
+              text:
+                  'Nemám tu aktuálny outfit, ktorý by som mohol bezpečne upraviť.',
+              isUser: false,
+            ),
+          );
+          _isSending = false;
+        });
+        _scrollToBottom();
+        return;
+      }
+      if (_lastOutfitItemIds.isEmpty) {
+        final restored = _resolvedCurrentOutfitItems();
+        final restoredIds = restored
+            .map((item) => (item['id'] ?? '').toString().trim())
+            .where((id) => id.isNotEmpty)
+            .toSet();
+        if (restoredIds.isNotEmpty) {
+          _currentOutfitItems = restored;
+          _lastOutfitItemIds = restoredIds;
+        }
+      }
+      await _runHybridOutfitGeneration(
+        userText: userText,
+        history: history,
+        weatherContext: weatherContext,
+        clientContext: clientContext,
+        event: _eventFromConversation(
+          rawEvent: response['eventContext'] as Map<String, dynamic>?,
+          fallbackLocation: UserLocationService.instance.cityLabel,
+        ),
+        outfitEditPlan: canonicalPlan,
+        presentationMode: canonicalPlan!.presentation,
+      );
+      return;
+    }
+
+    // Legacy compatibility only: old responses without a canonical Brain plan
+    // may still request the historical one-slot edit.
     // keď už outfit visí a používateľ chce vymeniť KTORÝKOĽVEK kus (vrch / spodok
     // / obuv / vrstvu), preskladáme HNEĎ len ten kus — bez ohľadu na to, či model
     // vrátil 'chat' alebo 'generate_outfit', a bez zbytočného prehadzovania celého
     // outfitu. Inak by „zmen mi tričko“ spadlo do generate_outfit a zmenilo všetko.
-    final swapRequest = StylistSwapRequest.parse(userText);
+    final swapRequest = editRouting.legacySwap;
     if (_conversationAlreadyHasOutfitCards() && swapRequest != null) {
+      // A reopened chat may have outfit cards while the ephemeral ID cache is
+      // empty. Rebuild the authoritative current outfit before a one-slot swap.
+      if (_lastOutfitItemIds.isEmpty) {
+        final restored = _resolvedCurrentOutfitItems();
+        final restoredIds = restored
+            .map((item) => (item['id'] ?? '').toString().trim())
+            .where((id) => id.isNotEmpty)
+            .toSet();
+        if (restoredIds.isNotEmpty) {
+          _currentOutfitItems = restored;
+          _lastOutfitItemIds = restoredIds;
+        }
+      }
       final event = _eventFromConversation(
         rawEvent: response['eventContext'] as Map<String, dynamic>?,
         fallbackLocation: UserLocationService.instance.cityLabel,
@@ -1555,7 +1887,8 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
         'STYLIST CHAT auto_generate_outfit reason=explicit_swap '
         'slot=${swapRequest.slot.name} '
         'bottom=${swapRequest.bottomFamily?.name ?? "-"} '
-        'shoes=${swapRequest.shoeFamily?.name ?? "-"}',
+        'shoes=${swapRequest.shoeFamily?.name ?? "-"} '
+        'thermal=${swapRequest.thermalPreference?.name ?? "-"}',
       );
       await _runHybridOutfitGeneration(
         userText: userText,
@@ -1564,12 +1897,16 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
         clientContext: clientContext,
         event: event,
         forceDifferent: true,
+        // Explicit single-slot requests keep every other displayed item
+        // frozen. A requested family (e.g. jeans -> shorts) only widens which
+        // lower-body candidates may replace the current bottom.
         requestedSwap: swapRequest,
-        // Pri spodku s konkrétnou rodinou necháme aj fallback generovanie
-        // rešpektovať voľbu, ak by sa swap nepodaril.
+        // Pri spodku s konkrétnou rodinou necháme swap rešpektovať voľbu.
         requestedBottomFamily: swapRequest.slot == StylistSwapSlot.bottom
             ? swapRequest.bottomFamily
             : null,
+        optionalUpperLayerRequested: false,
+        presentationMode: _brainPresentationMode(response),
       );
       return;
     }
@@ -1594,19 +1931,36 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
         weatherContext: weatherContext,
         clientContext: clientContext,
         event: event,
+        outfitEditPlan: canonicalPlan,
         excludeKeywords: response['excludeItemKeywords'] is List
             ? (response['excludeItemKeywords'] as List)
                   .map((e) => e.toString().trim())
                   .where((e) => e.isNotEmpty)
                   .toList(growable: false)
             : const <String>[],
-        forceDifferent: _shouldForceDifferentOutfit(userText),
-        requestedBottomFamily: _resolveRequestedBottomFamily(userText),
+        forceDifferent: editRouting.canonicalPlanPresent
+            ? false
+            : _shouldForceDifferentOutfit(userText),
+        requestedBottomFamily: editRouting.canonicalPlanPresent
+            ? null
+            : _resolveRequestedBottomFamily(userText),
+        optionalUpperLayerRequested: editRouting.canonicalPlanPresent
+            ? false
+            : _brainRequiresUpperLayer(response),
+        preserveCurrentOutfit: editRouting.canonicalPlanPresent
+            ? false
+            : _brainPreservesCurrentOutfitForLayer(response),
+        requiredUpperLayerFamily: editRouting.canonicalPlanPresent
+            ? ''
+            : _brainRequiredUpperLayerFamily(response),
+        presentationMode:
+            canonicalPlan?.presentation ?? _brainPresentationMode(response),
       );
       return;
     }
 
-    if (action == 'chat' &&
+    if (!editRouting.canonicalPlanPresent &&
+        action == 'chat' &&
         _conversationAlreadyHasOutfitCards() &&
         _userQuestionsRestaurantFormality(userText)) {
       await _runHybridOutfitGeneration(
@@ -1624,7 +1978,8 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
       return;
     }
 
-    if (action == 'chat' &&
+    if (!editRouting.canonicalPlanPresent &&
+        action == 'chat' &&
         StylistConversationSignals.userExplicitlyWantsOutfitShown(userText) &&
         !_conversationAlreadyHasOutfitCards()) {
       final event = _eventFromConversation(
@@ -1666,12 +2021,16 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
               : const <String>[],
           forceDifferent: _shouldForceDifferentOutfit(userText),
           requestedBottomFamily: _resolveRequestedBottomFamily(userText),
+          optionalUpperLayerRequested: _brainRequiresUpperLayer(response),
+          presentationMode: _brainPresentationMode(response),
         );
         return;
       }
     }
 
-    if (action == 'chat' && _shouldAutoGenerateOutfitAfterChat()) {
+    if (!editRouting.canonicalPlanPresent &&
+        action == 'chat' &&
+        _shouldAutoGenerateOutfitAfterChat()) {
       debugPrint(
         'STYLIST CHAT auto_generate_outfit reason=full_context_action_was_chat',
       );
@@ -1701,6 +2060,10 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
             : const <String>[],
         forceDifferent: _shouldForceDifferentOutfit(userText),
         requestedBottomFamily: _resolveRequestedBottomFamily(userText),
+        optionalUpperLayerRequested: _brainRequiresUpperLayer(response),
+        preserveCurrentOutfit: _brainPreservesCurrentOutfitForLayer(response),
+        requiredUpperLayerFamily: _brainRequiredUpperLayerFamily(response),
+        presentationMode: _brainPresentationMode(response),
       );
       return;
     }
@@ -1917,6 +2280,29 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
     );
   }
 
+  Future<void> _ensureRecentOutfitHistory() async {
+    if (_recentOutfitHistoryLoaded) return;
+    try {
+      _recentOutfitItemIdSets = await _chatStore
+          .loadRecentFullOutfitItemIdSets();
+    } catch (_) {
+      _recentOutfitItemIdSets = const <Set<String>>[];
+    } finally {
+      _recentOutfitHistoryLoaded = true;
+    }
+  }
+
+  void _rememberRecentOutfit(Set<String> ids) {
+    if (ids.length < 3) return;
+    final next = <Set<String>>[Set<String>.unmodifiable(ids)];
+    for (final prior in _recentOutfitItemIdSets) {
+      if (prior.length == ids.length && prior.containsAll(ids)) continue;
+      next.add(prior);
+      if (next.length >= 5) break;
+    }
+    _recentOutfitItemIdSets = List<Set<String>>.unmodifiable(next);
+  }
+
   Future<void> _runHybridOutfitGeneration({
     required String userText,
     required List<Map<String, String>> history,
@@ -1927,6 +2313,11 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
     bool forceDifferent = false,
     BottomFamily? requestedBottomFamily,
     StylistSwapRequest? requestedSwap,
+    OutfitEditPlanV1? outfitEditPlan,
+    bool optionalUpperLayerRequested = false,
+    bool preserveCurrentOutfit = false,
+    String requiredUpperLayerFamily = '',
+    String presentationMode = 'normal',
   }) async {
     // Semantic clarification has already been decided by the GPT-4o context
     // callable. Do not re-run the legacy conversation gate here.
@@ -1934,9 +2325,12 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
         _blockIfConversationNeedsClarification(sourceText: userText)) {
       return;
     }
-    if (mounted) {
-      setState(() => _sendingStatusLabel = 'Hľadám vhodný outfit…');
+    if (requestedSwap == null &&
+        outfitEditPlan?.intent != OutfitEditIntentV1.editCurrentOutfit &&
+        !preserveCurrentOutfit) {
+      await _ensureRecentOutfitHistory();
     }
+    _setSendingProgress(StylistChatProgressPhase.analyzingWardrobe);
     StylistChatOutfitResult? outfitResult;
     List<String> rejectAllReasons = const <String>[];
     String rejectAllExplanation = '';
@@ -1950,6 +2344,16 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
         groundedActivityType: _outfitContextState.activityHint,
         requestedBottomFamily: requestedBottomFamily,
         requestedSwap: requestedSwap,
+        outfitEditPlan: outfitEditPlan,
+        optionalUpperLayerRequested: optionalUpperLayerRequested,
+        preserveCurrentOutfit: preserveCurrentOutfit,
+        requiredUpperLayerFamily: requiredUpperLayerFamily == 'none'
+            ? ''
+            : requiredUpperLayerFamily,
+        recentOutfitItemIdSets: _recentOutfitItemIdSets,
+        presentationMode: presentationMode,
+        userRequest: userText,
+        onProgress: _setSendingProgress,
       );
     } on StylistFrozenDecisionRejectedExceptionV1 catch (error) {
       rejectAllReasons = error.reasonCodes;
@@ -1980,6 +2384,9 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
     }
 
     final wardrobeAnalysis = outfitResult.wardrobeAnalysis;
+    _currentOutfitUsedCompromise = wardrobeAnalysis.usedCompromise;
+    _currentOutfitDecisionRationale = (outfitResult.finalExplanation ?? '')
+        .trim();
 
     final previousIds = _lastOutfitItemIds;
     final suggestedItems = _sortStylistSuggestedItems(
@@ -1987,39 +2394,153 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
         outfitResult.flexibleOutfit,
       ),
     );
-    _lastOutfitItemIds = suggestedItems
+    final nextIds = suggestedItems
         .map((e) => (e['id'] ?? '').toString().trim())
         .where((id) => id.isNotEmpty)
         .toSet();
 
-    // Keď si používateľ výslovne vypýtal výmenu jedného kusu, nechceme znova
-    // opísať CELÝ outfit tými istými vetami (pôsobí to ako copy-paste). Dáme
-    // krátku, vecnú odpoveď zameranú na zmenený kúsok. Ak sa kvôli zladeniu
-    // muselo zmeniť viac kúskov, krátko to vysvetlíme (nie celý opis).
-    final swapSlot =
-        requestedSwap?.slot ??
-        (requestedBottomFamily != null ? StylistSwapSlot.bottom : null);
-    if (swapSlot != null) {
-      final keptCount = previousIds.intersection(_lastOutfitItemIds).length;
-      final onlyOneChanged =
-          previousIds.isNotEmpty && keptCount >= previousIds.length - 1;
-      final shortReply = onlyOneChanged
-          ? _shortSwapReply(suggestedItems: suggestedItems, slot: swapSlot)
-          : _multiChangeSwapReply(
-              suggestedItems: suggestedItems,
-              slot: swapSlot,
-            );
-      if (shortReply != null) {
+    if (preserveCurrentOutfit && previousIds.isNotEmpty) {
+      final added = nextIds.difference(previousIds);
+      final removed = previousIds.difference(nextIds);
+      if (removed.isNotEmpty || added.length != 1) {
         debugPrint(
-          'STYLIST CHAT reply_source=local_swap_${swapSlot.name} '
-          'onlyOneChanged=$onlyOneChanged',
+          'STYLIST CHAT additive_layer_rejected reason=non_additive_delta '
+          'added=$added removed=$removed',
+        );
+        setState(() {
+          _messages.add(
+            const StylistChatMessage(
+              text:
+                  'Vrstva sa mi nepodarila pridať bez zmeny zvyšku outfitu, takže pôvodný outfit nechávam tak.',
+              isUser: false,
+            ),
+          );
+          _isSending = false;
+        });
+        _scrollToBottom();
+        return;
+      }
+    }
+
+    if (requestedSwap != null && previousIds.isNotEmpty) {
+      final added = nextIds.difference(previousIds);
+      final removed = previousIds.difference(nextIds);
+      final strictSingleSlotDelta =
+          nextIds.length == previousIds.length &&
+          added.length == 1 &&
+          removed.length == 1;
+      if (!strictSingleSlotDelta) {
+        debugPrint(
+          'STYLIST CHAT explicit_swap_rejected reason=multi_item_delta '
+          'added=$added removed=$removed',
+        );
+        setState(() {
+          _messages.add(
+            const StylistChatMessage(
+              text:
+                  'Túto výmenu nechcem spraviť tak, že ti potichu zmením aj ďalšie kúsky. Skúsim radšej inú náhradu len za ten jeden kus.',
+              isUser: false,
+            ),
+          );
+          _isSending = false;
+        });
+        _scrollToBottom();
+        return;
+      }
+    }
+
+    _lastOutfitItemIds = nextIds;
+    if (requestedSwap == null &&
+        outfitEditPlan?.intent != OutfitEditIntentV1.editCurrentOutfit) {
+      _rememberRecentOutfit(nextIds);
+    }
+    _currentOutfitItems = List<Map<String, dynamic>>.unmodifiable(
+      suggestedItems.map((item) => Map<String, dynamic>.from(item)),
+    );
+
+    final canonicalDelta = outfitResult.outfitEditDelta;
+    if (outfitEditPlan?.intent == OutfitEditIntentV1.editCurrentOutfit &&
+        canonicalDelta?.actualFocusSlot != null) {
+      final focusedItems = suggestedItems
+          .where(
+            (item) => canonicalDelta!.changedAfterItemIds.contains(
+              (item['id'] ?? '').toString().trim(),
+            ),
+          )
+          .toList(growable: false);
+      if (focusedItems.isEmpty) {
+        setState(() {
+          _messages.add(
+            const StylistChatMessage(
+              text:
+                  'Zmenený kus sa mi nepodarilo jednoznačne zobraziť, preto si výsledok nechcem domýšľať.',
+              isUser: false,
+            ),
+          );
+          _isSending = false;
+        });
+        _scrollToBottom();
+        return;
+      }
+      debugPrint(
+        'STYLIST CHAT reply_source=canonical_outfit_delta '
+        'slot=${canonicalDelta!.actualFocusSlot} '
+        'display_items=${focusedItems.length}',
+      );
+      setState(() {
+        _messages.add(
+          StylistChatMessage(
+            text: canonicalDelta.followUpTextSk,
+            isUser: false,
+            suggestedItems: focusedItems,
+            outfitUpdateSlot: canonicalDelta.actualFocusSlot,
+          ),
+        );
+        _isSending = false;
+      });
+      _scrollToBottom();
+      return;
+    }
+
+    // An explicit one-slot request is a true local edit: every other item stays
+    // frozen internally, and the UI shows only the item the user asked about.
+    if (requestedSwap != null) {
+      final swapSlot = requestedSwap.slot;
+      const slotOrderFor = <StylistSwapSlot, int>{
+        StylistSwapSlot.top: 0,
+        StylistSwapSlot.outerwear: 1,
+        StylistSwapSlot.bottom: 2,
+        StylistSwapSlot.shoes: 3,
+      };
+      final swapDisplayItems = suggestedItems
+          .where(
+            (item) => _stylistWearSlotOrder(item) == slotOrderFor[swapSlot],
+          )
+          .toList(growable: false);
+      final brainReply = StylistUdrClientRoutingV1.frozenExplanationForDisplay(
+        outfitResult.finalExplanation,
+      );
+      final fallbackReply = _shortSwapReply(
+        suggestedItems: suggestedItems,
+        slot: swapSlot,
+      );
+      // A one-slot reply must name the item that was ACTUALLY changed.
+      // The frozen explanation describes the whole candidate and can mention a
+      // different slot, so deterministic changed-item copy has display priority.
+      final focusedReply = fallbackReply ?? brainReply;
+      if (focusedReply != null && swapDisplayItems.isNotEmpty) {
+        debugPrint(
+          'STYLIST CHAT reply_source='
+          '${fallbackReply != null ? 'local_swap_fallback' : 'brain_locked_swap'} '
+          'slot=${swapSlot.name} display_items=${swapDisplayItems.length}',
         );
         setState(() {
           _messages.add(
             StylistChatMessage(
-              text: shortReply,
+              text: focusedReply,
               isUser: false,
-              suggestedItems: suggestedItems,
+              suggestedItems: swapDisplayItems,
+              outfitUpdateSlot: swapSlot.name,
             ),
           );
           _isSending = false;
@@ -2098,56 +2619,21 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
     required List<Map<String, dynamic>> suggestedItems,
     required StylistSwapSlot slot,
   }) {
-    String nameForSlot(int slotOrder) {
-      for (final item in suggestedItems) {
-        if (_stylistWearSlotOrder(item) == slotOrder) {
-          return (item['name'] ?? '').toString().trim();
-        }
-      }
-      return '';
-    }
-
-    // Mapovanie slotu na poradové číslo v _stylistWearSlotOrder.
-    const slotOrderFor = {
+    const slotOrderFor = <StylistSwapSlot, int>{
       StylistSwapSlot.top: 0,
       StylistSwapSlot.outerwear: 1,
       StylistSwapSlot.bottom: 2,
       StylistSwapSlot.shoes: 3,
     };
-    final changedName = nameForSlot(slotOrderFor[slot]!);
+    final changed = suggestedItems
+        .where((item) => _stylistWearSlotOrder(item) == slotOrderFor[slot])
+        .firstOrNull;
+    if (changed == null) return null;
+    final changedName = (changed['name'] ?? '').toString().trim();
     if (changedName.isEmpty) return null;
-    // „dal som ti …“ vyžaduje akuzatív (bordové tričko / čierne šortky).
     final changedPhrase = SlovakOutfitInstrumental.accusative(changedName);
-
-    // Ostatné (nezmenené) kúsky, ku ktorým má nový kus ladiť — v inštrumentáli
-    // (ladí s čiernymi šortkami a bielymi teniskami).
-    final pairing = <String>[];
-    for (final entry in slotOrderFor.entries) {
-      if (entry.key == slot) continue;
-      final n = nameForSlot(entry.value);
-      if (n.isNotEmpty) pairing.add(SlovakOutfitInstrumental.phrase(n));
-    }
-
-    final lead = switch (slot) {
-      StylistSwapSlot.top =>
-        'Jasné, prehodil som vrch — dal som ti $changedPhrase',
-      StylistSwapSlot.bottom =>
-        'Jasné, vymenil som spodok — dal som ti $changedPhrase',
-      StylistSwapSlot.shoes =>
-        'Jasné, vymenil som obuv — dal som ti $changedPhrase',
-      StylistSwapSlot.outerwear =>
-        'Jasné, prehodil som vrchnú vrstvu — dal som ti $changedPhrase',
-    };
-
-    final buffer = StringBuffer(lead);
-    if (pairing.isNotEmpty) {
-      final joined = SlovakOutfitInstrumental.joinWithA(pairing);
-      final prep = SlovakOutfitInstrumental.sSo(pairing.first);
-      buffer.write(' — ladí $prep $joined.');
-    } else {
-      buffer.write('.');
-    }
-    return buffer.toString();
+    return 'Zvolil by som $changedPhrase — z dostupných možností mi k '
+        'tomuto outfitu dáva najväčší zmysel.';
   }
 
   /// Krátke vysvetlenie, keď sa kvôli zladeniu muselo zmeniť viac kúskov, nielen
@@ -2462,7 +2948,7 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
         .toSet();
     final prefix = correction ? 'Máš pravdu, to som si nemal domýšľať. ' : '';
     if (normalized.contains('destination') && normalized.contains('activity')) {
-      return '${prefix}Kam sa chystáte a čo tam budete približne robiť?';
+      return '${prefix}Kam sa chystáš a čo tam budeš približne robiť?';
     }
     if (normalized.contains('activity') && normalized.contains('date')) {
       final weekend = RegExp(
@@ -2470,8 +2956,8 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
         caseSensitive: false,
       ).hasMatch(_conversationHintText());
       return weekend
-          ? '${prefix}Čo budete po príchode približne robiť a na ktorý deň cez víkend outfit riešime? Počasie sa môže medzi dňami zmeniť.'
-          : '${prefix}Čo budete počas pobytu približne robiť a kedy cestujete?';
+          ? '${prefix}Čo budeš po príchode približne robiť a na ktorý deň cez víkend outfit riešime? Počasie sa môže medzi dňami zmeniť.'
+          : '${prefix}Čo budeš počas pobytu približne robiť a kedy cestuješ?';
     }
     if (normalized.contains('destination')) {
       final activity = _outfitContextState.activityHint;
@@ -2482,27 +2968,27 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
         ).hasMatch(_conversationHintText());
         return country
             ? '${prefix}Prechádzku po meste mám. Ktoré mesto v USA? Počasie sa tam môže dosť líšiť.'
-            : '${prefix}Prechádzku po meste mám. Ešte kam sa chystáte? Podľa miesta vyberiem správne počasie.';
+            : '${prefix}Prechádzku po meste mám. Ešte kam sa chystáš? Podľa miesta vyberiem správne počasie.';
       }
-      return '${prefix}Kam sa chystáte? Podľa miesta vyberiem vhodné počasie aj outfit.';
+      return '${prefix}Kam sa chystáš? Podľa miesta vyberiem vhodné počasie aj outfit.';
     }
     if (normalized.contains('trip_scope') && !normalized.contains('activity')) {
       return '${prefix}Chceš jeden konkrétny outfit, alebo plán, čo si zbaliť na celý pobyt?';
     }
     if (normalized.contains('activity')) {
       if (_outfitContextState.activityHint == 'travel') {
-        return '${prefix}Cestu mám. Čo budete po príchode približne robiť? To rozhodne, či má byť outfit hlavne pohodlný, alebo aj upravenejší.';
+        return '${prefix}Cestu mám. Čo budeš po príchode približne robiť? To rozhodne, či má byť outfit hlavne pohodlný, alebo aj upravenejší.';
       }
       if (RegExp(
         r'\b(?:\d+|jeden|jedna|dva|dve|tri|štyri|styri|päť|pat)\s+dni?\b',
         caseSensitive: false,
       ).hasMatch(_conversationHintText())) {
-        return '${prefix}Čo máte počas pobytu v pláne? Na celodenné chodenie po meste a na lepšiu večeru sa balí trochu inak.';
+        return '${prefix}Čo máš počas pobytu v pláne? Na celodenné chodenie po meste a na lepšiu večeru sa balí trochu inak.';
       }
-      return '${prefix}Čo tam budete približne robiť?';
+      return '${prefix}Čo tam budeš približne robiť?';
     }
     if (normalized.contains('date')) {
-      return '${prefix}Kedy cestujete? Podľa termínu overím správne počasie.';
+      return '${prefix}Kedy cestuješ? Podľa termínu overím správne počasie.';
     }
     return '${prefix}Aby som vybral vhodný outfit, potrebujem ešte trochu upresniť plán.';
   }
@@ -2752,6 +3238,17 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
         lower.contains('bude prsa') ||
         lower.contains('bude dáž') ||
         lower.contains('bude daz')) {
+      return true;
+    }
+    // Generic questions such as „aké hlásia počasie?“ must use the same
+    // Open-Meteo snapshot as the rest of the app instead of free-form model
+    // prose, otherwise a daily maximum can be mistaken for the current temp.
+    if (lower.contains('počas') ||
+        lower.contains('pocas') ||
+        lower.contains('predpove') ||
+        lower.contains('hlásia') ||
+        lower.contains('hlasia') ||
+        lower.contains('weather')) {
       return true;
     }
     return false;
@@ -3016,6 +3513,118 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
     return null;
   }
 
+  List<Map<String, dynamic>> _resolvedCurrentOutfitItems() {
+    if (_currentOutfitItems.isNotEmpty) {
+      return _currentOutfitItems
+          .map((item) => Map<String, dynamic>.from(item))
+          .toList(growable: false);
+    }
+
+    var current = <Map<String, dynamic>>[];
+    for (final message in _messages) {
+      if (message.isUser) continue;
+      if (message.resultingOutfitItems.isNotEmpty) {
+        current = message.resultingOutfitItems
+            .map((item) => Map<String, dynamic>.from(item))
+            .toList(growable: true);
+        continue;
+      }
+      if (message.suggestedItems.isEmpty) continue;
+      final incoming = _sortStylistSuggestedItems(
+        message.suggestedItems
+            .map((item) => Map<String, dynamic>.from(item))
+            .toList(growable: false),
+      );
+      if (incoming.length >= 2) {
+        current = incoming;
+        continue;
+      }
+      if (current.isEmpty || incoming.length != 1) continue;
+      final lower = message.text.toLowerCase();
+      final looksLikePartialSwap =
+          (message.outfitUpdateSlot?.isNotEmpty ?? false) ||
+          lower.contains('vymenil som') ||
+          lower.contains('prehodil som') ||
+          lower.contains('dal som ti');
+      if (!looksLikePartialSwap) continue;
+      final replacement = incoming.single;
+      final slot = _stylistWearSlotOrder(replacement);
+      final index = current.indexWhere(
+        (item) => _stylistWearSlotOrder(item) == slot,
+      );
+      if (index >= 0) {
+        current[index] = replacement;
+      } else {
+        current.add(replacement);
+      }
+      current = _sortStylistSuggestedItems(current);
+    }
+    return current;
+  }
+
+  List<Map<String, String>> _currentDisplayedOutfitContext() {
+    String valueFor(Map<String, dynamic> item, List<String> keys) {
+      for (final key in keys) {
+        final raw = item[key];
+        if (raw == null) continue;
+        if (raw is List) {
+          final value = raw
+              .map((part) => part.toString().trim())
+              .where((part) => part.isNotEmpty)
+              .take(3)
+              .join(', ');
+          if (value.isNotEmpty) return value;
+          continue;
+        }
+        if (raw is Map) {
+          for (final nestedKey in const ['family', 'name', 'label']) {
+            final nested = raw[nestedKey]?.toString().trim() ?? '';
+            if (nested.isNotEmpty) return nested;
+          }
+          continue;
+        }
+        final value = raw.toString().trim();
+        if (value.isNotEmpty) return value;
+      }
+      return '';
+    }
+
+    final current = _resolvedCurrentOutfitItems();
+    if (current.isNotEmpty) {
+      return current
+          .take(6)
+          .map((item) {
+            final name = valueFor(item, const [
+              'name',
+              'displayName',
+              'title',
+              'canonicalType',
+              'type',
+            ]);
+            final type = valueFor(item, const [
+              'canonicalType',
+              'type',
+              'subType',
+              'category',
+            ]);
+            final color = valueFor(item, const [
+              'primaryColor',
+              'color',
+              'colorName',
+              'colors',
+            ]);
+            return <String, String>{
+              if (name.isNotEmpty) 'name': name,
+              if (type.isNotEmpty) 'type': type,
+              if (color.isNotEmpty) 'color': color,
+            };
+          })
+          .where((item) => item.isNotEmpty)
+          .toList(growable: false);
+    }
+    return const <Map<String, String>>[];
+  }
+
   Map<String, dynamic> _buildClientContext({String? cityName}) {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
@@ -3030,6 +3639,7 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
     );
     final lat = UserLocationService.instance.latitude;
     final lon = UserLocationService.instance.longitude;
+    final currentOutfit = _currentDisplayedOutfitContext();
     return <String, dynamic>{
       'now': now.toIso8601String(),
       'todayDateKey': dateKey(today),
@@ -3042,6 +3652,15 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
       },
       if (eventDestination != null && eventDestination.isNotEmpty)
         'eventDestination': eventDestination,
+      if (currentOutfit.isNotEmpty) ...{
+        'currentOutfit': currentOutfit,
+        'currentOutfitDecision': <String, dynamic>{
+          'recommendedByStylist': true,
+          'usedCompromise': _currentOutfitUsedCompromise,
+          if (_currentOutfitDecisionRationale.isNotEmpty)
+            'rationale': _currentOutfitDecisionRationale,
+        },
+      },
       if (lat != null) 'latitude': lat,
       if (lon != null) 'longitude': lon,
     };
@@ -3432,6 +4051,10 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
       'isWindy': snapshot.isWindy,
       'summaryText': snapshot.summaryText,
       'fromOpenMeteo': snapshot.fromOpenMeteo,
+      if (snapshot.hourlyTempCByLocalHour != null)
+        'hourlyTempCByLocalHour': snapshot.hourlyTempCByLocalHour,
+      if (snapshot.hourlyWeatherCodeByLocalHour != null)
+        'hourlyWeatherCodeByLocalHour': snapshot.hourlyWeatherCodeByLocalHour,
     };
   }
 
@@ -3603,10 +4226,16 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
   }
 
   List<Map<String, String>> _buildHistoryForBackend() {
-    final start = _messages.length > _historyLimit
-        ? _messages.length - _historyLimit
+    final historyMessages = _messages
+        .where(
+          (message) =>
+              message.isUser || !isStylistWelcomeMessage(message.text),
+        )
+        .toList(growable: false);
+    final start = historyMessages.length > _historyLimit
+        ? historyMessages.length - _historyLimit
         : 0;
-    final recentMessages = _messages.sublist(start);
+    final recentMessages = historyMessages.sublist(start);
     return recentMessages
         .map(
           (message) => <String, String>{
@@ -4447,6 +5076,20 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
                         final message = _messages[index];
                         return _MessageBubble(
                           message: message,
+                          onQuickReply:
+                              shouldShowStylistQuickReplies(
+                                quickReplyMode: message.quickReplyMode,
+                                isUser: message.isUser,
+                                isLatest: index == _messages.length - 1,
+                                isSending: _isSending,
+                                hasPendingImage: _pendingImage != null,
+                                isPhotoConversationActive:
+                                    _photoStage != _PhotoStage.none,
+                                hasAlternativeActions:
+                                    message.attachments.isNotEmpty,
+                              )
+                              ? _sendQuickReply
+                              : null,
                           onShoppingText: _sendShoppingAction,
                           onShowAll: _openShoppingResults,
                           onCandidate: _openShoppingCandidateDetail,
@@ -4581,12 +5224,14 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
 class _MessageBubble extends StatelessWidget {
   final StylistChatMessage message;
   final ValueChanged<String>? onShoppingText;
+  final ValueChanged<String>? onQuickReply;
   final void Function({bool isComplete, int? exactResultCount})? onShowAll;
   final ValueChanged<ShoppingCandidateData>? onCandidate;
   final ValueChanged<ShoppingCandidateData>? onWishlist;
 
   const _MessageBubble({
     required this.message,
+    this.onQuickReply,
     this.onShoppingText,
     this.onShowAll,
     this.onCandidate,
@@ -4695,6 +5340,15 @@ class _MessageBubble extends StatelessWidget {
                           onWishlist: onWishlist,
                         ),
                       ),
+                    ),
+                  ],
+                  if (!isUser &&
+                      message.quickReplyMode == 'yes_no' &&
+                      onQuickReply != null) ...[
+                    const SizedBox(height: 10),
+                    StylistQuickReplyButtons(
+                      prompt: message.quickReplyPrompt,
+                      onSelected: onQuickReply!,
                     ),
                   ],
                 ],
@@ -4905,60 +5559,8 @@ class _SuggestedItemCard extends StatelessWidget {
 
   const _SuggestedItemCard({required this.item});
 
-  String? _resolveImageUrl(Map<String, dynamic> item) {
-    final cutout = (item['cutoutImageUrl'] ?? '').toString().trim();
-    if (cutout.startsWith('http')) return cutout;
-    final clean = (item['cleanImageUrl'] ?? '').toString().trim();
-    if (clean.startsWith('http')) return clean;
-    return getBestWardrobeImageUrlOrNull(item);
-  }
-
   @override
-  Widget build(BuildContext context) {
-    const textPrimary = Color(0xFFF1F0EC);
-    const textSecondary = Color(0xFFAAA59B);
-    final label = (item['name'] ?? item['label'] ?? item['category'] ?? 'Kúsok')
-        .toString();
-    final imageUrl = _resolveImageUrl(item);
-
-    return SizedBox(
-      width: 96,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          SizedBox(
-            height: 78,
-            width: double.infinity,
-            child: imageUrl == null
-                ? const Icon(Icons.checkroom, color: textSecondary, size: 22)
-                : Image.network(
-                    imageUrl,
-                    fit: BoxFit.contain,
-                    alignment: Alignment.center,
-                    errorBuilder: (_, __, ___) => const Icon(
-                      Icons.broken_image_outlined,
-                      color: textSecondary,
-                      size: 20,
-                    ),
-                  ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            label,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: textPrimary,
-              fontSize: 11.5,
-              fontWeight: FontWeight.w600,
-              height: 1.2,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => StylistSuggestedItemCard(item: item);
 }
 
 /// Bublina „Stylista píše …" s animovanými bodkami (•, ••, •••).

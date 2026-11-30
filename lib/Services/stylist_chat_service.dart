@@ -7,6 +7,8 @@ import 'package:flutter/foundation.dart';
 
 import '../domain/style_preferences/style_preferences_runtime.dart';
 import 'stylist_job_consumer.dart';
+import 'stylist_simple_agent_service_v1.dart';
+import 'stylist_travel_request_enricher.dart';
 import 'user_style_preferences_reader.dart';
 
 class StylistChatService {
@@ -21,6 +23,11 @@ class StylistChatService {
        _stylePreferences =
            stylePreferences ??
            UserStylePreferencesReader(firestore: firestore, auth: auth);
+
+  /// This branch is an explicit opt-in build. Released clients on master do
+  /// not send this marker, so a selective backend deploy can serve both paths
+  /// without silently moving existing users onto the experiment.
+  static const conversationBrainVersion = 'brain_v1';
 
   final FirebaseFirestore? _firestoreOverride;
   final FirebaseAuth? _authOverride;
@@ -63,6 +70,25 @@ class StylistChatService {
         .toList(growable: false);
   }
 
+  /// Public web research is server-validated and may only fill gaps. Existing
+  /// eventContext is derived from user/app authority and therefore always wins.
+  @visibleForTesting
+  static Map<String, dynamic>? resolvedEventContextFromData(Map data) {
+    final authoritative = data['eventContext'] is Map
+        ? Map<String, dynamic>.from(data['eventContext'] as Map)
+        : <String, dynamic>{};
+    final webResearch = data['webResearch'];
+    final publicContext =
+        webResearch is Map &&
+            webResearch['used'] == true &&
+            webResearch['publicContext'] is Map
+        ? Map<String, dynamic>.from(webResearch['publicContext'] as Map)
+        : <String, dynamic>{};
+
+    if (authoritative.isEmpty && publicContext.isEmpty) return null;
+    return <String, dynamic>{...publicContext, ...authoritative};
+  }
+
   Future<Map<String, dynamic>> sendMessage(
     String message, {
     List<Map<String, String>> history = const [],
@@ -90,16 +116,51 @@ class StylistChatService {
       final callable = FirebaseFunctions.instanceFor(
         region: 'us-east1',
       ).httpsCallable('stylistChat');
+
+      var effectiveWeatherContext = Map<String, dynamic>.from(
+        weatherContext ?? const {},
+      );
+      var effectiveOutfitContextState = Map<String, dynamic>.from(
+        outfitContextState ?? const {},
+      );
+      var enrichedClientContext = Map<String, dynamic>.from(
+        clientContext ?? const {},
+      );
+
+      // Brain V1 gets provider-backed geographic truth and meaning-first travel
+      // scope before the request reaches the model. This is deliberately
+      // best-effort: a geocoder/weather outage must not break ordinary chat.
+      if (mode == 'chat' && effectiveOutfitContextState.isNotEmpty) {
+        try {
+          final enrichment = await StylistTravelRequestEnricher.enrich(
+            message: message,
+            history: history,
+            clientContext: enrichedClientContext,
+            outfitContextState: effectiveOutfitContextState,
+            weatherContext: effectiveWeatherContext,
+          );
+          effectiveWeatherContext = enrichment.weatherContext;
+          effectiveOutfitContextState = enrichment.outfitContextState;
+          enrichedClientContext = enrichment.clientContext;
+        } catch (error) {
+          debugPrint('STYLIST CHAT travel enrichment skipped: $error');
+        }
+      }
+
+      final effectiveClientContext = <String, dynamic>{
+        ...enrichedClientContext,
+        'conversationBrainVersion': conversationBrainVersion,
+      };
       final payload = <String, dynamic>{
         'message': message,
         'history': history,
-        'weatherContext': weatherContext,
-        'clientContext': clientContext,
+        'weatherContext': effectiveWeatherContext,
+        'clientContext': effectiveClientContext,
         'mode': mode,
         'includeWardrobe': includeWardrobe,
       };
-      if (outfitContextState != null && outfitContextState.isNotEmpty) {
-        payload['outfitContextState'] = outfitContextState;
+      if (effectiveOutfitContextState.isNotEmpty) {
+        payload['outfitContextState'] = effectiveOutfitContextState;
       }
       if (imageUrl != null && imageUrl.trim().isNotEmpty) {
         payload['imageUrl'] = imageUrl.trim();
@@ -160,9 +221,9 @@ class StylistChatService {
         callable,
         jsonSafeMapForCallable(payload),
         callTimeout,
-        // GPT-4o context/clarification is authoritative. A transport failure
-        // must surface as a failure rather than silently create extra model
-        // attempts that could produce a different clarification state.
+        // Brain/context clarification is authoritative. A transport failure
+        // must surface rather than silently create a second conversational
+        // decision with potentially different clarification state.
         maxAttempts: mode == 'chat' ? 1 : 3,
       );
 
@@ -182,9 +243,7 @@ class StylistChatService {
           'action': (data['action'] ?? 'chat').toString(),
           'offerWardrobe': data['offerWardrobe'] == true,
           'improveHint': (data['improveHint'] ?? '').toString(),
-          'eventContext': data['eventContext'] is Map
-              ? Map<String, dynamic>.from(data['eventContext'] as Map)
-              : null,
+          'eventContext': resolvedEventContextFromData(data),
           'excludeItemKeywords': data['excludeItemKeywords'] is List
               ? (data['excludeItemKeywords'] as List)
                     .map((v) => v.toString().trim())
@@ -311,6 +370,9 @@ class StylistChatService {
   /// Prevedie surový `result` z Firestore do rovnakého tvaru, aký vracia
   /// `sendMessage`, aby ho klient vedel spracovať rovnakou cestou.
   static Map<String, dynamic> normalizeJobResult(Map<String, dynamic> data) {
+    if (data['simpleAgent'] == true) {
+      return StylistSimpleAgentServiceV1.normalizeJobResult(data);
+    }
     final reply = data['reply'];
     final suggestedItems = data['suggestedItems'];
     return <String, dynamic>{
@@ -325,9 +387,7 @@ class StylistChatService {
       'action': (data['action'] ?? 'chat').toString(),
       'offerWardrobe': data['offerWardrobe'] == true,
       'improveHint': (data['improveHint'] ?? '').toString(),
-      'eventContext': data['eventContext'] is Map
-          ? Map<String, dynamic>.from(data['eventContext'] as Map)
-          : null,
+      'eventContext': resolvedEventContextFromData(data),
       'excludeItemKeywords': data['excludeItemKeywords'] is List
           ? (data['excludeItemKeywords'] as List)
                 .map((v) => v.toString().trim())

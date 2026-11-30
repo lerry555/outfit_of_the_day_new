@@ -28,6 +28,9 @@ const {
 } = require("./stylist/outfit_decision");
 const {groundingClarificationReply} = require("./stylist/grounding_reply");
 const {
+  sanitizeOutfitEditPlanV1,
+} = require("./stylist/outfit_edit_plan_v1");
+const {
   appendStylePreferencesSection,
   sanitizeUserStylePreferences,
 } = require("./stylist/style_preferences_context");
@@ -88,6 +91,25 @@ const {
   createNoRetryFetchExecutor,
 } = require("./stylist/ai_stylist_no_retry_fetch_v1");
 const {
+  createSimpleStylistAgentV1,
+  createOpenAiSimpleAgentExecutorV1,
+  normalizeRequestV1,
+  validateAgentResultV1,
+  materializeResultV1,
+} = require("./stylist/simple_stylist_agent_v1");
+const {
+  createFastConversationRouterV1,
+} = require("./stylist/simple_stylist_fast_conversation_v1");
+const {createAiUsageRecorderV1, hashValue} = require("./costs/ai_usage_v1");
+const {createMeteredOpenAiFetchV1} = require("./costs/metered_openai_fetch_v1");
+const {createIdempotentTaskRunnerV1} = require("./costs/idempotent_task_v1");
+const {createExactResultCacheV1} = require("./costs/exact_result_cache_v1");
+const {
+  buildConversationBrainResponsesBodyV1,
+  extractConversationBrainResponseTextV1,
+  extractConversationBrainWebResearchV1,
+} = require("./stylist/openai_responses_web_search_v1");
+const {
   OPENWEATHER_API_KEY_SECRET,
   resolveOpenWeatherSecret,
 } = require("./weather/openweather_secret_binding");
@@ -110,6 +132,102 @@ const shoppingWishlistEventStore = createFirestoreWishlistEventStore(db);
 // This executor has no retry, repair, fallback or credential serialization
 // path. It is shared with the preflighted benchmark transport.
 const frozenStylistNoRetryExecutor = createNoRetryFetchExecutor();
+const recordAiUsageV1 = createAiUsageRecorderV1({db, logger});
+const meteredOpenAiFetchV1 = createMeteredOpenAiFetchV1({
+  fetchImpl: fetch, recordUsage: recordAiUsageV1, logger,
+});
+const runAiTaskOnceV1 = createIdempotentTaskRunnerV1({db, logger});
+const cachedAiResultV1 = createExactResultCacheV1({db, logger});
+function simpleStylistAgentForUserV1(uid, requestId) {
+  return createSimpleStylistAgentV1({
+    executeModel: createOpenAiSimpleAgentExecutorV1({
+      fetchImpl: fetch,
+      resolveOpenAISecret,
+      logger,
+      cacheScope: uid,
+      recordUsage: (event) => recordAiUsageV1({...event,
+        userKey: hashValue(uid), requestKey: hashValue([uid, requestId])}),
+    }),
+    logger,
+  });
+}
+function fastStylistConversationForUserV1(uid, requestId) {
+  return createFastConversationRouterV1({
+    executeModel: createOpenAiSimpleAgentExecutorV1({
+      fetchImpl: fetch,
+      resolveOpenAISecret,
+      logger,
+      cacheScope: `${uid}:fast-conversation`,
+      feature: "stylist_fast_conversation",
+      recordUsage: (event) => recordAiUsageV1({...event,
+        userKey: hashValue(uid), requestKey: hashValue([uid, requestId, "fast"])}),
+    }),
+    logger,
+  });
+}
+
+function currentOutfitIdsForFastPathV1(value) {
+  if (!Array.isArray(value)) return [];
+  const out = [];
+  const seen = new Set();
+  for (const raw of value) {
+    const id = String(raw || "").trim().slice(0, 180);
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    out.push(id);
+    if (out.length >= 12) break;
+  }
+  return out;
+}
+
+async function loadCurrentOutfitDocsForFastPathV1(uid, rawIds) {
+  const ids = currentOutfitIdsForFastPathV1(rawIds);
+  if (!ids.length) return [];
+  const root = db.collection("users").doc(uid).collection("wardrobe");
+  const snapshots = await db.getAll(...ids.map((id) => root.doc(id)));
+  if (snapshots.some((snapshot) => !snapshot.exists)) return null;
+  return snapshots.map((snapshot) => ({id: snapshot.id, ...(snapshot.data() || {})}));
+}
+
+function materializeFastConversationResultV1({decision, data, wardrobeItems,
+  currentSelectionReasons}) {
+  const request = normalizeRequestV1({
+    message: data?.message,
+    history: data?.history,
+    currentOutfitItemIds: data?.currentOutfitItemIds,
+    currentSelectionReasons,
+    wardrobeItems,
+    weatherContext: data?.weatherContext,
+    clientContext: data?.clientContext,
+    eventContext: data?.eventContext,
+    userStylePreferences: sanitizeUserStylePreferences(data?.userStylePreferences),
+  });
+  const validation = validateAgentResultV1({
+    stylistComment: decision.stylistComment,
+    resultingOutfitItemIds: request.currentOutfitItemIds,
+    displayItemIds: [],
+    outfitChanged: false,
+    outfitRequested: false,
+    quickReplyMode: decision.quickReplyMode,
+    weatherContextKey: decision.weatherContextKey,
+    hardRequirementEvidence: [],
+    commentGroundingEvidence: [],
+    selectionReasons: [],
+    footwearAssessment: {
+      use: "none",
+      weatherWindow: "unknown",
+      status: "not_applicable",
+      message: "",
+    },
+  }, request);
+  if (!validation.valid) {
+    const error = new Error("fast_conversation_materialization_failed");
+    error.validationErrors = validation.errors;
+    throw error;
+  }
+  return Object.freeze({...materializeResultV1(validation, request),
+    modelPath: "fast_conversation"});
+}
 const shoppingWishlistNotificationService = createWishlistNotificationService({
   messaging: admin.messaging(),
   tokenStore: createFirestoreWishlistTokenStore(db),
@@ -284,7 +402,7 @@ async function sendStylistPush(uid, {jobId, chatId, body}) {
 // Zapíše výsledok do users/{uid}/stylistJobs/{jobId} (aby ho klient vedel
 // dotiahnuť aj keď spadol pôvodný callable hovor) a pošle push notifikáciu.
 // Je best-effort: chyby nezhodia hlavný výsledok.
-async function finalizeStylistResult(uid, notifyJobId, chatId, result) {
+async function finalizeStylistResult(uid, notifyJobId, chatId, result, {notify = true} = {}) {
   if (uid && notifyJobId) {
     try {
       await db
@@ -303,7 +421,7 @@ async function finalizeStylistResult(uid, notifyJobId, chatId, result) {
     } catch (e) {
       logger.warn("finalizeStylistResult write error:", e);
     }
-    await sendStylistPush(uid, {
+    if (notify) await sendStylistPush(uid, {
       jobId: notifyJobId,
       chatId,
       body:
@@ -366,6 +484,51 @@ function getGeminiKey() {
 
 function getOpenWeatherKey() {
   return resolveOpenWeatherSecret();
+}
+
+function sanitizeStylistOutfitDirective(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const allowedScopes = new Set(["none", "full_outfit", "single_slot"]);
+  const allowedSlots = new Set(["none", "top", "bottom", "shoes", "outerwear"]);
+  const allowedFamilies = new Set([
+    "none", "shorts", "jeans", "pants", "joggers",
+    "sneakers", "boots", "sandals", "formal_shoes",
+  ]);
+  const allowedExtraLayers = new Set([
+    "none", "required_upper_layer", "optional_upper_layer",
+  ]);
+  const allowedLayerFamilies = new Set([
+    "none", "hoodie", "sweater", "jacket", "coat", "blazer", "cardigan",
+  ]);
+  const allowedPresentations = new Set(["normal", "concise_full", "focused_item"]);
+  const pick = (value, allowed, fallback) => {
+    const normalized = String(value || "").trim().toLowerCase();
+    return allowed.has(normalized) ? normalized : fallback;
+  };
+  const scope = pick(raw.scope, allowedScopes, "none");
+  const slot = scope === "single_slot" ?
+    pick(raw.slot, allowedSlots, "none") : "none";
+  const family = scope === "single_slot" ?
+    pick(raw.family, allowedFamilies, "none") : "none";
+  const extraLayer = pick(raw.extraLayer, allowedExtraLayers, "none");
+  const layerFamily = extraLayer !== "none" ?
+    pick(raw.layerFamily, allowedLayerFamilies, "none") : "none";
+  const presentation = pick(
+    raw.presentation,
+    allowedPresentations,
+    scope === "single_slot" ? "focused_item" : "normal",
+  );
+  return Object.freeze({
+    scope,
+    slot,
+    family,
+    preserveOtherSlots: scope === "single_slot" ? raw.preserveOtherSlots !== false : false,
+    preserveCurrentOutfit:
+      scope === "full_outfit" && raw.preserveCurrentOutfit === true,
+    extraLayer,
+    layerFamily,
+    presentation,
+  });
 }
 
 // An LLM may interpret known context but never becomes a source of new
@@ -1630,6 +1793,7 @@ exports.attachCleanImageOnWardrobeWrite = functions
     .https.onRequest(createAnalyzeClothingImageHandler({
       admin,
       logger,
+      recordUsage: recordAiUsageV1,
       getOpenAiKey,
       getGeminiApiKey: getGeminiKey,
       fetchImpl: fetch,
@@ -1713,7 +1877,47 @@ exports.attachCleanImageOnWardrobeWrite = functions
       model = "gpt-4o-mini",
       temperature = 0.65,
       max_tokens: maxTokens,
+      useWebSearch = false,
+      reasoningEffort = "low",
+      searchContextSize = "low",
+      onWebResearch,
     } = options;
+
+    if (useWebSearch) {
+      const body = buildConversationBrainResponsesBodyV1({
+        model,
+        messages,
+        maxOutputTokens: maxTokens,
+        reasoningEffort,
+        searchContextSize,
+      });
+      const response = await fetch("https://api.openai.com/v1/responses", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify(body),
+      });
+      if (!response.ok) {
+        const errorText = await response.text();
+        logger.error("OpenAI Stylist Brain Responses error:", response.status,
+          String(errorText || "").slice(0, 800));
+        throw new Error(`OpenAI Responses API vrátilo chybu ${response.status}`);
+      }
+      const data = await response.json();
+      const research = extractConversationBrainWebResearchV1(data);
+      if (typeof onWebResearch === "function") onWebResearch(research);
+      logger.info("stylistChat: brain_web_research", {
+        used: research.used,
+        callCount: research.callCount,
+        sourceCount: research.sources.length,
+        model,
+      });
+      const text = extractConversationBrainResponseTextV1(data);
+      if (!text) throw new Error("OpenAI Responses nevrátilo text.");
+      return text;
+    }
 
     const body = {
       model,
@@ -1746,7 +1950,7 @@ exports.attachCleanImageOnWardrobeWrite = functions
     return text;
   }
 
-  async function callOpenAiChatMessages(messages) {
+  async function callOpenAiChatMessages(messages, {uid, feature}) {
     const apiKey = getOpenAiKey();
     if (!apiKey) {
       logger.error("Chýba OPENAI_API_KEY v prostredí!");
@@ -1759,14 +1963,14 @@ exports.attachCleanImageOnWardrobeWrite = functions
       temperature: 0.7,
     };
 
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await meteredOpenAiFetchV1("https://api.openai.com/v1/chat/completions", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${apiKey}`,
       },
       body: JSON.stringify(body),
-    });
+    }, {uid, feature, model: body.model});
 
     if (!response.ok) {
       const errorText = await response.text();
@@ -2239,14 +2443,14 @@ exports.attachCleanImageOnWardrobeWrite = functions
           ],
         };
 
-        const response = await fetch("https://api.openai.com/v1/chat/completions", {
+        const response = await meteredOpenAiFetchV1("https://api.openai.com/v1/chat/completions", {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
             Authorization: `Bearer ${apiKey}`,
           },
           body: JSON.stringify(body),
-        });
+        }, {uid, feature: "home_outfit", model: body.model});
 
         if (!response.ok) {
           const errorText = await response.text().catch(() => "");
@@ -2483,7 +2687,7 @@ exports.attachCleanImageOnWardrobeWrite = functions
       ];
 
       try {
-        const rawText = await callOpenAiChatMessages(messages);
+        const rawText = await callOpenAiChatMessages(messages, {uid, feature: "home_review"});
         const parsed = extractFirstJsonObject(rawText);
         if (!parsed || typeof parsed !== "object") {
           return {
@@ -2669,7 +2873,7 @@ exports.attachCleanImageOnWardrobeWrite = functions
         const rawText = await callOpenAiChatMessages([
           {role: "system", content: systemPrompt},
           {role: "user", content: userPrompt},
-        ]);
+        ], {uid, feature: "home_explanation"});
         const parsed = extractFirstJsonObject(rawText);
         const explanation = cleanText(parsed?.explanation, 620);
         const warnings = Array.isArray(parsed?.warnings) ?
@@ -3597,6 +3801,27 @@ exports.attachCleanImageOnWardrobeWrite = functions
         "",
     ).trim();
     const eventDestination = String(clientContext.eventDestination || "").trim();
+    const currentOutfit = Array.isArray(clientContext.currentOutfit) ?
+      clientContext.currentOutfit.slice(0, 6).map((raw) => {
+        if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+        const item = {};
+        for (const key of ["name", "type", "color"]) {
+          const value = String(raw[key] || "").trim().slice(0, 120);
+          if (value) item[key] = value;
+        }
+        return Object.keys(item).length ? item : null;
+      }).filter(Boolean) : [];
+    const currentOutfitDecision =
+      clientContext.currentOutfitDecision &&
+      typeof clientContext.currentOutfitDecision === "object" &&
+      !Array.isArray(clientContext.currentOutfitDecision) ?
+        {
+          recommendedByStylist: clientContext.currentOutfitDecision.recommendedByStylist === true,
+          usedCompromise: clientContext.currentOutfitDecision.usedCompromise === true,
+          rationale: String(clientContext.currentOutfitDecision.rationale || "")
+            .trim().slice(0, 500),
+        } :
+        null;
     const lat = clientContext.latitude;
     const lon = clientContext.longitude;
     const parts = [];
@@ -3611,6 +3836,12 @@ exports.attachCleanImageOnWardrobeWrite = functions
       parts.push('weatherFromApp=true (NEPÝTAJ usera na počasie)');
     }
     if (eventDestination) parts.push(`eventDestination=${eventDestination}`);
+    if (currentOutfit.length) {
+      parts.push(`currentOutfit=${JSON.stringify(currentOutfit)}`);
+    }
+    if (currentOutfitDecision && currentOutfitDecision.recommendedByStylist) {
+      parts.push(`currentOutfitDecision=${JSON.stringify(currentOutfitDecision)}`);
+    }
     if (lat != null && lon != null) parts.push(`coords=${lat},${lon}`);
     return parts.length > 0 ? parts.join(", ") : JSON.stringify(clientContext);
   }
@@ -3668,6 +3899,185 @@ exports.attachCleanImageOnWardrobeWrite = functions
         });
         throw new functions.https.HttpsError("internal", "frozen_stylist_authority_failed");
       }
+    });
+
+  // -------------------------------------------------------------------------
+  // stylistSimpleAgentV1 – isolated Brain V1 path. The model directly returns
+  // the final owned wardrobe IDs. No swap/directive/edit-plan/frozen pipeline
+  // is called from this boundary, including on validation failure.
+  // -------------------------------------------------------------------------
+  exports.stylistSimpleAgentV1 = functions
+    .region("us-east1")
+    .runWith({
+      timeoutSeconds: 120,
+      memory: "512MB",
+      secrets: [OPENAI_API_KEY_SECRET],
+    })
+    .https.onCall(async (data, context) => {
+      const uid = context.auth?.uid;
+      if (!uid) {
+        throw new functions.https.HttpsError("unauthenticated", "auth_required");
+      }
+      const notifyJobId = String(data?.notifyJobId || "").trim();
+      const chatId = String(data?.chatId || "").trim();
+      // Older clients without a job ID still work, but cannot deduplicate a
+      // retry. Never use message text as the ID: repeating a request can be a
+      // deliberate new turn. The ordinary app already supplies a stable job ID.
+      // requestId also supports callers which need retry protection without
+      // requesting a push notification (for example a read-only QA session).
+      const requestId = notifyJobId || String(data?.requestId || "").trim() ||
+        require("node:crypto").randomUUID();
+      let task;
+      try {
+        task = await runAiTaskOnceV1({
+          uid, requestId, feature: "stylist_simple_agent", payload: data || {},
+          execute: async () => {
+            try {
+              const shoppingEnabled = data?.shoppingEnabled === true;
+              const shoppingContext = data?.shoppingContext &&
+                typeof data.shoppingContext === "object" &&
+                !Array.isArray(data.shoppingContext) ? data.shoppingContext : {};
+              const shoppingActive = Boolean(
+                shoppingContext.sessionId || shoppingContext.activeClarification ||
+                shoppingContext.pendingSourceText || shoppingContext.pendingNeedText,
+              );
+              if (shoppingEnabled && shoppingActive) {
+                const shoppingTurn = await handleStylistShoppingTurn({
+                  auth: {uid},
+                  message: data?.message,
+                  shoppingContext,
+                  orchestrator: stylistShoppingOrchestrator,
+                });
+                if (shoppingTurn.handled) return shoppingTurn.response;
+              }
+
+              const fastDecision = await fastStylistConversationForUserV1(
+                uid, requestId,
+              ).resolve({
+                message: data?.message,
+                history: data?.history,
+                currentOutfitItemIds: data?.currentOutfitItemIds,
+                weatherContext: data?.weatherContext,
+                clientContext: data?.clientContext,
+                shoppingEnabled,
+              });
+
+              if (fastDecision.route === "fast_reply" &&
+                  ["ask_permission", "start_search"].includes(
+                    fastDecision.shoppingHandoff,
+                  ) &&
+                  shoppingEnabled) {
+                const startApproved = fastDecision.shoppingHandoff === "start_search";
+                const shoppingTurn = await handleStylistShoppingTurn({
+                  auth: {uid},
+                  message: data?.message,
+                  shoppingContext: startApproved ? {
+                    activeClarification: "SHOPPING_PERMISSION",
+                    pendingNeedText: `Chcem si kúpiť ${fastDecision.shoppingNeedText}`,
+                  } : {},
+                  orchestrator: stylistShoppingOrchestrator,
+                  wardrobeSignal: startApproved ? null : {
+                    gapDetected: true,
+                    suitableOwnedItemExists: false,
+                    bestOwnedCompromiseExists: false,
+                    canonicalType: fastDecision.shoppingNeedText,
+                    needLabel: fastDecision.shoppingNeedLabel,
+                  },
+                });
+                if (shoppingTurn.handled) return shoppingTurn.response;
+              }
+
+              const {loadSelectionReasonsV1} = require(
+                "./stylist/simple_stylist_choice_memory_v1",
+              );
+              const currentSelectionReasons =
+                Array.isArray(data?.currentSelectionReasons) &&
+                data.currentSelectionReasons.length ? data.currentSelectionReasons :
+                  await loadSelectionReasonsV1({
+                    db, uid, chatId, currentIds: data?.currentOutfitItemIds, logger,
+                  });
+
+              if (fastDecision.route === "fast_reply") {
+                const currentItems = await loadCurrentOutfitDocsForFastPathV1(
+                  uid, data?.currentOutfitItemIds,
+                );
+                if (currentItems !== null) {
+                  return materializeFastConversationResultV1({
+                    decision: fastDecision,
+                    data,
+                    wardrobeItems: currentItems,
+                    currentSelectionReasons,
+                  });
+                }
+                logger.warn("SIMPLE_AGENT_FAST_ROUTE_FALLBACK", {
+                  code: "current_outfit_document_missing",
+                });
+              }
+
+              const snapshot = await db.collection("users").doc(uid)
+                .collection("wardrobe").limit(200).get();
+              const wardrobeItems = snapshot.docs.map((doc) => ({
+                id: doc.id,
+                ...(doc.data() || {}),
+              }));
+              const result = await simpleStylistAgentForUserV1(uid, requestId).resolve({
+                message: data?.message,
+                history: data?.history,
+                currentOutfitItemIds: data?.currentOutfitItemIds,
+                currentSelectionReasons,
+                wardrobeItems,
+                weatherContext: data?.weatherContext,
+                clientContext: data?.clientContext,
+                eventContext: data?.eventContext,
+                shoppingEnabled,
+                userStylePreferences: sanitizeUserStylePreferences(
+                  data?.userStylePreferences,
+                ),
+              });
+              return Object.freeze({...result, modelPath: "full_stylist"});
+            } catch (error) {
+              logger.warn("SIMPLE_AGENT_FAIL_CLOSED", {
+                stage: "callable",
+                code: String(error?.code || error?.message || "simple_agent_failed")
+                  .slice(0, 120),
+                validationErrors: Array.isArray(error?.validationErrors) ?
+                  error.validationErrors.slice(0, 12) : [],
+                providerStatus: Number.isInteger(error?.providerStatus) ?
+                  error.providerStatus : null,
+                providerErrorType: String(error?.providerErrorType || "").slice(0, 100),
+                providerErrorCode: String(error?.providerErrorCode || "").slice(0, 100),
+                providerRequestId: String(error?.providerRequestId || "").slice(0, 160),
+                providerResponseStatus: String(error?.providerResponseStatus || "").slice(0, 60),
+                providerIncompleteReason: String(error?.providerIncompleteReason || "").slice(0, 100),
+              });
+              return {
+                contractVersion: 1,
+                simpleAgent: true,
+                failClosed: true,
+                reply: "Túto požiadavku sa mi nepodarilo bezpečne dokončiť, takže aktuálny outfit nemením.",
+                stylistComment: "Túto požiadavku sa mi nepodarilo bezpečne dokončiť, takže aktuálny outfit nemením.",
+                resultingOutfitItemIds: [],
+                displayItemIds: [],
+                resultingOutfitItems: [],
+                displayItems: [],
+                outfitChanged: false,
+                outfitRequested: false,
+                action: "simple_agent_fail_closed",
+              };
+            }
+          },
+        });
+      } catch (error) {
+        if (["invalid_request_id", "request_id_conflict"].includes(error?.code)) {
+          throw new functions.https.HttpsError("invalid-argument", error.code);
+        }
+        // Existing client recovery waits for the original job result. Do not
+        // turn a duplicate in-flight call into a new paid attempt or overwrite
+        // that original job with a fail-closed result.
+        throw new functions.https.HttpsError("unavailable", "simple_agent_job_unavailable");
+      }
+      return finalizeStylistResult(uid, notifyJobId, chatId, task.result,
+        {notify: !task.replayed});
     });
 
   exports.stylistChat = functions
@@ -4066,10 +4476,15 @@ exports.attachCleanImageOnWardrobeWrite = functions
       ];
 
       try {
+        let webResearch = Object.freeze({used: false, callCount: 0, sources: []});
         const raw = await callStylistChatOpenAi(messages, {
           model: routing.modelId,
           max_tokens: routing.maxTokens,
           temperature: routing.temperature,
+          useWebSearch: routing.webSearchEnabled === true,
+          reasoningEffort: routing.reasoningEffort || "low",
+          searchContextSize: routing.searchContextSize || "low",
+          onWebResearch: (value) => { webResearch = value; },
         });
         const parsed = extractFirstJsonObject(raw);
         if (parsed?.shoppingAction) {
@@ -4149,6 +4564,9 @@ exports.attachCleanImageOnWardrobeWrite = functions
             .map((v) => String(v || "").trim())
             .filter(Boolean) :
           [];
+        const outfitDirective = sanitizeStylistOutfitDirective(parsed?.outfitDirective);
+        const outfitEditPlan = routing.brainVersion ?
+          sanitizeOutfitEditPlanV1(parsed?.outfitEditPlan) : undefined;
 
         let suggestedIds = [];
         if (action === "show_items") {
@@ -4176,12 +4594,15 @@ exports.attachCleanImageOnWardrobeWrite = functions
           action,
           eventContext,
           excludeItemKeywords,
+          outfitDirective,
+          ...(routing.brainVersion ? {outfitEditPlan} : {}),
           confidence,
           decisionRisk,
           assumptions,
           clarifyReason,
           impactFields: effectiveImpactFields,
           clearShoppingContext,
+          webResearch: webResearch.used ? webResearch : null,
         });
       } catch (error) {
         logger.error("stylistChat error:", error);
@@ -4693,50 +5114,58 @@ exports.analyzeWardrobeSmart = functions
         ],
       };
 
-      const startedAt = Date.now();
-      const response = await fetch("https://api.openai.com/v1/chat/completions", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${apiKey}`,
+      const cached = await cachedAiResultV1({
+        uid, feature: "wardrobe_structure_analysis", input: body,
+        // Fallbacks and invalid responses are never cached as successful AI.
+        isCacheable: (value) => value != null && asResultShape(value) != null,
+        execute: async () => {
+          const startedAt = Date.now();
+          const response = await meteredOpenAiFetchV1("https://api.openai.com/v1/chat/completions", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${apiKey}`,
+            },
+            body: JSON.stringify(body),
+          }, {uid, feature: "wardrobe_structure_analysis", model: body.model});
+
+          const elapsedMs = Date.now() - startedAt;
+          if (!response.ok) {
+            const errorText = await response.text().catch(() => "");
+            logger.error("analyzeWardrobeSmart: OpenAI error", {
+              uid,
+              requestId,
+              status: response.status,
+              elapsedMs,
+              errorText: String(errorText || "").slice(0, 800),
+            });
+            return null;
+          }
+
+          const json = await response.json();
+          const text = json?.choices?.[0]?.message?.content || "";
+
+          logger.info("analyzeWardrobeSmart: OpenAI response received", {
+            uid,
+            requestId,
+            elapsedMs,
+            contentLength: String(text).length,
+          });
+
+          const parsed = extractFirstJsonObject(text);
+          const shaped = asResultShape(parsed);
+          if (!shaped) {
+            logger.warn("analyzeWardrobeSmart: invalid AI JSON shape, returning fallback", {
+              uid,
+              requestId,
+            });
+            return null;
+          }
+
+          return shaped;
         },
-        body: JSON.stringify(body),
       });
-
-      const elapsedMs = Date.now() - startedAt;
-      if (!response.ok) {
-        const errorText = await response.text().catch(() => "");
-        logger.error("analyzeWardrobeSmart: OpenAI error", {
-          uid,
-          requestId,
-          status: response.status,
-          elapsedMs,
-          errorText: String(errorText || "").slice(0, 800),
-        });
-        return fallback;
-      }
-
-      const json = await response.json();
-      const text = json?.choices?.[0]?.message?.content || "";
-
-      logger.info("analyzeWardrobeSmart: OpenAI response received", {
-        uid,
-        requestId,
-        elapsedMs,
-        contentLength: String(text).length,
-      });
-
-      const parsed = extractFirstJsonObject(text);
-      const shaped = asResultShape(parsed);
-      if (!shaped) {
-        logger.warn("analyzeWardrobeSmart: invalid AI JSON shape, returning fallback", {
-          uid,
-          requestId,
-        });
-        return fallback;
-      }
-
-      return shaped;
+      return cached || fallback;
     } catch (e) {
       logger.error("analyzeWardrobeSmart: unhandled error, returning fallback", {
         uid,

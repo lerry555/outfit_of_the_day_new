@@ -33,6 +33,7 @@ class V2CandidateMatrixContext {
     this.activityDurationMinutes,
     this.terrain = '',
     this.wetGroundRisk = false,
+    this.optionalUpperLayerRequested = false,
   });
   final bool weatherProtectionRequired,
       preferOnePiece,
@@ -46,6 +47,7 @@ class V2CandidateMatrixContext {
   final String activityType, occasionId;
   final String terrain;
   final bool wetGroundRisk;
+  final bool optionalUpperLayerRequested;
   final Set<String> requiredFunctions, requiredOccasions;
   final Set<String> requestedItemIds, forbiddenCanonicalTypes;
   final StylePreferenceTaste styleTaste;
@@ -139,6 +141,7 @@ abstract final class V2FlexibleCandidateMatrix {
             activityType: context.activityType,
             requestedItemIds: context.requestedItemIds,
             forbiddenCanonicalTypes: context.forbiddenCanonicalTypes,
+            optionalUpperLayerRequested: context.optionalUpperLayerRequested,
             formalityFloor: [
               context.decisionFormalityFloor,
               OutfitSuitabilityPolicyV2.formalityFloor(
@@ -209,7 +212,18 @@ abstract final class V2FlexibleOutfitScorer {
     final accent = items
         .expand((x) => x.colorProfile.accents.map((c) => c.family))
         .toSet();
-    final repeatedPrimary = primary.toSet().length < primary.length;
+    final primaryCounts = <String, int>{};
+    for (final family in primary) {
+      final key = family.trim().toLowerCase();
+      if (key.isEmpty || key == 'unknown') continue;
+      primaryCounts[key] = (primaryCounts[key] ?? 0) + 1;
+    }
+    const neutralFamilies = <String>{
+      'black', 'white', 'gray', 'grey', 'beige', 'cream', 'brown', 'navy',
+    };
+    final repeatedNonNeutralPrimary = primaryCounts.entries.any(
+      (entry) => entry.value > 1 && !neutralFamilies.contains(entry.key),
+    );
     final accentEcho = accent.any(primary.contains);
     final formalities = items.map((x) => x.formality).toList();
     final formalitySpread = formalities.isEmpty
@@ -244,7 +258,7 @@ abstract final class V2FlexibleOutfitScorer {
       'dressCode': outfit.completeness.dressCodeComplete ? 2 : -8,
       'functional': outfit.completeness.functionalComplete ? 2 : -8,
       'formalityCoherence': formalitySpread <= 3 ? 1.5 : -2,
-      'primaryColorHarmony': repeatedPrimary ? 0.8 : 0,
+      'primaryColorHarmony': repeatedNonNeutralPrimary ? -1.2 : 0,
       'accentCoordination': accentEcho ? 0.8 : 0,
       'metalHardware': metals.length <= 1 ? 0.5 : 0,
       'setCompatibility': contextualSet,
@@ -270,6 +284,9 @@ abstract final class V2FlexibleSwapOrchestrator {
     required String itemId,
     required Iterable<ResolvedWardrobeItemV2> wardrobe,
     required V2CandidateMatrixContext context,
+    bool allowCrossFamilySameSlot = false,
+    bool requireCoolerReplacement = false,
+    bool requireWarmerReplacement = false,
   }) {
     final target = current.items.where((x) => x.itemId == itemId).firstOrNull;
     if (target == null) return null;
@@ -277,21 +294,33 @@ abstract final class V2FlexibleSwapOrchestrator {
         .where((x) => x.itemId != itemId)
         .map((x) => x.item)
         .toList(growable: false);
-    final candidates = wardrobe
+    final source = wardrobe.toList(growable: false);
+    final candidates = source
         .where((x) => x.itemId != itemId)
-        .where(
-          (candidate) => SwapCandidateSelectorV2.compatible(
+        .where((candidate) {
+          if (requireCoolerReplacement &&
+              candidate.item.warmth >= target.item.warmth) {
+            return false;
+          }
+          if (requireWarmerReplacement &&
+              candidate.item.warmth <= target.item.warmth) {
+            return false;
+          }
+          return SwapCandidateSelectorV2.compatible(
             replaced: target.item,
             candidates: [candidate.item],
             compositionGroup: target.compositionGroup,
             minimumFormality: context.minimumFormality,
-            requiredOccasions: context.requiredOccasions,
-            requiredFunctions: target.item.outfitFunctions.toSet().intersection(
-              context.requiredFunctions,
-            ),
+            // Do not reject a user-requested replacement solely because one
+            // item lacks an exact occasion/function tag. The completed outfit
+            // is evaluated below with physical + functional + suitability
+            // rules, which is the correct global authority for a swap.
+            requiredOccasions: const <String>{},
+            requiredFunctions: const <String>{},
             remainingOutfit: remaining,
-          ).isNotEmpty,
-        );
+            allowCrossFamilySameSlot: allowCrossFamilySameSlot,
+          ).isNotEmpty;
+        });
     V2FlexibleOutfitResult? best;
     var bestScore = double.negativeInfinity;
     for (final candidate in candidates) {
@@ -303,10 +332,39 @@ abstract final class V2FlexibleSwapOrchestrator {
           display: candidate.raw,
         );
         if (next.validate().isNotEmpty) continue;
-        final score = V2FlexibleOutfitScorer.score(
-          next,
-          context,
-        ).values.fold(0.0, (a, b) => a + b);
+        if (OutfitSuitabilityPolicyV2.isPhysicallyUnsuitable(
+          candidate.item,
+          tempC: OutfitSuitabilityPolicyV2.effectiveTempC(
+            tempC: context.tempC,
+            feelsLikeC: context.feelsLikeC,
+          ),
+          seasonKey: context.seasonKey,
+          isRainy: context.isRainy || context.weatherProtectionRequired,
+          activityType: context.activityType,
+        )) {
+          continue;
+        }
+        final functional = FunctionalSuitabilityEvaluatorV1.assessCandidate(
+          outfit: next,
+          source: source,
+          requirements: ActivityFunctionalRequirementsV1(
+            activityType: context.activityType,
+            outdoor: context.outdoor,
+            isRainy: context.isRainy || context.weatherProtectionRequired,
+            wetGroundRisk: context.wetGroundRisk,
+            minimumFormality: context.decisionFormalityFloor,
+            durationMinutes: context.activityDurationMinutes,
+            terrain: context.terrain,
+            tempC: OutfitSuitabilityPolicyV2.effectiveTempC(
+              tempC: context.tempC,
+              feelsLikeC: context.feelsLikeC,
+            ),
+          ),
+        );
+        if (!functional.selectable) continue;
+        final breakdown = V2FlexibleOutfitScorer.score(next, context);
+        breakdown['functionalCapability'] = functional.scoreAdjustment;
+        final score = breakdown.values.fold(0.0, (a, b) => a + b);
         if (score > bestScore) {
           bestScore = score;
           best = next;
