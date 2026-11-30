@@ -1,0 +1,189 @@
+{
+  "callSitePreparationSha256": "33b69339c9f899cc06b0ae98942927d512b7a383bffe3a9d0290a8654a1b3cf8",
+  "coverage": {
+    "canonicalKeyDistribution": {
+      "boots": 1
+    },
+    "evidenceCountByProperty": {
+      "capabilities.formality": 1,
+      "capabilities.layerRole": 1,
+      "capabilities.warmth": 1,
+      "identity.category": 1,
+      "identity.mainCategory": 1,
+      "identity.subcategory": 1
+    },
+    "kbEvidenceCount": 6,
+    "scenariosWithCanonicalType": 1,
+    "scenariosWithFamilyOnlyNoKb": 3,
+    "scenariosWithNoKbEvidence": 7
+  },
+  "exporterImplementationSha256": "cb969ec92eb97c197ec8d34726e6393d4a76c61ba191215204017de9569f0ec3",
+  "exporterVersion": 1,
+  "fixtures": [
+    {
+      "invocationCount": 1,
+      "oraclePath": "backend_qualification/provider_oracles/wardrobe_knowledge_base_prior_provider_v1/cropped_upper.oracle.json",
+      "oracleSha256": "e6158402ccce94d6c29c4e4c5e1336d313461ce924c0bd86d4fc7c85e21c4c84",
+      "oracleVersion": 1,
+      "providerId": "WardrobeKnowledgeBasePriorProvider",
+      "scenarioId": "cropped_upper",
+      "sourceParserFixtureSha256": "cac8d4aac9bd168a7afd12e33fd2140907384328e421a4d0d0b69715f1541d3a",
+      "status": "ready"
+    },
+    {
+      "invocationCount": 1,
+      "oraclePath": "backend_qualification/provider_oracles/wardrobe_knowledge_base_prior_provider_v1/cropped_lower.oracle.json",
+      "oracleSha256": "6d030c3e698136a3213ab47d091b288a37f158a7f11a50ea73e386592806eee3",
+      "oracleVersion": 1,
+      "providerId": "WardrobeKnowledgeBasePriorProvider",
+      "scenarioId": "cropped_lower",
+      "sourceParserFixtureSha256": "35ab49ebce791b701bbc1c25d0b2fdf301370627bc87ec70761e649f84715ab2",
+      "status": "ready"
+    },
+    {
+      "invocationCount": 1,
+      "oraclePath": "backend_qualification/provider_oracles/wardrobe_knowledge_base_prior_provider_v1/fabric_detail_only.oracle.json",
+      "oracleSha256": "b850d188c3953eb2413ca9bd09f8d83d172c1a9af53cf4a616da41c89783a6a3",
+      "oracleVersion": 1,
+      "providerId": "WardrobeKnowledgeBasePriorProvider",
+      "scenarioId": "fabric_detail_only",
+      "sourceParserFixtureSha256": "50c4116cff91f780317f36eeeb244a0658ac88da6ff0a357878fcef5da5988df",
+      "status": "ready"
+    },
+    {
+      "invocationCount": 1,
+      "oraclePath": "backend_qualification/provider_oracles/wardrobe_knowledge_base_prior_provider_v1/front_only_garment.oracle.json",
+      "oracleSha256": "1fd23d5fc61ed0c6ad636242543dad8947acd62dcef860749c6c9576cc0bb8f2",
+      "oracleVersion": 1,
+      "providerId": "WardrobeKnowledgeBasePriorProvider",
+      "scenarioId": "front_only_garment",
+      "sourceParserFixtureSha256": "365c0acec4215e42c8252c7d6bcd644dc666198efd373f23a6d904cb44949ac8",
+      "status": "ready"
+    },
+    {
+      "oracleVersion": 1,
+      "providerId": "WardrobeKnowledgeBasePriorProvider",
+      "reason": "captured_source_not_ready",
+      "scenarioId": "side_only_garment",
+      "status": "source_missing"
+    },
+    {
+      "oracleVersion": 1,
+      "providerId": "WardrobeKnowledgeBasePriorProvider",
+      "reason": "captured_source_not_ready",
+      "scenarioId": "back_only_garment",
+      "status": "source_missing"
+    },
+    {
+      "invocationCount": 1,
+      "oraclePath": "backend_qualification/provider_oracles/wardrobe_knowledge_base_prior_provider_v1/shoe_without_outsole.oracle.json",
+      "oracleSha256": "7fdf211bc9d7c655d64a873dbffaf46c39aedcf2fe3377d078eaca08dad110b4",
+      "oracleVersion": 1,
+      "providerId": "WardrobeKnowledgeBasePriorProvider",
+      "scenarioId": "shoe_without_outsole",
+      "sourceParserFixtureSha256": "bc24208c7a9de4d356e50ef86b6f0478692d0f191f29d337a8271cd265c931ae",
+      "status": "ready"
+    },
+    {
+      "oracleVersion": 1,
+      "providerId": "WardrobeKnowledgeBasePriorProvider",
+      "reason": "captured_source_not_ready",
+      "scenarioId": "outsole_only",
+      "status": "source_missing"
+    },
+    {
+      "oracleVersion": 1,
+      "providerId": "WardrobeKnowledgeBasePriorProvider",
+      "reason": "captured_source_not_ready",
+      "scenarioId": "folded_occluded_item",
+      "status": "source_missing"
+    },
+    {
+      "oracleVersion": 1,
+      "providerId": "WardrobeKnowledgeBasePriorProvider",
+      "reason": "captured_source_not_ready",
+      "scenarioId": "multiple_garments",
+      "status": "source_missing"
+    },
+    {
+      "invocationCount": 1,
+      "oraclePath": "backend_qualification/provider_oracles/wardrobe_knowledge_base_prior_provider_v1/dark_low_contrast.oracle.json",
+      "oracleSha256": "6576153ba65bd74467296cf7c6c205a5727e7dd3e30e9cc257fe295fdc849a33",
+      "oracleVersion": 1,
+      "providerId": "WardrobeKnowledgeBasePriorProvider",
+      "scenarioId": "dark_low_contrast",
+      "sourceParserFixtureSha256": "88b0e54a4deccd2517696986e640c8012e4d1551b0fd328f7fada56e213eefa5",
+      "status": "ready"
+    },
+    {
+      "invocationCount": 1,
+      "oraclePath": "backend_qualification/provider_oracles/wardrobe_knowledge_base_prior_provider_v1/blurred_item.oracle.json",
+      "oracleSha256": "cc973abdb1113a0217434f4c0a3fdfd9804cd002af97bbaafc46fbafd84c480b",
+      "oracleVersion": 1,
+      "providerId": "WardrobeKnowledgeBasePriorProvider",
+      "scenarioId": "blurred_item",
+      "sourceParserFixtureSha256": "eaf71d8f9ff6d980529e26a8774514bb58cbb4f0b520c8bb5705418672c00098",
+      "status": "ready"
+    },
+    {
+      "oracleVersion": 1,
+      "providerId": "WardrobeKnowledgeBasePriorProvider",
+      "reason": "captured_source_not_ready",
+      "scenarioId": "non_wardrobe_object",
+      "status": "source_missing"
+    },
+    {
+      "oracleVersion": 1,
+      "providerId": "WardrobeKnowledgeBasePriorProvider",
+      "reason": "captured_source_not_ready",
+      "scenarioId": "cross_family_ambiguity",
+      "status": "source_missing"
+    },
+    {
+      "oracleVersion": 1,
+      "providerId": "WardrobeKnowledgeBasePriorProvider",
+      "reason": "captured_source_not_ready",
+      "scenarioId": "complementary_multi_view",
+      "status": "source_missing"
+    },
+    {
+      "invocationCount": 1,
+      "oraclePath": "backend_qualification/provider_oracles/wardrobe_knowledge_base_prior_provider_v1/conflicting_multi_view.oracle.json",
+      "oracleSha256": "e7685e6557f9c1b8b3ae9aa0727dbd1ce0411764680ab1fdf4ec367555d10e3f",
+      "oracleVersion": 1,
+      "providerId": "WardrobeKnowledgeBasePriorProvider",
+      "scenarioId": "conflicting_multi_view",
+      "sourceParserFixtureSha256": "a29c3afa5207c8fc28a6b9973bd2c8255713e39441a7e5ad1e27191e91959e82",
+      "status": "ready"
+    }
+  ],
+  "generationCommand": "flutter test --dart-define=UPDATE_WARDROBE_KB_PRIOR_ORACLES=true test/backend_wardrobe_kb_prior_oracle_export_test.dart",
+  "invocationCount": 8,
+  "knowledgeBaseArtifactContentSha256": "82a0c90efd764dd27a91bb4c472e67749c95f5204323982fdfde64b9e3627fde",
+  "knowledgeBaseArtifactSchemaVersion": 1,
+  "knowledgeBaseArtifactVersion": "clothing-kb-prior-artifact-v1",
+  "knowledgeBaseSourceSha256": "e13831a31d6420059acb4b84bed040e1590b25a23d65ecd97da8befddfe3b12b",
+  "manifestVersion": 1,
+  "oracleVersion": 1,
+  "orderingPolicy": {
+    "existingEvidence": "orchestrator_initial_evidence_order",
+    "invocation": "single_scenario_invocation",
+    "kbEvidence": "provider_emission_order",
+    "mapKeys": "canonical_json_lexicographic",
+    "scenario": "vision_v2_adversarial_scenarios_manifest_order"
+  },
+  "providerId": "WardrobeKnowledgeBasePriorProvider",
+  "providerImplementationSha256": "a6969ebd51b452cc83416b43850dc04b637cd9d660f09457d6a6ef5472e9ccbf",
+  "providerVersion": "wardrobe-kb-prior-provider-v1",
+  "readyScenarioCount": 8,
+  "scenarioCount": 16,
+  "serializerSha256": "d8560442b4a4cb059709b60d2eeeb3e1424eff98fd89ea9d4c837718e768cbbd",
+  "sourceMissingScenarioCount": 8,
+  "upstreamBindings": {
+    "capabilityInference": "capability-inference-v1",
+    "familyIdentity": "vision-family-identity-resolver-v1",
+    "identityQualification": "vision-identity-qualification-v1",
+    "knowledgeBaseArtifact": "clothing-kb-prior-artifact-v1",
+    "observationEvidence": "qualification-v1"
+  }
+}

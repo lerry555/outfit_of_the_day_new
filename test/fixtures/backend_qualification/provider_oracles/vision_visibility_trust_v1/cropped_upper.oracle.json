@@ -1,0 +1,412 @@
+{
+  "invocations": [
+    {
+      "assetSha256": "26f37768c304dbadf0476770ce5d696e49b67e072f7efe935a4ce71fb7e6a300",
+      "providerInput": {
+        "bundle": {
+          "analysisId": "fixture:current_pipeline_capture_v1:cropped_upper:view_1",
+          "coverage": {
+            "confidence": 0.85,
+            "state": "observed",
+            "value": "minimal",
+            "visibilityScope": "partial",
+            "visibleRegions": [
+              "front"
+            ]
+          },
+          "footwearConstruction": {
+            "confidence": 1.0,
+            "state": "not_applicable"
+          },
+          "footwearFastening": {
+            "confidence": 1.0,
+            "state": "not_applicable"
+          },
+          "footwearUpperHeight": {
+            "confidence": 1.0,
+            "state": "not_applicable"
+          },
+          "formalCues": {
+            "confidence": 0,
+            "state": "unknown"
+          },
+          "frontClosure": {
+            "confidence": 0,
+            "state": "not_visible",
+            "visibilityScope": "not_visible"
+          },
+          "hasHood": {
+            "confidence": 0,
+            "state": "not_visible",
+            "visibilityScope": "not_visible"
+          },
+          "modelVersion": "gpt-4o-mini",
+          "necklineShape": {
+            "confidence": 0.85,
+            "state": "observed",
+            "value": "crew",
+            "visibilityScope": "partial",
+            "visibleRegions": [
+              "neckline"
+            ]
+          },
+          "observedAt": "2000-01-01T00:00:00.000Z",
+          "quality": {
+            "backgroundInterference": "low",
+            "clarity": "high",
+            "itemFullyVisible": false,
+            "occlusion": "none"
+          },
+          "soleProfile": {
+            "confidence": 1.0,
+            "state": "not_applicable"
+          },
+          "sourceReference": "fixture://cropped_upper/view_1",
+          "sportyCues": {
+            "confidence": 0,
+            "state": "unknown"
+          },
+          "surfaceAppearance": {
+            "confidence": 0.8,
+            "state": "observed",
+            "value": "smooth",
+            "visibilityScope": "partial",
+            "visibleRegions": [
+              "front"
+            ]
+          },
+          "visibleBulk": {
+            "confidence": 0,
+            "state": "unknown"
+          },
+          "visiblePocketStructure": {
+            "confidence": 0.95,
+            "state": "observed",
+            "value": "none",
+            "visibilityScope": "complete",
+            "visibleRegions": [
+              "front"
+            ]
+          },
+          "visibleStretchCue": {
+            "confidence": 0,
+            "state": "unknown"
+          },
+          "visibleTread": {
+            "confidence": 1.0,
+            "state": "not_applicable"
+          }
+        },
+        "complementaryRegions": {
+          "coverage": [
+            "front"
+          ],
+          "footwearConstruction": [],
+          "footwearFastening": [],
+          "footwearUpperHeight": [],
+          "frontClosure": [],
+          "hasHood": [],
+          "necklineShape": [
+            "neckline"
+          ],
+          "soleProfile": [],
+          "visibleBulk": [],
+          "visiblePocketStructure": [
+            "front"
+          ],
+          "visibleStretchCue": [],
+          "visibleTread": []
+        },
+        "inputAssessment": "valid_single_item",
+        "viewCount": 1
+      },
+      "providerInputSha256": "9341a73dd33aec78bcb858cae6244d238e769ef6d49ad516e9fccf91d69ac667",
+      "providerOutput": {
+        "inputAssessment": "valid_single_item",
+        "properties": {
+          "coverage": {
+            "impliedRegions": [],
+            "modelDeclaredRegions": [
+              "front"
+            ],
+            "modelDeclaredVisibilityScope": "partial",
+            "property": "coverage",
+            "reasonCodes": [
+              "required_region_not_declared",
+              "qualified_scope_below_property_minimum"
+            ],
+            "regionDeclarationState": "undeclared",
+            "systemQualifiedVisibilityScope": "partial",
+            "visibilityTrust": "rejected"
+          },
+          "footwearConstruction": {
+            "impliedRegions": [],
+            "modelDeclaredRegions": [],
+            "modelDeclaredVisibilityScope": null,
+            "property": "footwearConstruction",
+            "reasonCodes": [
+              "non_observed_state_preserved"
+            ],
+            "regionDeclarationState": "undeclared",
+            "systemQualifiedVisibilityScope": "partial",
+            "visibilityTrust": "supported"
+          },
+          "footwearFastening": {
+            "impliedRegions": [],
+            "modelDeclaredRegions": [],
+            "modelDeclaredVisibilityScope": null,
+            "property": "footwearFastening",
+            "reasonCodes": [
+              "non_observed_state_preserved"
+            ],
+            "regionDeclarationState": "undeclared",
+            "systemQualifiedVisibilityScope": "partial",
+            "visibilityTrust": "supported"
+          },
+          "footwearUpperHeight": {
+            "impliedRegions": [],
+            "modelDeclaredRegions": [],
+            "modelDeclaredVisibilityScope": null,
+            "property": "footwearUpperHeight",
+            "reasonCodes": [
+              "non_observed_state_preserved"
+            ],
+            "regionDeclarationState": "undeclared",
+            "systemQualifiedVisibilityScope": "partial",
+            "visibilityTrust": "supported"
+          },
+          "formalCues": {
+            "impliedRegions": [],
+            "modelDeclaredRegions": [],
+            "modelDeclaredVisibilityScope": null,
+            "property": "formalCues",
+            "reasonCodes": [
+              "non_observed_state_preserved"
+            ],
+            "regionDeclarationState": "undeclared",
+            "systemQualifiedVisibilityScope": "partial",
+            "visibilityTrust": "supported"
+          },
+          "frontClosure": {
+            "impliedRegions": [],
+            "modelDeclaredRegions": [],
+            "modelDeclaredVisibilityScope": "not_visible",
+            "property": "frontClosure",
+            "reasonCodes": [
+              "non_observed_state_preserved"
+            ],
+            "regionDeclarationState": "contradicted",
+            "systemQualifiedVisibilityScope": "not_visible",
+            "visibilityTrust": "supported"
+          },
+          "hasHood": {
+            "impliedRegions": [],
+            "modelDeclaredRegions": [],
+            "modelDeclaredVisibilityScope": "not_visible",
+            "property": "hasHood",
+            "reasonCodes": [
+              "non_observed_state_preserved"
+            ],
+            "regionDeclarationState": "contradicted",
+            "systemQualifiedVisibilityScope": "not_visible",
+            "visibilityTrust": "supported"
+          },
+          "necklineShape": {
+            "impliedRegions": [],
+            "modelDeclaredRegions": [
+              "neckline"
+            ],
+            "modelDeclaredVisibilityScope": "partial",
+            "property": "necklineShape",
+            "reasonCodes": [
+              "qualified_scope_below_property_minimum"
+            ],
+            "regionDeclarationState": "explicitlyVisible",
+            "systemQualifiedVisibilityScope": "partial",
+            "visibilityTrust": "trusted"
+          },
+          "soleProfile": {
+            "impliedRegions": [],
+            "modelDeclaredRegions": [],
+            "modelDeclaredVisibilityScope": null,
+            "property": "soleProfile",
+            "reasonCodes": [
+              "non_observed_state_preserved"
+            ],
+            "regionDeclarationState": "undeclared",
+            "systemQualifiedVisibilityScope": "partial",
+            "visibilityTrust": "supported"
+          },
+          "sportyCues": {
+            "impliedRegions": [],
+            "modelDeclaredRegions": [],
+            "modelDeclaredVisibilityScope": null,
+            "property": "sportyCues",
+            "reasonCodes": [
+              "non_observed_state_preserved"
+            ],
+            "regionDeclarationState": "undeclared",
+            "systemQualifiedVisibilityScope": "partial",
+            "visibilityTrust": "supported"
+          },
+          "surfaceAppearance": {
+            "impliedRegions": [],
+            "modelDeclaredRegions": [
+              "front"
+            ],
+            "modelDeclaredVisibilityScope": "partial",
+            "property": "surfaceAppearance",
+            "reasonCodes": [
+              "no_property_visibility_requirement"
+            ],
+            "regionDeclarationState": "undeclared",
+            "systemQualifiedVisibilityScope": "partial",
+            "visibilityTrust": "unverified"
+          },
+          "visibleBulk": {
+            "impliedRegions": [],
+            "modelDeclaredRegions": [],
+            "modelDeclaredVisibilityScope": null,
+            "property": "visibleBulk",
+            "reasonCodes": [
+              "non_observed_state_preserved"
+            ],
+            "regionDeclarationState": "undeclared",
+            "systemQualifiedVisibilityScope": "partial",
+            "visibilityTrust": "supported"
+          },
+          "visiblePocketStructure": {
+            "impliedRegions": [],
+            "modelDeclaredRegions": [
+              "front"
+            ],
+            "modelDeclaredVisibilityScope": "complete",
+            "property": "visiblePocketStructure",
+            "reasonCodes": [
+              "required_region_not_declared",
+              "absence_requires_complementary_views",
+              "qualified_scope_below_property_minimum",
+              "visibility_confidence_calibrated"
+            ],
+            "regionDeclarationState": "explicitlyVisible",
+            "systemQualifiedVisibilityScope": "partial",
+            "visibilityTrust": "unverified"
+          },
+          "visibleStretchCue": {
+            "impliedRegions": [],
+            "modelDeclaredRegions": [],
+            "modelDeclaredVisibilityScope": null,
+            "property": "visibleStretchCue",
+            "reasonCodes": [
+              "non_observed_state_preserved"
+            ],
+            "regionDeclarationState": "undeclared",
+            "systemQualifiedVisibilityScope": "partial",
+            "visibilityTrust": "supported"
+          },
+          "visibleTread": {
+            "impliedRegions": [],
+            "modelDeclaredRegions": [],
+            "modelDeclaredVisibilityScope": null,
+            "property": "visibleTread",
+            "reasonCodes": [
+              "non_observed_state_preserved"
+            ],
+            "regionDeclarationState": "undeclared",
+            "systemQualifiedVisibilityScope": "partial",
+            "visibilityTrust": "supported"
+          }
+        },
+        "qualifiedBundle": {
+          "analysisId": "fixture:current_pipeline_capture_v1:cropped_upper:view_1",
+          "coverage": {
+            "confidence": 0,
+            "state": "unknown"
+          },
+          "footwearConstruction": {
+            "confidence": 1.0,
+            "state": "not_applicable"
+          },
+          "footwearFastening": {
+            "confidence": 1.0,
+            "state": "not_applicable"
+          },
+          "footwearUpperHeight": {
+            "confidence": 1.0,
+            "state": "not_applicable"
+          },
+          "formalCues": {
+            "confidence": 0,
+            "state": "unknown"
+          },
+          "frontClosure": {
+            "confidence": 0,
+            "state": "not_visible",
+            "visibilityScope": "not_visible"
+          },
+          "hasHood": {
+            "confidence": 0,
+            "state": "not_visible",
+            "visibilityScope": "not_visible"
+          },
+          "modelVersion": "gpt-4o-mini",
+          "necklineShape": {
+            "confidence": 0,
+            "state": "unknown"
+          },
+          "observedAt": "2000-01-01T00:00:00.000Z",
+          "quality": {
+            "backgroundInterference": "low",
+            "clarity": "high",
+            "itemFullyVisible": false,
+            "occlusion": "none"
+          },
+          "soleProfile": {
+            "confidence": 1.0,
+            "state": "not_applicable"
+          },
+          "sourceReference": "fixture://cropped_upper/view_1",
+          "sportyCues": {
+            "confidence": 0,
+            "state": "unknown"
+          },
+          "surfaceAppearance": {
+            "confidence": 0.8,
+            "state": "observed",
+            "value": "smooth",
+            "visibilityScope": "partial",
+            "visibleRegions": [
+              "front"
+            ]
+          },
+          "visibleBulk": {
+            "confidence": 0,
+            "state": "unknown"
+          },
+          "visiblePocketStructure": {
+            "confidence": 0,
+            "state": "unknown"
+          },
+          "visibleStretchCue": {
+            "confidence": 0,
+            "state": "unknown"
+          },
+          "visibleTread": {
+            "confidence": 1.0,
+            "state": "not_applicable"
+          }
+        }
+      },
+      "providerOutputSha256": "86c3956d401ea48776f279538c4813677dd96470984ceb482d579a3937ce3bf9",
+      "viewId": "view_1",
+      "viewIndex": 0
+    }
+  ],
+  "oracleContractVersion": 1,
+  "providerId": "VisionVisibilityTrustQualifier",
+  "providerVersion": "visibility-trust-v1",
+  "scenarioId": "cropped_upper",
+  "sourceDartReferenceGoldenSha256": "51615483ec3c70ef2b7b7bee295284e811be8a915721f96ed1e1dbb65965b180",
+  "sourceParserFixtureSha256": "cac8d4aac9bd168a7afd12e33fd2140907384328e421a4d0d0b69715f1541d3a",
+  "sourceQualificationInputSha256": "ffc903156bd0bb4f071fcc21fa07ca9e542477b8df844e15f79a9a99f8791a79"
+}

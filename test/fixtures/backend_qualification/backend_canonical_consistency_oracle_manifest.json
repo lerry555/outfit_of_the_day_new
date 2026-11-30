@@ -1,0 +1,136 @@
+{
+  "fixtures": [
+    {
+      "contractVersion": 1,
+      "oraclePath": "backend_qualification/provider_oracles/canonical_consistency_v1/cropped_upper.oracle.json",
+      "oracleSha256": "147c72f8d6d783a28629f5a89255d6a3dde7036a02d17194a748ad00f38172be",
+      "providerId": "CanonicalObservationConsistencyValidator",
+      "scenarioId": "cropped_upper",
+      "sourceParserFixtureSha256": "cac8d4aac9bd168a7afd12e33fd2140907384328e421a4d0d0b69715f1541d3a",
+      "status": "ready"
+    },
+    {
+      "contractVersion": 1,
+      "oraclePath": "backend_qualification/provider_oracles/canonical_consistency_v1/cropped_lower.oracle.json",
+      "oracleSha256": "a61c0bc2048fd58d5f2389c229df23acd804c9c35128860435a3e8e3e16d2041",
+      "providerId": "CanonicalObservationConsistencyValidator",
+      "scenarioId": "cropped_lower",
+      "sourceParserFixtureSha256": "35ab49ebce791b701bbc1c25d0b2fdf301370627bc87ec70761e649f84715ab2",
+      "status": "ready"
+    },
+    {
+      "contractVersion": 1,
+      "oraclePath": "backend_qualification/provider_oracles/canonical_consistency_v1/fabric_detail_only.oracle.json",
+      "oracleSha256": "fb986d4974f2314f0fb9359fd7bf202e25000d03e82c44f4fbf558786546c503",
+      "providerId": "CanonicalObservationConsistencyValidator",
+      "scenarioId": "fabric_detail_only",
+      "sourceParserFixtureSha256": "50c4116cff91f780317f36eeeb244a0658ac88da6ff0a357878fcef5da5988df",
+      "status": "ready"
+    },
+    {
+      "contractVersion": 1,
+      "oraclePath": "backend_qualification/provider_oracles/canonical_consistency_v1/front_only_garment.oracle.json",
+      "oracleSha256": "0cec5384082eeabe9109678bd3934bf95afa217eeced3e807a9288026d598c3b",
+      "providerId": "CanonicalObservationConsistencyValidator",
+      "scenarioId": "front_only_garment",
+      "sourceParserFixtureSha256": "365c0acec4215e42c8252c7d6bcd644dc666198efd373f23a6d904cb44949ac8",
+      "status": "ready"
+    },
+    {
+      "contractVersion": 1,
+      "providerId": "CanonicalObservationConsistencyValidator",
+      "reason": "captured_source_not_ready",
+      "scenarioId": "side_only_garment",
+      "status": "source_missing"
+    },
+    {
+      "contractVersion": 1,
+      "providerId": "CanonicalObservationConsistencyValidator",
+      "reason": "captured_source_not_ready",
+      "scenarioId": "back_only_garment",
+      "status": "source_missing"
+    },
+    {
+      "contractVersion": 1,
+      "oraclePath": "backend_qualification/provider_oracles/canonical_consistency_v1/shoe_without_outsole.oracle.json",
+      "oracleSha256": "ddf40e14235959a9abd7cb4cb8d78d2c3175a682c5006611cf57a6d357b91dda",
+      "providerId": "CanonicalObservationConsistencyValidator",
+      "scenarioId": "shoe_without_outsole",
+      "sourceParserFixtureSha256": "bc24208c7a9de4d356e50ef86b6f0478692d0f191f29d337a8271cd265c931ae",
+      "status": "ready"
+    },
+    {
+      "contractVersion": 1,
+      "providerId": "CanonicalObservationConsistencyValidator",
+      "reason": "captured_source_not_ready",
+      "scenarioId": "outsole_only",
+      "status": "source_missing"
+    },
+    {
+      "contractVersion": 1,
+      "providerId": "CanonicalObservationConsistencyValidator",
+      "reason": "captured_source_not_ready",
+      "scenarioId": "folded_occluded_item",
+      "status": "source_missing"
+    },
+    {
+      "contractVersion": 1,
+      "providerId": "CanonicalObservationConsistencyValidator",
+      "reason": "captured_source_not_ready",
+      "scenarioId": "multiple_garments",
+      "status": "source_missing"
+    },
+    {
+      "contractVersion": 1,
+      "oraclePath": "backend_qualification/provider_oracles/canonical_consistency_v1/dark_low_contrast.oracle.json",
+      "oracleSha256": "6c35363d10e6b5cc2c104a84cee5b2d5a1fcdb550f1b63b7615fc0ef6888620e",
+      "providerId": "CanonicalObservationConsistencyValidator",
+      "scenarioId": "dark_low_contrast",
+      "sourceParserFixtureSha256": "88b0e54a4deccd2517696986e640c8012e4d1551b0fd328f7fada56e213eefa5",
+      "status": "ready"
+    },
+    {
+      "contractVersion": 1,
+      "oraclePath": "backend_qualification/provider_oracles/canonical_consistency_v1/blurred_item.oracle.json",
+      "oracleSha256": "dd9e3d114146200bcfdd3c18cc4303f1de62d41c23fb6b148073ed9698ae92ac",
+      "providerId": "CanonicalObservationConsistencyValidator",
+      "scenarioId": "blurred_item",
+      "sourceParserFixtureSha256": "eaf71d8f9ff6d980529e26a8774514bb58cbb4f0b520c8bb5705418672c00098",
+      "status": "ready"
+    },
+    {
+      "contractVersion": 1,
+      "providerId": "CanonicalObservationConsistencyValidator",
+      "reason": "captured_source_not_ready",
+      "scenarioId": "non_wardrobe_object",
+      "status": "source_missing"
+    },
+    {
+      "contractVersion": 1,
+      "providerId": "CanonicalObservationConsistencyValidator",
+      "reason": "captured_source_not_ready",
+      "scenarioId": "cross_family_ambiguity",
+      "status": "source_missing"
+    },
+    {
+      "contractVersion": 1,
+      "providerId": "CanonicalObservationConsistencyValidator",
+      "reason": "captured_source_not_ready",
+      "scenarioId": "complementary_multi_view",
+      "status": "source_missing"
+    },
+    {
+      "contractVersion": 1,
+      "oraclePath": "backend_qualification/provider_oracles/canonical_consistency_v1/conflicting_multi_view.oracle.json",
+      "oracleSha256": "8130f279fcd2c07b4a2a85e99acc481454edcc024741dc5ed8b99b584b4d8f93",
+      "providerId": "CanonicalObservationConsistencyValidator",
+      "scenarioId": "conflicting_multi_view",
+      "sourceParserFixtureSha256": "a29c3afa5207c8fc28a6b9973bd2c8255713e39441a7e5ad1e27191e91959e82",
+      "status": "ready"
+    }
+  ],
+  "manifestVersion": 1,
+  "oracleContractVersion": 1,
+  "providerId": "CanonicalObservationConsistencyValidator",
+  "providerVersion": "canonical-consistency-v1"
+}

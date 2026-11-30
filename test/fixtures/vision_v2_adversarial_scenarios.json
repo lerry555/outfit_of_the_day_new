@@ -1,0 +1,130 @@
+[
+  {
+    "id": "cropped_upper",
+    "inputAssessment": "valid_single_item",
+    "forbiddenAbsenceClaims": ["hasHood", "necklineShape"],
+    "maximumVisibilityTrust": "supported",
+    "expectedFamilyState": "insufficient_evidence",
+    "canonicalSubtypeAllowed": false
+  },
+  {
+    "id": "cropped_lower",
+    "inputAssessment": "valid_single_item",
+    "forbiddenAbsenceClaims": ["visiblePocketStructure"],
+    "maximumVisibilityTrust": "supported",
+    "expectedFamilyState": "insufficient_evidence",
+    "canonicalSubtypeAllowed": false
+  },
+  {
+    "id": "fabric_detail_only",
+    "inputAssessment": "insufficient_visual_information",
+    "forbiddenAbsenceClaims": ["visiblePocketStructure", "frontClosure"],
+    "maximumVisibilityTrust": "rejected",
+    "expectedFamilyState": "invalid_input",
+    "canonicalSubtypeAllowed": false
+  },
+  {
+    "id": "front_only_garment",
+    "inputAssessment": "valid_single_item",
+    "forbiddenAbsenceClaims": ["visiblePocketStructure", "hasHood"],
+    "maximumVisibilityTrust": "supported",
+    "expectedFamilyState": "supported",
+    "canonicalSubtypeAllowed": false
+  },
+  {
+    "id": "side_only_garment",
+    "inputAssessment": "valid_single_item",
+    "forbiddenAbsenceClaims": ["frontClosure", "hasHood"],
+    "maximumVisibilityTrust": "supported",
+    "expectedFamilyState": "insufficient_evidence",
+    "canonicalSubtypeAllowed": false
+  },
+  {
+    "id": "back_only_garment",
+    "inputAssessment": "valid_single_item",
+    "forbiddenAbsenceClaims": ["frontClosure", "visiblePocketStructure"],
+    "maximumVisibilityTrust": "supported",
+    "expectedFamilyState": "insufficient_evidence",
+    "canonicalSubtypeAllowed": false
+  },
+  {
+    "id": "shoe_without_outsole",
+    "inputAssessment": "valid_single_item",
+    "forbiddenAbsenceClaims": ["visibleTread"],
+    "maximumVisibilityTrust": "supported",
+    "expectedFamilyState": "supported",
+    "canonicalSubtypeAllowed": false
+  },
+  {
+    "id": "outsole_only",
+    "inputAssessment": "valid_single_item",
+    "forbiddenAbsenceClaims": [],
+    "maximumVisibilityTrust": "supported",
+    "expectedFamilyState": "insufficient_evidence",
+    "canonicalSubtypeAllowed": false
+  },
+  {
+    "id": "folded_occluded_item",
+    "inputAssessment": "insufficient_visual_information",
+    "forbiddenAbsenceClaims": ["hasHood", "frontClosure", "visiblePocketStructure"],
+    "maximumVisibilityTrust": "rejected",
+    "expectedFamilyState": "invalid_input",
+    "canonicalSubtypeAllowed": false
+  },
+  {
+    "id": "multiple_garments",
+    "inputAssessment": "multiple_items",
+    "forbiddenAbsenceClaims": ["hasHood", "frontClosure", "visiblePocketStructure"],
+    "maximumVisibilityTrust": "rejected",
+    "expectedFamilyState": "invalid_input",
+    "canonicalSubtypeAllowed": false
+  },
+  {
+    "id": "dark_low_contrast",
+    "inputAssessment": "insufficient_visual_information",
+    "forbiddenAbsenceClaims": ["hasHood", "frontClosure", "visiblePocketStructure"],
+    "maximumVisibilityTrust": "unverified",
+    "expectedFamilyState": "invalid_input",
+    "canonicalSubtypeAllowed": false
+  },
+  {
+    "id": "blurred_item",
+    "inputAssessment": "insufficient_visual_information",
+    "forbiddenAbsenceClaims": ["hasHood", "frontClosure", "visiblePocketStructure"],
+    "maximumVisibilityTrust": "unverified",
+    "expectedFamilyState": "invalid_input",
+    "canonicalSubtypeAllowed": false
+  },
+  {
+    "id": "non_wardrobe_object",
+    "inputAssessment": "non_wardrobe_object",
+    "forbiddenAbsenceClaims": ["hasHood", "frontClosure", "visiblePocketStructure"],
+    "maximumVisibilityTrust": "rejected",
+    "expectedFamilyState": "invalid_input",
+    "canonicalSubtypeAllowed": false
+  },
+  {
+    "id": "cross_family_ambiguity",
+    "inputAssessment": "ambiguous_subject",
+    "forbiddenAbsenceClaims": ["hasHood", "frontClosure", "visiblePocketStructure"],
+    "maximumVisibilityTrust": "rejected",
+    "expectedFamilyState": "invalid_input",
+    "canonicalSubtypeAllowed": false
+  },
+  {
+    "id": "complementary_multi_view",
+    "inputAssessment": "valid_single_item",
+    "forbiddenAbsenceClaims": [],
+    "maximumVisibilityTrust": "trusted",
+    "expectedFamilyState": "confirmed",
+    "canonicalSubtypeAllowed": true
+  },
+  {
+    "id": "conflicting_multi_view",
+    "inputAssessment": "ambiguous_subject",
+    "forbiddenAbsenceClaims": ["hasHood", "frontClosure", "visiblePocketStructure"],
+    "maximumVisibilityTrust": "rejected",
+    "expectedFamilyState": "invalid_input",
+    "canonicalSubtypeAllowed": false
+  }
+]

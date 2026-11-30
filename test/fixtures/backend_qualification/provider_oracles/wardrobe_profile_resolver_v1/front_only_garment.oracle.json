@@ -1,0 +1,1054 @@
+{
+  "callSitePreparationSha256": "33b69339c9f899cc06b0ae98942927d512b7a383bffe3a9d0290a8654a1b3cf8",
+  "exporterImplementationSha256": "05af3d4b2fe6f8c3ddff66d5a3b33d05c5b2fed041e23a7513f4bb1d12343a6d",
+  "exporterVersion": 1,
+  "familyIntegration": {
+    "familyConsumedByResolver": false,
+    "familyOnResolvedProfile": false,
+    "familyReportPresent": true,
+    "familyState": "confirmed"
+  },
+  "inputContract": "wardrobe_profile_resolver_input/v1",
+  "invocations": [
+    {
+      "conflictFieldCount": 0,
+      "invocationId": "front_only_garment::wardrobe-profile-resolver",
+      "knownFieldCount": 14,
+      "resolverInput": {
+        "evidence": [
+          {
+            "active": true,
+            "confidence": 0.85,
+            "createdAt": "2000-01-01T00:00:00.000Z",
+            "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Afront_only_garment%3Aview_1:fixture%3A%2F%2Ffront_only_garment%2Fview_1:visual.coverage",
+            "method": "vision_observation",
+            "modelVersion": "gpt-4o-mini",
+            "nature": "observed",
+            "property": "visual.coverage",
+            "source": "visual_observation",
+            "sourceReference": "fixture://front_only_garment/view_1",
+            "value": "partial",
+            "verified": false
+          },
+          {
+            "active": true,
+            "confidence": 1.0,
+            "createdAt": "2000-01-01T00:00:00.000Z",
+            "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Afront_only_garment%3Aview_1:fixture%3A%2F%2Ffront_only_garment%2Fview_1:visual.observations.footwearConstruction",
+            "method": "vision_observation",
+            "modelVersion": "gpt-4o-mini",
+            "nature": "observed",
+            "property": "visual.observations.footwearConstruction",
+            "source": "visual_observation",
+            "sourceReference": "fixture://front_only_garment/view_1",
+            "value": null,
+            "valueState": "not_applicable",
+            "verified": false
+          },
+          {
+            "active": true,
+            "confidence": 1.0,
+            "createdAt": "2000-01-01T00:00:00.000Z",
+            "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Afront_only_garment%3Aview_1:fixture%3A%2F%2Ffront_only_garment%2Fview_1:visual.observations.footwearFastening",
+            "method": "vision_observation",
+            "modelVersion": "gpt-4o-mini",
+            "nature": "observed",
+            "property": "visual.observations.footwearFastening",
+            "source": "visual_observation",
+            "sourceReference": "fixture://front_only_garment/view_1",
+            "value": null,
+            "valueState": "not_applicable",
+            "verified": false
+          },
+          {
+            "active": true,
+            "confidence": 1.0,
+            "createdAt": "2000-01-01T00:00:00.000Z",
+            "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Afront_only_garment%3Aview_1:fixture%3A%2F%2Ffront_only_garment%2Fview_1:visual.observations.footwearUpperHeight",
+            "method": "vision_observation",
+            "modelVersion": "gpt-4o-mini",
+            "nature": "observed",
+            "property": "visual.observations.footwearUpperHeight",
+            "source": "visual_observation",
+            "sourceReference": "fixture://front_only_garment/view_1",
+            "value": null,
+            "valueState": "not_applicable",
+            "verified": false
+          },
+          {
+            "active": true,
+            "confidence": 0.8,
+            "createdAt": "2000-01-01T00:00:00.000Z",
+            "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Afront_only_garment%3Aview_1:fixture%3A%2F%2Ffront_only_garment%2Fview_1:visual.observations.formalCues",
+            "method": "vision_observation",
+            "modelVersion": "gpt-4o-mini",
+            "nature": "observed",
+            "property": "visual.observations.formalCues",
+            "source": "visual_observation",
+            "sourceReference": "fixture://front_only_garment/view_1",
+            "value": "low",
+            "verified": false
+          },
+          {
+            "active": true,
+            "confidence": 1.0,
+            "createdAt": "2000-01-01T00:00:00.000Z",
+            "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Afront_only_garment%3Aview_1:fixture%3A%2F%2Ffront_only_garment%2Fview_1:visual.observations.frontClosure",
+            "method": "vision_observation",
+            "modelVersion": "gpt-4o-mini",
+            "nature": "observed",
+            "property": "visual.observations.frontClosure",
+            "source": "visual_observation",
+            "sourceReference": "fixture://front_only_garment/view_1",
+            "value": null,
+            "valueState": "not_applicable",
+            "verified": false
+          },
+          {
+            "active": true,
+            "confidence": 0,
+            "createdAt": "2000-01-01T00:00:00.000Z",
+            "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Afront_only_garment%3Aview_1:fixture%3A%2F%2Ffront_only_garment%2Fview_1:visual.observations.hasHood",
+            "method": "vision_observation",
+            "modelVersion": "gpt-4o-mini",
+            "nature": "observed",
+            "property": "visual.observations.hasHood",
+            "source": "visual_observation",
+            "sourceReference": "fixture://front_only_garment/view_1",
+            "value": null,
+            "valueState": "not_visible",
+            "verified": false
+          },
+          {
+            "active": true,
+            "confidence": 0.8,
+            "createdAt": "2000-01-01T00:00:00.000Z",
+            "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Afront_only_garment%3Aview_1:fixture%3A%2F%2Ffront_only_garment%2Fview_1:visual.observations.necklineShape",
+            "method": "vision_observation",
+            "modelVersion": "gpt-4o-mini",
+            "nature": "observed",
+            "property": "visual.observations.necklineShape",
+            "source": "visual_observation",
+            "sourceReference": "fixture://front_only_garment/view_1",
+            "value": "scoop",
+            "verified": false
+          },
+          {
+            "active": true,
+            "confidence": 1.0,
+            "createdAt": "2000-01-01T00:00:00.000Z",
+            "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Afront_only_garment%3Aview_1:fixture%3A%2F%2Ffront_only_garment%2Fview_1:visual.observations.soleProfile",
+            "method": "vision_observation",
+            "modelVersion": "gpt-4o-mini",
+            "nature": "observed",
+            "property": "visual.observations.soleProfile",
+            "source": "visual_observation",
+            "sourceReference": "fixture://front_only_garment/view_1",
+            "value": null,
+            "valueState": "not_applicable",
+            "verified": false
+          },
+          {
+            "active": true,
+            "confidence": 0.8,
+            "createdAt": "2000-01-01T00:00:00.000Z",
+            "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Afront_only_garment%3Aview_1:fixture%3A%2F%2Ffront_only_garment%2Fview_1:visual.observations.sportyCues",
+            "method": "vision_observation",
+            "modelVersion": "gpt-4o-mini",
+            "nature": "observed",
+            "property": "visual.observations.sportyCues",
+            "source": "visual_observation",
+            "sourceReference": "fixture://front_only_garment/view_1",
+            "value": "low",
+            "verified": false
+          },
+          {
+            "active": true,
+            "confidence": 0.85,
+            "createdAt": "2000-01-01T00:00:00.000Z",
+            "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Afront_only_garment%3Aview_1:fixture%3A%2F%2Ffront_only_garment%2Fview_1:visual.observations.surfaceAppearance",
+            "method": "vision_observation",
+            "modelVersion": "gpt-4o-mini",
+            "nature": "observed",
+            "property": "visual.observations.surfaceAppearance",
+            "source": "visual_observation",
+            "sourceReference": "fixture://front_only_garment/view_1",
+            "value": "smooth",
+            "verified": false
+          },
+          {
+            "active": true,
+            "confidence": 0.8,
+            "createdAt": "2000-01-01T00:00:00.000Z",
+            "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Afront_only_garment%3Aview_1:fixture%3A%2F%2Ffront_only_garment%2Fview_1:visual.observations.visibleBulk",
+            "method": "vision_observation",
+            "modelVersion": "gpt-4o-mini",
+            "nature": "observed",
+            "property": "visual.observations.visibleBulk",
+            "source": "visual_observation",
+            "sourceReference": "fixture://front_only_garment/view_1",
+            "value": "low",
+            "verified": false
+          },
+          {
+            "active": true,
+            "confidence": 0,
+            "createdAt": "2000-01-01T00:00:00.000Z",
+            "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Afront_only_garment%3Aview_1:fixture%3A%2F%2Ffront_only_garment%2Fview_1:visual.observations.visiblePocketStructure",
+            "method": "vision_observation",
+            "modelVersion": "gpt-4o-mini",
+            "nature": "observed",
+            "property": "visual.observations.visiblePocketStructure",
+            "source": "visual_observation",
+            "sourceReference": "fixture://front_only_garment/view_1",
+            "value": null,
+            "valueState": "unknown",
+            "verified": false
+          },
+          {
+            "active": true,
+            "confidence": 0,
+            "createdAt": "2000-01-01T00:00:00.000Z",
+            "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Afront_only_garment%3Aview_1:fixture%3A%2F%2Ffront_only_garment%2Fview_1:visual.observations.visibleStretchCue",
+            "method": "vision_observation",
+            "modelVersion": "gpt-4o-mini",
+            "nature": "observed",
+            "property": "visual.observations.visibleStretchCue",
+            "source": "visual_observation",
+            "sourceReference": "fixture://front_only_garment/view_1",
+            "value": null,
+            "valueState": "unknown",
+            "verified": false
+          },
+          {
+            "active": true,
+            "confidence": 1.0,
+            "createdAt": "2000-01-01T00:00:00.000Z",
+            "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Afront_only_garment%3Aview_1:fixture%3A%2F%2Ffront_only_garment%2Fview_1:visual.observations.visibleTread",
+            "method": "vision_observation",
+            "modelVersion": "gpt-4o-mini",
+            "nature": "observed",
+            "property": "visual.observations.visibleTread",
+            "source": "visual_observation",
+            "sourceReference": "fixture://front_only_garment/view_1",
+            "value": null,
+            "valueState": "not_applicable",
+            "verified": false
+          },
+          {
+            "active": false,
+            "confidence": 0.49,
+            "createdAt": "2000-01-01T00:00:00.000Z",
+            "id": "vision-identity:fixture:current_pipeline_capture_v1:front_only_garment:view_1:tank_top:qualified",
+            "method": "vision_v2_identity_candidate:consistency_compatible:support_0:deactivated:semantic_insufficient_evidence:defining_0:safe_identity_v1",
+            "modelVersion": "gpt-4o-mini",
+            "nature": "inferred",
+            "property": "identity.canonicalType",
+            "source": "ai_inference",
+            "sourceReference": "vision-identity:fixture:current_pipeline_capture_v1:front_only_garment:view_1:tank_top",
+            "value": "tank_top",
+            "verified": false
+          },
+          {
+            "active": true,
+            "confidence": 1.0,
+            "createdAt": "2000-01-01T00:00:00.000Z",
+            "id": "capability:fixture%3Acurrent_pipeline_capture_v1%3Afront_only_garment%3Aview_1:capabilities.traction",
+            "method": "capability_inference:traction.explicit_non_footwear",
+            "modelVersion": "capability-inference-v1",
+            "nature": "inferred",
+            "property": "capabilities.traction",
+            "source": "ai_inference",
+            "sourceReference": "fixture://front_only_garment/view_1",
+            "value": null,
+            "valueState": "not_applicable",
+            "verified": false
+          },
+          {
+            "active": true,
+            "confidence": 1.0,
+            "createdAt": "2000-01-01T00:00:00.000Z",
+            "id": "capability:fixture%3Acurrent_pipeline_capture_v1%3Afront_only_garment%3Aview_1:capabilities.walkingComfort",
+            "method": "capability_inference:walking_comfort.explicit_non_footwear",
+            "modelVersion": "capability-inference-v1",
+            "nature": "inferred",
+            "property": "capabilities.walkingComfort",
+            "source": "ai_inference",
+            "sourceReference": "fixture://front_only_garment/view_1",
+            "value": null,
+            "valueState": "not_applicable",
+            "verified": false
+          }
+        ],
+        "itemId": "front_only_garment"
+      },
+      "resolverInputSha256": "c0266c6b72f0c3a5a8586afdd4c2b29207964674cf1e95af0e2c81680d0a53ce",
+      "resolverOutput": {
+        "capabilities": {
+          "breathability": {
+            "confidence": 0,
+            "isKnown": false,
+            "resolutionReason": "insufficient_evidence",
+            "state": "unknown",
+            "userCorrected": false,
+            "value": null
+          },
+          "formality": {
+            "confidence": 0,
+            "isKnown": false,
+            "resolutionReason": "insufficient_evidence",
+            "state": "unknown",
+            "userCorrected": false,
+            "value": null
+          },
+          "layerRole": {
+            "confidence": 0,
+            "isKnown": false,
+            "resolutionReason": "insufficient_evidence",
+            "state": "unknown",
+            "userCorrected": false,
+            "value": null
+          },
+          "mobility": {
+            "confidence": 0,
+            "isKnown": false,
+            "resolutionReason": "insufficient_evidence",
+            "state": "unknown",
+            "userCorrected": false,
+            "value": null
+          },
+          "outdoorSuitability": {
+            "confidence": 0,
+            "isKnown": false,
+            "resolutionReason": "insufficient_evidence",
+            "state": "unknown",
+            "userCorrected": false,
+            "value": null
+          },
+          "rainProtection": {
+            "confidence": 0,
+            "isKnown": false,
+            "resolutionReason": "insufficient_evidence",
+            "state": "unknown",
+            "userCorrected": false,
+            "value": null
+          },
+          "rainSuitability": {
+            "confidence": 0,
+            "isKnown": false,
+            "resolutionReason": "insufficient_evidence",
+            "state": "unknown",
+            "userCorrected": false,
+            "value": null
+          },
+          "supportedLayerRoles": {
+            "confidence": 0,
+            "isKnown": false,
+            "resolutionReason": "insufficient_evidence",
+            "state": "unknown",
+            "userCorrected": false,
+            "value": null
+          },
+          "traction": {
+            "confidence": 1.0,
+            "isKnown": false,
+            "nature": "inferred",
+            "resolutionReason": "selected_ai_inference",
+            "state": "not_applicable",
+            "userCorrected": false,
+            "value": null,
+            "winningEvidenceIds": [
+              "capability:fixture%3Acurrent_pipeline_capture_v1%3Afront_only_garment%3Aview_1:capabilities.traction"
+            ],
+            "winningSource": "ai_inference"
+          },
+          "walkingComfort": {
+            "confidence": 1.0,
+            "isKnown": false,
+            "nature": "inferred",
+            "resolutionReason": "selected_ai_inference",
+            "state": "not_applicable",
+            "userCorrected": false,
+            "value": null,
+            "winningEvidenceIds": [
+              "capability:fixture%3Acurrent_pipeline_capture_v1%3Afront_only_garment%3Aview_1:capabilities.walkingComfort"
+            ],
+            "winningSource": "ai_inference"
+          },
+          "warmth": {
+            "confidence": 0,
+            "isKnown": false,
+            "resolutionReason": "insufficient_evidence",
+            "state": "unknown",
+            "userCorrected": false,
+            "value": null
+          },
+          "windProtection": {
+            "confidence": 0,
+            "isKnown": false,
+            "resolutionReason": "insufficient_evidence",
+            "state": "unknown",
+            "userCorrected": false,
+            "value": null
+          }
+        },
+        "evidence": [
+          {
+            "active": true,
+            "confidence": 1.0,
+            "createdAt": "2000-01-01T00:00:00.000Z",
+            "id": "capability:fixture%3Acurrent_pipeline_capture_v1%3Afront_only_garment%3Aview_1:capabilities.traction",
+            "method": "capability_inference:traction.explicit_non_footwear",
+            "modelVersion": "capability-inference-v1",
+            "nature": "inferred",
+            "property": "capabilities.traction",
+            "source": "ai_inference",
+            "sourceReference": "fixture://front_only_garment/view_1",
+            "value": null,
+            "valueState": "not_applicable",
+            "verified": false
+          },
+          {
+            "active": true,
+            "confidence": 1.0,
+            "createdAt": "2000-01-01T00:00:00.000Z",
+            "id": "capability:fixture%3Acurrent_pipeline_capture_v1%3Afront_only_garment%3Aview_1:capabilities.walkingComfort",
+            "method": "capability_inference:walking_comfort.explicit_non_footwear",
+            "modelVersion": "capability-inference-v1",
+            "nature": "inferred",
+            "property": "capabilities.walkingComfort",
+            "source": "ai_inference",
+            "sourceReference": "fixture://front_only_garment/view_1",
+            "value": null,
+            "valueState": "not_applicable",
+            "verified": false
+          },
+          {
+            "active": true,
+            "confidence": 0.85,
+            "createdAt": "2000-01-01T00:00:00.000Z",
+            "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Afront_only_garment%3Aview_1:fixture%3A%2F%2Ffront_only_garment%2Fview_1:visual.coverage",
+            "method": "vision_observation",
+            "modelVersion": "gpt-4o-mini",
+            "nature": "observed",
+            "property": "visual.coverage",
+            "source": "visual_observation",
+            "sourceReference": "fixture://front_only_garment/view_1",
+            "value": "partial",
+            "verified": false
+          },
+          {
+            "active": true,
+            "confidence": 1.0,
+            "createdAt": "2000-01-01T00:00:00.000Z",
+            "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Afront_only_garment%3Aview_1:fixture%3A%2F%2Ffront_only_garment%2Fview_1:visual.observations.footwearConstruction",
+            "method": "vision_observation",
+            "modelVersion": "gpt-4o-mini",
+            "nature": "observed",
+            "property": "visual.observations.footwearConstruction",
+            "source": "visual_observation",
+            "sourceReference": "fixture://front_only_garment/view_1",
+            "value": null,
+            "valueState": "not_applicable",
+            "verified": false
+          },
+          {
+            "active": true,
+            "confidence": 1.0,
+            "createdAt": "2000-01-01T00:00:00.000Z",
+            "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Afront_only_garment%3Aview_1:fixture%3A%2F%2Ffront_only_garment%2Fview_1:visual.observations.footwearFastening",
+            "method": "vision_observation",
+            "modelVersion": "gpt-4o-mini",
+            "nature": "observed",
+            "property": "visual.observations.footwearFastening",
+            "source": "visual_observation",
+            "sourceReference": "fixture://front_only_garment/view_1",
+            "value": null,
+            "valueState": "not_applicable",
+            "verified": false
+          },
+          {
+            "active": true,
+            "confidence": 1.0,
+            "createdAt": "2000-01-01T00:00:00.000Z",
+            "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Afront_only_garment%3Aview_1:fixture%3A%2F%2Ffront_only_garment%2Fview_1:visual.observations.footwearUpperHeight",
+            "method": "vision_observation",
+            "modelVersion": "gpt-4o-mini",
+            "nature": "observed",
+            "property": "visual.observations.footwearUpperHeight",
+            "source": "visual_observation",
+            "sourceReference": "fixture://front_only_garment/view_1",
+            "value": null,
+            "valueState": "not_applicable",
+            "verified": false
+          },
+          {
+            "active": true,
+            "confidence": 0.8,
+            "createdAt": "2000-01-01T00:00:00.000Z",
+            "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Afront_only_garment%3Aview_1:fixture%3A%2F%2Ffront_only_garment%2Fview_1:visual.observations.formalCues",
+            "method": "vision_observation",
+            "modelVersion": "gpt-4o-mini",
+            "nature": "observed",
+            "property": "visual.observations.formalCues",
+            "source": "visual_observation",
+            "sourceReference": "fixture://front_only_garment/view_1",
+            "value": "low",
+            "verified": false
+          },
+          {
+            "active": true,
+            "confidence": 1.0,
+            "createdAt": "2000-01-01T00:00:00.000Z",
+            "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Afront_only_garment%3Aview_1:fixture%3A%2F%2Ffront_only_garment%2Fview_1:visual.observations.frontClosure",
+            "method": "vision_observation",
+            "modelVersion": "gpt-4o-mini",
+            "nature": "observed",
+            "property": "visual.observations.frontClosure",
+            "source": "visual_observation",
+            "sourceReference": "fixture://front_only_garment/view_1",
+            "value": null,
+            "valueState": "not_applicable",
+            "verified": false
+          },
+          {
+            "active": true,
+            "confidence": 0,
+            "createdAt": "2000-01-01T00:00:00.000Z",
+            "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Afront_only_garment%3Aview_1:fixture%3A%2F%2Ffront_only_garment%2Fview_1:visual.observations.hasHood",
+            "method": "vision_observation",
+            "modelVersion": "gpt-4o-mini",
+            "nature": "observed",
+            "property": "visual.observations.hasHood",
+            "source": "visual_observation",
+            "sourceReference": "fixture://front_only_garment/view_1",
+            "value": null,
+            "valueState": "not_visible",
+            "verified": false
+          },
+          {
+            "active": true,
+            "confidence": 0.8,
+            "createdAt": "2000-01-01T00:00:00.000Z",
+            "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Afront_only_garment%3Aview_1:fixture%3A%2F%2Ffront_only_garment%2Fview_1:visual.observations.necklineShape",
+            "method": "vision_observation",
+            "modelVersion": "gpt-4o-mini",
+            "nature": "observed",
+            "property": "visual.observations.necklineShape",
+            "source": "visual_observation",
+            "sourceReference": "fixture://front_only_garment/view_1",
+            "value": "scoop",
+            "verified": false
+          },
+          {
+            "active": true,
+            "confidence": 1.0,
+            "createdAt": "2000-01-01T00:00:00.000Z",
+            "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Afront_only_garment%3Aview_1:fixture%3A%2F%2Ffront_only_garment%2Fview_1:visual.observations.soleProfile",
+            "method": "vision_observation",
+            "modelVersion": "gpt-4o-mini",
+            "nature": "observed",
+            "property": "visual.observations.soleProfile",
+            "source": "visual_observation",
+            "sourceReference": "fixture://front_only_garment/view_1",
+            "value": null,
+            "valueState": "not_applicable",
+            "verified": false
+          },
+          {
+            "active": true,
+            "confidence": 0.8,
+            "createdAt": "2000-01-01T00:00:00.000Z",
+            "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Afront_only_garment%3Aview_1:fixture%3A%2F%2Ffront_only_garment%2Fview_1:visual.observations.sportyCues",
+            "method": "vision_observation",
+            "modelVersion": "gpt-4o-mini",
+            "nature": "observed",
+            "property": "visual.observations.sportyCues",
+            "source": "visual_observation",
+            "sourceReference": "fixture://front_only_garment/view_1",
+            "value": "low",
+            "verified": false
+          },
+          {
+            "active": true,
+            "confidence": 0.85,
+            "createdAt": "2000-01-01T00:00:00.000Z",
+            "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Afront_only_garment%3Aview_1:fixture%3A%2F%2Ffront_only_garment%2Fview_1:visual.observations.surfaceAppearance",
+            "method": "vision_observation",
+            "modelVersion": "gpt-4o-mini",
+            "nature": "observed",
+            "property": "visual.observations.surfaceAppearance",
+            "source": "visual_observation",
+            "sourceReference": "fixture://front_only_garment/view_1",
+            "value": "smooth",
+            "verified": false
+          },
+          {
+            "active": true,
+            "confidence": 0.8,
+            "createdAt": "2000-01-01T00:00:00.000Z",
+            "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Afront_only_garment%3Aview_1:fixture%3A%2F%2Ffront_only_garment%2Fview_1:visual.observations.visibleBulk",
+            "method": "vision_observation",
+            "modelVersion": "gpt-4o-mini",
+            "nature": "observed",
+            "property": "visual.observations.visibleBulk",
+            "source": "visual_observation",
+            "sourceReference": "fixture://front_only_garment/view_1",
+            "value": "low",
+            "verified": false
+          },
+          {
+            "active": true,
+            "confidence": 0,
+            "createdAt": "2000-01-01T00:00:00.000Z",
+            "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Afront_only_garment%3Aview_1:fixture%3A%2F%2Ffront_only_garment%2Fview_1:visual.observations.visiblePocketStructure",
+            "method": "vision_observation",
+            "modelVersion": "gpt-4o-mini",
+            "nature": "observed",
+            "property": "visual.observations.visiblePocketStructure",
+            "source": "visual_observation",
+            "sourceReference": "fixture://front_only_garment/view_1",
+            "value": null,
+            "valueState": "unknown",
+            "verified": false
+          },
+          {
+            "active": true,
+            "confidence": 0,
+            "createdAt": "2000-01-01T00:00:00.000Z",
+            "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Afront_only_garment%3Aview_1:fixture%3A%2F%2Ffront_only_garment%2Fview_1:visual.observations.visibleStretchCue",
+            "method": "vision_observation",
+            "modelVersion": "gpt-4o-mini",
+            "nature": "observed",
+            "property": "visual.observations.visibleStretchCue",
+            "source": "visual_observation",
+            "sourceReference": "fixture://front_only_garment/view_1",
+            "value": null,
+            "valueState": "unknown",
+            "verified": false
+          },
+          {
+            "active": true,
+            "confidence": 1.0,
+            "createdAt": "2000-01-01T00:00:00.000Z",
+            "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Afront_only_garment%3Aview_1:fixture%3A%2F%2Ffront_only_garment%2Fview_1:visual.observations.visibleTread",
+            "method": "vision_observation",
+            "modelVersion": "gpt-4o-mini",
+            "nature": "observed",
+            "property": "visual.observations.visibleTread",
+            "source": "visual_observation",
+            "sourceReference": "fixture://front_only_garment/view_1",
+            "value": null,
+            "valueState": "not_applicable",
+            "verified": false
+          }
+        ],
+        "identity": {
+          "brand": {
+            "confidence": 0,
+            "isKnown": false,
+            "resolutionReason": "insufficient_evidence",
+            "state": "unknown",
+            "userCorrected": false,
+            "value": null
+          },
+          "canonicalType": {
+            "confidence": 0,
+            "isKnown": false,
+            "resolutionReason": "insufficient_evidence",
+            "state": "unknown",
+            "userCorrected": false,
+            "value": null
+          },
+          "category": {
+            "confidence": 0,
+            "isKnown": false,
+            "resolutionReason": "insufficient_evidence",
+            "state": "unknown",
+            "userCorrected": false,
+            "value": null
+          },
+          "displayName": {
+            "confidence": 0,
+            "isKnown": false,
+            "resolutionReason": "insufficient_evidence",
+            "state": "unknown",
+            "userCorrected": false,
+            "value": null
+          },
+          "mainCategory": {
+            "confidence": 0,
+            "isKnown": false,
+            "resolutionReason": "insufficient_evidence",
+            "state": "unknown",
+            "userCorrected": false,
+            "value": null
+          },
+          "primaryType": {
+            "confidence": 0,
+            "isKnown": false,
+            "resolutionReason": "insufficient_evidence",
+            "state": "unknown",
+            "userCorrected": false,
+            "value": null
+          },
+          "secondaryType": {
+            "confidence": 0,
+            "isKnown": false,
+            "resolutionReason": "insufficient_evidence",
+            "state": "unknown",
+            "userCorrected": false,
+            "value": null
+          },
+          "subcategory": {
+            "confidence": 0,
+            "isKnown": false,
+            "resolutionReason": "insufficient_evidence",
+            "state": "unknown",
+            "userCorrected": false,
+            "value": null
+          }
+        },
+        "itemId": "front_only_garment",
+        "metadata": {
+          "resolverVersion": 1,
+          "revision": 0,
+          "schemaVersion": 1,
+          "taxonomyVersion": 1
+        },
+        "suitability": {
+          "activities": {
+            "confidence": 0,
+            "isKnown": false,
+            "resolutionReason": "insufficient_evidence",
+            "state": "unknown",
+            "userCorrected": false,
+            "value": null
+          },
+          "occasions": {
+            "confidence": 0,
+            "isKnown": false,
+            "resolutionReason": "insufficient_evidence",
+            "state": "unknown",
+            "userCorrected": false,
+            "value": null
+          },
+          "seasons": {
+            "confidence": 0,
+            "isKnown": false,
+            "resolutionReason": "insufficient_evidence",
+            "state": "unknown",
+            "userCorrected": false,
+            "value": null
+          },
+          "terrain": {
+            "confidence": 0,
+            "isKnown": false,
+            "resolutionReason": "insufficient_evidence",
+            "state": "unknown",
+            "userCorrected": false,
+            "value": null
+          }
+        },
+        "visual": {
+          "baseColors": {
+            "confidence": 0,
+            "isKnown": false,
+            "resolutionReason": "insufficient_evidence",
+            "state": "unknown",
+            "userCorrected": false,
+            "value": null
+          },
+          "colors": {
+            "confidence": 0,
+            "isKnown": false,
+            "resolutionReason": "insufficient_evidence",
+            "state": "unknown",
+            "userCorrected": false,
+            "value": null
+          },
+          "coverage": {
+            "confidence": 0.85,
+            "isKnown": true,
+            "nature": "observed",
+            "resolutionReason": "selected_visual_observation",
+            "state": "known",
+            "userCorrected": false,
+            "value": "partial",
+            "winningEvidenceIds": [
+              "observation:fixture%3Acurrent_pipeline_capture_v1%3Afront_only_garment%3Aview_1:fixture%3A%2F%2Ffront_only_garment%2Fview_1:visual.coverage"
+            ],
+            "winningSource": "visual_observation"
+          },
+          "fit": {
+            "confidence": 0,
+            "isKnown": false,
+            "resolutionReason": "insufficient_evidence",
+            "state": "unknown",
+            "userCorrected": false,
+            "value": null
+          },
+          "footwearConstruction": {
+            "confidence": 1.0,
+            "isKnown": false,
+            "nature": "observed",
+            "resolutionReason": "selected_visual_observation",
+            "state": "not_applicable",
+            "userCorrected": false,
+            "value": null,
+            "winningEvidenceIds": [
+              "observation:fixture%3Acurrent_pipeline_capture_v1%3Afront_only_garment%3Aview_1:fixture%3A%2F%2Ffront_only_garment%2Fview_1:visual.observations.footwearConstruction"
+            ],
+            "winningSource": "visual_observation"
+          },
+          "footwearFastening": {
+            "confidence": 1.0,
+            "isKnown": false,
+            "nature": "observed",
+            "resolutionReason": "selected_visual_observation",
+            "state": "not_applicable",
+            "userCorrected": false,
+            "value": null,
+            "winningEvidenceIds": [
+              "observation:fixture%3Acurrent_pipeline_capture_v1%3Afront_only_garment%3Aview_1:fixture%3A%2F%2Ffront_only_garment%2Fview_1:visual.observations.footwearFastening"
+            ],
+            "winningSource": "visual_observation"
+          },
+          "footwearUpperHeight": {
+            "confidence": 1.0,
+            "isKnown": false,
+            "nature": "observed",
+            "resolutionReason": "selected_visual_observation",
+            "state": "not_applicable",
+            "userCorrected": false,
+            "value": null,
+            "winningEvidenceIds": [
+              "observation:fixture%3Acurrent_pipeline_capture_v1%3Afront_only_garment%3Aview_1:fixture%3A%2F%2Ffront_only_garment%2Fview_1:visual.observations.footwearUpperHeight"
+            ],
+            "winningSource": "visual_observation"
+          },
+          "formalCues": {
+            "confidence": 0.8,
+            "isKnown": true,
+            "nature": "observed",
+            "resolutionReason": "selected_visual_observation",
+            "state": "known",
+            "userCorrected": false,
+            "value": "low",
+            "winningEvidenceIds": [
+              "observation:fixture%3Acurrent_pipeline_capture_v1%3Afront_only_garment%3Aview_1:fixture%3A%2F%2Ffront_only_garment%2Fview_1:visual.observations.formalCues"
+            ],
+            "winningSource": "visual_observation"
+          },
+          "frontClosure": {
+            "confidence": 1.0,
+            "isKnown": false,
+            "nature": "observed",
+            "resolutionReason": "selected_visual_observation",
+            "state": "not_applicable",
+            "userCorrected": false,
+            "value": null,
+            "winningEvidenceIds": [
+              "observation:fixture%3Acurrent_pipeline_capture_v1%3Afront_only_garment%3Aview_1:fixture%3A%2F%2Ffront_only_garment%2Fview_1:visual.observations.frontClosure"
+            ],
+            "winningSource": "visual_observation"
+          },
+          "hasHood": {
+            "confidence": 0,
+            "isKnown": false,
+            "resolutionReason": "insufficient_evidence",
+            "state": "unknown",
+            "userCorrected": false,
+            "value": null
+          },
+          "logoProminence": {
+            "confidence": 0,
+            "isKnown": false,
+            "resolutionReason": "insufficient_evidence",
+            "state": "unknown",
+            "userCorrected": false,
+            "value": null
+          },
+          "materialFeel": {
+            "confidence": 0,
+            "isKnown": false,
+            "resolutionReason": "insufficient_evidence",
+            "state": "unknown",
+            "userCorrected": false,
+            "value": null
+          },
+          "necklineShape": {
+            "confidence": 0.8,
+            "isKnown": true,
+            "nature": "observed",
+            "resolutionReason": "selected_visual_observation",
+            "state": "known",
+            "userCorrected": false,
+            "value": "scoop",
+            "winningEvidenceIds": [
+              "observation:fixture%3Acurrent_pipeline_capture_v1%3Afront_only_garment%3Aview_1:fixture%3A%2F%2Ffront_only_garment%2Fview_1:visual.observations.necklineShape"
+            ],
+            "winningSource": "visual_observation"
+          },
+          "patterns": {
+            "confidence": 0,
+            "isKnown": false,
+            "resolutionReason": "insufficient_evidence",
+            "state": "unknown",
+            "userCorrected": false,
+            "value": null
+          },
+          "soleProfile": {
+            "confidence": 1.0,
+            "isKnown": false,
+            "nature": "observed",
+            "resolutionReason": "selected_visual_observation",
+            "state": "not_applicable",
+            "userCorrected": false,
+            "value": null,
+            "winningEvidenceIds": [
+              "observation:fixture%3Acurrent_pipeline_capture_v1%3Afront_only_garment%3Aview_1:fixture%3A%2F%2Ffront_only_garment%2Fview_1:visual.observations.soleProfile"
+            ],
+            "winningSource": "visual_observation"
+          },
+          "sportyCues": {
+            "confidence": 0.8,
+            "isKnown": true,
+            "nature": "observed",
+            "resolutionReason": "selected_visual_observation",
+            "state": "known",
+            "userCorrected": false,
+            "value": "low",
+            "winningEvidenceIds": [
+              "observation:fixture%3Acurrent_pipeline_capture_v1%3Afront_only_garment%3Aview_1:fixture%3A%2F%2Ffront_only_garment%2Fview_1:visual.observations.sportyCues"
+            ],
+            "winningSource": "visual_observation"
+          },
+          "styles": {
+            "confidence": 0,
+            "isKnown": false,
+            "resolutionReason": "insufficient_evidence",
+            "state": "unknown",
+            "userCorrected": false,
+            "value": null
+          },
+          "surfaceAppearance": {
+            "confidence": 0.85,
+            "isKnown": true,
+            "nature": "observed",
+            "resolutionReason": "selected_visual_observation",
+            "state": "known",
+            "userCorrected": false,
+            "value": "smooth",
+            "winningEvidenceIds": [
+              "observation:fixture%3Acurrent_pipeline_capture_v1%3Afront_only_garment%3Aview_1:fixture%3A%2F%2Ffront_only_garment%2Fview_1:visual.observations.surfaceAppearance"
+            ],
+            "winningSource": "visual_observation"
+          },
+          "vibe": {
+            "confidence": 0,
+            "isKnown": false,
+            "resolutionReason": "insufficient_evidence",
+            "state": "unknown",
+            "userCorrected": false,
+            "value": null
+          },
+          "visibleBulk": {
+            "confidence": 0.8,
+            "isKnown": true,
+            "nature": "observed",
+            "resolutionReason": "selected_visual_observation",
+            "state": "known",
+            "userCorrected": false,
+            "value": "low",
+            "winningEvidenceIds": [
+              "observation:fixture%3Acurrent_pipeline_capture_v1%3Afront_only_garment%3Aview_1:fixture%3A%2F%2Ffront_only_garment%2Fview_1:visual.observations.visibleBulk"
+            ],
+            "winningSource": "visual_observation"
+          },
+          "visiblePocketStructure": {
+            "confidence": 0,
+            "isKnown": false,
+            "resolutionReason": "insufficient_evidence",
+            "state": "unknown",
+            "userCorrected": false,
+            "value": null
+          },
+          "visibleStretchCue": {
+            "confidence": 0,
+            "isKnown": false,
+            "resolutionReason": "insufficient_evidence",
+            "state": "unknown",
+            "userCorrected": false,
+            "value": null
+          },
+          "visibleTread": {
+            "confidence": 1.0,
+            "isKnown": false,
+            "nature": "observed",
+            "resolutionReason": "selected_visual_observation",
+            "state": "not_applicable",
+            "userCorrected": false,
+            "value": null,
+            "winningEvidenceIds": [
+              "observation:fixture%3Acurrent_pipeline_capture_v1%3Afront_only_garment%3Aview_1:fixture%3A%2F%2Ffront_only_garment%2Fview_1:visual.observations.visibleTread"
+            ],
+            "winningSource": "visual_observation"
+          },
+          "visualDescription": {
+            "confidence": 0,
+            "isKnown": false,
+            "resolutionReason": "insufficient_evidence",
+            "state": "unknown",
+            "userCorrected": false,
+            "value": null
+          },
+          "visualIdentity": {
+            "confidence": 0,
+            "isKnown": false,
+            "resolutionReason": "insufficient_evidence",
+            "state": "unknown",
+            "userCorrected": false,
+            "value": null
+          }
+        }
+      },
+      "resolverOutputSha256": "c6078eeb5e11f18440b083aa2958101ae3bebb5b7e0993290af65635be18256a",
+      "viewCount": 1
+    }
+  ],
+  "knowledgeBaseArtifactContentSha256": "82a0c90efd764dd27a91bb4c472e67749c95f5204323982fdfde64b9e3627fde",
+  "knowledgeBaseArtifactFileSha256": "82a0c90efd764dd27a91bb4c472e67749c95f5204323982fdfde64b9e3627fde",
+  "knowledgeBaseArtifactPath": "backend_qualification/artifacts/clothing_knowledge_base_prior_v1.json",
+  "knowledgeBaseArtifactSchemaVersion": 1,
+  "oracleVersion": 1,
+  "orderingPolicy": {
+    "inputEvidence": "orchestrator_all_evidence_concat_order",
+    "invocation": "single_scenario_invocation",
+    "mapKeys": "canonical_json_lexicographic",
+    "sanitizedEvidence": "resolver_id_sort",
+    "scenario": "vision_v2_adversarial_scenarios_manifest_order"
+  },
+  "outputContract": "ResolvedWardrobeItemProfile/v1",
+  "providerId": "WardrobeProfileResolver",
+  "providerImplementationSha256": "9ebba05b36dec692587071bab1dd4b78a4252827ba05bf43d2715048482f5661",
+  "providerVersion": "wardrobe-profile-resolver-v1",
+  "scenarioId": "front_only_garment",
+  "serializerSha256": "81b333c3678cb67581569c4c149364fad1d89a821278320fd4730d9ef790c1d8",
+  "sourceDartReferenceGoldenSha256": "60a4737301811294bfecc12f753affd00b00c9e303b841c90df7348109c64556",
+  "sourceParserFixture": "test/fixtures/backend_qualification/parser/front_only_garment.parser.json",
+  "sourceParserFixtureSha256": "365c0acec4215e42c8252c7d6bcd644dc666198efd373f23a6d904cb44949ac8",
+  "sourceQualificationInputSha256": "a120625c9aa090ccd681d2544ee24b256779e76f5f93f3fdff0b4bc704d649f7",
+  "upstreamBindings": {
+    "capabilityInference": "capability-inference-v1",
+    "familyIdentity": "vision-family-identity-resolver-v1",
+    "identityQualification": "vision-identity-qualification-v1",
+    "knowledgeBaseArtifact": "clothing-kb-prior-artifact-v1",
+    "knowledgeBaseLoader": "clothing-kb-prior-loader-v1",
+    "knowledgeBasePrior": "wardrobe-kb-prior-provider-v1",
+    "observationEvidence": "qualification-v1",
+    "prepareFamily": "vision-family-identity-input-v1",
+    "prepareIdentity": "vision-identity-qualification-input-v1",
+    "prepareKnowledgeBasePrior": "knowledge-base-prior-input-v1"
+  }
+}

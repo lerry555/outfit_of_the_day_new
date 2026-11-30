@@ -1,0 +1,73 @@
+{
+  "invocations": [
+    {
+      "assetSha256": "d8e93887823842dea2abe3c25c77190dc691b11713487a8c5adb7c0703d41dfb",
+      "providerInput": {
+        "attestations": {
+          "cropIndicators": [],
+          "localDetailOnly": false,
+          "primarySilhouetteContinuous": true,
+          "subjectOrientation": "front",
+          "visibleBoundaries": [
+            "bottom",
+            "left",
+            "right",
+            "top"
+          ],
+          "visibleItemExtent": "broad"
+        },
+        "inputAssessment": "valid_single_item",
+        "quality": {
+          "backgroundInterference": "low",
+          "clarity": "high",
+          "itemFullyVisible": false,
+          "occlusion": "none"
+        },
+        "subject": {
+          "cardinalityState": "single_item_supported",
+          "framingClass": "mostly_visible",
+          "primarySubjectPresent": true,
+          "reasonCodes": [],
+          "sameItemConsistency": "same_item_supported",
+          "subjectCountEstimate": 1,
+          "subjectDomain": "footwear"
+        }
+      },
+      "providerInputSha256": "d224184677adf969b17876989527614527fc125beb92f85698a33d9960f2a3e6",
+      "providerOutput": {
+        "framingContradictions": [
+          "item_not_fully_visible"
+        ],
+        "framingEvidence": {
+          "cropIndicators": [],
+          "localDetailOnly": false,
+          "primarySilhouetteContinuous": true,
+          "subjectOrientation": "front",
+          "visibleBoundaries": [
+            "bottom",
+            "left",
+            "right",
+            "top"
+          ],
+          "visibleItemExtent": "broad"
+        },
+        "framingTrustState": "attested",
+        "modelDeclaredFraming": "mostly_visible",
+        "reasonCodes": [
+          "broad_silhouette_attested"
+        ],
+        "systemAttestedFraming": "mostly_visible"
+      },
+      "providerOutputSha256": "83f4a207bb06510fc53c42fcaf870b227b51a279e46ba795b37307db591bae70",
+      "viewId": "view_1",
+      "viewIndex": 0
+    }
+  ],
+  "oracleContractVersion": 1,
+  "providerId": "VisionFramingAttestor",
+  "providerVersion": "framing-attestor-v1",
+  "scenarioId": "shoe_without_outsole",
+  "sourceDartReferenceGoldenSha256": "fe6efa56cde929ee3241c755488f4959009bad54f0ede54b2d40f6c19439a139",
+  "sourceParserFixtureSha256": "bc24208c7a9de4d356e50ef86b6f0478692d0f191f29d337a8271cd265c931ae",
+  "sourceQualificationInputSha256": "01c587842b5d6d1c17f9fe1b4fc23172cbd7894c078a585e10ada8b445ebb2b1"
+}

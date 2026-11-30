@@ -1,0 +1,331 @@
+{
+  "oracleContractVersion": 1,
+  "providerId": "CanonicalObservationConsistencyValidator",
+  "providerInput": {
+    "identityEvidence": [
+      {
+        "active": true,
+        "confidence": 0.8,
+        "createdAt": "2000-01-01T00:00:00.000Z",
+        "id": "vision-identity:fixture:current_pipeline_capture_v1:conflicting_multi_view:view_1:jumpsuit",
+        "method": "vision_v2_identity_candidate",
+        "modelVersion": "gpt-4o-mini",
+        "nature": "inferred",
+        "property": "identity.canonicalType",
+        "source": "ai_inference",
+        "sourceReference": "fixture://conflicting_multi_view/view_1",
+        "value": "jumpsuit",
+        "verified": false
+      },
+      {
+        "active": true,
+        "confidence": 0.8,
+        "createdAt": "2000-01-01T00:00:00.000Z",
+        "id": "vision-identity:fixture:current_pipeline_capture_v1:conflicting_multi_view:view_2:tank_top",
+        "method": "vision_v2_identity_candidate",
+        "modelVersion": "gpt-4o-mini",
+        "nature": "inferred",
+        "property": "identity.canonicalType",
+        "source": "ai_inference",
+        "sourceReference": "fixture://conflicting_multi_view/view_2",
+        "value": "tank_top",
+        "verified": false
+      }
+    ],
+    "observationEvidence": [
+      {
+        "active": true,
+        "confidence": 0,
+        "createdAt": "2000-01-01T00:00:00.000Z",
+        "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Aconflicting_multi_view%3Aview_1:fixture%3A%2F%2Fconflicting_multi_view%2Fview_1:visual.coverage",
+        "method": "vision_observation",
+        "modelVersion": "gpt-4o-mini",
+        "nature": "observed",
+        "property": "visual.coverage",
+        "source": "visual_observation",
+        "sourceReference": "fixture://conflicting_multi_view/view_1",
+        "value": null,
+        "valueState": "unknown",
+        "verified": false
+      },
+      {
+        "active": true,
+        "confidence": 1.0,
+        "createdAt": "2000-01-01T00:00:00.000Z",
+        "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Aconflicting_multi_view%3Aview_1:fixture%3A%2F%2Fconflicting_multi_view%2Fview_1:visual.observations.footwearConstruction",
+        "method": "vision_observation",
+        "modelVersion": "gpt-4o-mini",
+        "nature": "observed",
+        "property": "visual.observations.footwearConstruction",
+        "source": "visual_observation",
+        "sourceReference": "fixture://conflicting_multi_view/view_1",
+        "value": null,
+        "valueState": "not_applicable",
+        "verified": false
+      },
+      {
+        "active": true,
+        "confidence": 1.0,
+        "createdAt": "2000-01-01T00:00:00.000Z",
+        "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Aconflicting_multi_view%3Aview_1:fixture%3A%2F%2Fconflicting_multi_view%2Fview_1:visual.observations.footwearFastening",
+        "method": "vision_observation",
+        "modelVersion": "gpt-4o-mini",
+        "nature": "observed",
+        "property": "visual.observations.footwearFastening",
+        "source": "visual_observation",
+        "sourceReference": "fixture://conflicting_multi_view/view_1",
+        "value": null,
+        "valueState": "not_applicable",
+        "verified": false
+      },
+      {
+        "active": true,
+        "confidence": 1.0,
+        "createdAt": "2000-01-01T00:00:00.000Z",
+        "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Aconflicting_multi_view%3Aview_1:fixture%3A%2F%2Fconflicting_multi_view%2Fview_1:visual.observations.footwearUpperHeight",
+        "method": "vision_observation",
+        "modelVersion": "gpt-4o-mini",
+        "nature": "observed",
+        "property": "visual.observations.footwearUpperHeight",
+        "source": "visual_observation",
+        "sourceReference": "fixture://conflicting_multi_view/view_1",
+        "value": null,
+        "valueState": "not_applicable",
+        "verified": false
+      },
+      {
+        "active": true,
+        "confidence": 0.8,
+        "createdAt": "2000-01-01T00:00:00.000Z",
+        "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Aconflicting_multi_view%3Aview_1:fixture%3A%2F%2Fconflicting_multi_view%2Fview_1:visual.observations.formalCues",
+        "method": "vision_observation",
+        "modelVersion": "gpt-4o-mini",
+        "nature": "observed",
+        "property": "visual.observations.formalCues",
+        "source": "visual_observation",
+        "sourceReference": "fixture://conflicting_multi_view/view_1",
+        "value": "low",
+        "verified": false
+      },
+      {
+        "active": true,
+        "confidence": 0.9,
+        "createdAt": "2000-01-01T00:00:00.000Z",
+        "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Aconflicting_multi_view%3Aview_1:fixture%3A%2F%2Fconflicting_multi_view%2Fview_1:visual.observations.frontClosure",
+        "method": "vision_observation",
+        "modelVersion": "gpt-4o-mini",
+        "nature": "observed",
+        "property": "visual.observations.frontClosure",
+        "source": "visual_observation",
+        "sourceReference": "fixture://conflicting_multi_view/view_1",
+        "value": "full_zip",
+        "verified": false
+      },
+      {
+        "active": true,
+        "confidence": 0.9,
+        "createdAt": "2000-01-01T00:00:00.000Z",
+        "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Aconflicting_multi_view%3Aview_1:fixture%3A%2F%2Fconflicting_multi_view%2Fview_1:visual.observations.hasHood",
+        "method": "vision_observation",
+        "modelVersion": "gpt-4o-mini",
+        "nature": "observed",
+        "property": "visual.observations.hasHood",
+        "source": "visual_observation",
+        "sourceReference": "fixture://conflicting_multi_view/view_1",
+        "value": true,
+        "verified": false
+      },
+      {
+        "active": true,
+        "confidence": 0,
+        "createdAt": "2000-01-01T00:00:00.000Z",
+        "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Aconflicting_multi_view%3Aview_1:fixture%3A%2F%2Fconflicting_multi_view%2Fview_1:visual.observations.necklineShape",
+        "method": "vision_observation",
+        "modelVersion": "gpt-4o-mini",
+        "nature": "observed",
+        "property": "visual.observations.necklineShape",
+        "source": "visual_observation",
+        "sourceReference": "fixture://conflicting_multi_view/view_1",
+        "value": null,
+        "valueState": "unknown",
+        "verified": false
+      },
+      {
+        "active": true,
+        "confidence": 1.0,
+        "createdAt": "2000-01-01T00:00:00.000Z",
+        "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Aconflicting_multi_view%3Aview_1:fixture%3A%2F%2Fconflicting_multi_view%2Fview_1:visual.observations.soleProfile",
+        "method": "vision_observation",
+        "modelVersion": "gpt-4o-mini",
+        "nature": "observed",
+        "property": "visual.observations.soleProfile",
+        "source": "visual_observation",
+        "sourceReference": "fixture://conflicting_multi_view/view_1",
+        "value": null,
+        "valueState": "not_applicable",
+        "verified": false
+      },
+      {
+        "active": true,
+        "confidence": 0,
+        "createdAt": "2000-01-01T00:00:00.000Z",
+        "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Aconflicting_multi_view%3Aview_1:fixture%3A%2F%2Fconflicting_multi_view%2Fview_1:visual.observations.sportyCues",
+        "method": "vision_observation",
+        "modelVersion": "gpt-4o-mini",
+        "nature": "observed",
+        "property": "visual.observations.sportyCues",
+        "source": "visual_observation",
+        "sourceReference": "fixture://conflicting_multi_view/view_1",
+        "value": null,
+        "valueState": "unknown",
+        "verified": false
+      },
+      {
+        "active": true,
+        "confidence": 0.85,
+        "createdAt": "2000-01-01T00:00:00.000Z",
+        "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Aconflicting_multi_view%3Aview_1:fixture%3A%2F%2Fconflicting_multi_view%2Fview_1:visual.observations.surfaceAppearance",
+        "method": "vision_observation",
+        "modelVersion": "gpt-4o-mini",
+        "nature": "observed",
+        "property": "visual.observations.surfaceAppearance",
+        "source": "visual_observation",
+        "sourceReference": "fixture://conflicting_multi_view/view_1",
+        "value": "smooth",
+        "verified": false
+      },
+      {
+        "active": true,
+        "confidence": 0,
+        "createdAt": "2000-01-01T00:00:00.000Z",
+        "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Aconflicting_multi_view%3Aview_1:fixture%3A%2F%2Fconflicting_multi_view%2Fview_1:visual.observations.visibleBulk",
+        "method": "vision_observation",
+        "modelVersion": "gpt-4o-mini",
+        "nature": "observed",
+        "property": "visual.observations.visibleBulk",
+        "source": "visual_observation",
+        "sourceReference": "fixture://conflicting_multi_view/view_1",
+        "value": null,
+        "valueState": "unknown",
+        "verified": false
+      },
+      {
+        "active": true,
+        "confidence": 0.8,
+        "createdAt": "2000-01-01T00:00:00.000Z",
+        "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Aconflicting_multi_view%3Aview_1:fixture%3A%2F%2Fconflicting_multi_view%2Fview_1:visual.observations.visiblePocketStructure",
+        "method": "vision_observation",
+        "modelVersion": "gpt-4o-mini",
+        "nature": "observed",
+        "property": "visual.observations.visiblePocketStructure",
+        "source": "visual_observation",
+        "sourceReference": "fixture://conflicting_multi_view/view_1",
+        "value": "standard",
+        "verified": false
+      },
+      {
+        "active": true,
+        "confidence": 0,
+        "createdAt": "2000-01-01T00:00:00.000Z",
+        "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Aconflicting_multi_view%3Aview_1:fixture%3A%2F%2Fconflicting_multi_view%2Fview_1:visual.observations.visibleStretchCue",
+        "method": "vision_observation",
+        "modelVersion": "gpt-4o-mini",
+        "nature": "observed",
+        "property": "visual.observations.visibleStretchCue",
+        "source": "visual_observation",
+        "sourceReference": "fixture://conflicting_multi_view/view_1",
+        "value": null,
+        "valueState": "unknown",
+        "verified": false
+      },
+      {
+        "active": true,
+        "confidence": 1.0,
+        "createdAt": "2000-01-01T00:00:00.000Z",
+        "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Aconflicting_multi_view%3Aview_1:fixture%3A%2F%2Fconflicting_multi_view%2Fview_1:visual.observations.visibleTread",
+        "method": "vision_observation",
+        "modelVersion": "gpt-4o-mini",
+        "nature": "observed",
+        "property": "visual.observations.visibleTread",
+        "source": "visual_observation",
+        "sourceReference": "fixture://conflicting_multi_view/view_1",
+        "value": null,
+        "valueState": "not_applicable",
+        "verified": false
+      }
+    ]
+  },
+  "providerOutput": {
+    "candidateGap": "none",
+    "competingCanonicalTypes": [
+      "jumpsuit",
+      "tank_top"
+    ],
+    "decisionRelevantDifferences": [],
+    "identityConflict": false,
+    "neededEvidence": [
+      "full_item_image",
+      "full_side_profile_image",
+      "supported_signature_or_verified_model"
+    ],
+    "results": [
+      {
+        "candidateCanonicalType": "jumpsuit",
+        "compatibilityLevel": "uncertain",
+        "conflictingEvidence": [],
+        "definingEvidence": [],
+        "identityConfidence": 0.8,
+        "identityEvidenceId": "vision-identity:fixture:current_pipeline_capture_v1:conflicting_multi_view:view_1:jumpsuit",
+        "identitySource": "ai_inference",
+        "missingDefiningEvidence": [
+          "signature.unavailable"
+        ],
+        "missingExpectedEvidence": [
+          "signature.unavailable"
+        ],
+        "neededEvidence": [
+          "supported_signature_or_verified_model"
+        ],
+        "reasonCodes": [
+          "signature_not_covered",
+          "missing_signature_coverage"
+        ],
+        "score": 0,
+        "supportingEvidence": [],
+        "supportingOnlyEvidence": []
+      },
+      {
+        "candidateCanonicalType": "tank_top",
+        "compatibilityLevel": "uncertain",
+        "conflictingEvidence": [],
+        "definingEvidence": [],
+        "identityConfidence": 0.8,
+        "identityEvidenceId": "vision-identity:fixture:current_pipeline_capture_v1:conflicting_multi_view:view_2:tank_top",
+        "identitySource": "ai_inference",
+        "missingDefiningEvidence": [
+          "visual.coverage"
+        ],
+        "missingExpectedEvidence": [
+          "visual.coverage",
+          "visual.observations.visibleBulk"
+        ],
+        "neededEvidence": [
+          "full_item_image",
+          "full_side_profile_image"
+        ],
+        "reasonCodes": [
+          "missing:visual.coverage",
+          "missing:visual.observations.visibleBulk"
+        ],
+        "score": 0,
+        "supportingEvidence": [],
+        "supportingOnlyEvidence": []
+      }
+    ]
+  },
+  "providerVersion": "canonical-consistency-v1",
+  "scenarioId": "conflicting_multi_view",
+  "sourceDartReferenceGoldenSha256": "87c39b48f2db3c3581f3ba15c95e385f6618f48f9de1b7f4664ccfc5dbd2fb60",
+  "sourceParserFixtureSha256": "a29c3afa5207c8fc28a6b9973bd2c8255713e39441a7e5ad1e27191e91959e82",
+  "sourceQualificationInputSha256": "dfffd77fc96be3ddf43d1da66179f1f64574c1ca67dea8a8b96e0883bb590f6a"
+}

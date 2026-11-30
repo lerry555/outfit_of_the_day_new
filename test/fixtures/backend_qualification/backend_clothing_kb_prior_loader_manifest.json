@@ -1,0 +1,15 @@
+{
+  "manifestVersion": 1,
+  "kind": "kb_artifact_loader",
+  "status": "artifact_loader_ready",
+  "artifactId": "ClothingKnowledgeBasePriorArtifact",
+  "artifactVersion": "clothing-kb-prior-artifact-v1",
+  "schemaVersion": 1,
+  "artifactPath": "artifacts/clothing_knowledge_base_prior_v1.json",
+  "artifactContentSha256": "82a0c90efd764dd27a91bb4c472e67749c95f5204323982fdfde64b9e3627fde",
+  "sourceDartSha256": "e13831a31d6420059acb4b84bed040e1590b25a23d65ecd97da8befddfe3b12b",
+  "nodeLoaderSource": "functions/clothing_knowledge_base_prior_loader.js",
+  "nodeLoaderSha256": "abd8433538113779d8dad4d6e72c7d3492147ddd1bf4c9ded832f4df3d4e954a",
+  "validationStatus": "passed",
+  "deterministic": true
+}

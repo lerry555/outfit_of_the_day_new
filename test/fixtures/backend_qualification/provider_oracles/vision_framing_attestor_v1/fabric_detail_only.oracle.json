@@ -1,0 +1,63 @@
+{
+  "invocations": [
+    {
+      "assetSha256": "41f909fc24a3049de63ff9131dcab5f2a1ce11a8fb386e549e54e463d4d16928",
+      "providerInput": {
+        "attestations": {
+          "cropIndicators": [],
+          "localDetailOnly": false,
+          "primarySilhouetteContinuous": false,
+          "subjectOrientation": "unknown",
+          "visibleBoundaries": [],
+          "visibleItemExtent": "indeterminate"
+        },
+        "inputAssessment": "insufficient_visual_information",
+        "quality": {
+          "backgroundInterference": "low",
+          "clarity": "medium",
+          "itemFullyVisible": false,
+          "occlusion": "none"
+        },
+        "subject": {
+          "cardinalityState": "no_wardrobe_subject",
+          "framingClass": "no_item",
+          "primarySubjectPresent": false,
+          "reasonCodes": [],
+          "sameItemConsistency": "not_applicable",
+          "subjectCountEstimate": 0,
+          "subjectDomain": "unknown"
+        }
+      },
+      "providerInputSha256": "f640d2c40bf07e22fc7ed29f7f31fd072db9c5133ee011ae4bededb7f871389c",
+      "providerOutput": {
+        "framingContradictions": [
+          "input_or_subject_rejects_whole_item_framing"
+        ],
+        "framingEvidence": {
+          "cropIndicators": [],
+          "localDetailOnly": false,
+          "primarySilhouetteContinuous": false,
+          "subjectOrientation": "unknown",
+          "visibleBoundaries": [],
+          "visibleItemExtent": "indeterminate"
+        },
+        "framingTrustState": "attested",
+        "modelDeclaredFraming": "no_item",
+        "reasonCodes": [
+          "whole_item_attestations_insufficient"
+        ],
+        "systemAttestedFraming": "no_item"
+      },
+      "providerOutputSha256": "05997c7c2d870b80520d18a9d1ed724f2811952efc707d0388632ed72bf25381",
+      "viewId": "view_1",
+      "viewIndex": 0
+    }
+  ],
+  "oracleContractVersion": 1,
+  "providerId": "VisionFramingAttestor",
+  "providerVersion": "framing-attestor-v1",
+  "scenarioId": "fabric_detail_only",
+  "sourceDartReferenceGoldenSha256": "98bde2738dfcfb014425af656e541027ff8cdc5780b6e4236210846544bd7183",
+  "sourceParserFixtureSha256": "50c4116cff91f780317f36eeeb244a0658ac88da6ff0a357878fcef5da5988df",
+  "sourceQualificationInputSha256": "b8c5bbf3a3fdfb4b97b1190bc20cb269e6f0290ac01fa840c8f829ff34e81136"
+}

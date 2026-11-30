@@ -1,0 +1,189 @@
+{
+  "callSitePreparationSha256": "33b69339c9f899cc06b0ae98942927d512b7a383bffe3a9d0290a8654a1b3cf8",
+  "exporterImplementationSha256": "452ddc28a48bc631d9fa6dbe5079196adbaed0b48ce5abff47c338fa90212927",
+  "exporterVersion": 1,
+  "inputContract": "vision_family_identity_input/v1",
+  "invocations": [
+    {
+      "invocationId": "blurred_item::vision-family-identity-resolver",
+      "providerInput": {
+        "hasWholeItemSilhouette": true,
+        "identityCandidates": [
+          {
+            "canonicalType": "tank_top",
+            "confidence": 0.8
+          }
+        ],
+        "inputAssessment": "valid_single_item",
+        "observations": {
+          "analysisId": "fixture:current_pipeline_capture_v1:blurred_item:view_1",
+          "coverage": {
+            "confidence": 0.8,
+            "state": "observed",
+            "value": "partial",
+            "visibilityScope": "sufficient",
+            "visibleRegions": [
+              "full_silhouette"
+            ]
+          },
+          "footwearConstruction": {
+            "confidence": 1.0,
+            "state": "not_applicable"
+          },
+          "footwearFastening": {
+            "confidence": 1.0,
+            "state": "not_applicable"
+          },
+          "footwearUpperHeight": {
+            "confidence": 1.0,
+            "state": "not_applicable"
+          },
+          "formalCues": {
+            "confidence": 0,
+            "state": "unknown"
+          },
+          "frontClosure": {
+            "confidence": 0,
+            "state": "not_visible",
+            "visibilityScope": "not_visible"
+          },
+          "hasHood": {
+            "confidence": 1.0,
+            "state": "not_applicable"
+          },
+          "modelVersion": "gpt-4o-mini",
+          "necklineShape": {
+            "confidence": 0.8,
+            "state": "observed",
+            "value": "crew",
+            "visibilityScope": "sufficient",
+            "visibleRegions": [
+              "neckline"
+            ]
+          },
+          "observedAt": "2000-01-01T00:00:00.000Z",
+          "quality": {
+            "backgroundInterference": "low",
+            "clarity": "medium",
+            "itemFullyVisible": true,
+            "occlusion": "none"
+          },
+          "soleProfile": {
+            "confidence": 1.0,
+            "state": "not_applicable"
+          },
+          "sourceReference": "fixture://blurred_item/view_1",
+          "sportyCues": {
+            "confidence": 0,
+            "state": "unknown"
+          },
+          "surfaceAppearance": {
+            "confidence": 0.7,
+            "state": "observed",
+            "value": "smooth",
+            "visibilityScope": "sufficient",
+            "visibleRegions": [
+              "full_silhouette"
+            ]
+          },
+          "visibleBulk": {
+            "confidence": 0,
+            "state": "unknown"
+          },
+          "visiblePocketStructure": {
+            "confidence": 0.9,
+            "state": "observed",
+            "value": "none",
+            "visibilityScope": "complete",
+            "visibleRegions": [
+              "full_silhouette"
+            ]
+          },
+          "visibleStretchCue": {
+            "confidence": 0,
+            "state": "unknown"
+          },
+          "visibleTread": {
+            "confidence": 1.0,
+            "state": "not_applicable"
+          }
+        },
+        "resolvedCanonicalSubtype": null,
+        "subjectAssessment": {
+          "cardinalityState": "single_item_supported",
+          "framingClass": "full_item",
+          "permitsCanonical": true,
+          "permitsFamily": true,
+          "primarySubjectPresent": true,
+          "reasonCodes": [
+            "whole_item_attestations_consistent"
+          ],
+          "sameItemConsistency": "same_item_supported",
+          "subjectCountEstimate": 1,
+          "subjectDomain": "garment_upper"
+        }
+      },
+      "providerInputSha256": "3df722733221a7a8ad3014776bb7b58a429eff975efcf2c90f4cb61e11d44581",
+      "providerOutput": {
+        "candidates": [
+          {
+            "canonicalCandidates": [
+              "tank_top"
+            ],
+            "confidence": 0.7410000000000001,
+            "confidenceComponents": {
+              "candidateAgreement": 0.8,
+              "directFamilyEvidence": 0.7200000000000001,
+              "imageQuality": 0.7,
+              "supportingFamilyEvidence": 0.7200000000000001,
+              "visibilityTrust": 0.7200000000000001
+            },
+            "evidence": [
+              "tier1:coverage",
+              "tier2:necklineShape"
+            ],
+            "family": "top"
+          }
+        ],
+        "confidence": 0.7410000000000001,
+        "reasonCodes": [
+          "taxonomy_family_agrees_with_visual_family_evidence",
+          "family_resolved_subtype_unresolved"
+        ],
+        "resolvedFamily": "top",
+        "state": "supported",
+        "subtypeCandidates": [
+          "tank_top"
+        ],
+        "subtypeResolved": false
+      },
+      "providerOutputSha256": "4df426c5a5b1e3cc86174fdbf9315f382f36d9b7efb9c6b77157f7da575d8b39",
+      "viewCount": 1
+    }
+  ],
+  "oracleVersion": 1,
+  "orderingPolicy": {
+    "familyCandidates": "confidence_desc_then_family_wire_lexicographic",
+    "invocation": "single_scenario_invocation",
+    "mapKeys": "canonical_json_lexicographic",
+    "scenario": "vision_v2_adversarial_scenarios_manifest_order",
+    "subtypeCandidates": "canonical_type_lexicographic"
+  },
+  "outputContract": "VisionFamilyIdentityReport/v1",
+  "providerId": "VisionFamilyIdentityResolver",
+  "providerImplementationSha256": "4eea04dc7026c689f1aca5824d867272b8ce5e0a91353f1b3fa1b2348989545f",
+  "providerVersion": "vision-family-identity-resolver-v1",
+  "scenarioId": "blurred_item",
+  "serializerSha256": "5829dc978b47008fceb425a6e086af7356b3adfff1569b8843ed44278c0b2981",
+  "sourceDartReferenceGoldenSha256": "3fa650fd7fc1cf8c21d70181dab8eee0ffbdded670b6eaafa65db34b81a00978",
+  "sourceParserFixture": "test/fixtures/backend_qualification/parser/blurred_item.parser.json",
+  "sourceParserFixtureSha256": "eaf71d8f9ff6d980529e26a8774514bb58cbb4f0b520c8bb5705418672c00098",
+  "sourceQualificationInputSha256": "21815b03fb0fcb96dd55ef0368b2424f94b3f51e99d03bfd97cd4ea26afc563d",
+  "taxonomyRegistrySha256": "4eea04dc7026c689f1aca5824d867272b8ce5e0a91353f1b3fa1b2348989545f",
+  "upstreamBindings": {
+    "familyRegistry": "vision-canonical-family-registry-v1",
+    "framingAttestor": "framing-attestor-v1",
+    "identityQualification": "vision-identity-qualification-v1",
+    "multiViewSubjectBindingContractVersion": 1
+  }
+}

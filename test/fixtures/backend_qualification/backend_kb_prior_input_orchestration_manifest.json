@@ -1,0 +1,111 @@
+{
+  "stageId": "PrepareVisionKnowledgeBasePriorInput",
+  "stageVersion": "knowledge-base-prior-input-v1",
+  "contractVersion": 1,
+  "parityStatus": "orchestration_ready",
+  "scenarioCount": 8,
+  "passedScenarios": 8,
+  "failedScenarios": 0,
+  "deterministic": true,
+  "nodeImplementationSha256": "10b61e8c02e3b656ddf3d1cc2563a74813703de6c326f3cbf8a264752321ddfc",
+  "dartCallSiteSha256": "33b69339c9f899cc06b0ae98942927d512b7a383bffe3a9d0290a8654a1b3cf8",
+  "knowledgeBaseArtifactContentSha256": "82a0c90efd764dd27a91bb4c472e67749c95f5204323982fdfde64b9e3627fde",
+  "scenarios": [
+    {
+      "scenarioId": "blurred_item",
+      "passed": true,
+      "outputSha256": "c847ee08c6ae00bfdb695a78ccc7d8c2cc369fae74a9cef4dad71ab8b29b2004",
+      "expectedInputSha256": "c847ee08c6ae00bfdb695a78ccc7d8c2cc369fae74a9cef4dad71ab8b29b2004",
+      "evidenceCount": 18,
+      "fieldParity": {
+        "document": true,
+        "existingEvidence": true,
+        "evidenceOrdering": true
+      }
+    },
+    {
+      "scenarioId": "conflicting_multi_view",
+      "passed": true,
+      "outputSha256": "1a997557f814642fb4208c3d8081237c0bc1ed39d8dc314654f2597619c346b3",
+      "expectedInputSha256": "1a997557f814642fb4208c3d8081237c0bc1ed39d8dc314654f2597619c346b3",
+      "evidenceCount": 19,
+      "fieldParity": {
+        "document": true,
+        "existingEvidence": true,
+        "evidenceOrdering": true
+      }
+    },
+    {
+      "scenarioId": "cropped_lower",
+      "passed": true,
+      "outputSha256": "b92961a997c051a78c842528b5d90204471e4fdca177beedd10aab1c5563f5de",
+      "expectedInputSha256": "b92961a997c051a78c842528b5d90204471e4fdca177beedd10aab1c5563f5de",
+      "evidenceCount": 18,
+      "fieldParity": {
+        "document": true,
+        "existingEvidence": true,
+        "evidenceOrdering": true
+      }
+    },
+    {
+      "scenarioId": "cropped_upper",
+      "passed": true,
+      "outputSha256": "414dc15a4a75f3b7d6778d5e5a7523c18b80620d7407b6c3f212ec0c5e92f992",
+      "expectedInputSha256": "414dc15a4a75f3b7d6778d5e5a7523c18b80620d7407b6c3f212ec0c5e92f992",
+      "evidenceCount": 18,
+      "fieldParity": {
+        "document": true,
+        "existingEvidence": true,
+        "evidenceOrdering": true
+      }
+    },
+    {
+      "scenarioId": "dark_low_contrast",
+      "passed": true,
+      "outputSha256": "e731552b3f40c56a35644f6fc90ed60d72e04085223af93ccd971a46ced08b18",
+      "expectedInputSha256": "e731552b3f40c56a35644f6fc90ed60d72e04085223af93ccd971a46ced08b18",
+      "evidenceCount": 18,
+      "fieldParity": {
+        "document": true,
+        "existingEvidence": true,
+        "evidenceOrdering": true
+      }
+    },
+    {
+      "scenarioId": "fabric_detail_only",
+      "passed": true,
+      "outputSha256": "c3e0dd9ffdeef2e67a62b0989c176544c82b384a853c75c9bf06b6fed92192d4",
+      "expectedInputSha256": "c3e0dd9ffdeef2e67a62b0989c176544c82b384a853c75c9bf06b6fed92192d4",
+      "evidenceCount": 17,
+      "fieldParity": {
+        "document": true,
+        "existingEvidence": true,
+        "evidenceOrdering": true
+      }
+    },
+    {
+      "scenarioId": "front_only_garment",
+      "passed": true,
+      "outputSha256": "fdd65e88fbf1c0f5f3897708a95bca7ce5a2fd49ce31876b4bc0ac42d0ee52d2",
+      "expectedInputSha256": "fdd65e88fbf1c0f5f3897708a95bca7ce5a2fd49ce31876b4bc0ac42d0ee52d2",
+      "evidenceCount": 18,
+      "fieldParity": {
+        "document": true,
+        "existingEvidence": true,
+        "evidenceOrdering": true
+      }
+    },
+    {
+      "scenarioId": "shoe_without_outsole",
+      "passed": true,
+      "outputSha256": "cecd8815a1f067b2015fbee8f4c68bae9a14294f90c06a4eee1859b031694787",
+      "expectedInputSha256": "cecd8815a1f067b2015fbee8f4c68bae9a14294f90c06a4eee1859b031694787",
+      "evidenceCount": 16,
+      "fieldParity": {
+        "document": true,
+        "existingEvidence": true,
+        "evidenceOrdering": true
+      }
+    }
+  ]
+}

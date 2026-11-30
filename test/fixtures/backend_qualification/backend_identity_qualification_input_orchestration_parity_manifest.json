@@ -1,0 +1,33 @@
+{
+  "manifestVersion": 1,
+  "kind": "orchestration_parity",
+  "stageId": "PrepareVisionIdentityQualificationInput",
+  "stageVersion": "identity-qualification-input-v1",
+  "contractVersion": 1,
+  "dartSource": "lib/domain/wardrobe_profile/vision_v2_shadow_analysis.dart",
+  "nodeSource": "functions/prepare_vision_identity_qualification_input.js",
+  "nodeImplementationSha256": "c61e0f96f0a80880b996a116737169f73bde0f5dd2c3c3d9eef0853cedf2f237",
+  "dartCallSiteSha256": "84f1af7482f1caef8e755f2d8942998e3f7b209b970ea84bab5200db796c8f54",
+  "taxonomyRegistrySha256": "77c8071c0c61d9770234956afd5125d6bfa2468fe84b1d00476630e3fad6233a",
+  "identityOracleBinding": "vision-identity-qualification-v1",
+  "scenarioCount": 8,
+  "passedScenarios": 8,
+  "failedScenarios": 0,
+  "parityStatus": "orchestration_ready",
+  "deterministic": true,
+  "generationCommand": "node --test prepare_vision_identity_qualification_input.test.js",
+  "outputSha256ByScenario": {
+    "blurred_item": "0ff5e5bc6fae92f5070159bd6a7456fa14f05e0d3682b6ad4e09bbe40d89bd1e",
+    "conflicting_multi_view": "16c9700b5778397f5296c5a73b47cdd2f0479475092f63957b531bd8820ca4ce",
+    "cropped_lower": "495ff6d37b0a9e0f23dfda2edf25d51cb0707724d1f4016457e5aa0fee327644",
+    "cropped_upper": "afd45d7ad7835542d5e0a7638c4c2a7f383848c23dc08e3b608b9681c9a720ad",
+    "dark_low_contrast": "db9310384e9ad881add5fe2263b8d6ab9481a25f3a221256e4ca26d5d68fe440",
+    "fabric_detail_only": "7972676d5fcd535c4e87efc880eb6851822a341873ed8f96fb44aec6abf28e0b",
+    "front_only_garment": "6dd1c7086d1ba02c027b8c65086f182c1af2f663d4991e1ab78e4507f83a2996",
+    "shoe_without_outsole": "1f6a30bd980106b80fe301cacdbd4cf2d49df30c1419abe69f54bc03961b3551"
+  },
+  "orderingPolicy": {
+    "scenario": "lexicographic_scenario_id",
+    "dto": "canonical_json_lexicographic"
+  }
+}

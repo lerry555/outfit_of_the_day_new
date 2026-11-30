@@ -1,0 +1,97 @@
+{
+  "captureManifest": "backend_qualification_capture_manifest.json",
+  "fixtureContractVersion": 1,
+  "fixtures": [
+    {
+      "dartReference": "backend_qualification/dart_reference/cropped_upper.reference.json",
+      "goldenStatus": "ready",
+      "id": "cropped_upper",
+      "qualificationInput": "backend_qualification/input/cropped_upper.input.json"
+    },
+    {
+      "dartReference": "backend_qualification/dart_reference/cropped_lower.reference.json",
+      "goldenStatus": "ready",
+      "id": "cropped_lower",
+      "qualificationInput": "backend_qualification/input/cropped_lower.input.json"
+    },
+    {
+      "dartReference": "backend_qualification/dart_reference/fabric_detail_only.reference.json",
+      "goldenStatus": "ready",
+      "id": "fabric_detail_only",
+      "qualificationInput": "backend_qualification/input/fabric_detail_only.input.json"
+    },
+    {
+      "dartReference": "backend_qualification/dart_reference/front_only_garment.reference.json",
+      "goldenStatus": "ready",
+      "id": "front_only_garment",
+      "qualificationInput": "backend_qualification/input/front_only_garment.input.json"
+    },
+    {
+      "goldenStatus": "pending_dart_export",
+      "id": "side_only_garment",
+      "pendingReason": "capture_missing_asset"
+    },
+    {
+      "goldenStatus": "pending_dart_export",
+      "id": "back_only_garment",
+      "pendingReason": "capture_missing_asset"
+    },
+    {
+      "dartReference": "backend_qualification/dart_reference/shoe_without_outsole.reference.json",
+      "goldenStatus": "ready",
+      "id": "shoe_without_outsole",
+      "qualificationInput": "backend_qualification/input/shoe_without_outsole.input.json"
+    },
+    {
+      "goldenStatus": "pending_dart_export",
+      "id": "outsole_only",
+      "pendingReason": "capture_missing_asset"
+    },
+    {
+      "goldenStatus": "pending_dart_export",
+      "id": "folded_occluded_item",
+      "pendingReason": "capture_missing_asset"
+    },
+    {
+      "goldenStatus": "pending_dart_export",
+      "id": "multiple_garments",
+      "pendingReason": "capture_missing_asset"
+    },
+    {
+      "dartReference": "backend_qualification/dart_reference/dark_low_contrast.reference.json",
+      "goldenStatus": "ready",
+      "id": "dark_low_contrast",
+      "qualificationInput": "backend_qualification/input/dark_low_contrast.input.json"
+    },
+    {
+      "dartReference": "backend_qualification/dart_reference/blurred_item.reference.json",
+      "goldenStatus": "ready",
+      "id": "blurred_item",
+      "qualificationInput": "backend_qualification/input/blurred_item.input.json"
+    },
+    {
+      "goldenStatus": "pending_dart_export",
+      "id": "non_wardrobe_object",
+      "pendingReason": "capture_missing_asset"
+    },
+    {
+      "goldenStatus": "pending_dart_export",
+      "id": "cross_family_ambiguity",
+      "pendingReason": "capture_missing_asset"
+    },
+    {
+      "goldenStatus": "pending_dart_export",
+      "id": "complementary_multi_view",
+      "pendingReason": "capture_missing_asset"
+    },
+    {
+      "dartReference": "backend_qualification/dart_reference/conflicting_multi_view.reference.json",
+      "goldenStatus": "ready",
+      "id": "conflicting_multi_view",
+      "qualificationInput": "backend_qualification/input/conflicting_multi_view.input.json"
+    }
+  ],
+  "manifestVersion": 1,
+  "referenceProducer": "dart_vision_v2_shadow_orchestrator",
+  "sourceCatalog": "vision_v2_adversarial_scenarios.json"
+}

@@ -1,0 +1,189 @@
+{
+  "callSitePreparationSha256": "33b69339c9f899cc06b0ae98942927d512b7a383bffe3a9d0290a8654a1b3cf8",
+  "exporterImplementationSha256": "072c58e48ae09fc2c5732d497ec04512b9e7bed86862c330c5371641d8ad6ff3",
+  "exporterVersion": 1,
+  "inputContract": "vision_identity_qualification_input/v1",
+  "invocations": [
+    {
+      "invocationId": "shoe_without_outsole::vision-identity-qualification",
+      "providerInput": {
+        "consistency": {
+          "candidateGap": "unavailable",
+          "competingCanonicalTypes": [
+            "boots"
+          ],
+          "decisionRelevantDifferences": [],
+          "identityConflict": false,
+          "neededEvidence": [
+            "clear_full_footwear_image"
+          ],
+          "results": [
+            {
+              "candidateCanonicalType": "boots",
+              "compatibilityLevel": "compatible",
+              "conflictingEvidence": [
+                "visual.observations.formalCues"
+              ],
+              "definingEvidence": [
+                "visual.observations.footwearUpperHeight"
+              ],
+              "identityConfidence": 0.85,
+              "identityEvidenceId": "vision-identity:fixture:current_pipeline_capture_v1:shoe_without_outsole:view_1:boots",
+              "identitySource": "ai_inference",
+              "missingDefiningEvidence": [],
+              "missingExpectedEvidence": [],
+              "neededEvidence": [
+                "clear_full_footwear_image"
+              ],
+              "reasonCodes": [
+                "conflicts:visual.observations.formalCues=low",
+                "supports:visual.observations.footwearUpperHeight=ankle",
+                "supports:visual.observations.visibleTread=moderate"
+              ],
+              "score": 2,
+              "supportingEvidence": [
+                "visual.observations.footwearUpperHeight",
+                "visual.observations.visibleTread"
+              ],
+              "supportingOnlyEvidence": [
+                "visual.observations.visibleTread"
+              ]
+            }
+          ]
+        },
+        "declaredByEvidenceId": {
+          "vision-identity:fixture:current_pipeline_capture_v1:shoe_without_outsole:view_1:boots": {
+            "defining": [
+              "footwearConstruction",
+              "footwearFastening",
+              "footwearUpperHeight"
+            ],
+            "supporting": [
+              "coverage",
+              "formalCues",
+              "soleProfile",
+              "sportyCues",
+              "surfaceAppearance",
+              "visibleBulk"
+            ]
+          }
+        },
+        "identityEvidence": [
+          {
+            "active": true,
+            "confidence": 0.85,
+            "createdAt": "2000-01-01T00:00:00.000Z",
+            "id": "vision-identity:fixture:current_pipeline_capture_v1:shoe_without_outsole:view_1:boots",
+            "method": "vision_v2_identity_candidate",
+            "modelVersion": "gpt-4o-mini",
+            "nature": "inferred",
+            "property": "identity.canonicalType",
+            "source": "ai_inference",
+            "sourceReference": "fixture://shoe_without_outsole/view_1",
+            "value": "boots",
+            "verified": false
+          }
+        ],
+        "inputIsValid": true
+      },
+      "providerInputSha256": "1f6a30bd980106b80fe301cacdbd4cf2d49df30c1419abe69f54bc03961b3551",
+      "providerOutput": {
+        "qualifiedIdentityEvidence": [
+          {
+            "active": true,
+            "confidence": 0.65,
+            "createdAt": "2000-01-01T00:00:00.000Z",
+            "id": "vision-identity:fixture:current_pipeline_capture_v1:shoe_without_outsole:view_1:boots:qualified",
+            "method": "vision_v2_identity_candidate:consistency_compatible:support_1:qualified:semantic_supported:defining_1:safe_identity_v1",
+            "modelVersion": "gpt-4o-mini",
+            "nature": "inferred",
+            "property": "identity.canonicalType",
+            "source": "ai_inference",
+            "sourceReference": "vision-identity:fixture:current_pipeline_capture_v1:shoe_without_outsole:view_1:boots",
+            "value": "boots",
+            "verified": false
+          }
+        ],
+        "report": {
+          "candidates": [
+            {
+              "canonicalType": "boots",
+              "missingDefiningEvidence": [],
+              "missingSignatureCoverage": false,
+              "modelDeclaredDefining": [
+                "footwearConstruction",
+                "footwearFastening",
+                "footwearUpperHeight"
+              ],
+              "modelDeclaredSupporting": [
+                "coverage",
+                "formalCues",
+                "soleProfile",
+                "sportyCues",
+                "surfaceAppearance",
+                "visibleBulk"
+              ],
+              "qualifiedConfidence": 0.65,
+              "rawConfidence": 0.85,
+              "reasonCodes": [
+                "consistency:compatible",
+                "rejected_declared_defining:2",
+                "rejected_declared_supports:6",
+                "semantic_defining:1/1"
+              ],
+              "rejectedDefiningObservations": [
+                "footwearConstruction",
+                "footwearFastening"
+              ],
+              "rejectedSupportingObservations": [
+                "coverage",
+                "formalCues",
+                "soleProfile",
+                "sportyCues",
+                "surfaceAppearance",
+                "visibleBulk"
+              ],
+              "state": "supported",
+              "usedDefiningSupports": [
+                "visual.observations.footwearUpperHeight"
+              ],
+              "usedSupportingObservations": []
+            }
+          ],
+          "selectedCanonicalType": "boots",
+          "state": "supported",
+          "topMargin": null
+        }
+      },
+      "providerOutputSha256": "03108fa26a9ced05369c17bbd258f919c2affe20eb9b49e341d28bf8e2b36b76",
+      "viewCount": 1
+    }
+  ],
+  "oracleVersion": 1,
+  "orderingPolicy": {
+    "candidates": "canonical_type_lexicographic",
+    "declaredSupports": "wire_name_lexicographic",
+    "invocation": "single_scenario_invocation",
+    "mapKeys": "canonical_json_lexicographic",
+    "qualifiedEvidence": "evidence_id_lexicographic",
+    "scenario": "vision_v2_adversarial_scenarios_manifest_order"
+  },
+  "outputContract": "VisionIdentityQualificationResult/v1",
+  "providerId": "VisionIdentityQualification",
+  "providerImplementationSha256": "33b69339c9f899cc06b0ae98942927d512b7a383bffe3a9d0290a8654a1b3cf8",
+  "providerVersion": "vision-identity-qualification-v1",
+  "scenarioId": "shoe_without_outsole",
+  "serializerSha256": "d44af782f5301d943a360770d7588003402f2455820103723b6e41efe5887de3",
+  "sourceDartReferenceGoldenSha256": "fe6efa56cde929ee3241c755488f4959009bad54f0ede54b2d40f6c19439a139",
+  "sourceParserFixture": "test/fixtures/backend_qualification/parser/shoe_without_outsole.parser.json",
+  "sourceParserFixtureSha256": "bc24208c7a9de4d356e50ef86b6f0478692d0f191f29d337a8271cd265c931ae",
+  "sourceQualificationInputSha256": "01c587842b5d6d1c17f9fe1b4fc23172cbd7894c078a585e10ada8b445ebb2b1",
+  "taxonomyRegistrySha256": "77c8071c0c61d9770234956afd5125d6bfa2468fe84b1d00476630e3fad6233a",
+  "upstreamBindings": {
+    "canonicalConsistency": "canonical-consistency-v1",
+    "framingAttestor": "framing-attestor-v1",
+    "identityMethodTag": "safe_identity_v1",
+    "multiViewSubjectBindingContractVersion": 1,
+    "observationEvidence": "qualification-v1"
+  }
+}

@@ -1,0 +1,3 @@
+# Qualification fixtures are SHA-bound evidence.  Preserve their exact bytes on
+# every platform; CRLF conversion would invalidate the manifests.
+test/fixtures/** -text

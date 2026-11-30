@@ -1,0 +1,225 @@
+{
+  "callSitePreparationSha256": "33b69339c9f899cc06b0ae98942927d512b7a383bffe3a9d0290a8654a1b3cf8",
+  "exporterImplementationSha256": "452ddc28a48bc631d9fa6dbe5079196adbaed0b48ce5abff47c338fa90212927",
+  "exporterVersion": 1,
+  "inputContract": "vision_family_identity_input/v1",
+  "invocations": [
+    {
+      "invocationId": "shoe_without_outsole::vision-family-identity-resolver",
+      "providerInput": {
+        "hasWholeItemSilhouette": true,
+        "identityCandidates": [
+          {
+            "canonicalType": "boots",
+            "confidence": 0.85
+          }
+        ],
+        "inputAssessment": "valid_single_item",
+        "observations": {
+          "analysisId": "fixture:current_pipeline_capture_v1:shoe_without_outsole:view_1",
+          "coverage": {
+            "confidence": 0.85,
+            "state": "observed",
+            "value": "partial",
+            "visibilityScope": "sufficient",
+            "visibleRegions": [
+              "full_silhouette"
+            ]
+          },
+          "footwearConstruction": {
+            "confidence": 0.9,
+            "state": "observed",
+            "value": "closed",
+            "visibilityScope": "sufficient",
+            "visibleRegions": [
+              "footwear_upper"
+            ]
+          },
+          "footwearFastening": {
+            "confidence": 0.85,
+            "state": "observed",
+            "value": "laces",
+            "visibilityScope": "sufficient",
+            "visibleRegions": [
+              "footwear_upper"
+            ]
+          },
+          "footwearUpperHeight": {
+            "confidence": 0.85,
+            "state": "observed",
+            "value": "ankle",
+            "visibilityScope": "sufficient",
+            "visibleRegions": [
+              "footwear_upper"
+            ]
+          },
+          "formalCues": {
+            "confidence": 0.6,
+            "state": "observed",
+            "value": "low",
+            "visibilityScope": "sufficient",
+            "visibleRegions": [
+              "full_silhouette"
+            ]
+          },
+          "frontClosure": {
+            "confidence": 0.8,
+            "state": "observed",
+            "value": "none",
+            "visibilityScope": "sufficient",
+            "visibleRegions": [
+              "front"
+            ]
+          },
+          "hasHood": {
+            "confidence": 1.0,
+            "state": "not_applicable"
+          },
+          "modelVersion": "gpt-4o-mini",
+          "necklineShape": {
+            "confidence": 1.0,
+            "state": "not_applicable"
+          },
+          "observedAt": "2000-01-01T00:00:00.000Z",
+          "quality": {
+            "backgroundInterference": "low",
+            "clarity": "high",
+            "itemFullyVisible": false,
+            "occlusion": "none"
+          },
+          "soleProfile": {
+            "confidence": 0.8,
+            "state": "observed",
+            "value": "standard",
+            "visibilityScope": "sufficient",
+            "visibleRegions": [
+              "sole_profile"
+            ]
+          },
+          "sourceReference": "fixture://shoe_without_outsole/view_1",
+          "sportyCues": {
+            "confidence": 0.7,
+            "state": "observed",
+            "value": "medium",
+            "visibilityScope": "sufficient",
+            "visibleRegions": [
+              "full_silhouette"
+            ]
+          },
+          "surfaceAppearance": {
+            "confidence": 0.85,
+            "state": "observed",
+            "value": "smooth",
+            "visibilityScope": "sufficient",
+            "visibleRegions": [
+              "full_silhouette"
+            ]
+          },
+          "visibleBulk": {
+            "confidence": 0.75,
+            "state": "observed",
+            "value": "medium",
+            "visibilityScope": "sufficient",
+            "visibleRegions": [
+              "full_silhouette"
+            ]
+          },
+          "visiblePocketStructure": {
+            "confidence": 1.0,
+            "state": "not_applicable"
+          },
+          "visibleStretchCue": {
+            "confidence": 0,
+            "state": "not_visible",
+            "visibilityScope": "not_visible"
+          },
+          "visibleTread": {
+            "confidence": 0.75,
+            "state": "observed",
+            "value": "moderate",
+            "visibilityScope": "sufficient",
+            "visibleRegions": [
+              "outsole"
+            ]
+          }
+        },
+        "resolvedCanonicalSubtype": "boots",
+        "subjectAssessment": {
+          "cardinalityState": "single_item_supported",
+          "framingClass": "mostly_visible",
+          "permitsCanonical": true,
+          "permitsFamily": true,
+          "primarySubjectPresent": true,
+          "reasonCodes": [
+            "broad_silhouette_attested"
+          ],
+          "sameItemConsistency": "same_item_supported",
+          "subjectCountEstimate": 1,
+          "subjectDomain": "footwear"
+        }
+      },
+      "providerInputSha256": "4abb0e9dbefdbb24af6382c977b8732fc81188937ff393798ad14a73c010d9ca",
+      "providerOutput": {
+        "candidates": [
+          {
+            "canonicalCandidates": [
+              "boots"
+            ],
+            "confidence": 0.8235000000000001,
+            "confidenceComponents": {
+              "candidateAgreement": 0.85,
+              "directFamilyEvidence": 0.8600000000000001,
+              "imageQuality": 0.7,
+              "supportingFamilyEvidence": 0.765,
+              "visibilityTrust": 0.8600000000000001
+            },
+            "evidence": [
+              "tier1:footwearConstruction",
+              "tier1:footwearUpperHeight",
+              "tier2:footwearFastening",
+              "tier2:surfaceAppearance"
+            ],
+            "family": "boots"
+          }
+        ],
+        "confidence": 0.8235000000000001,
+        "reasonCodes": [
+          "taxonomy_family_agrees_with_visual_family_evidence"
+        ],
+        "resolvedFamily": "boots",
+        "state": "confirmed",
+        "subtypeCandidates": [
+          "boots"
+        ],
+        "subtypeResolved": true
+      },
+      "providerOutputSha256": "b801939c8bc477ebb82051c9082e4d4631ba93d137608a8c2cd1d6047d089b60",
+      "viewCount": 1
+    }
+  ],
+  "oracleVersion": 1,
+  "orderingPolicy": {
+    "familyCandidates": "confidence_desc_then_family_wire_lexicographic",
+    "invocation": "single_scenario_invocation",
+    "mapKeys": "canonical_json_lexicographic",
+    "scenario": "vision_v2_adversarial_scenarios_manifest_order",
+    "subtypeCandidates": "canonical_type_lexicographic"
+  },
+  "outputContract": "VisionFamilyIdentityReport/v1",
+  "providerId": "VisionFamilyIdentityResolver",
+  "providerImplementationSha256": "4eea04dc7026c689f1aca5824d867272b8ce5e0a91353f1b3fa1b2348989545f",
+  "providerVersion": "vision-family-identity-resolver-v1",
+  "scenarioId": "shoe_without_outsole",
+  "serializerSha256": "5829dc978b47008fceb425a6e086af7356b3adfff1569b8843ed44278c0b2981",
+  "sourceDartReferenceGoldenSha256": "fe6efa56cde929ee3241c755488f4959009bad54f0ede54b2d40f6c19439a139",
+  "sourceParserFixture": "test/fixtures/backend_qualification/parser/shoe_without_outsole.parser.json",
+  "sourceParserFixtureSha256": "bc24208c7a9de4d356e50ef86b6f0478692d0f191f29d337a8271cd265c931ae",
+  "sourceQualificationInputSha256": "01c587842b5d6d1c17f9fe1b4fc23172cbd7894c078a585e10ada8b445ebb2b1",
+  "taxonomyRegistrySha256": "4eea04dc7026c689f1aca5824d867272b8ce5e0a91353f1b3fa1b2348989545f",
+  "upstreamBindings": {
+    "familyRegistry": "vision-canonical-family-registry-v1",
+    "framingAttestor": "framing-attestor-v1",
+    "identityQualification": "vision-identity-qualification-v1",
+    "multiViewSubjectBindingContractVersion": 1
+  }
+}

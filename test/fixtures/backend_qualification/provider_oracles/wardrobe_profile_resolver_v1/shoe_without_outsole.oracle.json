@@ -1,0 +1,1207 @@
+{
+  "callSitePreparationSha256": "33b69339c9f899cc06b0ae98942927d512b7a383bffe3a9d0290a8654a1b3cf8",
+  "exporterImplementationSha256": "05af3d4b2fe6f8c3ddff66d5a3b33d05c5b2fed041e23a7513f4bb1d12343a6d",
+  "exporterVersion": 1,
+  "familyIntegration": {
+    "familyConsumedByResolver": false,
+    "familyOnResolvedProfile": false,
+    "familyReportPresent": true,
+    "familyState": "confirmed"
+  },
+  "inputContract": "wardrobe_profile_resolver_input/v1",
+  "invocations": [
+    {
+      "conflictFieldCount": 0,
+      "invocationId": "shoe_without_outsole::wardrobe-profile-resolver",
+      "knownFieldCount": 21,
+      "resolverInput": {
+        "evidence": [
+          {
+            "active": true,
+            "confidence": 1.0,
+            "createdAt": "2000-01-01T00:00:00.000Z",
+            "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:fixture%3A%2F%2Fshoe_without_outsole%2Fview_1:visual.coverage",
+            "method": "vision_observation",
+            "modelVersion": "gpt-4o-mini",
+            "nature": "observed",
+            "property": "visual.coverage",
+            "source": "visual_observation",
+            "sourceReference": "fixture://shoe_without_outsole/view_1",
+            "value": null,
+            "valueState": "not_applicable",
+            "verified": false
+          },
+          {
+            "active": true,
+            "confidence": 0.9,
+            "createdAt": "2000-01-01T00:00:00.000Z",
+            "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:fixture%3A%2F%2Fshoe_without_outsole%2Fview_1:visual.observations.footwearConstruction",
+            "method": "vision_observation",
+            "modelVersion": "gpt-4o-mini",
+            "nature": "observed",
+            "property": "visual.observations.footwearConstruction",
+            "source": "visual_observation",
+            "sourceReference": "fixture://shoe_without_outsole/view_1",
+            "value": "closed",
+            "verified": false
+          },
+          {
+            "active": true,
+            "confidence": 0.85,
+            "createdAt": "2000-01-01T00:00:00.000Z",
+            "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:fixture%3A%2F%2Fshoe_without_outsole%2Fview_1:visual.observations.footwearFastening",
+            "method": "vision_observation",
+            "modelVersion": "gpt-4o-mini",
+            "nature": "observed",
+            "property": "visual.observations.footwearFastening",
+            "source": "visual_observation",
+            "sourceReference": "fixture://shoe_without_outsole/view_1",
+            "value": "laces",
+            "verified": false
+          },
+          {
+            "active": true,
+            "confidence": 0.85,
+            "createdAt": "2000-01-01T00:00:00.000Z",
+            "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:fixture%3A%2F%2Fshoe_without_outsole%2Fview_1:visual.observations.footwearUpperHeight",
+            "method": "vision_observation",
+            "modelVersion": "gpt-4o-mini",
+            "nature": "observed",
+            "property": "visual.observations.footwearUpperHeight",
+            "source": "visual_observation",
+            "sourceReference": "fixture://shoe_without_outsole/view_1",
+            "value": "ankle",
+            "verified": false
+          },
+          {
+            "active": true,
+            "confidence": 0.6,
+            "createdAt": "2000-01-01T00:00:00.000Z",
+            "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:fixture%3A%2F%2Fshoe_without_outsole%2Fview_1:visual.observations.formalCues",
+            "method": "vision_observation",
+            "modelVersion": "gpt-4o-mini",
+            "nature": "observed",
+            "property": "visual.observations.formalCues",
+            "source": "visual_observation",
+            "sourceReference": "fixture://shoe_without_outsole/view_1",
+            "value": "low",
+            "verified": false
+          },
+          {
+            "active": true,
+            "confidence": 1.0,
+            "createdAt": "2000-01-01T00:00:00.000Z",
+            "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:fixture%3A%2F%2Fshoe_without_outsole%2Fview_1:visual.observations.frontClosure",
+            "method": "vision_observation",
+            "modelVersion": "gpt-4o-mini",
+            "nature": "observed",
+            "property": "visual.observations.frontClosure",
+            "source": "visual_observation",
+            "sourceReference": "fixture://shoe_without_outsole/view_1",
+            "value": null,
+            "valueState": "not_applicable",
+            "verified": false
+          },
+          {
+            "active": true,
+            "confidence": 1.0,
+            "createdAt": "2000-01-01T00:00:00.000Z",
+            "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:fixture%3A%2F%2Fshoe_without_outsole%2Fview_1:visual.observations.hasHood",
+            "method": "vision_observation",
+            "modelVersion": "gpt-4o-mini",
+            "nature": "observed",
+            "property": "visual.observations.hasHood",
+            "source": "visual_observation",
+            "sourceReference": "fixture://shoe_without_outsole/view_1",
+            "value": null,
+            "valueState": "not_applicable",
+            "verified": false
+          },
+          {
+            "active": true,
+            "confidence": 1.0,
+            "createdAt": "2000-01-01T00:00:00.000Z",
+            "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:fixture%3A%2F%2Fshoe_without_outsole%2Fview_1:visual.observations.necklineShape",
+            "method": "vision_observation",
+            "modelVersion": "gpt-4o-mini",
+            "nature": "observed",
+            "property": "visual.observations.necklineShape",
+            "source": "visual_observation",
+            "sourceReference": "fixture://shoe_without_outsole/view_1",
+            "value": null,
+            "valueState": "not_applicable",
+            "verified": false
+          },
+          {
+            "active": true,
+            "confidence": 0.8,
+            "createdAt": "2000-01-01T00:00:00.000Z",
+            "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:fixture%3A%2F%2Fshoe_without_outsole%2Fview_1:visual.observations.soleProfile",
+            "method": "vision_observation",
+            "modelVersion": "gpt-4o-mini",
+            "nature": "observed",
+            "property": "visual.observations.soleProfile",
+            "source": "visual_observation",
+            "sourceReference": "fixture://shoe_without_outsole/view_1",
+            "value": "standard",
+            "verified": false
+          },
+          {
+            "active": true,
+            "confidence": 0.7,
+            "createdAt": "2000-01-01T00:00:00.000Z",
+            "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:fixture%3A%2F%2Fshoe_without_outsole%2Fview_1:visual.observations.sportyCues",
+            "method": "vision_observation",
+            "modelVersion": "gpt-4o-mini",
+            "nature": "observed",
+            "property": "visual.observations.sportyCues",
+            "source": "visual_observation",
+            "sourceReference": "fixture://shoe_without_outsole/view_1",
+            "value": "medium",
+            "verified": false
+          },
+          {
+            "active": true,
+            "confidence": 0.85,
+            "createdAt": "2000-01-01T00:00:00.000Z",
+            "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:fixture%3A%2F%2Fshoe_without_outsole%2Fview_1:visual.observations.surfaceAppearance",
+            "method": "vision_observation",
+            "modelVersion": "gpt-4o-mini",
+            "nature": "observed",
+            "property": "visual.observations.surfaceAppearance",
+            "source": "visual_observation",
+            "sourceReference": "fixture://shoe_without_outsole/view_1",
+            "value": "smooth",
+            "verified": false
+          },
+          {
+            "active": true,
+            "confidence": 1.0,
+            "createdAt": "2000-01-01T00:00:00.000Z",
+            "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:fixture%3A%2F%2Fshoe_without_outsole%2Fview_1:visual.observations.visibleBulk",
+            "method": "vision_observation",
+            "modelVersion": "gpt-4o-mini",
+            "nature": "observed",
+            "property": "visual.observations.visibleBulk",
+            "source": "visual_observation",
+            "sourceReference": "fixture://shoe_without_outsole/view_1",
+            "value": null,
+            "valueState": "not_applicable",
+            "verified": false
+          },
+          {
+            "active": true,
+            "confidence": 1.0,
+            "createdAt": "2000-01-01T00:00:00.000Z",
+            "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:fixture%3A%2F%2Fshoe_without_outsole%2Fview_1:visual.observations.visiblePocketStructure",
+            "method": "vision_observation",
+            "modelVersion": "gpt-4o-mini",
+            "nature": "observed",
+            "property": "visual.observations.visiblePocketStructure",
+            "source": "visual_observation",
+            "sourceReference": "fixture://shoe_without_outsole/view_1",
+            "value": null,
+            "valueState": "not_applicable",
+            "verified": false
+          },
+          {
+            "active": true,
+            "confidence": 0,
+            "createdAt": "2000-01-01T00:00:00.000Z",
+            "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:fixture%3A%2F%2Fshoe_without_outsole%2Fview_1:visual.observations.visibleStretchCue",
+            "method": "vision_observation",
+            "modelVersion": "gpt-4o-mini",
+            "nature": "observed",
+            "property": "visual.observations.visibleStretchCue",
+            "source": "visual_observation",
+            "sourceReference": "fixture://shoe_without_outsole/view_1",
+            "value": null,
+            "valueState": "not_visible",
+            "verified": false
+          },
+          {
+            "active": true,
+            "confidence": 0.75,
+            "createdAt": "2000-01-01T00:00:00.000Z",
+            "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:fixture%3A%2F%2Fshoe_without_outsole%2Fview_1:visual.observations.visibleTread",
+            "method": "vision_observation",
+            "modelVersion": "gpt-4o-mini",
+            "nature": "observed",
+            "property": "visual.observations.visibleTread",
+            "source": "visual_observation",
+            "sourceReference": "fixture://shoe_without_outsole/view_1",
+            "value": "moderate",
+            "verified": false
+          },
+          {
+            "active": true,
+            "confidence": 0.65,
+            "createdAt": "2000-01-01T00:00:00.000Z",
+            "id": "vision-identity:fixture:current_pipeline_capture_v1:shoe_without_outsole:view_1:boots:qualified",
+            "method": "vision_v2_identity_candidate:consistency_compatible:support_1:qualified:semantic_supported:defining_1:safe_identity_v1",
+            "modelVersion": "gpt-4o-mini",
+            "nature": "inferred",
+            "property": "identity.canonicalType",
+            "source": "ai_inference",
+            "sourceReference": "vision-identity:fixture:current_pipeline_capture_v1:shoe_without_outsole:view_1:boots",
+            "value": "boots",
+            "verified": false
+          },
+          {
+            "active": true,
+            "confidence": 0.35,
+            "createdAt": "1970-01-01T00:00:00.000Z",
+            "dependsOnCanonicalType": "boots",
+            "id": "kb-prior:boots:identity.mainCategory",
+            "method": "kb_prior:canonical_type_defaults",
+            "nature": "defaulted",
+            "property": "identity.mainCategory",
+            "source": "knowledge_base_prior",
+            "sourceReference": "clothing_knowledge_base:boots",
+            "value": "obuv",
+            "verified": false
+          },
+          {
+            "active": true,
+            "confidence": 0.35,
+            "createdAt": "1970-01-01T00:00:00.000Z",
+            "dependsOnCanonicalType": "boots",
+            "id": "kb-prior:boots:identity.category",
+            "method": "kb_prior:canonical_type_defaults",
+            "nature": "defaulted",
+            "property": "identity.category",
+            "source": "knowledge_base_prior",
+            "sourceReference": "clothing_knowledge_base:boots",
+            "value": "cizmy",
+            "verified": false
+          },
+          {
+            "active": true,
+            "confidence": 0.35,
+            "createdAt": "1970-01-01T00:00:00.000Z",
+            "dependsOnCanonicalType": "boots",
+            "id": "kb-prior:boots:identity.subcategory",
+            "method": "kb_prior:canonical_type_defaults",
+            "nature": "defaulted",
+            "property": "identity.subcategory",
+            "source": "knowledge_base_prior",
+            "sourceReference": "clothing_knowledge_base:boots",
+            "value": "cizmy_vysoke",
+            "verified": false
+          },
+          {
+            "active": true,
+            "confidence": 0.35,
+            "createdAt": "1970-01-01T00:00:00.000Z",
+            "dependsOnCanonicalType": "boots",
+            "id": "kb-prior:boots:capabilities.layerRole",
+            "method": "kb_prior:canonical_type_defaults",
+            "nature": "defaulted",
+            "property": "capabilities.layerRole",
+            "source": "knowledge_base_prior",
+            "sourceReference": "clothing_knowledge_base:boots",
+            "value": "footwear",
+            "verified": false
+          },
+          {
+            "active": true,
+            "confidence": 0.35,
+            "createdAt": "1970-01-01T00:00:00.000Z",
+            "dependsOnCanonicalType": "boots",
+            "id": "kb-prior:boots:capabilities.warmth",
+            "method": "kb_prior:canonical_type_defaults",
+            "nature": "defaulted",
+            "property": "capabilities.warmth",
+            "source": "knowledge_base_prior",
+            "sourceReference": "clothing_knowledge_base:boots",
+            "value": 7,
+            "verified": false
+          },
+          {
+            "active": true,
+            "confidence": 0.35,
+            "createdAt": "1970-01-01T00:00:00.000Z",
+            "dependsOnCanonicalType": "boots",
+            "id": "kb-prior:boots:capabilities.formality",
+            "method": "kb_prior:canonical_type_defaults",
+            "nature": "defaulted",
+            "property": "capabilities.formality",
+            "source": "knowledge_base_prior",
+            "sourceReference": "clothing_knowledge_base:boots",
+            "value": 4,
+            "verified": false
+          }
+        ],
+        "itemId": "shoe_without_outsole"
+      },
+      "resolverInputSha256": "af747f561be3e94c10707d4eb121a8358aa194986f3abfcc10065fd98ef43bbc",
+      "resolverOutput": {
+        "capabilities": {
+          "breathability": {
+            "confidence": 0,
+            "isKnown": false,
+            "resolutionReason": "insufficient_evidence",
+            "state": "unknown",
+            "userCorrected": false,
+            "value": null
+          },
+          "formality": {
+            "confidence": 0.35,
+            "isKnown": true,
+            "nature": "defaulted",
+            "resolutionReason": "selected_knowledge_base_prior",
+            "state": "known",
+            "userCorrected": false,
+            "value": 4,
+            "winningEvidenceIds": [
+              "kb-prior:boots:capabilities.formality"
+            ],
+            "winningSource": "knowledge_base_prior"
+          },
+          "layerRole": {
+            "confidence": 0.35,
+            "isKnown": true,
+            "nature": "defaulted",
+            "resolutionReason": "selected_knowledge_base_prior",
+            "state": "known",
+            "userCorrected": false,
+            "value": "footwear",
+            "winningEvidenceIds": [
+              "kb-prior:boots:capabilities.layerRole"
+            ],
+            "winningSource": "knowledge_base_prior"
+          },
+          "mobility": {
+            "confidence": 0,
+            "isKnown": false,
+            "resolutionReason": "insufficient_evidence",
+            "state": "unknown",
+            "userCorrected": false,
+            "value": null
+          },
+          "outdoorSuitability": {
+            "confidence": 0,
+            "isKnown": false,
+            "resolutionReason": "insufficient_evidence",
+            "state": "unknown",
+            "userCorrected": false,
+            "value": null
+          },
+          "rainProtection": {
+            "confidence": 0,
+            "isKnown": false,
+            "resolutionReason": "insufficient_evidence",
+            "state": "unknown",
+            "userCorrected": false,
+            "value": null
+          },
+          "rainSuitability": {
+            "confidence": 0,
+            "isKnown": false,
+            "resolutionReason": "insufficient_evidence",
+            "state": "unknown",
+            "userCorrected": false,
+            "value": null
+          },
+          "supportedLayerRoles": {
+            "confidence": 0,
+            "isKnown": false,
+            "resolutionReason": "insufficient_evidence",
+            "state": "unknown",
+            "userCorrected": false,
+            "value": null
+          },
+          "traction": {
+            "confidence": 0,
+            "isKnown": false,
+            "resolutionReason": "insufficient_evidence",
+            "state": "unknown",
+            "userCorrected": false,
+            "value": null
+          },
+          "walkingComfort": {
+            "confidence": 0,
+            "isKnown": false,
+            "resolutionReason": "insufficient_evidence",
+            "state": "unknown",
+            "userCorrected": false,
+            "value": null
+          },
+          "warmth": {
+            "confidence": 0.35,
+            "isKnown": true,
+            "nature": "defaulted",
+            "resolutionReason": "selected_knowledge_base_prior",
+            "state": "known",
+            "userCorrected": false,
+            "value": 7,
+            "winningEvidenceIds": [
+              "kb-prior:boots:capabilities.warmth"
+            ],
+            "winningSource": "knowledge_base_prior"
+          },
+          "windProtection": {
+            "confidence": 0,
+            "isKnown": false,
+            "resolutionReason": "insufficient_evidence",
+            "state": "unknown",
+            "userCorrected": false,
+            "value": null
+          }
+        },
+        "evidence": [
+          {
+            "active": true,
+            "confidence": 0.35,
+            "createdAt": "1970-01-01T00:00:00.000Z",
+            "dependsOnCanonicalType": "boots",
+            "id": "kb-prior:boots:capabilities.formality",
+            "method": "kb_prior:canonical_type_defaults",
+            "nature": "defaulted",
+            "property": "capabilities.formality",
+            "source": "knowledge_base_prior",
+            "sourceReference": "clothing_knowledge_base:boots",
+            "value": 4,
+            "verified": false
+          },
+          {
+            "active": true,
+            "confidence": 0.35,
+            "createdAt": "1970-01-01T00:00:00.000Z",
+            "dependsOnCanonicalType": "boots",
+            "id": "kb-prior:boots:capabilities.layerRole",
+            "method": "kb_prior:canonical_type_defaults",
+            "nature": "defaulted",
+            "property": "capabilities.layerRole",
+            "source": "knowledge_base_prior",
+            "sourceReference": "clothing_knowledge_base:boots",
+            "value": "footwear",
+            "verified": false
+          },
+          {
+            "active": true,
+            "confidence": 0.35,
+            "createdAt": "1970-01-01T00:00:00.000Z",
+            "dependsOnCanonicalType": "boots",
+            "id": "kb-prior:boots:capabilities.warmth",
+            "method": "kb_prior:canonical_type_defaults",
+            "nature": "defaulted",
+            "property": "capabilities.warmth",
+            "source": "knowledge_base_prior",
+            "sourceReference": "clothing_knowledge_base:boots",
+            "value": 7,
+            "verified": false
+          },
+          {
+            "active": true,
+            "confidence": 0.35,
+            "createdAt": "1970-01-01T00:00:00.000Z",
+            "dependsOnCanonicalType": "boots",
+            "id": "kb-prior:boots:identity.category",
+            "method": "kb_prior:canonical_type_defaults",
+            "nature": "defaulted",
+            "property": "identity.category",
+            "source": "knowledge_base_prior",
+            "sourceReference": "clothing_knowledge_base:boots",
+            "value": "cizmy",
+            "verified": false
+          },
+          {
+            "active": true,
+            "confidence": 0.35,
+            "createdAt": "1970-01-01T00:00:00.000Z",
+            "dependsOnCanonicalType": "boots",
+            "id": "kb-prior:boots:identity.mainCategory",
+            "method": "kb_prior:canonical_type_defaults",
+            "nature": "defaulted",
+            "property": "identity.mainCategory",
+            "source": "knowledge_base_prior",
+            "sourceReference": "clothing_knowledge_base:boots",
+            "value": "obuv",
+            "verified": false
+          },
+          {
+            "active": true,
+            "confidence": 0.35,
+            "createdAt": "1970-01-01T00:00:00.000Z",
+            "dependsOnCanonicalType": "boots",
+            "id": "kb-prior:boots:identity.subcategory",
+            "method": "kb_prior:canonical_type_defaults",
+            "nature": "defaulted",
+            "property": "identity.subcategory",
+            "source": "knowledge_base_prior",
+            "sourceReference": "clothing_knowledge_base:boots",
+            "value": "cizmy_vysoke",
+            "verified": false
+          },
+          {
+            "active": true,
+            "confidence": 1.0,
+            "createdAt": "2000-01-01T00:00:00.000Z",
+            "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:fixture%3A%2F%2Fshoe_without_outsole%2Fview_1:visual.coverage",
+            "method": "vision_observation",
+            "modelVersion": "gpt-4o-mini",
+            "nature": "observed",
+            "property": "visual.coverage",
+            "source": "visual_observation",
+            "sourceReference": "fixture://shoe_without_outsole/view_1",
+            "value": null,
+            "valueState": "not_applicable",
+            "verified": false
+          },
+          {
+            "active": true,
+            "confidence": 0.9,
+            "createdAt": "2000-01-01T00:00:00.000Z",
+            "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:fixture%3A%2F%2Fshoe_without_outsole%2Fview_1:visual.observations.footwearConstruction",
+            "method": "vision_observation",
+            "modelVersion": "gpt-4o-mini",
+            "nature": "observed",
+            "property": "visual.observations.footwearConstruction",
+            "source": "visual_observation",
+            "sourceReference": "fixture://shoe_without_outsole/view_1",
+            "value": "closed",
+            "verified": false
+          },
+          {
+            "active": true,
+            "confidence": 0.85,
+            "createdAt": "2000-01-01T00:00:00.000Z",
+            "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:fixture%3A%2F%2Fshoe_without_outsole%2Fview_1:visual.observations.footwearFastening",
+            "method": "vision_observation",
+            "modelVersion": "gpt-4o-mini",
+            "nature": "observed",
+            "property": "visual.observations.footwearFastening",
+            "source": "visual_observation",
+            "sourceReference": "fixture://shoe_without_outsole/view_1",
+            "value": "laces",
+            "verified": false
+          },
+          {
+            "active": true,
+            "confidence": 0.85,
+            "createdAt": "2000-01-01T00:00:00.000Z",
+            "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:fixture%3A%2F%2Fshoe_without_outsole%2Fview_1:visual.observations.footwearUpperHeight",
+            "method": "vision_observation",
+            "modelVersion": "gpt-4o-mini",
+            "nature": "observed",
+            "property": "visual.observations.footwearUpperHeight",
+            "source": "visual_observation",
+            "sourceReference": "fixture://shoe_without_outsole/view_1",
+            "value": "ankle",
+            "verified": false
+          },
+          {
+            "active": true,
+            "confidence": 0.6,
+            "createdAt": "2000-01-01T00:00:00.000Z",
+            "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:fixture%3A%2F%2Fshoe_without_outsole%2Fview_1:visual.observations.formalCues",
+            "method": "vision_observation",
+            "modelVersion": "gpt-4o-mini",
+            "nature": "observed",
+            "property": "visual.observations.formalCues",
+            "source": "visual_observation",
+            "sourceReference": "fixture://shoe_without_outsole/view_1",
+            "value": "low",
+            "verified": false
+          },
+          {
+            "active": true,
+            "confidence": 1.0,
+            "createdAt": "2000-01-01T00:00:00.000Z",
+            "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:fixture%3A%2F%2Fshoe_without_outsole%2Fview_1:visual.observations.frontClosure",
+            "method": "vision_observation",
+            "modelVersion": "gpt-4o-mini",
+            "nature": "observed",
+            "property": "visual.observations.frontClosure",
+            "source": "visual_observation",
+            "sourceReference": "fixture://shoe_without_outsole/view_1",
+            "value": null,
+            "valueState": "not_applicable",
+            "verified": false
+          },
+          {
+            "active": true,
+            "confidence": 1.0,
+            "createdAt": "2000-01-01T00:00:00.000Z",
+            "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:fixture%3A%2F%2Fshoe_without_outsole%2Fview_1:visual.observations.hasHood",
+            "method": "vision_observation",
+            "modelVersion": "gpt-4o-mini",
+            "nature": "observed",
+            "property": "visual.observations.hasHood",
+            "source": "visual_observation",
+            "sourceReference": "fixture://shoe_without_outsole/view_1",
+            "value": null,
+            "valueState": "not_applicable",
+            "verified": false
+          },
+          {
+            "active": true,
+            "confidence": 1.0,
+            "createdAt": "2000-01-01T00:00:00.000Z",
+            "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:fixture%3A%2F%2Fshoe_without_outsole%2Fview_1:visual.observations.necklineShape",
+            "method": "vision_observation",
+            "modelVersion": "gpt-4o-mini",
+            "nature": "observed",
+            "property": "visual.observations.necklineShape",
+            "source": "visual_observation",
+            "sourceReference": "fixture://shoe_without_outsole/view_1",
+            "value": null,
+            "valueState": "not_applicable",
+            "verified": false
+          },
+          {
+            "active": true,
+            "confidence": 0.8,
+            "createdAt": "2000-01-01T00:00:00.000Z",
+            "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:fixture%3A%2F%2Fshoe_without_outsole%2Fview_1:visual.observations.soleProfile",
+            "method": "vision_observation",
+            "modelVersion": "gpt-4o-mini",
+            "nature": "observed",
+            "property": "visual.observations.soleProfile",
+            "source": "visual_observation",
+            "sourceReference": "fixture://shoe_without_outsole/view_1",
+            "value": "standard",
+            "verified": false
+          },
+          {
+            "active": true,
+            "confidence": 0.7,
+            "createdAt": "2000-01-01T00:00:00.000Z",
+            "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:fixture%3A%2F%2Fshoe_without_outsole%2Fview_1:visual.observations.sportyCues",
+            "method": "vision_observation",
+            "modelVersion": "gpt-4o-mini",
+            "nature": "observed",
+            "property": "visual.observations.sportyCues",
+            "source": "visual_observation",
+            "sourceReference": "fixture://shoe_without_outsole/view_1",
+            "value": "medium",
+            "verified": false
+          },
+          {
+            "active": true,
+            "confidence": 0.85,
+            "createdAt": "2000-01-01T00:00:00.000Z",
+            "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:fixture%3A%2F%2Fshoe_without_outsole%2Fview_1:visual.observations.surfaceAppearance",
+            "method": "vision_observation",
+            "modelVersion": "gpt-4o-mini",
+            "nature": "observed",
+            "property": "visual.observations.surfaceAppearance",
+            "source": "visual_observation",
+            "sourceReference": "fixture://shoe_without_outsole/view_1",
+            "value": "smooth",
+            "verified": false
+          },
+          {
+            "active": true,
+            "confidence": 1.0,
+            "createdAt": "2000-01-01T00:00:00.000Z",
+            "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:fixture%3A%2F%2Fshoe_without_outsole%2Fview_1:visual.observations.visibleBulk",
+            "method": "vision_observation",
+            "modelVersion": "gpt-4o-mini",
+            "nature": "observed",
+            "property": "visual.observations.visibleBulk",
+            "source": "visual_observation",
+            "sourceReference": "fixture://shoe_without_outsole/view_1",
+            "value": null,
+            "valueState": "not_applicable",
+            "verified": false
+          },
+          {
+            "active": true,
+            "confidence": 1.0,
+            "createdAt": "2000-01-01T00:00:00.000Z",
+            "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:fixture%3A%2F%2Fshoe_without_outsole%2Fview_1:visual.observations.visiblePocketStructure",
+            "method": "vision_observation",
+            "modelVersion": "gpt-4o-mini",
+            "nature": "observed",
+            "property": "visual.observations.visiblePocketStructure",
+            "source": "visual_observation",
+            "sourceReference": "fixture://shoe_without_outsole/view_1",
+            "value": null,
+            "valueState": "not_applicable",
+            "verified": false
+          },
+          {
+            "active": true,
+            "confidence": 0,
+            "createdAt": "2000-01-01T00:00:00.000Z",
+            "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:fixture%3A%2F%2Fshoe_without_outsole%2Fview_1:visual.observations.visibleStretchCue",
+            "method": "vision_observation",
+            "modelVersion": "gpt-4o-mini",
+            "nature": "observed",
+            "property": "visual.observations.visibleStretchCue",
+            "source": "visual_observation",
+            "sourceReference": "fixture://shoe_without_outsole/view_1",
+            "value": null,
+            "valueState": "not_visible",
+            "verified": false
+          },
+          {
+            "active": true,
+            "confidence": 0.75,
+            "createdAt": "2000-01-01T00:00:00.000Z",
+            "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:fixture%3A%2F%2Fshoe_without_outsole%2Fview_1:visual.observations.visibleTread",
+            "method": "vision_observation",
+            "modelVersion": "gpt-4o-mini",
+            "nature": "observed",
+            "property": "visual.observations.visibleTread",
+            "source": "visual_observation",
+            "sourceReference": "fixture://shoe_without_outsole/view_1",
+            "value": "moderate",
+            "verified": false
+          },
+          {
+            "active": true,
+            "confidence": 0.65,
+            "createdAt": "2000-01-01T00:00:00.000Z",
+            "id": "vision-identity:fixture:current_pipeline_capture_v1:shoe_without_outsole:view_1:boots:qualified",
+            "method": "vision_v2_identity_candidate:consistency_compatible:support_1:qualified:semantic_supported:defining_1:safe_identity_v1",
+            "modelVersion": "gpt-4o-mini",
+            "nature": "inferred",
+            "property": "identity.canonicalType",
+            "source": "ai_inference",
+            "sourceReference": "vision-identity:fixture:current_pipeline_capture_v1:shoe_without_outsole:view_1:boots",
+            "value": "boots",
+            "verified": false
+          }
+        ],
+        "identity": {
+          "brand": {
+            "confidence": 0,
+            "isKnown": false,
+            "resolutionReason": "insufficient_evidence",
+            "state": "unknown",
+            "userCorrected": false,
+            "value": null
+          },
+          "canonicalType": {
+            "confidence": 0.65,
+            "isKnown": true,
+            "nature": "inferred",
+            "resolutionReason": "selected_ai_inference",
+            "state": "known",
+            "userCorrected": false,
+            "value": "boots",
+            "winningEvidenceIds": [
+              "vision-identity:fixture:current_pipeline_capture_v1:shoe_without_outsole:view_1:boots:qualified"
+            ],
+            "winningSource": "ai_inference"
+          },
+          "category": {
+            "confidence": 0.35,
+            "isKnown": true,
+            "nature": "defaulted",
+            "resolutionReason": "selected_knowledge_base_prior",
+            "state": "known",
+            "userCorrected": false,
+            "value": "cizmy",
+            "winningEvidenceIds": [
+              "kb-prior:boots:identity.category"
+            ],
+            "winningSource": "knowledge_base_prior"
+          },
+          "displayName": {
+            "confidence": 0,
+            "isKnown": false,
+            "resolutionReason": "insufficient_evidence",
+            "state": "unknown",
+            "userCorrected": false,
+            "value": null
+          },
+          "mainCategory": {
+            "confidence": 0.35,
+            "isKnown": true,
+            "nature": "defaulted",
+            "resolutionReason": "selected_knowledge_base_prior",
+            "state": "known",
+            "userCorrected": false,
+            "value": "obuv",
+            "winningEvidenceIds": [
+              "kb-prior:boots:identity.mainCategory"
+            ],
+            "winningSource": "knowledge_base_prior"
+          },
+          "primaryType": {
+            "confidence": 0,
+            "isKnown": false,
+            "resolutionReason": "insufficient_evidence",
+            "state": "unknown",
+            "userCorrected": false,
+            "value": null
+          },
+          "secondaryType": {
+            "confidence": 0,
+            "isKnown": false,
+            "resolutionReason": "insufficient_evidence",
+            "state": "unknown",
+            "userCorrected": false,
+            "value": null
+          },
+          "subcategory": {
+            "confidence": 0.35,
+            "isKnown": true,
+            "nature": "defaulted",
+            "resolutionReason": "selected_knowledge_base_prior",
+            "state": "known",
+            "userCorrected": false,
+            "value": "cizmy_vysoke",
+            "winningEvidenceIds": [
+              "kb-prior:boots:identity.subcategory"
+            ],
+            "winningSource": "knowledge_base_prior"
+          }
+        },
+        "itemId": "shoe_without_outsole",
+        "metadata": {
+          "resolverVersion": 1,
+          "revision": 0,
+          "schemaVersion": 1,
+          "taxonomyVersion": 1
+        },
+        "suitability": {
+          "activities": {
+            "confidence": 0,
+            "isKnown": false,
+            "resolutionReason": "insufficient_evidence",
+            "state": "unknown",
+            "userCorrected": false,
+            "value": null
+          },
+          "occasions": {
+            "confidence": 0,
+            "isKnown": false,
+            "resolutionReason": "insufficient_evidence",
+            "state": "unknown",
+            "userCorrected": false,
+            "value": null
+          },
+          "seasons": {
+            "confidence": 0,
+            "isKnown": false,
+            "resolutionReason": "insufficient_evidence",
+            "state": "unknown",
+            "userCorrected": false,
+            "value": null
+          },
+          "terrain": {
+            "confidence": 0,
+            "isKnown": false,
+            "resolutionReason": "insufficient_evidence",
+            "state": "unknown",
+            "userCorrected": false,
+            "value": null
+          }
+        },
+        "visual": {
+          "baseColors": {
+            "confidence": 0,
+            "isKnown": false,
+            "resolutionReason": "insufficient_evidence",
+            "state": "unknown",
+            "userCorrected": false,
+            "value": null
+          },
+          "colors": {
+            "confidence": 0,
+            "isKnown": false,
+            "resolutionReason": "insufficient_evidence",
+            "state": "unknown",
+            "userCorrected": false,
+            "value": null
+          },
+          "coverage": {
+            "confidence": 1.0,
+            "isKnown": false,
+            "nature": "observed",
+            "resolutionReason": "selected_visual_observation",
+            "state": "not_applicable",
+            "userCorrected": false,
+            "value": null,
+            "winningEvidenceIds": [
+              "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:fixture%3A%2F%2Fshoe_without_outsole%2Fview_1:visual.coverage"
+            ],
+            "winningSource": "visual_observation"
+          },
+          "fit": {
+            "confidence": 0,
+            "isKnown": false,
+            "resolutionReason": "insufficient_evidence",
+            "state": "unknown",
+            "userCorrected": false,
+            "value": null
+          },
+          "footwearConstruction": {
+            "confidence": 0.9,
+            "isKnown": true,
+            "nature": "observed",
+            "resolutionReason": "selected_visual_observation",
+            "state": "known",
+            "userCorrected": false,
+            "value": "closed",
+            "winningEvidenceIds": [
+              "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:fixture%3A%2F%2Fshoe_without_outsole%2Fview_1:visual.observations.footwearConstruction"
+            ],
+            "winningSource": "visual_observation"
+          },
+          "footwearFastening": {
+            "confidence": 0.85,
+            "isKnown": true,
+            "nature": "observed",
+            "resolutionReason": "selected_visual_observation",
+            "state": "known",
+            "userCorrected": false,
+            "value": "laces",
+            "winningEvidenceIds": [
+              "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:fixture%3A%2F%2Fshoe_without_outsole%2Fview_1:visual.observations.footwearFastening"
+            ],
+            "winningSource": "visual_observation"
+          },
+          "footwearUpperHeight": {
+            "confidence": 0.85,
+            "isKnown": true,
+            "nature": "observed",
+            "resolutionReason": "selected_visual_observation",
+            "state": "known",
+            "userCorrected": false,
+            "value": "ankle",
+            "winningEvidenceIds": [
+              "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:fixture%3A%2F%2Fshoe_without_outsole%2Fview_1:visual.observations.footwearUpperHeight"
+            ],
+            "winningSource": "visual_observation"
+          },
+          "formalCues": {
+            "confidence": 0.6,
+            "isKnown": true,
+            "nature": "observed",
+            "resolutionReason": "selected_visual_observation",
+            "state": "known",
+            "userCorrected": false,
+            "value": "low",
+            "winningEvidenceIds": [
+              "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:fixture%3A%2F%2Fshoe_without_outsole%2Fview_1:visual.observations.formalCues"
+            ],
+            "winningSource": "visual_observation"
+          },
+          "frontClosure": {
+            "confidence": 1.0,
+            "isKnown": false,
+            "nature": "observed",
+            "resolutionReason": "selected_visual_observation",
+            "state": "not_applicable",
+            "userCorrected": false,
+            "value": null,
+            "winningEvidenceIds": [
+              "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:fixture%3A%2F%2Fshoe_without_outsole%2Fview_1:visual.observations.frontClosure"
+            ],
+            "winningSource": "visual_observation"
+          },
+          "hasHood": {
+            "confidence": 1.0,
+            "isKnown": false,
+            "nature": "observed",
+            "resolutionReason": "selected_visual_observation",
+            "state": "not_applicable",
+            "userCorrected": false,
+            "value": null,
+            "winningEvidenceIds": [
+              "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:fixture%3A%2F%2Fshoe_without_outsole%2Fview_1:visual.observations.hasHood"
+            ],
+            "winningSource": "visual_observation"
+          },
+          "logoProminence": {
+            "confidence": 0,
+            "isKnown": false,
+            "resolutionReason": "insufficient_evidence",
+            "state": "unknown",
+            "userCorrected": false,
+            "value": null
+          },
+          "materialFeel": {
+            "confidence": 0,
+            "isKnown": false,
+            "resolutionReason": "insufficient_evidence",
+            "state": "unknown",
+            "userCorrected": false,
+            "value": null
+          },
+          "necklineShape": {
+            "confidence": 1.0,
+            "isKnown": false,
+            "nature": "observed",
+            "resolutionReason": "selected_visual_observation",
+            "state": "not_applicable",
+            "userCorrected": false,
+            "value": null,
+            "winningEvidenceIds": [
+              "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:fixture%3A%2F%2Fshoe_without_outsole%2Fview_1:visual.observations.necklineShape"
+            ],
+            "winningSource": "visual_observation"
+          },
+          "patterns": {
+            "confidence": 0,
+            "isKnown": false,
+            "resolutionReason": "insufficient_evidence",
+            "state": "unknown",
+            "userCorrected": false,
+            "value": null
+          },
+          "soleProfile": {
+            "confidence": 0.8,
+            "isKnown": true,
+            "nature": "observed",
+            "resolutionReason": "selected_visual_observation",
+            "state": "known",
+            "userCorrected": false,
+            "value": "standard",
+            "winningEvidenceIds": [
+              "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:fixture%3A%2F%2Fshoe_without_outsole%2Fview_1:visual.observations.soleProfile"
+            ],
+            "winningSource": "visual_observation"
+          },
+          "sportyCues": {
+            "confidence": 0.7,
+            "isKnown": true,
+            "nature": "observed",
+            "resolutionReason": "selected_visual_observation",
+            "state": "known",
+            "userCorrected": false,
+            "value": "medium",
+            "winningEvidenceIds": [
+              "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:fixture%3A%2F%2Fshoe_without_outsole%2Fview_1:visual.observations.sportyCues"
+            ],
+            "winningSource": "visual_observation"
+          },
+          "styles": {
+            "confidence": 0,
+            "isKnown": false,
+            "resolutionReason": "insufficient_evidence",
+            "state": "unknown",
+            "userCorrected": false,
+            "value": null
+          },
+          "surfaceAppearance": {
+            "confidence": 0.85,
+            "isKnown": true,
+            "nature": "observed",
+            "resolutionReason": "selected_visual_observation",
+            "state": "known",
+            "userCorrected": false,
+            "value": "smooth",
+            "winningEvidenceIds": [
+              "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:fixture%3A%2F%2Fshoe_without_outsole%2Fview_1:visual.observations.surfaceAppearance"
+            ],
+            "winningSource": "visual_observation"
+          },
+          "vibe": {
+            "confidence": 0,
+            "isKnown": false,
+            "resolutionReason": "insufficient_evidence",
+            "state": "unknown",
+            "userCorrected": false,
+            "value": null
+          },
+          "visibleBulk": {
+            "confidence": 1.0,
+            "isKnown": false,
+            "nature": "observed",
+            "resolutionReason": "selected_visual_observation",
+            "state": "not_applicable",
+            "userCorrected": false,
+            "value": null,
+            "winningEvidenceIds": [
+              "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:fixture%3A%2F%2Fshoe_without_outsole%2Fview_1:visual.observations.visibleBulk"
+            ],
+            "winningSource": "visual_observation"
+          },
+          "visiblePocketStructure": {
+            "confidence": 1.0,
+            "isKnown": false,
+            "nature": "observed",
+            "resolutionReason": "selected_visual_observation",
+            "state": "not_applicable",
+            "userCorrected": false,
+            "value": null,
+            "winningEvidenceIds": [
+              "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:fixture%3A%2F%2Fshoe_without_outsole%2Fview_1:visual.observations.visiblePocketStructure"
+            ],
+            "winningSource": "visual_observation"
+          },
+          "visibleStretchCue": {
+            "confidence": 0,
+            "isKnown": false,
+            "resolutionReason": "insufficient_evidence",
+            "state": "unknown",
+            "userCorrected": false,
+            "value": null
+          },
+          "visibleTread": {
+            "confidence": 0.75,
+            "isKnown": true,
+            "nature": "observed",
+            "resolutionReason": "selected_visual_observation",
+            "state": "known",
+            "userCorrected": false,
+            "value": "moderate",
+            "winningEvidenceIds": [
+              "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:fixture%3A%2F%2Fshoe_without_outsole%2Fview_1:visual.observations.visibleTread"
+            ],
+            "winningSource": "visual_observation"
+          },
+          "visualDescription": {
+            "confidence": 0,
+            "isKnown": false,
+            "resolutionReason": "insufficient_evidence",
+            "state": "unknown",
+            "userCorrected": false,
+            "value": null
+          },
+          "visualIdentity": {
+            "confidence": 0,
+            "isKnown": false,
+            "resolutionReason": "insufficient_evidence",
+            "state": "unknown",
+            "userCorrected": false,
+            "value": null
+          }
+        }
+      },
+      "resolverOutputSha256": "25127fe6a6f2fd923361164eb5fd563cb630e853ee49a4bd43bcea44a110da0c",
+      "viewCount": 1
+    }
+  ],
+  "knowledgeBaseArtifactContentSha256": "82a0c90efd764dd27a91bb4c472e67749c95f5204323982fdfde64b9e3627fde",
+  "knowledgeBaseArtifactFileSha256": "82a0c90efd764dd27a91bb4c472e67749c95f5204323982fdfde64b9e3627fde",
+  "knowledgeBaseArtifactPath": "backend_qualification/artifacts/clothing_knowledge_base_prior_v1.json",
+  "knowledgeBaseArtifactSchemaVersion": 1,
+  "oracleVersion": 1,
+  "orderingPolicy": {
+    "inputEvidence": "orchestrator_all_evidence_concat_order",
+    "invocation": "single_scenario_invocation",
+    "mapKeys": "canonical_json_lexicographic",
+    "sanitizedEvidence": "resolver_id_sort",
+    "scenario": "vision_v2_adversarial_scenarios_manifest_order"
+  },
+  "outputContract": "ResolvedWardrobeItemProfile/v1",
+  "providerId": "WardrobeProfileResolver",
+  "providerImplementationSha256": "9ebba05b36dec692587071bab1dd4b78a4252827ba05bf43d2715048482f5661",
+  "providerVersion": "wardrobe-profile-resolver-v1",
+  "scenarioId": "shoe_without_outsole",
+  "serializerSha256": "81b333c3678cb67581569c4c149364fad1d89a821278320fd4730d9ef790c1d8",
+  "sourceDartReferenceGoldenSha256": "fe6efa56cde929ee3241c755488f4959009bad54f0ede54b2d40f6c19439a139",
+  "sourceParserFixture": "test/fixtures/backend_qualification/parser/shoe_without_outsole.parser.json",
+  "sourceParserFixtureSha256": "bc24208c7a9de4d356e50ef86b6f0478692d0f191f29d337a8271cd265c931ae",
+  "sourceQualificationInputSha256": "01c587842b5d6d1c17f9fe1b4fc23172cbd7894c078a585e10ada8b445ebb2b1",
+  "upstreamBindings": {
+    "capabilityInference": "capability-inference-v1",
+    "familyIdentity": "vision-family-identity-resolver-v1",
+    "identityQualification": "vision-identity-qualification-v1",
+    "knowledgeBaseArtifact": "clothing-kb-prior-artifact-v1",
+    "knowledgeBaseLoader": "clothing-kb-prior-loader-v1",
+    "knowledgeBasePrior": "wardrobe-kb-prior-provider-v1",
+    "observationEvidence": "qualification-v1",
+    "prepareFamily": "vision-family-identity-input-v1",
+    "prepareIdentity": "vision-identity-qualification-input-v1",
+    "prepareKnowledgeBasePrior": "knowledge-base-prior-input-v1"
+  }
+}

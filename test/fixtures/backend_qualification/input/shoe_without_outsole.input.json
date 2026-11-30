@@ -1,0 +1,181 @@
+{
+  "analysisId": "fixture:current_pipeline_capture_v1:shoe_without_outsole:view_1",
+  "contractVersion": 1,
+  "identityCandidates": [
+    {
+      "canonicalType": "boots",
+      "confidence": 0.85,
+      "definingObservations": [
+        "footwearConstruction",
+        "footwearFastening",
+        "footwearUpperHeight"
+      ],
+      "supportingObservations": [
+        "coverage",
+        "formalCues",
+        "soleProfile",
+        "sportyCues",
+        "surfaceAppearance",
+        "visibleBulk"
+      ]
+    }
+  ],
+  "modelIdentifier": "gpt-4o-mini",
+  "observations": {
+    "coverage": {
+      "confidence": 0.85,
+      "state": "observed",
+      "value": "partial",
+      "visibilityScope": "sufficient",
+      "visibleRegions": [
+        "full_silhouette"
+      ]
+    },
+    "footwearConstruction": {
+      "confidence": 0.9,
+      "state": "observed",
+      "value": "closed",
+      "visibilityScope": "sufficient",
+      "visibleRegions": [
+        "footwear_upper"
+      ]
+    },
+    "footwearFastening": {
+      "confidence": 0.85,
+      "state": "observed",
+      "value": "laces",
+      "visibilityScope": "sufficient",
+      "visibleRegions": [
+        "footwear_upper"
+      ]
+    },
+    "footwearUpperHeight": {
+      "confidence": 0.85,
+      "state": "observed",
+      "value": "ankle",
+      "visibilityScope": "sufficient",
+      "visibleRegions": [
+        "footwear_upper"
+      ]
+    },
+    "formalCues": {
+      "confidence": 0.6,
+      "state": "observed",
+      "value": "low",
+      "visibilityScope": "sufficient",
+      "visibleRegions": [
+        "full_silhouette"
+      ]
+    },
+    "frontClosure": {
+      "confidence": 0.8,
+      "state": "observed",
+      "value": "none",
+      "visibilityScope": "sufficient",
+      "visibleRegions": [
+        "front"
+      ]
+    },
+    "hasHood": {
+      "confidence": 0,
+      "state": "not_applicable",
+      "visibilityScope": "not_visible",
+      "visibleRegions": []
+    },
+    "necklineShape": {
+      "confidence": 0,
+      "state": "not_applicable",
+      "visibilityScope": "not_visible",
+      "visibleRegions": []
+    },
+    "soleProfile": {
+      "confidence": 0.8,
+      "state": "observed",
+      "value": "standard",
+      "visibilityScope": "sufficient",
+      "visibleRegions": [
+        "sole_profile"
+      ]
+    },
+    "sportyCues": {
+      "confidence": 0.7,
+      "state": "observed",
+      "value": "medium",
+      "visibilityScope": "sufficient",
+      "visibleRegions": [
+        "full_silhouette"
+      ]
+    },
+    "surfaceAppearance": {
+      "confidence": 0.85,
+      "state": "observed",
+      "value": "smooth",
+      "visibilityScope": "sufficient",
+      "visibleRegions": [
+        "full_silhouette"
+      ]
+    },
+    "visibleBulk": {
+      "confidence": 0.75,
+      "state": "observed",
+      "value": "medium",
+      "visibilityScope": "sufficient",
+      "visibleRegions": [
+        "full_silhouette"
+      ]
+    },
+    "visiblePocketStructure": {
+      "confidence": 0,
+      "state": "not_applicable",
+      "visibilityScope": "not_visible",
+      "visibleRegions": []
+    },
+    "visibleStretchCue": {
+      "confidence": 0,
+      "state": "not_visible",
+      "visibilityScope": "not_visible",
+      "visibleRegions": []
+    },
+    "visibleTread": {
+      "confidence": 0.75,
+      "state": "observed",
+      "value": "moderate",
+      "visibilityScope": "sufficient",
+      "visibleRegions": [
+        "outsole"
+      ]
+    }
+  },
+  "observedAt": "2000-01-01T00:00:00.000Z",
+  "quality": {
+    "backgroundInterference": "low",
+    "clarity": "high",
+    "itemFullyVisible": false,
+    "occlusion": "none"
+  },
+  "sourceReference": "fixture://shoe_without_outsole/view_1",
+  "subjectAssessment": {
+    "cardinalityState": "single_item_supported",
+    "framingAttestations": {
+      "cropIndicators": [],
+      "localDetailOnly": false,
+      "primarySilhouetteContinuous": true,
+      "subjectOrientation": "front",
+      "visibleBoundaries": [
+        "bottom",
+        "left",
+        "right",
+        "top"
+      ],
+      "visibleItemExtent": "broad"
+    },
+    "framingClass": "mostly_visible",
+    "primarySubjectPresent": true,
+    "reasonCodes": [],
+    "sameItemConsistency": "same_item_supported",
+    "subjectCountEstimate": 1,
+    "subjectDomain": "footwear"
+  },
+  "validationErrors": [],
+  "visionSchemaVersion": 9
+}

@@ -1,0 +1,63 @@
+{
+  "callSitePreparationSha256": "33b69339c9f899cc06b0ae98942927d512b7a383bffe3a9d0290a8654a1b3cf8",
+  "exporterImplementationSha256": "072c58e48ae09fc2c5732d497ec04512b9e7bed86862c330c5371641d8ad6ff3",
+  "exporterVersion": 1,
+  "inputContract": "vision_identity_qualification_input/v1",
+  "invocations": [
+    {
+      "invocationId": "fabric_detail_only::vision-identity-qualification",
+      "providerInput": {
+        "consistency": {
+          "candidateGap": "unavailable",
+          "competingCanonicalTypes": [],
+          "decisionRelevantDifferences": [],
+          "identityConflict": false,
+          "neededEvidence": [],
+          "results": []
+        },
+        "declaredByEvidenceId": {},
+        "identityEvidence": [],
+        "inputIsValid": false
+      },
+      "providerInputSha256": "7972676d5fcd535c4e87efc880eb6851822a341873ed8f96fb44aec6abf28e0b",
+      "providerOutput": {
+        "qualifiedIdentityEvidence": [],
+        "report": {
+          "candidates": [],
+          "selectedCanonicalType": null,
+          "state": "insufficient_evidence",
+          "topMargin": null
+        }
+      },
+      "providerOutputSha256": "08e7c51b52c39935f53e618ad107b91e65612989d9443415c932b1852bc31778",
+      "viewCount": 1
+    }
+  ],
+  "oracleVersion": 1,
+  "orderingPolicy": {
+    "candidates": "canonical_type_lexicographic",
+    "declaredSupports": "wire_name_lexicographic",
+    "invocation": "single_scenario_invocation",
+    "mapKeys": "canonical_json_lexicographic",
+    "qualifiedEvidence": "evidence_id_lexicographic",
+    "scenario": "vision_v2_adversarial_scenarios_manifest_order"
+  },
+  "outputContract": "VisionIdentityQualificationResult/v1",
+  "providerId": "VisionIdentityQualification",
+  "providerImplementationSha256": "33b69339c9f899cc06b0ae98942927d512b7a383bffe3a9d0290a8654a1b3cf8",
+  "providerVersion": "vision-identity-qualification-v1",
+  "scenarioId": "fabric_detail_only",
+  "serializerSha256": "d44af782f5301d943a360770d7588003402f2455820103723b6e41efe5887de3",
+  "sourceDartReferenceGoldenSha256": "98bde2738dfcfb014425af656e541027ff8cdc5780b6e4236210846544bd7183",
+  "sourceParserFixture": "test/fixtures/backend_qualification/parser/fabric_detail_only.parser.json",
+  "sourceParserFixtureSha256": "50c4116cff91f780317f36eeeb244a0658ac88da6ff0a357878fcef5da5988df",
+  "sourceQualificationInputSha256": "b8c5bbf3a3fdfb4b97b1190bc20cb269e6f0290ac01fa840c8f829ff34e81136",
+  "taxonomyRegistrySha256": "77c8071c0c61d9770234956afd5125d6bfa2468fe84b1d00476630e3fad6233a",
+  "upstreamBindings": {
+    "canonicalConsistency": "canonical-consistency-v1",
+    "framingAttestor": "framing-attestor-v1",
+    "identityMethodTag": "safe_identity_v1",
+    "multiViewSubjectBindingContractVersion": 1,
+    "observationEvidence": "qualification-v1"
+  }
+}

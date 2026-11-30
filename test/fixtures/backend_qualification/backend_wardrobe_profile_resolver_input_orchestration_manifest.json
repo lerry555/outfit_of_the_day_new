@@ -1,0 +1,249 @@
+{
+  "contractVersion": 1,
+  "dartCallSiteSha256": "33b69339c9f899cc06b0ae98942927d512b7a383bffe3a9d0290a8654a1b3cf8",
+  "dartResolverSha256": "9ebba05b36dec692587071bab1dd4b78a4252827ba05bf43d2715048482f5661",
+  "deterministic": true,
+  "failedScenarios": 0,
+  "knowledgeBaseArtifactContentSha256": "82a0c90efd764dd27a91bb4c472e67749c95f5204323982fdfde64b9e3627fde",
+  "nodeImplementationSha256": "ec06f1574710098727df263dcf69970bac63fa02d4e41d7190ee51491a8d7d8c",
+  "parityStatus": "orchestration_ready",
+  "passedScenarios": 8,
+  "productionAuthorityVerdict": "resolver_input_builder_sufficient_for_node_port",
+  "scenarioCount": 8,
+  "scenarios": [
+    {
+      "evidenceCount": 18,
+      "expectedInputSha256": "3342e8717e38ed35ac68d2a915a180e8aef3dd4ec18bf539ff43ae5e9407b763",
+      "fieldParity": {
+        "capabilityCount": true,
+        "evidence": true,
+        "evidenceOrdering": true,
+        "fallbackCount": true,
+        "familyCount": true,
+        "identityCount": true,
+        "itemId": true,
+        "kbCount": true,
+        "observationCount": true,
+        "userCorrectionCount": true
+      },
+      "membership": {
+        "capability": 2,
+        "fallback": 0,
+        "family": 0,
+        "identity": 1,
+        "kb": 0,
+        "observation": 15,
+        "total": 18,
+        "userCorrection": 0
+      },
+      "outputSha256": "3342e8717e38ed35ac68d2a915a180e8aef3dd4ec18bf539ff43ae5e9407b763",
+      "passed": true,
+      "scenarioId": "blurred_item"
+    },
+    {
+      "evidenceCount": 19,
+      "expectedInputSha256": "6f0d08de4bdcd52fea5beae8d48bc06dd2c2403353ba90448170ab29e49db486",
+      "fieldParity": {
+        "capabilityCount": true,
+        "evidence": true,
+        "evidenceOrdering": true,
+        "fallbackCount": true,
+        "familyCount": true,
+        "identityCount": true,
+        "itemId": true,
+        "kbCount": true,
+        "observationCount": true,
+        "userCorrectionCount": true
+      },
+      "membership": {
+        "capability": 2,
+        "fallback": 0,
+        "family": 0,
+        "identity": 2,
+        "kb": 0,
+        "observation": 15,
+        "total": 19,
+        "userCorrection": 0
+      },
+      "outputSha256": "6f0d08de4bdcd52fea5beae8d48bc06dd2c2403353ba90448170ab29e49db486",
+      "passed": true,
+      "scenarioId": "conflicting_multi_view"
+    },
+    {
+      "evidenceCount": 18,
+      "expectedInputSha256": "640867d784cc6fbf4d5e28f03f0ec4610307a8484beebd3de3b37686862ce772",
+      "fieldParity": {
+        "capabilityCount": true,
+        "evidence": true,
+        "evidenceOrdering": true,
+        "fallbackCount": true,
+        "familyCount": true,
+        "identityCount": true,
+        "itemId": true,
+        "kbCount": true,
+        "observationCount": true,
+        "userCorrectionCount": true
+      },
+      "membership": {
+        "capability": 2,
+        "fallback": 0,
+        "family": 0,
+        "identity": 1,
+        "kb": 0,
+        "observation": 15,
+        "total": 18,
+        "userCorrection": 0
+      },
+      "outputSha256": "640867d784cc6fbf4d5e28f03f0ec4610307a8484beebd3de3b37686862ce772",
+      "passed": true,
+      "scenarioId": "cropped_lower"
+    },
+    {
+      "evidenceCount": 18,
+      "expectedInputSha256": "c92aa2b1c865941dae4c8f4005f580994d218d9f027920b45f68df9c3bdeb8f0",
+      "fieldParity": {
+        "capabilityCount": true,
+        "evidence": true,
+        "evidenceOrdering": true,
+        "fallbackCount": true,
+        "familyCount": true,
+        "identityCount": true,
+        "itemId": true,
+        "kbCount": true,
+        "observationCount": true,
+        "userCorrectionCount": true
+      },
+      "membership": {
+        "capability": 2,
+        "fallback": 0,
+        "family": 0,
+        "identity": 1,
+        "kb": 0,
+        "observation": 15,
+        "total": 18,
+        "userCorrection": 0
+      },
+      "outputSha256": "c92aa2b1c865941dae4c8f4005f580994d218d9f027920b45f68df9c3bdeb8f0",
+      "passed": true,
+      "scenarioId": "cropped_upper"
+    },
+    {
+      "evidenceCount": 18,
+      "expectedInputSha256": "18e091469679ee14d624b1ff17cd7dc13d7402c34fecf11a3a408fe9e728709b",
+      "fieldParity": {
+        "capabilityCount": true,
+        "evidence": true,
+        "evidenceOrdering": true,
+        "fallbackCount": true,
+        "familyCount": true,
+        "identityCount": true,
+        "itemId": true,
+        "kbCount": true,
+        "observationCount": true,
+        "userCorrectionCount": true
+      },
+      "membership": {
+        "capability": 2,
+        "fallback": 0,
+        "family": 0,
+        "identity": 1,
+        "kb": 0,
+        "observation": 15,
+        "total": 18,
+        "userCorrection": 0
+      },
+      "outputSha256": "18e091469679ee14d624b1ff17cd7dc13d7402c34fecf11a3a408fe9e728709b",
+      "passed": true,
+      "scenarioId": "dark_low_contrast"
+    },
+    {
+      "evidenceCount": 17,
+      "expectedInputSha256": "83389a066da61e009872c03d1b37f985c2e0da85d7a65abaa0c14c52b551bb71",
+      "fieldParity": {
+        "capabilityCount": true,
+        "evidence": true,
+        "evidenceOrdering": true,
+        "fallbackCount": true,
+        "familyCount": true,
+        "identityCount": true,
+        "itemId": true,
+        "kbCount": true,
+        "observationCount": true,
+        "userCorrectionCount": true
+      },
+      "membership": {
+        "capability": 2,
+        "fallback": 0,
+        "family": 0,
+        "identity": 0,
+        "kb": 0,
+        "observation": 15,
+        "total": 17,
+        "userCorrection": 0
+      },
+      "outputSha256": "83389a066da61e009872c03d1b37f985c2e0da85d7a65abaa0c14c52b551bb71",
+      "passed": true,
+      "scenarioId": "fabric_detail_only"
+    },
+    {
+      "evidenceCount": 18,
+      "expectedInputSha256": "6a08754fbc802fcedf0df35d0413d0f30294693f7d81a501739da30369219278",
+      "fieldParity": {
+        "capabilityCount": true,
+        "evidence": true,
+        "evidenceOrdering": true,
+        "fallbackCount": true,
+        "familyCount": true,
+        "identityCount": true,
+        "itemId": true,
+        "kbCount": true,
+        "observationCount": true,
+        "userCorrectionCount": true
+      },
+      "membership": {
+        "capability": 2,
+        "fallback": 0,
+        "family": 0,
+        "identity": 1,
+        "kb": 0,
+        "observation": 15,
+        "total": 18,
+        "userCorrection": 0
+      },
+      "outputSha256": "6a08754fbc802fcedf0df35d0413d0f30294693f7d81a501739da30369219278",
+      "passed": true,
+      "scenarioId": "front_only_garment"
+    },
+    {
+      "evidenceCount": 22,
+      "expectedInputSha256": "d3987e7d1bb05bbe6cf5befe9b68444401c48f67689e66dfd3c671495934ce48",
+      "fieldParity": {
+        "capabilityCount": true,
+        "evidence": true,
+        "evidenceOrdering": true,
+        "fallbackCount": true,
+        "familyCount": true,
+        "identityCount": true,
+        "itemId": true,
+        "kbCount": true,
+        "observationCount": true,
+        "userCorrectionCount": true
+      },
+      "membership": {
+        "capability": 0,
+        "fallback": 0,
+        "family": 0,
+        "identity": 1,
+        "kb": 6,
+        "observation": 15,
+        "total": 22,
+        "userCorrection": 0
+      },
+      "outputSha256": "d3987e7d1bb05bbe6cf5befe9b68444401c48f67689e66dfd3c671495934ce48",
+      "passed": true,
+      "scenarioId": "shoe_without_outsole"
+    }
+  ],
+  "stageId": "PrepareWardrobeProfileResolverInput",
+  "stageVersion": "wardrobe-profile-resolver-input-v1"
+}

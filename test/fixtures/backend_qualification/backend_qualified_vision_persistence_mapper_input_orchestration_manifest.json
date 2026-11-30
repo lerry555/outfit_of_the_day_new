@@ -1,0 +1,185 @@
+{
+  "stageId": "PrepareQualifiedVisionPersistenceMapperInput",
+  "stageVersion": "qualified-vision-persistence-mapper-input-v1",
+  "contractVersion": 1,
+  "inputContract": "qualified_vision_persistence_mapper_input/v1",
+  "fixtureContextMode": "fixture_authoritative_context_v1",
+  "persistenceSchemaVersion": 1,
+  "persistenceEvidenceVersion": 1,
+  "resolverCompatibilityVersion": 1,
+  "parityStatus": "orchestration_ready",
+  "offlinePortReadinessVerdict": "mapper_input_builder_ready_for_offline_node_port",
+  "productionRevisionVerdict": "trusted_revision_contract_required_for_production",
+  "productionModeStatus": "blocked_without_trusted_revision_context",
+  "scenarioCount": 8,
+  "passedScenarios": 8,
+  "failedScenarios": 0,
+  "deterministic": true,
+  "nodeImplementationSha256": "ee410874f25117c852033c3612db3e6028c1f335b335891696dbbfbf58c65f93",
+  "dartMapperSha256": "6dfb54ebe24014e1cd11d70bd752c5d727e5a3445f8ed8aed54a7616b71a1260",
+  "dartExporterSha256": "b81cf83b5406485c7d9f153a7f7db900a6ca2f22bdccf5b3f76ce1e3163612df",
+  "serializerSha256": "2a6d8aa4a242cf81f90826c26ed0d1265175f92ae95db08f05d90b4ebcd91f18",
+  "resolverOracleManifestSha256": "040116f03964b15b1a16bc83e7e20abfd5ad3d9e3e9c6f3254cf9ac3f2993ee1",
+  "scenarios": [
+    {
+      "scenarioId": "blurred_item",
+      "passed": true,
+      "outputSha256": "2876916ac5ea5368deb5eb1701f05d95520e76def56387de78b4fda7107528bb",
+      "expectedInputSha256": "2876916ac5ea5368deb5eb1701f05d95520e76def56387de78b4fda7107528bb",
+      "observationCount": 15,
+      "capabilityCount": 2,
+      "mappingStatus": "mapped",
+      "fieldParity": {
+        "analysisProjection": true,
+        "observationEvidence": true,
+        "identity": true,
+        "family": true,
+        "capability": true,
+        "multiPhoto": true,
+        "mappingContext": true,
+        "revisionProvenance": true,
+        "versions": true
+      }
+    },
+    {
+      "scenarioId": "conflicting_multi_view",
+      "passed": true,
+      "outputSha256": "c2fe78da844741439646aa3ae12ba2e6b28a2cad86c2bd0cbc1068dbfde83a81",
+      "expectedInputSha256": "c2fe78da844741439646aa3ae12ba2e6b28a2cad86c2bd0cbc1068dbfde83a81",
+      "observationCount": 15,
+      "capabilityCount": 2,
+      "mappingStatus": "mapped",
+      "fieldParity": {
+        "analysisProjection": true,
+        "observationEvidence": true,
+        "identity": true,
+        "family": true,
+        "capability": true,
+        "multiPhoto": true,
+        "mappingContext": true,
+        "revisionProvenance": true,
+        "versions": true
+      }
+    },
+    {
+      "scenarioId": "cropped_lower",
+      "passed": true,
+      "outputSha256": "87062f3cb47391135463937db0ee53c4e5448e8acd0a57189712e3f5cc020450",
+      "expectedInputSha256": "87062f3cb47391135463937db0ee53c4e5448e8acd0a57189712e3f5cc020450",
+      "observationCount": 15,
+      "capabilityCount": 2,
+      "mappingStatus": "mapped",
+      "fieldParity": {
+        "analysisProjection": true,
+        "observationEvidence": true,
+        "identity": true,
+        "family": true,
+        "capability": true,
+        "multiPhoto": true,
+        "mappingContext": true,
+        "revisionProvenance": true,
+        "versions": true
+      }
+    },
+    {
+      "scenarioId": "cropped_upper",
+      "passed": true,
+      "outputSha256": "3fb9d36057493ef4c808f28a08a02274eb8138f229103ec461259dc6217c4d57",
+      "expectedInputSha256": "3fb9d36057493ef4c808f28a08a02274eb8138f229103ec461259dc6217c4d57",
+      "observationCount": 15,
+      "capabilityCount": 2,
+      "mappingStatus": "mapped",
+      "fieldParity": {
+        "analysisProjection": true,
+        "observationEvidence": true,
+        "identity": true,
+        "family": true,
+        "capability": true,
+        "multiPhoto": true,
+        "mappingContext": true,
+        "revisionProvenance": true,
+        "versions": true
+      }
+    },
+    {
+      "scenarioId": "dark_low_contrast",
+      "passed": true,
+      "outputSha256": "832cce8989d898d78b51a4a617cc4f2d7c9b9e4303baac624bf3792b8a93b8ee",
+      "expectedInputSha256": "832cce8989d898d78b51a4a617cc4f2d7c9b9e4303baac624bf3792b8a93b8ee",
+      "observationCount": 15,
+      "capabilityCount": 2,
+      "mappingStatus": "mapped",
+      "fieldParity": {
+        "analysisProjection": true,
+        "observationEvidence": true,
+        "identity": true,
+        "family": true,
+        "capability": true,
+        "multiPhoto": true,
+        "mappingContext": true,
+        "revisionProvenance": true,
+        "versions": true
+      }
+    },
+    {
+      "scenarioId": "fabric_detail_only",
+      "passed": true,
+      "outputSha256": "7902ec28957750a9ccf21cc5d23c1fb61e81d2d376be1ccaeb3259e47d81636b",
+      "expectedInputSha256": "7902ec28957750a9ccf21cc5d23c1fb61e81d2d376be1ccaeb3259e47d81636b",
+      "observationCount": 15,
+      "capabilityCount": 2,
+      "mappingStatus": "invalidInput",
+      "fieldParity": {
+        "analysisProjection": true,
+        "observationEvidence": true,
+        "identity": true,
+        "family": true,
+        "capability": true,
+        "multiPhoto": true,
+        "mappingContext": true,
+        "revisionProvenance": true,
+        "versions": true
+      }
+    },
+    {
+      "scenarioId": "front_only_garment",
+      "passed": true,
+      "outputSha256": "e832d206f72556af5841570d0e435ee3049803a9095dbd268c4e482785c67ab1",
+      "expectedInputSha256": "e832d206f72556af5841570d0e435ee3049803a9095dbd268c4e482785c67ab1",
+      "observationCount": 15,
+      "capabilityCount": 2,
+      "mappingStatus": "mapped",
+      "fieldParity": {
+        "analysisProjection": true,
+        "observationEvidence": true,
+        "identity": true,
+        "family": true,
+        "capability": true,
+        "multiPhoto": true,
+        "mappingContext": true,
+        "revisionProvenance": true,
+        "versions": true
+      }
+    },
+    {
+      "scenarioId": "shoe_without_outsole",
+      "passed": true,
+      "outputSha256": "c4047d8483bd669b8d51aae69f68aa8002e07619ed7a6572699f06e73ed952de",
+      "expectedInputSha256": "c4047d8483bd669b8d51aae69f68aa8002e07619ed7a6572699f06e73ed952de",
+      "observationCount": 15,
+      "capabilityCount": 0,
+      "mappingStatus": "mapped",
+      "fieldParity": {
+        "analysisProjection": true,
+        "observationEvidence": true,
+        "identity": true,
+        "family": true,
+        "capability": true,
+        "multiPhoto": true,
+        "mappingContext": true,
+        "revisionProvenance": true,
+        "versions": true
+      }
+    }
+  ]
+}

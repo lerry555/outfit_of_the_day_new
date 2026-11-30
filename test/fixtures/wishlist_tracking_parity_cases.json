@@ -1,0 +1,188 @@
+[
+  {
+    "id": "baseline_satisfied_available",
+    "baseline": true,
+    "targetPrice": { "amountMinor": 2000, "currency": "EUR" },
+    "previous": {
+      "priceState": "unknown",
+      "sizeStates": { "M": "unknown" }
+    },
+    "observation": {
+      "successful": true,
+      "priceState": "satisfied",
+      "effectivePublicPrice": { "amountMinor": 1800, "currency": "EUR" },
+      "sizeStates": { "M": "available" }
+    },
+    "expectedEventTypes": [],
+    "expectedGold": false
+  },
+  {
+    "id": "price_unsatisfied_to_satisfied",
+    "targetPrice": { "amountMinor": 2000, "currency": "EUR" },
+    "previous": {
+      "priceState": "unsatisfied",
+      "sizeStates": { "M": "unavailable" }
+    },
+    "observation": {
+      "successful": true,
+      "priceState": "satisfied",
+      "effectivePublicPrice": { "amountMinor": 2000, "currency": "EUR" },
+      "sizeStates": { "M": "unavailable" }
+    },
+    "expectedEventTypes": ["priceTargetSatisfied"],
+    "expectedGold": true
+  },
+  {
+    "id": "price_same_band_no_event",
+    "targetPrice": { "amountMinor": 2000, "currency": "EUR" },
+    "previous": {
+      "priceState": "unsatisfied",
+      "sizeStates": { "M": "unavailable" }
+    },
+    "observation": {
+      "successful": true,
+      "priceState": "unsatisfied",
+      "effectivePublicPrice": { "amountMinor": 2100, "currency": "EUR" },
+      "sizeStates": { "M": "unavailable" }
+    },
+    "expectedEventTypes": [],
+    "expectedGold": false
+  },
+  {
+    "id": "price_satisfied_to_unsatisfied",
+    "targetPrice": { "amountMinor": 2000, "currency": "EUR" },
+    "previous": {
+      "priceState": "satisfied",
+      "sizeStates": { "M": "unavailable" }
+    },
+    "observation": {
+      "successful": true,
+      "priceState": "unsatisfied",
+      "effectivePublicPrice": { "amountMinor": 2200, "currency": "EUR" },
+      "sizeStates": { "M": "unavailable" }
+    },
+    "expectedEventTypes": ["priceTargetUnsatisfied"],
+    "expectedGold": false
+  },
+  {
+    "id": "size_unavailable_to_available",
+    "targetPrice": { "amountMinor": 2000, "currency": "EUR" },
+    "previous": {
+      "priceState": "unsatisfied",
+      "sizeStates": { "M": "unavailable" }
+    },
+    "observation": {
+      "successful": true,
+      "priceState": "unsatisfied",
+      "effectivePublicPrice": { "amountMinor": 2500, "currency": "EUR" },
+      "sizeStates": { "M": "available" }
+    },
+    "expectedEventTypes": ["sizeAvailable"],
+    "expectedGold": true
+  },
+  {
+    "id": "unknown_to_available_no_event",
+    "targetPrice": { "amountMinor": 2000, "currency": "EUR" },
+    "previous": {
+      "priceState": "unknown",
+      "sizeStates": { "M": "unknown" }
+    },
+    "observation": {
+      "successful": true,
+      "priceState": "unsatisfied",
+      "effectivePublicPrice": { "amountMinor": 2500, "currency": "EUR" },
+      "sizeStates": { "M": "available" }
+    },
+    "expectedEventTypes": [],
+    "expectedGold": false
+  },
+  {
+    "id": "refresh_failure_no_event",
+    "targetPrice": { "amountMinor": 2000, "currency": "EUR" },
+    "previous": {
+      "priceState": "satisfied",
+      "sizeStates": { "M": "available" }
+    },
+    "observation": {
+      "successful": false,
+      "priceState": "satisfied",
+      "sizeStates": { "M": "available" }
+    },
+    "expectedEventTypes": [],
+    "expectedGold": false
+  },
+  {
+    "id": "multi_size_secondary_available",
+    "preferredSizeKey": "M",
+    "targetPrice": { "amountMinor": 2000, "currency": "EUR" },
+    "previous": {
+      "priceState": "unsatisfied",
+      "sizeStates": { "M": "unavailable", "L": "unavailable" }
+    },
+    "observation": {
+      "successful": true,
+      "priceState": "unsatisfied",
+      "effectivePublicPrice": { "amountMinor": 2500, "currency": "EUR" },
+      "sizeStates": { "M": "unavailable", "L": "available" }
+    },
+    "expectedEventTypes": ["sizeAvailable"],
+    "expectedGold": true
+  },
+  {
+    "id": "discontinued_A_unknown_remains_unknown",
+    "targetPrice": { "amountMinor": 2000, "currency": "EUR" },
+    "previous": {
+      "priceState": "unsatisfied",
+      "sizeStates": { "M": "unknown" },
+      "lifecycleState": "ACTIVE"
+    },
+    "observation": {
+      "successful": true,
+      "priceState": "unknown",
+      "lifecycleState": "DISCONTINUED",
+      "sizeStates": {},
+      "sizeEvidence": { "M": false }
+    },
+    "expectedEventTypes": [],
+    "expectedGold": false,
+    "expectedSizeStates": { "M": "unknown" }
+  },
+  {
+    "id": "discontinued_B_available_to_unavailable_with_evidence",
+    "targetPrice": { "amountMinor": 2000, "currency": "EUR" },
+    "previous": {
+      "priceState": "unsatisfied",
+      "sizeStates": { "M": "available" },
+      "lifecycleState": "ACTIVE"
+    },
+    "observation": {
+      "successful": true,
+      "priceState": "unknown",
+      "lifecycleState": "DISCONTINUED",
+      "sizeStates": { "M": "unavailable" },
+      "sizeEvidence": { "M": true }
+    },
+    "expectedEventTypes": ["sizeUnavailable"],
+    "expectedGold": false,
+    "expectedSizeStates": { "M": "unavailable" }
+  },
+  {
+    "id": "discontinued_F_no_unknown_to_unavailable_without_evidence",
+    "targetPrice": { "amountMinor": 2000, "currency": "EUR" },
+    "previous": {
+      "priceState": "unsatisfied",
+      "sizeStates": { "M": "unknown" },
+      "lifecycleState": "ACTIVE"
+    },
+    "observation": {
+      "successful": true,
+      "priceState": "unknown",
+      "lifecycleState": "DISCONTINUED",
+      "sizeStates": { "M": "unavailable" },
+      "sizeEvidence": { "M": false }
+    },
+    "expectedEventTypes": [],
+    "expectedGold": false,
+    "expectedSizeStates": { "M": "unknown" }
+  }
+]

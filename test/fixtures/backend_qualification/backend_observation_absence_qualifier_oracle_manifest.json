@@ -1,0 +1,176 @@
+{
+  "callSitePreparationSha256": "33b69339c9f899cc06b0ae98942927d512b7a383bffe3a9d0290a8654a1b3cf8",
+  "coverage": {
+    "changedObservations": 11,
+    "conflictingPositiveCases": 0,
+    "corroboratedClaims": 0,
+    "inputNegativeClaims": 0,
+    "mergedAbsences": 0,
+    "multiViewInvocations": 1,
+    "multiViewMerges": 1,
+    "outputNotApplicable": 10,
+    "outputNotVisible": 8,
+    "outputUnknown": 11,
+    "singleViewInvocations": 7,
+    "unchangedObservations": 21,
+    "unresolvedRejectedClaims": 19
+  },
+  "exporterImplementationSha256": "c9edc41973c7220110c8e78455f124ddcf8a6340e9eb9b2f938710d3f138dda5",
+  "exporterVersion": 1,
+  "fixtures": [
+    {
+      "invocationCount": 1,
+      "oraclePath": "backend_qualification/provider_oracles/observation_absence_qualifier_v1/cropped_upper.oracle.json",
+      "oracleSha256": "8add2ab531da94f6281bec3247c8b291f71d9f4b596e23996b8ed1e36b4ec1a9",
+      "oracleVersion": 1,
+      "providerId": "ObservationAbsenceQualifier",
+      "scenarioId": "cropped_upper",
+      "sourceParserFixtureSha256": "cac8d4aac9bd168a7afd12e33fd2140907384328e421a4d0d0b69715f1541d3a",
+      "status": "ready"
+    },
+    {
+      "invocationCount": 1,
+      "oraclePath": "backend_qualification/provider_oracles/observation_absence_qualifier_v1/cropped_lower.oracle.json",
+      "oracleSha256": "a2fba9196649e2addff9def1b7a47217669fe7d8edf75b0e0df45dd86e87d5da",
+      "oracleVersion": 1,
+      "providerId": "ObservationAbsenceQualifier",
+      "scenarioId": "cropped_lower",
+      "sourceParserFixtureSha256": "35ab49ebce791b701bbc1c25d0b2fdf301370627bc87ec70761e649f84715ab2",
+      "status": "ready"
+    },
+    {
+      "invocationCount": 1,
+      "oraclePath": "backend_qualification/provider_oracles/observation_absence_qualifier_v1/fabric_detail_only.oracle.json",
+      "oracleSha256": "1451bd20db169497544fe1862e3f12628e05043ddefe1d336e342036fb1fc0a6",
+      "oracleVersion": 1,
+      "providerId": "ObservationAbsenceQualifier",
+      "scenarioId": "fabric_detail_only",
+      "sourceParserFixtureSha256": "50c4116cff91f780317f36eeeb244a0658ac88da6ff0a357878fcef5da5988df",
+      "status": "ready"
+    },
+    {
+      "invocationCount": 1,
+      "oraclePath": "backend_qualification/provider_oracles/observation_absence_qualifier_v1/front_only_garment.oracle.json",
+      "oracleSha256": "6d9f90e7041c3eb4b2002050a058e9d94ac52e84f53e9f92e820aa733a3c415a",
+      "oracleVersion": 1,
+      "providerId": "ObservationAbsenceQualifier",
+      "scenarioId": "front_only_garment",
+      "sourceParserFixtureSha256": "365c0acec4215e42c8252c7d6bcd644dc666198efd373f23a6d904cb44949ac8",
+      "status": "ready"
+    },
+    {
+      "oracleVersion": 1,
+      "providerId": "ObservationAbsenceQualifier",
+      "reason": "captured_source_not_ready",
+      "scenarioId": "side_only_garment",
+      "status": "source_missing"
+    },
+    {
+      "oracleVersion": 1,
+      "providerId": "ObservationAbsenceQualifier",
+      "reason": "captured_source_not_ready",
+      "scenarioId": "back_only_garment",
+      "status": "source_missing"
+    },
+    {
+      "invocationCount": 1,
+      "oraclePath": "backend_qualification/provider_oracles/observation_absence_qualifier_v1/shoe_without_outsole.oracle.json",
+      "oracleSha256": "81a9c8e23d083b3a202bba33e67b1a2639f5150a22ecae3162286bc061bdd547",
+      "oracleVersion": 1,
+      "providerId": "ObservationAbsenceQualifier",
+      "scenarioId": "shoe_without_outsole",
+      "sourceParserFixtureSha256": "bc24208c7a9de4d356e50ef86b6f0478692d0f191f29d337a8271cd265c931ae",
+      "status": "ready"
+    },
+    {
+      "oracleVersion": 1,
+      "providerId": "ObservationAbsenceQualifier",
+      "reason": "captured_source_not_ready",
+      "scenarioId": "outsole_only",
+      "status": "source_missing"
+    },
+    {
+      "oracleVersion": 1,
+      "providerId": "ObservationAbsenceQualifier",
+      "reason": "captured_source_not_ready",
+      "scenarioId": "folded_occluded_item",
+      "status": "source_missing"
+    },
+    {
+      "oracleVersion": 1,
+      "providerId": "ObservationAbsenceQualifier",
+      "reason": "captured_source_not_ready",
+      "scenarioId": "multiple_garments",
+      "status": "source_missing"
+    },
+    {
+      "invocationCount": 1,
+      "oraclePath": "backend_qualification/provider_oracles/observation_absence_qualifier_v1/dark_low_contrast.oracle.json",
+      "oracleSha256": "e63157291bb89654624cd34d94c852fbd097af6da93f3db783963587892db6b4",
+      "oracleVersion": 1,
+      "providerId": "ObservationAbsenceQualifier",
+      "scenarioId": "dark_low_contrast",
+      "sourceParserFixtureSha256": "88b0e54a4deccd2517696986e640c8012e4d1551b0fd328f7fada56e213eefa5",
+      "status": "ready"
+    },
+    {
+      "invocationCount": 1,
+      "oraclePath": "backend_qualification/provider_oracles/observation_absence_qualifier_v1/blurred_item.oracle.json",
+      "oracleSha256": "1e64e62f5b5b6485592abeb494f00d9263611ae623788b8d1fa9926c00e48223",
+      "oracleVersion": 1,
+      "providerId": "ObservationAbsenceQualifier",
+      "scenarioId": "blurred_item",
+      "sourceParserFixtureSha256": "eaf71d8f9ff6d980529e26a8774514bb58cbb4f0b520c8bb5705418672c00098",
+      "status": "ready"
+    },
+    {
+      "oracleVersion": 1,
+      "providerId": "ObservationAbsenceQualifier",
+      "reason": "captured_source_not_ready",
+      "scenarioId": "non_wardrobe_object",
+      "status": "source_missing"
+    },
+    {
+      "oracleVersion": 1,
+      "providerId": "ObservationAbsenceQualifier",
+      "reason": "captured_source_not_ready",
+      "scenarioId": "cross_family_ambiguity",
+      "status": "source_missing"
+    },
+    {
+      "oracleVersion": 1,
+      "providerId": "ObservationAbsenceQualifier",
+      "reason": "captured_source_not_ready",
+      "scenarioId": "complementary_multi_view",
+      "status": "source_missing"
+    },
+    {
+      "invocationCount": 1,
+      "oraclePath": "backend_qualification/provider_oracles/observation_absence_qualifier_v1/conflicting_multi_view.oracle.json",
+      "oracleSha256": "ccddc18a67c407dfc1bfd920dc73b17246f0e4163436fcd1bcfcb4b687c89209",
+      "oracleVersion": 1,
+      "providerId": "ObservationAbsenceQualifier",
+      "scenarioId": "conflicting_multi_view",
+      "sourceParserFixtureSha256": "a29c3afa5207c8fc28a6b9973bd2c8255713e39441a7e5ad1e27191e91959e82",
+      "status": "ready"
+    }
+  ],
+  "generationCommand": "flutter test --dart-define=UPDATE_OBSERVATION_ABSENCE_ORACLES=true test/backend_observation_absence_qualifier_oracle_export_test.dart",
+  "invocationCount": 8,
+  "manifestVersion": 1,
+  "oracleVersion": 1,
+  "orderingPolicy": {
+    "bundles": "view_index_ascending",
+    "invocation": "single_scenario_invocation",
+    "mapKeys": "canonical_json_lexicographic",
+    "qualifiedObservations": "visiblePocketStructure_hasHood_frontClosure_visibleStretchCue",
+    "scenario": "vision_v2_adversarial_scenarios_manifest_order"
+  },
+  "providerId": "ObservationAbsenceQualifier",
+  "providerImplementationSha256": "4c8d7589271e4168a4aae753a98db3e27bc7ca8125c8e90843fde87eb48d7404",
+  "providerVersion": "observation-absence-qualifier-v1",
+  "readyScenarioCount": 8,
+  "scenarioCount": 16,
+  "serializerSha256": "459de4d76cf40d048e61f004591034857a7a6d92dff30a92c56513974471e7c9",
+  "sourceMissingScenarioCount": 8
+}

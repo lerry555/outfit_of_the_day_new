@@ -1,0 +1,188 @@
+{
+  "callSitePreparationSha256": "33b69339c9f899cc06b0ae98942927d512b7a383bffe3a9d0290a8654a1b3cf8",
+  "coverage": {
+    "ambiguousResults": 0,
+    "canonicalPlusFamilyResults": 1,
+    "confirmedResults": 3,
+    "conflictingResults": 0,
+    "familyOnlyResults": 3,
+    "familyResolvedCanonicalUnresolvedResults": 3,
+    "framingBlockedResults": 4,
+    "insufficientResults": 0,
+    "invalidResults": 4,
+    "multiViewConflictResults": 1,
+    "multiViewInvocations": 1,
+    "noBroadSilhouetteResults": 3,
+    "noCandidateResults": 0,
+    "nullFamilyCount": 4,
+    "selectedFamilyCount": 4,
+    "singleViewInvocations": 7,
+    "supportedResults": 1,
+    "taxonomyConflictResults": 0
+  },
+  "exporterImplementationSha256": "452ddc28a48bc631d9fa6dbe5079196adbaed0b48ce5abff47c338fa90212927",
+  "exporterVersion": 1,
+  "fixtures": [
+    {
+      "invocationCount": 1,
+      "oraclePath": "backend_qualification/provider_oracles/vision_family_identity_resolver_v1/cropped_upper.oracle.json",
+      "oracleSha256": "7b3c6b1ccef83bf83394925891bb0b1918666641f46bbde73570d3864df755f4",
+      "oracleVersion": 1,
+      "providerId": "VisionFamilyIdentityResolver",
+      "scenarioId": "cropped_upper",
+      "sourceParserFixtureSha256": "cac8d4aac9bd168a7afd12e33fd2140907384328e421a4d0d0b69715f1541d3a",
+      "status": "ready"
+    },
+    {
+      "invocationCount": 1,
+      "oraclePath": "backend_qualification/provider_oracles/vision_family_identity_resolver_v1/cropped_lower.oracle.json",
+      "oracleSha256": "209a683c06541ded45dd690e25d301026852b063c7a7b2bb351970cd575fbacf",
+      "oracleVersion": 1,
+      "providerId": "VisionFamilyIdentityResolver",
+      "scenarioId": "cropped_lower",
+      "sourceParserFixtureSha256": "35ab49ebce791b701bbc1c25d0b2fdf301370627bc87ec70761e649f84715ab2",
+      "status": "ready"
+    },
+    {
+      "invocationCount": 1,
+      "oraclePath": "backend_qualification/provider_oracles/vision_family_identity_resolver_v1/fabric_detail_only.oracle.json",
+      "oracleSha256": "39077c8ade6f16b6e2ad605eb18f2545a965226c2beaa690bc42e508d94bf862",
+      "oracleVersion": 1,
+      "providerId": "VisionFamilyIdentityResolver",
+      "scenarioId": "fabric_detail_only",
+      "sourceParserFixtureSha256": "50c4116cff91f780317f36eeeb244a0658ac88da6ff0a357878fcef5da5988df",
+      "status": "ready"
+    },
+    {
+      "invocationCount": 1,
+      "oraclePath": "backend_qualification/provider_oracles/vision_family_identity_resolver_v1/front_only_garment.oracle.json",
+      "oracleSha256": "ec7b7fb2c213f72b67f4ba7edcd28f4353f5d6436401baeca2515428a740ba67",
+      "oracleVersion": 1,
+      "providerId": "VisionFamilyIdentityResolver",
+      "scenarioId": "front_only_garment",
+      "sourceParserFixtureSha256": "365c0acec4215e42c8252c7d6bcd644dc666198efd373f23a6d904cb44949ac8",
+      "status": "ready"
+    },
+    {
+      "oracleVersion": 1,
+      "providerId": "VisionFamilyIdentityResolver",
+      "reason": "captured_source_not_ready",
+      "scenarioId": "side_only_garment",
+      "status": "source_missing"
+    },
+    {
+      "oracleVersion": 1,
+      "providerId": "VisionFamilyIdentityResolver",
+      "reason": "captured_source_not_ready",
+      "scenarioId": "back_only_garment",
+      "status": "source_missing"
+    },
+    {
+      "invocationCount": 1,
+      "oraclePath": "backend_qualification/provider_oracles/vision_family_identity_resolver_v1/shoe_without_outsole.oracle.json",
+      "oracleSha256": "2831a4cbec5fa77f23249fbd549113a80bf44251f4851e55d00ac29396cc07c7",
+      "oracleVersion": 1,
+      "providerId": "VisionFamilyIdentityResolver",
+      "scenarioId": "shoe_without_outsole",
+      "sourceParserFixtureSha256": "bc24208c7a9de4d356e50ef86b6f0478692d0f191f29d337a8271cd265c931ae",
+      "status": "ready"
+    },
+    {
+      "oracleVersion": 1,
+      "providerId": "VisionFamilyIdentityResolver",
+      "reason": "captured_source_not_ready",
+      "scenarioId": "outsole_only",
+      "status": "source_missing"
+    },
+    {
+      "oracleVersion": 1,
+      "providerId": "VisionFamilyIdentityResolver",
+      "reason": "captured_source_not_ready",
+      "scenarioId": "folded_occluded_item",
+      "status": "source_missing"
+    },
+    {
+      "oracleVersion": 1,
+      "providerId": "VisionFamilyIdentityResolver",
+      "reason": "captured_source_not_ready",
+      "scenarioId": "multiple_garments",
+      "status": "source_missing"
+    },
+    {
+      "invocationCount": 1,
+      "oraclePath": "backend_qualification/provider_oracles/vision_family_identity_resolver_v1/dark_low_contrast.oracle.json",
+      "oracleSha256": "b4fedc66962b1958a0a4df5041e64258d9b72317d89f708a00c28b498581c1d9",
+      "oracleVersion": 1,
+      "providerId": "VisionFamilyIdentityResolver",
+      "scenarioId": "dark_low_contrast",
+      "sourceParserFixtureSha256": "88b0e54a4deccd2517696986e640c8012e4d1551b0fd328f7fada56e213eefa5",
+      "status": "ready"
+    },
+    {
+      "invocationCount": 1,
+      "oraclePath": "backend_qualification/provider_oracles/vision_family_identity_resolver_v1/blurred_item.oracle.json",
+      "oracleSha256": "7a61dd0572f4d5ee2af10f14964519bb027dbc1b304e33e8891b0d5609472884",
+      "oracleVersion": 1,
+      "providerId": "VisionFamilyIdentityResolver",
+      "scenarioId": "blurred_item",
+      "sourceParserFixtureSha256": "eaf71d8f9ff6d980529e26a8774514bb58cbb4f0b520c8bb5705418672c00098",
+      "status": "ready"
+    },
+    {
+      "oracleVersion": 1,
+      "providerId": "VisionFamilyIdentityResolver",
+      "reason": "captured_source_not_ready",
+      "scenarioId": "non_wardrobe_object",
+      "status": "source_missing"
+    },
+    {
+      "oracleVersion": 1,
+      "providerId": "VisionFamilyIdentityResolver",
+      "reason": "captured_source_not_ready",
+      "scenarioId": "cross_family_ambiguity",
+      "status": "source_missing"
+    },
+    {
+      "oracleVersion": 1,
+      "providerId": "VisionFamilyIdentityResolver",
+      "reason": "captured_source_not_ready",
+      "scenarioId": "complementary_multi_view",
+      "status": "source_missing"
+    },
+    {
+      "invocationCount": 1,
+      "oraclePath": "backend_qualification/provider_oracles/vision_family_identity_resolver_v1/conflicting_multi_view.oracle.json",
+      "oracleSha256": "d0b72186db4ceee87e3a7b6c8501f3a7c45a6d09b8804dfc7550b44052f66ad5",
+      "oracleVersion": 1,
+      "providerId": "VisionFamilyIdentityResolver",
+      "scenarioId": "conflicting_multi_view",
+      "sourceParserFixtureSha256": "a29c3afa5207c8fc28a6b9973bd2c8255713e39441a7e5ad1e27191e91959e82",
+      "status": "ready"
+    }
+  ],
+  "generationCommand": "flutter test --dart-define=UPDATE_FAMILY_IDENTITY_ORACLES=true test/backend_family_identity_oracle_export_test.dart",
+  "invocationCount": 8,
+  "manifestVersion": 1,
+  "oracleVersion": 1,
+  "orderingPolicy": {
+    "familyCandidates": "confidence_desc_then_family_wire_lexicographic",
+    "invocation": "single_scenario_invocation",
+    "mapKeys": "canonical_json_lexicographic",
+    "scenario": "vision_v2_adversarial_scenarios_manifest_order",
+    "subtypeCandidates": "canonical_type_lexicographic"
+  },
+  "providerId": "VisionFamilyIdentityResolver",
+  "providerImplementationSha256": "4eea04dc7026c689f1aca5824d867272b8ce5e0a91353f1b3fa1b2348989545f",
+  "providerVersion": "vision-family-identity-resolver-v1",
+  "readyScenarioCount": 8,
+  "scenarioCount": 16,
+  "serializerSha256": "5829dc978b47008fceb425a6e086af7356b3adfff1569b8843ed44278c0b2981",
+  "sourceMissingScenarioCount": 8,
+  "taxonomyRegistrySha256": "4eea04dc7026c689f1aca5824d867272b8ce5e0a91353f1b3fa1b2348989545f",
+  "upstreamBindings": {
+    "familyRegistry": "vision-canonical-family-registry-v1",
+    "framingAttestor": "framing-attestor-v1",
+    "identityQualification": "vision-identity-qualification-v1",
+    "multiViewSubjectBindingContractVersion": 1
+  }
+}

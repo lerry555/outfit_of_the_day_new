@@ -1,0 +1,34 @@
+{
+  "contractVersion": 1,
+  "dartCallSiteSha256": "3fab7e1206d4b2fd510fa3cf32c3a3f156f7aca874d13e60bc6ff15ee22a7c3c",
+  "dartSource": "lib/domain/wardrobe_profile/vision_v2_shadow_analysis.dart",
+  "deterministic": true,
+  "failedScenarios": 0,
+  "familyOracleBinding": "vision-family-identity-resolver-v1",
+  "familyTaxonomySha256": "4eea04dc7026c689f1aca5824d867272b8ce5e0a91353f1b3fa1b2348989545f",
+  "generationCommand": "node --test prepare_vision_family_identity_input.test.js",
+  "identityOracleBinding": "vision-identity-qualification-v1",
+  "kind": "orchestration_parity",
+  "manifestVersion": 1,
+  "nodeImplementationSha256": "3d3e2609a0aee9b243d49d0ce2ecf0fbb8ed2fd264f1784b73658c8623eb331f",
+  "nodeSource": "functions/prepare_vision_family_identity_input.js",
+  "orderingPolicy": {
+    "dto": "canonical_json_lexicographic",
+    "scenario": "lexicographic_scenario_id"
+  },
+  "outputSha256ByScenario": {
+    "blurred_item": "379c86425a1b18dd5ce42422a08df8cd199c314e20fc4a0620c532a9a40c6ee2",
+    "conflicting_multi_view": "5f9c9f77e84894176eb532193866a5dc2392415d8412267f1f55d604bbcd3bf1",
+    "cropped_lower": "29a771079c9f455f8846335f42217552774a2daa763b452d8710c7d905758998",
+    "cropped_upper": "2a8311c2040a5b088bc0b8ab14ba824244aacb6bcbe6e967186c603dfc5b4eca",
+    "dark_low_contrast": "74639beeadef365c9c8dfafe1b405ff9bc77bdc9213d476e8bdad968b9e7afb6",
+    "fabric_detail_only": "9fc004401da37a5ba437ddd71a922cd9a9da4a799cbeae3e275d85040483d2fa",
+    "front_only_garment": "4327e6d5c30994a4d61ce4b77ec0a096180281b86273d1949e8279edf2f08819",
+    "shoe_without_outsole": "2f21f9ba7e73e81fefce1311014bc61a805ce5b40a5f082785e6a57453e924c0"
+  },
+  "parityStatus": "orchestration_ready",
+  "passedScenarios": 8,
+  "scenarioCount": 8,
+  "stageId": "PrepareVisionFamilyIdentityInput",
+  "stageVersion": "family-identity-input-v1"
+}

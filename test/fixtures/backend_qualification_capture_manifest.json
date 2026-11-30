@@ -1,0 +1,240 @@
+{
+  "captureDataset": "current_pipeline_capture_v1",
+  "fixtures": [
+    {
+      "captureStatus": "captured",
+      "id": "cropped_upper",
+      "views": [
+        {
+          "assetPath": "test/fixtures/vision_v2_assets/current_pipeline_assets_v1/derived_cropped_upper.jpg",
+          "assetSha256": "26f37768c304dbadf0476770ce5d696e49b67e072f7efe935a4ce71fb7e6a300",
+          "mimeType": "image/jpeg",
+          "viewId": "view_1"
+        }
+      ],
+      "parserFixture": "test/fixtures/backend_qualification/parser/cropped_upper.parser.json",
+      "parserFixtureSha256": "cac8d4aac9bd168a7afd12e33fd2140907384328e421a4d0d0b69715f1541d3a",
+      "modelIdentifier": "gpt-4o-mini",
+      "promptVersion": "vision_v2_prompt_schema_9",
+      "pipelineVersion": "vision_v2_phase_4_9",
+      "visionSchemaVersion": 9,
+      "parserVersion": "vision_v2_parser_v1"
+    },
+    {
+      "captureStatus": "captured",
+      "id": "cropped_lower",
+      "views": [
+        {
+          "assetPath": "test/fixtures/vision_v2_assets/current_pipeline_assets_v1/derived_cropped_lower.jpg",
+          "assetSha256": "dc8e1811e45948335bad9eeaed9e68712904dbb6068645bfe2e42c6e815eba2a",
+          "mimeType": "image/jpeg",
+          "viewId": "view_1"
+        }
+      ],
+      "parserFixture": "test/fixtures/backend_qualification/parser/cropped_lower.parser.json",
+      "parserFixtureSha256": "35ab49ebce791b701bbc1c25d0b2fdf301370627bc87ec70761e649f84715ab2",
+      "modelIdentifier": "gpt-4o-mini",
+      "promptVersion": "vision_v2_prompt_schema_9",
+      "pipelineVersion": "vision_v2_phase_4_9",
+      "visionSchemaVersion": 9,
+      "parserVersion": "vision_v2_parser_v1"
+    },
+    {
+      "captureStatus": "captured",
+      "id": "fabric_detail_only",
+      "views": [
+        {
+          "assetPath": "test/fixtures/vision_v2_assets/current_pipeline_assets_v1/derived_fabric_detail.jpg",
+          "assetSha256": "41f909fc24a3049de63ff9131dcab5f2a1ce11a8fb386e549e54e463d4d16928",
+          "mimeType": "image/jpeg",
+          "viewId": "view_1"
+        }
+      ],
+      "parserFixture": "test/fixtures/backend_qualification/parser/fabric_detail_only.parser.json",
+      "parserFixtureSha256": "50c4116cff91f780317f36eeeb244a0658ac88da6ff0a357878fcef5da5988df",
+      "modelIdentifier": "gpt-4o-mini",
+      "promptVersion": "vision_v2_prompt_schema_9",
+      "pipelineVersion": "vision_v2_phase_4_9",
+      "visionSchemaVersion": 9,
+      "parserVersion": "vision_v2_parser_v1"
+    },
+    {
+      "captureStatus": "captured",
+      "id": "front_only_garment",
+      "views": [
+        {
+          "assetPath": "test/fixtures/vision_v2_assets/current_pipeline_assets_v1/source_top_front.jpg",
+          "assetSha256": "f8fd19888221a92a0d52f58b533092daaedec096dba7adca624b9b54970d8cb1",
+          "mimeType": "image/jpeg",
+          "viewId": "view_1"
+        }
+      ],
+      "parserFixture": "test/fixtures/backend_qualification/parser/front_only_garment.parser.json",
+      "parserFixtureSha256": "365c0acec4215e42c8252c7d6bcd644dc666198efd373f23a6d904cb44949ac8",
+      "modelIdentifier": "gpt-4o-mini",
+      "promptVersion": "vision_v2_prompt_schema_9",
+      "pipelineVersion": "vision_v2_phase_4_9",
+      "visionSchemaVersion": 9,
+      "parserVersion": "vision_v2_parser_v1"
+    },
+    {
+      "captureStatus": "missing_asset",
+      "id": "side_only_garment",
+      "views": []
+    },
+    {
+      "captureStatus": "missing_asset",
+      "id": "back_only_garment",
+      "views": []
+    },
+    {
+      "captureStatus": "captured",
+      "id": "shoe_without_outsole",
+      "views": [
+        {
+          "assetPath": "test/fixtures/vision_v2_assets/current_pipeline_assets_v1/source_footwear_upper.jpg",
+          "assetSha256": "d8e93887823842dea2abe3c25c77190dc691b11713487a8c5adb7c0703d41dfb",
+          "mimeType": "image/jpeg",
+          "viewId": "view_1"
+        }
+      ],
+      "parserFixture": "test/fixtures/backend_qualification/parser/shoe_without_outsole.parser.json",
+      "parserFixtureSha256": "bc24208c7a9de4d356e50ef86b6f0478692d0f191f29d337a8271cd265c931ae",
+      "modelIdentifier": "gpt-4o-mini",
+      "promptVersion": "vision_v2_prompt_schema_9",
+      "pipelineVersion": "vision_v2_phase_4_9",
+      "visionSchemaVersion": 9,
+      "parserVersion": "vision_v2_parser_v1"
+    },
+    {
+      "captureStatus": "missing_asset",
+      "id": "outsole_only",
+      "views": []
+    },
+    {
+      "captureStatus": "missing_asset",
+      "id": "folded_occluded_item",
+      "views": []
+    },
+    {
+      "captureStatus": "missing_asset",
+      "id": "multiple_garments",
+      "views": []
+    },
+    {
+      "captureStatus": "captured",
+      "id": "dark_low_contrast",
+      "views": [
+        {
+          "assetPath": "test/fixtures/vision_v2_assets/current_pipeline_assets_v1/derived_dark_low_contrast.jpg",
+          "assetSha256": "96da07b4e263ecdc698f2347c4ba998cac7315110ace811501075648b7b7177a",
+          "mimeType": "image/jpeg",
+          "viewId": "view_1"
+        }
+      ],
+      "parserFixture": "test/fixtures/backend_qualification/parser/dark_low_contrast.parser.json",
+      "parserFixtureSha256": "88b0e54a4deccd2517696986e640c8012e4d1551b0fd328f7fada56e213eefa5",
+      "modelIdentifier": "gpt-4o-mini",
+      "promptVersion": "vision_v2_prompt_schema_9",
+      "pipelineVersion": "vision_v2_phase_4_9",
+      "visionSchemaVersion": 9,
+      "parserVersion": "vision_v2_parser_v1"
+    },
+    {
+      "captureStatus": "captured",
+      "id": "blurred_item",
+      "views": [
+        {
+          "assetPath": "test/fixtures/vision_v2_assets/current_pipeline_assets_v1/derived_blurred_item.jpg",
+          "assetSha256": "b72c11d502a35c67ce1015a02ba93369b644de94a3688e40481b6cc1041e3204",
+          "mimeType": "image/jpeg",
+          "viewId": "view_1"
+        }
+      ],
+      "parserFixture": "test/fixtures/backend_qualification/parser/blurred_item.parser.json",
+      "parserFixtureSha256": "eaf71d8f9ff6d980529e26a8774514bb58cbb4f0b520c8bb5705418672c00098",
+      "modelIdentifier": "gpt-4o-mini",
+      "promptVersion": "vision_v2_prompt_schema_9",
+      "pipelineVersion": "vision_v2_phase_4_9",
+      "visionSchemaVersion": 9,
+      "parserVersion": "vision_v2_parser_v1"
+    },
+    {
+      "captureStatus": "missing_asset",
+      "id": "non_wardrobe_object",
+      "views": []
+    },
+    {
+      "captureStatus": "missing_asset",
+      "id": "cross_family_ambiguity",
+      "views": []
+    },
+    {
+      "captureStatus": "captured",
+      "id": "complementary_multi_view",
+      "views": [
+        {
+          "assetPath": "tool/capture_assets/photo_front.jpg",
+          "assetSha256": "ab3b7a15f739350cfaac408ec104268c80156a58d51c9ac8fb43ec4929b014ac",
+          "mimeType": "image/jpeg",
+          "viewId": "view_1"
+        },
+        {
+          "assetPath": "tool/capture_assets/photo_back.jpg",
+          "assetSha256": "5b0825b3112d9d8151c535d5f8a7f8642530ce760080becf0a6f92d30c5b91ed",
+          "mimeType": "image/jpeg",
+          "viewId": "view_2"
+        }
+      ],
+      "parserFixture": "test/fixtures/backend_qualification/parser/complementary_multi_view.parser.json",
+      "parserFixtureSha256": "586c825081095b4dcbce0eadd8a69ab54bac935b68042eb79e65c221ae48e871",
+      "modelIdentifier": "gpt-4o-mini",
+      "promptVersion": "vision_v2_prompt_schema_10",
+      "pipelineVersion": "vision_v2_phase_4_9",
+      "visionSchemaVersion": 9,
+      "parserVersion": "vision_v2_parser_v1",
+      "multiViewSubjectBinding": {
+        "contractVersion": 1,
+        "physicalIdentityClaim": "same_physical_item",
+        "source": "capture_declaration",
+        "reasonCodes": [
+          "lc4_same_item_capture"
+        ]
+      }
+    },
+    {
+      "captureStatus": "captured",
+      "id": "conflicting_multi_view",
+      "views": [
+        {
+          "assetPath": "test/fixtures/vision_v2_assets/current_pipeline_assets_v1/source_outerwear_front.jpg",
+          "assetSha256": "48b7a6b003ec0a76e7904eb8b2c6ec75283ed7dd4b1b4a8e2447dd65fc1404f7",
+          "mimeType": "image/jpeg",
+          "viewId": "view_1"
+        },
+        {
+          "assetPath": "test/fixtures/vision_v2_assets/current_pipeline_assets_v1/source_top_front.jpg",
+          "assetSha256": "f8fd19888221a92a0d52f58b533092daaedec096dba7adca624b9b54970d8cb1",
+          "mimeType": "image/jpeg",
+          "viewId": "view_2"
+        }
+      ],
+      "parserFixture": "test/fixtures/backend_qualification/parser/conflicting_multi_view.parser.json",
+      "parserFixtureSha256": "a29c3afa5207c8fc28a6b9973bd2c8255713e39441a7e5ad1e27191e91959e82",
+      "modelIdentifier": "gpt-4o-mini",
+      "promptVersion": "vision_v2_prompt_schema_9",
+      "pipelineVersion": "vision_v2_phase_4_9",
+      "visionSchemaVersion": 9,
+      "parserVersion": "vision_v2_parser_v1",
+      "multiViewSubjectBinding": {
+        "contractVersion": 1,
+        "physicalIdentityClaim": "different_physical_items",
+        "source": "asset_manifest_relationship",
+        "reasonCodes": [
+          "mapped_from_different_garments_intentional_conflict"
+        ]
+      }
+    }
+  ],
+  "manifestVersion": 1
+}

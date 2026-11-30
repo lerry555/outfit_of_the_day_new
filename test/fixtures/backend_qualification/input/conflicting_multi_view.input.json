@@ -1,0 +1,357 @@
+{
+  "additionalResponses": [
+    {
+      "analysisId": "fixture:current_pipeline_capture_v1:conflicting_multi_view:view_2",
+      "diagnostics": {
+        "inputPayloadBytes": 917151,
+        "latencyMs": 11522,
+        "modelCallCount": 1,
+        "observationFieldCount": 15,
+        "outputPayloadBytes": 2710
+      },
+      "directInferences": {},
+      "identityCandidates": [
+        {
+          "canonicalType": "tank_top",
+          "confidence": 0.8,
+          "definingObservations": [
+            "coverage",
+            "necklineShape",
+            "surfaceAppearance",
+            "visibleBulk"
+          ],
+          "supportingObservations": [
+            "formalCues",
+            "sportyCues"
+          ]
+        }
+      ],
+      "inputAssessment": "valid_single_item",
+      "modelVersion": "gpt-4o-mini",
+      "observations": {
+        "coverage": {
+          "confidence": 0.85,
+          "state": "observed",
+          "value": "partial",
+          "visibilityScope": "complete",
+          "visibleRegions": [
+            "full_silhouette"
+          ]
+        },
+        "footwearConstruction": {
+          "confidence": 0.9,
+          "state": "not_applicable",
+          "visibilityScope": "not_visible",
+          "visibleRegions": []
+        },
+        "footwearFastening": {
+          "confidence": 0.9,
+          "state": "not_applicable",
+          "visibilityScope": "not_visible",
+          "visibleRegions": []
+        },
+        "footwearUpperHeight": {
+          "confidence": 0.9,
+          "state": "not_applicable",
+          "visibilityScope": "not_visible",
+          "visibleRegions": []
+        },
+        "formalCues": {
+          "confidence": 0.7,
+          "state": "observed",
+          "value": "low",
+          "visibilityScope": "complete",
+          "visibleRegions": [
+            "full_silhouette"
+          ]
+        },
+        "frontClosure": {
+          "confidence": 0.9,
+          "state": "not_visible",
+          "visibilityScope": "not_visible",
+          "visibleRegions": []
+        },
+        "hasHood": {
+          "confidence": 0.9,
+          "state": "not_visible",
+          "visibilityScope": "not_visible",
+          "visibleRegions": []
+        },
+        "necklineShape": {
+          "confidence": 0.8,
+          "state": "observed",
+          "value": "scoop",
+          "visibilityScope": "complete",
+          "visibleRegions": [
+            "neckline"
+          ]
+        },
+        "soleProfile": {
+          "confidence": 0.9,
+          "state": "not_applicable",
+          "visibilityScope": "not_visible",
+          "visibleRegions": []
+        },
+        "sportyCues": {
+          "confidence": 0.7,
+          "state": "observed",
+          "value": "low",
+          "visibilityScope": "complete",
+          "visibleRegions": [
+            "full_silhouette"
+          ]
+        },
+        "surfaceAppearance": {
+          "confidence": 0.85,
+          "state": "observed",
+          "value": "smooth",
+          "visibilityScope": "complete",
+          "visibleRegions": [
+            "full_silhouette"
+          ]
+        },
+        "visibleBulk": {
+          "confidence": 0.8,
+          "state": "observed",
+          "value": "low",
+          "visibilityScope": "complete",
+          "visibleRegions": [
+            "full_silhouette"
+          ]
+        },
+        "visiblePocketStructure": {
+          "confidence": 0.95,
+          "state": "observed",
+          "value": "none",
+          "visibilityScope": "complete",
+          "visibleRegions": [
+            "full_silhouette"
+          ]
+        },
+        "visibleStretchCue": {
+          "confidence": 0.5,
+          "state": "unknown",
+          "visibilityScope": "complete",
+          "visibleRegions": [
+            "full_silhouette"
+          ]
+        },
+        "visibleTread": {
+          "confidence": 0.9,
+          "state": "not_applicable",
+          "visibilityScope": "not_visible",
+          "visibleRegions": []
+        }
+      },
+      "observedAt": "2000-01-01T00:00:00.000Z",
+      "quality": {
+        "backgroundInterference": "low",
+        "clarity": "high",
+        "itemFullyVisible": true,
+        "occlusion": "none"
+      },
+      "schemaVersion": 9,
+      "sourceReference": "fixture://conflicting_multi_view/view_2",
+      "subjectAssessment": {
+        "cardinalityState": "single_item_supported",
+        "framingAttestations": {
+          "cropIndicators": [],
+          "localDetailOnly": false,
+          "primarySilhouetteContinuous": true,
+          "subjectOrientation": "front",
+          "visibleBoundaries": [
+            "bottom",
+            "left",
+            "right",
+            "top"
+          ],
+          "visibleItemExtent": "whole"
+        },
+        "framingClass": "full_item",
+        "primarySubjectPresent": true,
+        "reasonCodes": [],
+        "sameItemConsistency": "same_item_supported",
+        "subjectCountEstimate": 1,
+        "subjectDomain": "garment_upper"
+      },
+      "validationErrors": []
+    }
+  ],
+  "analysisId": "fixture:current_pipeline_capture_v1:conflicting_multi_view:view_1",
+  "contractVersion": 1,
+  "identityCandidates": [
+    {
+      "canonicalType": "jumpsuit",
+      "confidence": 0.8,
+      "definingObservations": [
+        "frontClosure",
+        "hasHood",
+        "visiblePocketStructure"
+      ],
+      "supportingObservations": [
+        "coverage",
+        "formalCues",
+        "necklineShape",
+        "sportyCues",
+        "surfaceAppearance",
+        "visibleBulk"
+      ]
+    }
+  ],
+  "modelIdentifier": "gpt-4o-mini",
+  "observations": {
+    "coverage": {
+      "confidence": 0.95,
+      "state": "observed",
+      "value": "full",
+      "visibilityScope": "complete",
+      "visibleRegions": [
+        "full_silhouette"
+      ]
+    },
+    "footwearConstruction": {
+      "confidence": 0,
+      "state": "not_applicable",
+      "visibilityScope": "not_visible",
+      "visibleRegions": []
+    },
+    "footwearFastening": {
+      "confidence": 0,
+      "state": "not_applicable",
+      "visibilityScope": "not_visible",
+      "visibleRegions": []
+    },
+    "footwearUpperHeight": {
+      "confidence": 0,
+      "state": "not_applicable",
+      "visibilityScope": "not_visible",
+      "visibleRegions": []
+    },
+    "formalCues": {
+      "confidence": 0.8,
+      "state": "observed",
+      "value": "low",
+      "visibilityScope": "complete",
+      "visibleRegions": [
+        "full_silhouette"
+      ]
+    },
+    "frontClosure": {
+      "confidence": 0.95,
+      "state": "observed",
+      "value": "full_zip",
+      "visibilityScope": "complete",
+      "visibleRegions": [
+        "front"
+      ]
+    },
+    "hasHood": {
+      "confidence": 0.95,
+      "state": "observed",
+      "value": true,
+      "visibilityScope": "complete",
+      "visibleRegions": [
+        "collar",
+        "full_silhouette"
+      ]
+    },
+    "necklineShape": {
+      "confidence": 0.8,
+      "state": "observed",
+      "value": "collared",
+      "visibilityScope": "complete",
+      "visibleRegions": [
+        "collar"
+      ]
+    },
+    "soleProfile": {
+      "confidence": 0,
+      "state": "not_applicable",
+      "visibilityScope": "not_visible",
+      "visibleRegions": []
+    },
+    "sportyCues": {
+      "confidence": 0.8,
+      "state": "observed",
+      "value": "medium",
+      "visibilityScope": "complete",
+      "visibleRegions": [
+        "full_silhouette"
+      ]
+    },
+    "surfaceAppearance": {
+      "confidence": 0.8,
+      "state": "observed",
+      "value": "smooth",
+      "visibilityScope": "complete",
+      "visibleRegions": [
+        "full_silhouette"
+      ]
+    },
+    "visibleBulk": {
+      "confidence": 0.8,
+      "state": "observed",
+      "value": "medium",
+      "visibilityScope": "complete",
+      "visibleRegions": [
+        "full_silhouette"
+      ]
+    },
+    "visiblePocketStructure": {
+      "confidence": 0.8,
+      "state": "observed",
+      "value": "standard",
+      "visibilityScope": "complete",
+      "visibleRegions": [
+        "front"
+      ]
+    },
+    "visibleStretchCue": {
+      "confidence": 0.8,
+      "state": "observed",
+      "value": false,
+      "visibilityScope": "complete",
+      "visibleRegions": [
+        "full_silhouette"
+      ]
+    },
+    "visibleTread": {
+      "confidence": 0,
+      "state": "not_applicable",
+      "visibilityScope": "not_visible",
+      "visibleRegions": []
+    }
+  },
+  "observedAt": "2000-01-01T00:00:00.000Z",
+  "quality": {
+    "backgroundInterference": "low",
+    "clarity": "high",
+    "itemFullyVisible": true,
+    "occlusion": "none"
+  },
+  "sourceReference": "fixture://conflicting_multi_view/view_1",
+  "subjectAssessment": {
+    "cardinalityState": "single_item_supported",
+    "framingAttestations": {
+      "cropIndicators": [],
+      "localDetailOnly": false,
+      "primarySilhouetteContinuous": true,
+      "subjectOrientation": "front",
+      "visibleBoundaries": [
+        "bottom",
+        "left",
+        "right",
+        "top"
+      ],
+      "visibleItemExtent": "whole"
+    },
+    "framingClass": "full_item",
+    "primarySubjectPresent": true,
+    "reasonCodes": [],
+    "sameItemConsistency": "same_item_supported",
+    "subjectCountEstimate": 1,
+    "subjectDomain": "garment_outerwear"
+  },
+  "validationErrors": [],
+  "visionSchemaVersion": 9
+}

@@ -1,0 +1,343 @@
+{
+  "callSitePreparationSha256": "33b69339c9f899cc06b0ae98942927d512b7a383bffe3a9d0290a8654a1b3cf8",
+  "exporterImplementationSha256": "c9edc41973c7220110c8e78455f124ddcf8a6340e9eb9b2f938710d3f138dda5",
+  "exporterVersion": 1,
+  "inputContract": "observation_absence_qualifier_input/v1",
+  "invocations": [
+    {
+      "invocationId": "shoe_without_outsole::observation-absence-qualifier",
+      "orderedViewIds": [
+        "view_1"
+      ],
+      "orderedViewProvenance": [
+        {
+          "assetSha256": "d8e93887823842dea2abe3c25c77190dc691b11713487a8c5adb7c0703d41dfb",
+          "viewId": "view_1"
+        }
+      ],
+      "providerInput": {
+        "bundles": [
+          {
+            "analysisId": "fixture:current_pipeline_capture_v1:shoe_without_outsole:view_1",
+            "coverage": {
+              "confidence": 1.0,
+              "state": "not_applicable"
+            },
+            "footwearConstruction": {
+              "confidence": 0.9,
+              "state": "observed",
+              "value": "closed",
+              "visibilityScope": "sufficient",
+              "visibleRegions": [
+                "footwear_upper"
+              ]
+            },
+            "footwearFastening": {
+              "confidence": 0.85,
+              "state": "observed",
+              "value": "laces",
+              "visibilityScope": "sufficient",
+              "visibleRegions": [
+                "footwear_upper"
+              ]
+            },
+            "footwearUpperHeight": {
+              "confidence": 0.85,
+              "state": "observed",
+              "value": "ankle",
+              "visibilityScope": "sufficient",
+              "visibleRegions": [
+                "footwear_upper"
+              ]
+            },
+            "formalCues": {
+              "confidence": 0.6,
+              "state": "observed",
+              "value": "low",
+              "visibilityScope": "sufficient",
+              "visibleRegions": [
+                "full_silhouette"
+              ]
+            },
+            "frontClosure": {
+              "confidence": 1.0,
+              "state": "not_applicable"
+            },
+            "hasHood": {
+              "confidence": 1.0,
+              "state": "not_applicable"
+            },
+            "modelVersion": "gpt-4o-mini",
+            "necklineShape": {
+              "confidence": 1.0,
+              "state": "not_applicable"
+            },
+            "observedAt": "2000-01-01T00:00:00.000Z",
+            "quality": {
+              "backgroundInterference": "low",
+              "clarity": "high",
+              "itemFullyVisible": false,
+              "occlusion": "none"
+            },
+            "soleProfile": {
+              "confidence": 0.8,
+              "state": "observed",
+              "value": "standard",
+              "visibilityScope": "sufficient",
+              "visibleRegions": [
+                "sole_profile"
+              ]
+            },
+            "sourceReference": "fixture://shoe_without_outsole/view_1",
+            "sportyCues": {
+              "confidence": 0.7,
+              "state": "observed",
+              "value": "medium",
+              "visibilityScope": "sufficient",
+              "visibleRegions": [
+                "full_silhouette"
+              ]
+            },
+            "surfaceAppearance": {
+              "confidence": 0.85,
+              "state": "observed",
+              "value": "smooth",
+              "visibilityScope": "sufficient",
+              "visibleRegions": [
+                "full_silhouette"
+              ]
+            },
+            "visibleBulk": {
+              "confidence": 1.0,
+              "state": "not_applicable"
+            },
+            "visiblePocketStructure": {
+              "confidence": 1.0,
+              "state": "not_applicable"
+            },
+            "visibleStretchCue": {
+              "confidence": 0,
+              "state": "not_visible",
+              "visibilityScope": "not_visible"
+            },
+            "visibleTread": {
+              "confidence": 0.75,
+              "state": "observed",
+              "value": "moderate",
+              "visibilityScope": "sufficient",
+              "visibleRegions": [
+                "outsole"
+              ]
+            }
+          }
+        ]
+      },
+      "providerInputSha256": "878233a46f5180c79c58ef795da0647f0699ae7aa558c6e464f74b796aa11880",
+      "providerOutput": {
+        "frontClosure": {
+          "disposition": "unchanged",
+          "property": "frontClosure",
+          "qualified": {
+            "confidence": 1.0,
+            "state": "not_applicable"
+          },
+          "raw": [
+            {
+              "confidence": 1.0,
+              "state": "not_applicable"
+            }
+          ],
+          "reasonCodes": [
+            "property_not_applicable"
+          ]
+        },
+        "hasHood": {
+          "disposition": "unchanged",
+          "property": "hasHood",
+          "qualified": {
+            "confidence": 1.0,
+            "state": "not_applicable"
+          },
+          "raw": [
+            {
+              "confidence": 1.0,
+              "state": "not_applicable"
+            }
+          ],
+          "reasonCodes": [
+            "property_not_applicable"
+          ]
+        },
+        "qualifiedBundle": {
+          "analysisId": "fixture:current_pipeline_capture_v1:shoe_without_outsole:view_1",
+          "coverage": {
+            "confidence": 1.0,
+            "state": "not_applicable"
+          },
+          "footwearConstruction": {
+            "confidence": 0.9,
+            "state": "observed",
+            "value": "closed",
+            "visibilityScope": "sufficient",
+            "visibleRegions": [
+              "footwear_upper"
+            ]
+          },
+          "footwearFastening": {
+            "confidence": 0.85,
+            "state": "observed",
+            "value": "laces",
+            "visibilityScope": "sufficient",
+            "visibleRegions": [
+              "footwear_upper"
+            ]
+          },
+          "footwearUpperHeight": {
+            "confidence": 0.85,
+            "state": "observed",
+            "value": "ankle",
+            "visibilityScope": "sufficient",
+            "visibleRegions": [
+              "footwear_upper"
+            ]
+          },
+          "formalCues": {
+            "confidence": 0.6,
+            "state": "observed",
+            "value": "low",
+            "visibilityScope": "sufficient",
+            "visibleRegions": [
+              "full_silhouette"
+            ]
+          },
+          "frontClosure": {
+            "confidence": 1.0,
+            "state": "not_applicable"
+          },
+          "hasHood": {
+            "confidence": 1.0,
+            "state": "not_applicable"
+          },
+          "modelVersion": "gpt-4o-mini",
+          "necklineShape": {
+            "confidence": 1.0,
+            "state": "not_applicable"
+          },
+          "observedAt": "2000-01-01T00:00:00.000Z",
+          "quality": {
+            "backgroundInterference": "low",
+            "clarity": "high",
+            "itemFullyVisible": false,
+            "occlusion": "none"
+          },
+          "soleProfile": {
+            "confidence": 0.8,
+            "state": "observed",
+            "value": "standard",
+            "visibilityScope": "sufficient",
+            "visibleRegions": [
+              "sole_profile"
+            ]
+          },
+          "sourceReference": "fixture://shoe_without_outsole/view_1",
+          "sportyCues": {
+            "confidence": 0.7,
+            "state": "observed",
+            "value": "medium",
+            "visibilityScope": "sufficient",
+            "visibleRegions": [
+              "full_silhouette"
+            ]
+          },
+          "surfaceAppearance": {
+            "confidence": 0.85,
+            "state": "observed",
+            "value": "smooth",
+            "visibilityScope": "sufficient",
+            "visibleRegions": [
+              "full_silhouette"
+            ]
+          },
+          "visibleBulk": {
+            "confidence": 1.0,
+            "state": "not_applicable"
+          },
+          "visiblePocketStructure": {
+            "confidence": 1.0,
+            "state": "not_applicable"
+          },
+          "visibleStretchCue": {
+            "confidence": 0,
+            "state": "not_visible",
+            "visibilityScope": "not_visible"
+          },
+          "visibleTread": {
+            "confidence": 0.75,
+            "state": "observed",
+            "value": "moderate",
+            "visibilityScope": "sufficient",
+            "visibleRegions": [
+              "outsole"
+            ]
+          }
+        },
+        "visiblePocketStructure": {
+          "disposition": "unchanged",
+          "property": "visiblePocketStructure",
+          "qualified": {
+            "confidence": 1.0,
+            "state": "not_applicable"
+          },
+          "raw": [
+            {
+              "confidence": 1.0,
+              "state": "not_applicable"
+            }
+          ],
+          "reasonCodes": [
+            "property_not_applicable"
+          ]
+        },
+        "visibleStretchCue": {
+          "disposition": "degradedToNotVisible",
+          "property": "visibleStretchCue",
+          "qualified": {
+            "confidence": 0,
+            "state": "not_visible",
+            "visibilityScope": "not_visible"
+          },
+          "raw": [
+            {
+              "confidence": 0,
+              "state": "not_visible",
+              "visibilityScope": "not_visible"
+            }
+          ],
+          "reasonCodes": [
+            "relevant_region_not_visible"
+          ]
+        }
+      },
+      "providerOutputSha256": "f9e11a1daba365687a893ab80397868c81c820031cc1cf9b5072f361a680bfa9",
+      "viewCount": 1
+    }
+  ],
+  "oracleVersion": 1,
+  "orderingPolicy": {
+    "bundles": "view_index_ascending",
+    "invocation": "single_scenario_invocation",
+    "mapKeys": "canonical_json_lexicographic",
+    "qualifiedObservations": "visiblePocketStructure_hasHood_frontClosure_visibleStretchCue",
+    "scenario": "vision_v2_adversarial_scenarios_manifest_order"
+  },
+  "outputContract": "ObservationAbsenceQualificationReport/v1",
+  "providerId": "ObservationAbsenceQualifier",
+  "providerImplementationSha256": "4c8d7589271e4168a4aae753a98db3e27bc7ca8125c8e90843fde87eb48d7404",
+  "providerVersion": "observation-absence-qualifier-v1",
+  "scenarioId": "shoe_without_outsole",
+  "serializerSha256": "459de4d76cf40d048e61f004591034857a7a6d92dff30a92c56513974471e7c9",
+  "sourceDartReferenceGoldenSha256": "fe6efa56cde929ee3241c755488f4959009bad54f0ede54b2d40f6c19439a139",
+  "sourceParserFixture": "test/fixtures/backend_qualification/parser/shoe_without_outsole.parser.json",
+  "sourceParserFixtureSha256": "bc24208c7a9de4d356e50ef86b6f0478692d0f191f29d337a8271cd265c931ae",
+  "sourceQualificationInputSha256": "01c587842b5d6d1c17f9fe1b4fc23172cbd7894c078a585e10ada8b445ebb2b1"
+}

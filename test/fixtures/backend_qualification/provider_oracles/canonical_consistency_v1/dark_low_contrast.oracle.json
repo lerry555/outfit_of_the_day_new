@@ -1,0 +1,281 @@
+{
+  "oracleContractVersion": 1,
+  "providerId": "CanonicalObservationConsistencyValidator",
+  "providerInput": {
+    "identityEvidence": [
+      {
+        "active": true,
+        "confidence": 0.8,
+        "createdAt": "2000-01-01T00:00:00.000Z",
+        "id": "vision-identity:fixture:current_pipeline_capture_v1:dark_low_contrast:view_1:tank_top",
+        "method": "vision_v2_identity_candidate",
+        "modelVersion": "gpt-4o-mini",
+        "nature": "inferred",
+        "property": "identity.canonicalType",
+        "source": "ai_inference",
+        "sourceReference": "fixture://dark_low_contrast/view_1",
+        "value": "tank_top",
+        "verified": false
+      }
+    ],
+    "observationEvidence": [
+      {
+        "active": true,
+        "confidence": 0.85,
+        "createdAt": "2000-01-01T00:00:00.000Z",
+        "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Adark_low_contrast%3Aview_1:fixture%3A%2F%2Fdark_low_contrast%2Fview_1:visual.coverage",
+        "method": "vision_observation",
+        "modelVersion": "gpt-4o-mini",
+        "nature": "observed",
+        "property": "visual.coverage",
+        "source": "visual_observation",
+        "sourceReference": "fixture://dark_low_contrast/view_1",
+        "value": "partial",
+        "verified": false
+      },
+      {
+        "active": true,
+        "confidence": 1.0,
+        "createdAt": "2000-01-01T00:00:00.000Z",
+        "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Adark_low_contrast%3Aview_1:fixture%3A%2F%2Fdark_low_contrast%2Fview_1:visual.observations.footwearConstruction",
+        "method": "vision_observation",
+        "modelVersion": "gpt-4o-mini",
+        "nature": "observed",
+        "property": "visual.observations.footwearConstruction",
+        "source": "visual_observation",
+        "sourceReference": "fixture://dark_low_contrast/view_1",
+        "value": null,
+        "valueState": "not_applicable",
+        "verified": false
+      },
+      {
+        "active": true,
+        "confidence": 1.0,
+        "createdAt": "2000-01-01T00:00:00.000Z",
+        "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Adark_low_contrast%3Aview_1:fixture%3A%2F%2Fdark_low_contrast%2Fview_1:visual.observations.footwearFastening",
+        "method": "vision_observation",
+        "modelVersion": "gpt-4o-mini",
+        "nature": "observed",
+        "property": "visual.observations.footwearFastening",
+        "source": "visual_observation",
+        "sourceReference": "fixture://dark_low_contrast/view_1",
+        "value": null,
+        "valueState": "not_applicable",
+        "verified": false
+      },
+      {
+        "active": true,
+        "confidence": 1.0,
+        "createdAt": "2000-01-01T00:00:00.000Z",
+        "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Adark_low_contrast%3Aview_1:fixture%3A%2F%2Fdark_low_contrast%2Fview_1:visual.observations.footwearUpperHeight",
+        "method": "vision_observation",
+        "modelVersion": "gpt-4o-mini",
+        "nature": "observed",
+        "property": "visual.observations.footwearUpperHeight",
+        "source": "visual_observation",
+        "sourceReference": "fixture://dark_low_contrast/view_1",
+        "value": null,
+        "valueState": "not_applicable",
+        "verified": false
+      },
+      {
+        "active": true,
+        "confidence": 0.7,
+        "createdAt": "2000-01-01T00:00:00.000Z",
+        "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Adark_low_contrast%3Aview_1:fixture%3A%2F%2Fdark_low_contrast%2Fview_1:visual.observations.formalCues",
+        "method": "vision_observation",
+        "modelVersion": "gpt-4o-mini",
+        "nature": "observed",
+        "property": "visual.observations.formalCues",
+        "source": "visual_observation",
+        "sourceReference": "fixture://dark_low_contrast/view_1",
+        "value": "low",
+        "verified": false
+      },
+      {
+        "active": true,
+        "confidence": 0,
+        "createdAt": "2000-01-01T00:00:00.000Z",
+        "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Adark_low_contrast%3Aview_1:fixture%3A%2F%2Fdark_low_contrast%2Fview_1:visual.observations.frontClosure",
+        "method": "vision_observation",
+        "modelVersion": "gpt-4o-mini",
+        "nature": "observed",
+        "property": "visual.observations.frontClosure",
+        "source": "visual_observation",
+        "sourceReference": "fixture://dark_low_contrast/view_1",
+        "value": null,
+        "valueState": "not_visible",
+        "verified": false
+      },
+      {
+        "active": true,
+        "confidence": 1.0,
+        "createdAt": "2000-01-01T00:00:00.000Z",
+        "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Adark_low_contrast%3Aview_1:fixture%3A%2F%2Fdark_low_contrast%2Fview_1:visual.observations.hasHood",
+        "method": "vision_observation",
+        "modelVersion": "gpt-4o-mini",
+        "nature": "observed",
+        "property": "visual.observations.hasHood",
+        "source": "visual_observation",
+        "sourceReference": "fixture://dark_low_contrast/view_1",
+        "value": null,
+        "valueState": "not_applicable",
+        "verified": false
+      },
+      {
+        "active": true,
+        "confidence": 0.85,
+        "createdAt": "2000-01-01T00:00:00.000Z",
+        "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Adark_low_contrast%3Aview_1:fixture%3A%2F%2Fdark_low_contrast%2Fview_1:visual.observations.necklineShape",
+        "method": "vision_observation",
+        "modelVersion": "gpt-4o-mini",
+        "nature": "observed",
+        "property": "visual.observations.necklineShape",
+        "source": "visual_observation",
+        "sourceReference": "fixture://dark_low_contrast/view_1",
+        "value": "crew",
+        "verified": false
+      },
+      {
+        "active": true,
+        "confidence": 1.0,
+        "createdAt": "2000-01-01T00:00:00.000Z",
+        "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Adark_low_contrast%3Aview_1:fixture%3A%2F%2Fdark_low_contrast%2Fview_1:visual.observations.soleProfile",
+        "method": "vision_observation",
+        "modelVersion": "gpt-4o-mini",
+        "nature": "observed",
+        "property": "visual.observations.soleProfile",
+        "source": "visual_observation",
+        "sourceReference": "fixture://dark_low_contrast/view_1",
+        "value": null,
+        "valueState": "not_applicable",
+        "verified": false
+      },
+      {
+        "active": true,
+        "confidence": 0.7,
+        "createdAt": "2000-01-01T00:00:00.000Z",
+        "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Adark_low_contrast%3Aview_1:fixture%3A%2F%2Fdark_low_contrast%2Fview_1:visual.observations.sportyCues",
+        "method": "vision_observation",
+        "modelVersion": "gpt-4o-mini",
+        "nature": "observed",
+        "property": "visual.observations.sportyCues",
+        "source": "visual_observation",
+        "sourceReference": "fixture://dark_low_contrast/view_1",
+        "value": "low",
+        "verified": false
+      },
+      {
+        "active": true,
+        "confidence": 0.8,
+        "createdAt": "2000-01-01T00:00:00.000Z",
+        "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Adark_low_contrast%3Aview_1:fixture%3A%2F%2Fdark_low_contrast%2Fview_1:visual.observations.surfaceAppearance",
+        "method": "vision_observation",
+        "modelVersion": "gpt-4o-mini",
+        "nature": "observed",
+        "property": "visual.observations.surfaceAppearance",
+        "source": "visual_observation",
+        "sourceReference": "fixture://dark_low_contrast/view_1",
+        "value": "smooth",
+        "verified": false
+      },
+      {
+        "active": true,
+        "confidence": 0.75,
+        "createdAt": "2000-01-01T00:00:00.000Z",
+        "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Adark_low_contrast%3Aview_1:fixture%3A%2F%2Fdark_low_contrast%2Fview_1:visual.observations.visibleBulk",
+        "method": "vision_observation",
+        "modelVersion": "gpt-4o-mini",
+        "nature": "observed",
+        "property": "visual.observations.visibleBulk",
+        "source": "visual_observation",
+        "sourceReference": "fixture://dark_low_contrast/view_1",
+        "value": "low",
+        "verified": false
+      },
+      {
+        "active": true,
+        "confidence": 0,
+        "createdAt": "2000-01-01T00:00:00.000Z",
+        "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Adark_low_contrast%3Aview_1:fixture%3A%2F%2Fdark_low_contrast%2Fview_1:visual.observations.visiblePocketStructure",
+        "method": "vision_observation",
+        "modelVersion": "gpt-4o-mini",
+        "nature": "observed",
+        "property": "visual.observations.visiblePocketStructure",
+        "source": "visual_observation",
+        "sourceReference": "fixture://dark_low_contrast/view_1",
+        "value": null,
+        "valueState": "unknown",
+        "verified": false
+      },
+      {
+        "active": true,
+        "confidence": 0,
+        "createdAt": "2000-01-01T00:00:00.000Z",
+        "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Adark_low_contrast%3Aview_1:fixture%3A%2F%2Fdark_low_contrast%2Fview_1:visual.observations.visibleStretchCue",
+        "method": "vision_observation",
+        "modelVersion": "gpt-4o-mini",
+        "nature": "observed",
+        "property": "visual.observations.visibleStretchCue",
+        "source": "visual_observation",
+        "sourceReference": "fixture://dark_low_contrast/view_1",
+        "value": null,
+        "valueState": "unknown",
+        "verified": false
+      },
+      {
+        "active": true,
+        "confidence": 1.0,
+        "createdAt": "2000-01-01T00:00:00.000Z",
+        "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Adark_low_contrast%3Aview_1:fixture%3A%2F%2Fdark_low_contrast%2Fview_1:visual.observations.visibleTread",
+        "method": "vision_observation",
+        "modelVersion": "gpt-4o-mini",
+        "nature": "observed",
+        "property": "visual.observations.visibleTread",
+        "source": "visual_observation",
+        "sourceReference": "fixture://dark_low_contrast/view_1",
+        "value": null,
+        "valueState": "not_applicable",
+        "verified": false
+      }
+    ]
+  },
+  "providerOutput": {
+    "candidateGap": "unavailable",
+    "competingCanonicalTypes": [
+      "tank_top"
+    ],
+    "decisionRelevantDifferences": [],
+    "identityConflict": false,
+    "neededEvidence": [],
+    "results": [
+      {
+        "candidateCanonicalType": "tank_top",
+        "compatibilityLevel": "compatible",
+        "conflictingEvidence": [],
+        "definingEvidence": [],
+        "identityConfidence": 0.8,
+        "identityEvidenceId": "vision-identity:fixture:current_pipeline_capture_v1:dark_low_contrast:view_1:tank_top",
+        "identitySource": "ai_inference",
+        "missingDefiningEvidence": [],
+        "missingExpectedEvidence": [],
+        "neededEvidence": [],
+        "reasonCodes": [
+          "supports:visual.observations.visibleBulk=low"
+        ],
+        "score": 1,
+        "supportingEvidence": [
+          "visual.observations.visibleBulk"
+        ],
+        "supportingOnlyEvidence": [
+          "visual.observations.visibleBulk"
+        ]
+      }
+    ]
+  },
+  "providerVersion": "canonical-consistency-v1",
+  "scenarioId": "dark_low_contrast",
+  "sourceDartReferenceGoldenSha256": "e142b8ec3414cc781d535e6c8a2576fb35246af4c872e8424f5ec36fb23fe158",
+  "sourceParserFixtureSha256": "88b0e54a4deccd2517696986e640c8012e4d1551b0fd328f7fada56e213eefa5",
+  "sourceQualificationInputSha256": "d2b08fa43ecc622f659051401da4a2891366b014532b8ee01d1c0a38ec6323b3"
+}

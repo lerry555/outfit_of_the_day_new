@@ -1,0 +1,71 @@
+{
+  "invocations": [
+    {
+      "assetSha256": "f8fd19888221a92a0d52f58b533092daaedec096dba7adca624b9b54970d8cb1",
+      "providerInput": {
+        "attestations": {
+          "cropIndicators": [],
+          "localDetailOnly": false,
+          "primarySilhouetteContinuous": true,
+          "subjectOrientation": "front",
+          "visibleBoundaries": [
+            "bottom",
+            "left",
+            "right",
+            "top"
+          ],
+          "visibleItemExtent": "whole"
+        },
+        "inputAssessment": "valid_single_item",
+        "quality": {
+          "backgroundInterference": "low",
+          "clarity": "high",
+          "itemFullyVisible": true,
+          "occlusion": "none"
+        },
+        "subject": {
+          "cardinalityState": "single_item_supported",
+          "framingClass": "full_item",
+          "primarySubjectPresent": true,
+          "reasonCodes": [],
+          "sameItemConsistency": "same_item_supported",
+          "subjectCountEstimate": 1,
+          "subjectDomain": "garment_upper"
+        }
+      },
+      "providerInputSha256": "d4536a6d08062489547cbd75d19b7e2af6a0b49e664e5555f544f00d881850d8",
+      "providerOutput": {
+        "framingContradictions": [],
+        "framingEvidence": {
+          "cropIndicators": [],
+          "localDetailOnly": false,
+          "primarySilhouetteContinuous": true,
+          "subjectOrientation": "front",
+          "visibleBoundaries": [
+            "bottom",
+            "left",
+            "right",
+            "top"
+          ],
+          "visibleItemExtent": "whole"
+        },
+        "framingTrustState": "attested",
+        "modelDeclaredFraming": "full_item",
+        "reasonCodes": [
+          "whole_item_attestations_consistent"
+        ],
+        "systemAttestedFraming": "full_item"
+      },
+      "providerOutputSha256": "4655ce24dbf33d53ef9b148614be88b902600be2e763e856d10fce6a3ad5ea91",
+      "viewId": "view_1",
+      "viewIndex": 0
+    }
+  ],
+  "oracleContractVersion": 1,
+  "providerId": "VisionFramingAttestor",
+  "providerVersion": "framing-attestor-v1",
+  "scenarioId": "front_only_garment",
+  "sourceDartReferenceGoldenSha256": "60a4737301811294bfecc12f753affd00b00c9e303b841c90df7348109c64556",
+  "sourceParserFixtureSha256": "365c0acec4215e42c8252c7d6bcd644dc666198efd373f23a6d904cb44949ac8",
+  "sourceQualificationInputSha256": "a120625c9aa090ccd681d2544ee24b256779e76f5f93f3fdff0b4bc704d649f7"
+}

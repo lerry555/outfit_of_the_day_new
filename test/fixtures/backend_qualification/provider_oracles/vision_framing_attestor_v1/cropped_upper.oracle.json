@@ -1,0 +1,75 @@
+{
+  "invocations": [
+    {
+      "assetSha256": "26f37768c304dbadf0476770ce5d696e49b67e072f7efe935a4ce71fb7e6a300",
+      "providerInput": {
+        "attestations": {
+          "cropIndicators": [
+            "bottom_cropped"
+          ],
+          "localDetailOnly": true,
+          "primarySilhouetteContinuous": false,
+          "subjectOrientation": "front",
+          "visibleBoundaries": [
+            "left",
+            "right",
+            "top"
+          ],
+          "visibleItemExtent": "local"
+        },
+        "inputAssessment": "valid_single_item",
+        "quality": {
+          "backgroundInterference": "low",
+          "clarity": "high",
+          "itemFullyVisible": false,
+          "occlusion": "none"
+        },
+        "subject": {
+          "cardinalityState": "single_item_supported",
+          "framingClass": "partial_item",
+          "primarySubjectPresent": true,
+          "reasonCodes": [],
+          "sameItemConsistency": "same_item_supported",
+          "subjectCountEstimate": 1,
+          "subjectDomain": "garment_upper"
+        }
+      },
+      "providerInputSha256": "526dfd57223b36c40f82233fa98a37df1bed31a6181d26342356bbef299a01ee",
+      "providerOutput": {
+        "framingContradictions": [
+          "local_detail_contradicts_declared_framing"
+        ],
+        "framingEvidence": {
+          "cropIndicators": [
+            "bottom_cropped"
+          ],
+          "localDetailOnly": true,
+          "primarySilhouetteContinuous": false,
+          "subjectOrientation": "front",
+          "visibleBoundaries": [
+            "left",
+            "right",
+            "top"
+          ],
+          "visibleItemExtent": "local"
+        },
+        "framingTrustState": "downgraded",
+        "modelDeclaredFraming": "partial_item",
+        "reasonCodes": [
+          "local_detail_only"
+        ],
+        "systemAttestedFraming": "detail_only"
+      },
+      "providerOutputSha256": "a11988fa847d5c7eea5e875bfef23adf46ba150951ce353691979c02b032ae3c",
+      "viewId": "view_1",
+      "viewIndex": 0
+    }
+  ],
+  "oracleContractVersion": 1,
+  "providerId": "VisionFramingAttestor",
+  "providerVersion": "framing-attestor-v1",
+  "scenarioId": "cropped_upper",
+  "sourceDartReferenceGoldenSha256": "51615483ec3c70ef2b7b7bee295284e811be8a915721f96ed1e1dbb65965b180",
+  "sourceParserFixtureSha256": "cac8d4aac9bd168a7afd12e33fd2140907384328e421a4d0d0b69715f1541d3a",
+  "sourceQualificationInputSha256": "ffc903156bd0bb4f071fcc21fa07ca9e542477b8df844e15f79a9a99f8791a79"
+}

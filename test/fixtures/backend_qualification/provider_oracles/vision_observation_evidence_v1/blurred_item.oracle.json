@@ -1,0 +1,277 @@
+{
+  "oracleContractVersion": 1,
+  "orderedViewProvenance": [
+    {
+      "assetSha256": "b72c11d502a35c67ce1015a02ba93369b644de94a3688e40481b6cc1041e3204",
+      "mimeType": "image/jpeg",
+      "viewId": "view_1"
+    }
+  ],
+  "parserVersion": "vision_v2_parser_v1",
+  "pipelineVersion": "vision_v2_phase_4_9",
+  "providerId": "VisionObservationEvidenceProvider",
+  "providerInput": {
+    "analysisId": "fixture:current_pipeline_capture_v1:blurred_item:view_1",
+    "coverage": {
+      "confidence": 0.8,
+      "state": "observed",
+      "value": "partial",
+      "visibilityScope": "sufficient",
+      "visibleRegions": [
+        "full_silhouette"
+      ]
+    },
+    "footwearConstruction": {
+      "confidence": 1.0,
+      "state": "not_applicable"
+    },
+    "footwearFastening": {
+      "confidence": 1.0,
+      "state": "not_applicable"
+    },
+    "footwearUpperHeight": {
+      "confidence": 1.0,
+      "state": "not_applicable"
+    },
+    "formalCues": {
+      "confidence": 0,
+      "state": "unknown"
+    },
+    "frontClosure": {
+      "confidence": 0,
+      "state": "not_visible",
+      "visibilityScope": "not_visible"
+    },
+    "hasHood": {
+      "confidence": 1.0,
+      "state": "not_applicable"
+    },
+    "modelVersion": "gpt-4o-mini",
+    "necklineShape": {
+      "confidence": 0.8,
+      "state": "observed",
+      "value": "crew",
+      "visibilityScope": "sufficient",
+      "visibleRegions": [
+        "neckline"
+      ]
+    },
+    "observedAt": "2000-01-01T00:00:00.000Z",
+    "quality": {
+      "backgroundInterference": "low",
+      "clarity": "medium",
+      "itemFullyVisible": true,
+      "occlusion": "none"
+    },
+    "soleProfile": {
+      "confidence": 1.0,
+      "state": "not_applicable"
+    },
+    "sourceReference": "fixture://blurred_item/view_1",
+    "sportyCues": {
+      "confidence": 0,
+      "state": "unknown"
+    },
+    "surfaceAppearance": {
+      "confidence": 0.7,
+      "state": "observed",
+      "value": "smooth",
+      "visibilityScope": "sufficient",
+      "visibleRegions": [
+        "full_silhouette"
+      ]
+    },
+    "visibleBulk": {
+      "confidence": 0,
+      "state": "unknown"
+    },
+    "visiblePocketStructure": {
+      "confidence": 0,
+      "state": "unknown"
+    },
+    "visibleStretchCue": {
+      "confidence": 0,
+      "state": "unknown"
+    },
+    "visibleTread": {
+      "confidence": 1.0,
+      "state": "not_applicable"
+    }
+  },
+  "providerInputSha256": "c53d4fe9298c4b2d9c1e4fd23645318816aca702e9a14a662945099de8df5c82",
+  "providerOutput": [
+    {
+      "confidence": 0.8,
+      "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Ablurred_item%3Aview_1:fixture%3A%2F%2Fblurred_item%2Fview_1:visual.coverage",
+      "method": "vision_observation",
+      "nature": "observed",
+      "property": "visual.coverage",
+      "source": "visual_observation",
+      "supportingEvidenceIds": [],
+      "value": "partial",
+      "valueState": "known"
+    },
+    {
+      "confidence": 1.0,
+      "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Ablurred_item%3Aview_1:fixture%3A%2F%2Fblurred_item%2Fview_1:visual.observations.hasHood",
+      "method": "vision_observation",
+      "nature": "observed",
+      "property": "visual.observations.hasHood",
+      "source": "visual_observation",
+      "supportingEvidenceIds": [],
+      "value": null,
+      "valueState": "not_applicable"
+    },
+    {
+      "confidence": 0,
+      "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Ablurred_item%3Aview_1:fixture%3A%2F%2Fblurred_item%2Fview_1:visual.observations.frontClosure",
+      "method": "vision_observation",
+      "nature": "observed",
+      "property": "visual.observations.frontClosure",
+      "source": "visual_observation",
+      "supportingEvidenceIds": [],
+      "value": null,
+      "valueState": "not_visible"
+    },
+    {
+      "confidence": 0,
+      "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Ablurred_item%3Aview_1:fixture%3A%2F%2Fblurred_item%2Fview_1:visual.observations.visibleBulk",
+      "method": "vision_observation",
+      "nature": "observed",
+      "property": "visual.observations.visibleBulk",
+      "source": "visual_observation",
+      "supportingEvidenceIds": [],
+      "value": null,
+      "valueState": "unknown"
+    },
+    {
+      "confidence": 0.7,
+      "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Ablurred_item%3Aview_1:fixture%3A%2F%2Fblurred_item%2Fview_1:visual.observations.surfaceAppearance",
+      "method": "vision_observation",
+      "nature": "observed",
+      "property": "visual.observations.surfaceAppearance",
+      "source": "visual_observation",
+      "supportingEvidenceIds": [],
+      "value": "smooth",
+      "valueState": "known"
+    },
+    {
+      "confidence": 0.8,
+      "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Ablurred_item%3Aview_1:fixture%3A%2F%2Fblurred_item%2Fview_1:visual.observations.necklineShape",
+      "method": "vision_observation",
+      "nature": "observed",
+      "property": "visual.observations.necklineShape",
+      "source": "visual_observation",
+      "supportingEvidenceIds": [],
+      "value": "crew",
+      "valueState": "known"
+    },
+    {
+      "confidence": 0,
+      "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Ablurred_item%3Aview_1:fixture%3A%2F%2Fblurred_item%2Fview_1:visual.observations.visiblePocketStructure",
+      "method": "vision_observation",
+      "nature": "observed",
+      "property": "visual.observations.visiblePocketStructure",
+      "source": "visual_observation",
+      "supportingEvidenceIds": [],
+      "value": null,
+      "valueState": "unknown"
+    },
+    {
+      "confidence": 0,
+      "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Ablurred_item%3Aview_1:fixture%3A%2F%2Fblurred_item%2Fview_1:visual.observations.visibleStretchCue",
+      "method": "vision_observation",
+      "nature": "observed",
+      "property": "visual.observations.visibleStretchCue",
+      "source": "visual_observation",
+      "supportingEvidenceIds": [],
+      "value": null,
+      "valueState": "unknown"
+    },
+    {
+      "confidence": 0,
+      "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Ablurred_item%3Aview_1:fixture%3A%2F%2Fblurred_item%2Fview_1:visual.observations.sportyCues",
+      "method": "vision_observation",
+      "nature": "observed",
+      "property": "visual.observations.sportyCues",
+      "source": "visual_observation",
+      "supportingEvidenceIds": [],
+      "value": null,
+      "valueState": "unknown"
+    },
+    {
+      "confidence": 0,
+      "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Ablurred_item%3Aview_1:fixture%3A%2F%2Fblurred_item%2Fview_1:visual.observations.formalCues",
+      "method": "vision_observation",
+      "nature": "observed",
+      "property": "visual.observations.formalCues",
+      "source": "visual_observation",
+      "supportingEvidenceIds": [],
+      "value": null,
+      "valueState": "unknown"
+    },
+    {
+      "confidence": 1.0,
+      "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Ablurred_item%3Aview_1:fixture%3A%2F%2Fblurred_item%2Fview_1:visual.observations.footwearConstruction",
+      "method": "vision_observation",
+      "nature": "observed",
+      "property": "visual.observations.footwearConstruction",
+      "source": "visual_observation",
+      "supportingEvidenceIds": [],
+      "value": null,
+      "valueState": "not_applicable"
+    },
+    {
+      "confidence": 1.0,
+      "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Ablurred_item%3Aview_1:fixture%3A%2F%2Fblurred_item%2Fview_1:visual.observations.footwearFastening",
+      "method": "vision_observation",
+      "nature": "observed",
+      "property": "visual.observations.footwearFastening",
+      "source": "visual_observation",
+      "supportingEvidenceIds": [],
+      "value": null,
+      "valueState": "not_applicable"
+    },
+    {
+      "confidence": 1.0,
+      "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Ablurred_item%3Aview_1:fixture%3A%2F%2Fblurred_item%2Fview_1:visual.observations.soleProfile",
+      "method": "vision_observation",
+      "nature": "observed",
+      "property": "visual.observations.soleProfile",
+      "source": "visual_observation",
+      "supportingEvidenceIds": [],
+      "value": null,
+      "valueState": "not_applicable"
+    },
+    {
+      "confidence": 1.0,
+      "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Ablurred_item%3Aview_1:fixture%3A%2F%2Fblurred_item%2Fview_1:visual.observations.visibleTread",
+      "method": "vision_observation",
+      "nature": "observed",
+      "property": "visual.observations.visibleTread",
+      "source": "visual_observation",
+      "supportingEvidenceIds": [],
+      "value": null,
+      "valueState": "not_applicable"
+    },
+    {
+      "confidence": 1.0,
+      "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Ablurred_item%3Aview_1:fixture%3A%2F%2Fblurred_item%2Fview_1:visual.observations.footwearUpperHeight",
+      "method": "vision_observation",
+      "nature": "observed",
+      "property": "visual.observations.footwearUpperHeight",
+      "source": "visual_observation",
+      "supportingEvidenceIds": [],
+      "value": null,
+      "valueState": "not_applicable"
+    }
+  ],
+  "providerOutputSha256": "a29a6db468a2cbef3ef01db4095dc893a8c9129a88a3976e7604e507f374ce1c",
+  "providerVersion": "qualification-v1",
+  "qualificationProducerVersion": "qualification-v1",
+  "scenarioId": "blurred_item",
+  "sourceDartReferenceGoldenSha256": "3fa650fd7fc1cf8c21d70181dab8eee0ffbdded670b6eaafa65db34b81a00978",
+  "sourceParserFixtureId": "blurred_item",
+  "sourceParserFixtureSha256": "eaf71d8f9ff6d980529e26a8774514bb58cbb4f0b520c8bb5705418672c00098",
+  "sourceQualificationInputSha256": "21815b03fb0fcb96dd55ef0368b2424f94b3f51e99d03bfd97cd4ea26afc563d"
+}

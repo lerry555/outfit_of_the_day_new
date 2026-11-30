@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
-import 'dart:ui' show ImageFilter;
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -9081,32 +9080,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       child: GestureDetector(
                         behavior: HitTestBehavior.opaque,
                         onTap: _exitOutfitEditMode,
-                        child: ClipRect(
-                          child: Stack(
-                            fit: StackFit.expand,
-                            children: [
-                              // Quick-orb-like atmosphere: stronger dim + subtle blur, kept lightweight.
-                              BackdropFilter(
-                                filter: ImageFilter.blur(
-                                  sigmaX: 2.2,
-                                  sigmaY: 2.2,
-                                ),
-                                child: const SizedBox.expand(),
-                              ),
-                              DecoratedBox(
-                                decoration: BoxDecoration(
-                                  gradient: LinearGradient(
-                                    begin: Alignment.topCenter,
-                                    end: Alignment.bottomCenter,
-                                    colors: [
-                                      const Color(0xAA000000),
-                                      const Color(0xB3000000),
-                                      const Color(0xB8000000),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ],
+                        child: const DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [
+                                Color(0xAA000000),
+                                Color(0xB3000000),
+                                Color(0xB8000000),
+                              ],
+                            ),
                           ),
                         ),
                       ),
@@ -10297,34 +10281,28 @@ class _UnifiedHeroSurface extends StatelessWidget {
       ],
     );
 
-    final heroShell = ClipRRect(
-      borderRadius: radius,
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(16, 16, 14, 14),
-          decoration: BoxDecoration(
-            borderRadius: radius,
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [
-                HomeLuxuryPalette.surfaceSoft.withOpacity(0.34),
-                HomeLuxuryPalette.surface.withOpacity(0.22),
-                HomeLuxuryPalette.bgMid.withOpacity(0.28),
-              ],
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withOpacity(0.18),
-                blurRadius: 22,
-                offset: const Offset(0, 12),
-              ),
-            ],
-          ),
-          child: heroBodyColumn,
+    final heroShell = Container(
+      padding: const EdgeInsets.fromLTRB(16, 16, 14, 14),
+      decoration: BoxDecoration(
+        borderRadius: radius,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            HomeLuxuryPalette.surfaceSoft.withOpacity(0.34),
+            HomeLuxuryPalette.surface.withOpacity(0.22),
+            HomeLuxuryPalette.bgMid.withOpacity(0.28),
+          ],
         ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.18),
+            blurRadius: 22,
+            offset: const Offset(0, 12),
+          ),
+        ],
       ),
+      child: heroBodyColumn,
     );
     if (outfitSpotlightLink == null && outfitSpotlightTargetKey == null) {
       return heroShell;
@@ -11289,31 +11267,17 @@ class _VibeRecreationWorkspaceScreenState
                         child: GestureDetector(
                           behavior: HitTestBehavior.opaque,
                           onTap: _exitOutfitEditMode,
-                          child: ClipRect(
-                            child: Stack(
-                              fit: StackFit.expand,
-                              children: [
-                                BackdropFilter(
-                                  filter: ImageFilter.blur(
-                                    sigmaX: 2.2,
-                                    sigmaY: 2.2,
-                                  ),
-                                  child: const SizedBox.expand(),
-                                ),
-                                DecoratedBox(
-                                  decoration: BoxDecoration(
-                                    gradient: LinearGradient(
-                                      begin: Alignment.topCenter,
-                                      end: Alignment.bottomCenter,
-                                      colors: [
-                                        const Color(0xAA000000),
-                                        const Color(0xB3000000),
-                                        const Color(0xB8000000),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ],
+                          child: const DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [
+                                  Color(0xAA000000),
+                                  Color(0xB3000000),
+                                  Color(0xB8000000),
+                                ],
+                              ),
                             ),
                           ),
                         ),

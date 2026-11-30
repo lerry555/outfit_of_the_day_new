@@ -1,0 +1,217 @@
+{
+  "callSitePreparationSha256": "33b69339c9f899cc06b0ae98942927d512b7a383bffe3a9d0290a8654a1b3cf8",
+  "codecImplementationSha256": "88466019d8cedd5b62cf41c6717d4f911a0cc5dbc05c2a0cf4496945d787a639",
+  "coverage": {
+    "canonicalAndFamilyMappedCount": 1,
+    "canonicalEvidenceCount": 1,
+    "capabilityEvidenceCount": 0,
+    "danglingSupportCount": 0,
+    "duplicateConflictCount": 0,
+    "familyEvidenceCount": 4,
+    "familyOnlyMappedCount": 3,
+    "incompatibleInputCount": 0,
+    "invalidInputCount": 1,
+    "mappedCount": 7,
+    "mappingFailureCount": 0,
+    "multiViewBlockedCount": 1,
+    "noIdentityMappedCount": 3,
+    "noPersistableEvidenceCount": 0,
+    "observationEvidenceCount": 105,
+    "omittedEvidenceCount": 13,
+    "omittedReasons": {
+      "capability_omitted:capabilities.traction": 6,
+      "capability_omitted:capabilities.walkingComfort": 6,
+      "identity_omitted:multi_photo_physical_conflict": 1
+    },
+    "supportingIdCount": 13,
+    "totalMachineEvidence": 110,
+    "valueStateCounts": {
+      "known": 37,
+      "not_applicable": 39,
+      "not_visible": 9,
+      "unknown": 25
+    }
+  },
+  "exporterImplementationSha256": "b81cf83b5406485c7d9f153a7f7db900a6ca2f22bdccf5b3f76ce1e3163612df",
+  "exporterVersion": 1,
+  "fixtures": [
+    {
+      "invocationCount": 1,
+      "mappingStatus": "mapped",
+      "oraclePath": "backend_qualification/provider_oracles/qualified_vision_persistence_mapper_v1/cropped_upper.oracle.json",
+      "oracleSha256": "169a86fe4c3da2042c5e2c45b22bb1d4fe97fbe77b6b62d6b74fb2370f72d460",
+      "oracleVersion": 1,
+      "providerId": "QualifiedVisionPersistenceMapper",
+      "scenarioId": "cropped_upper",
+      "sourceParserFixtureSha256": "cac8d4aac9bd168a7afd12e33fd2140907384328e421a4d0d0b69715f1541d3a",
+      "status": "ready"
+    },
+    {
+      "invocationCount": 1,
+      "mappingStatus": "mapped",
+      "oraclePath": "backend_qualification/provider_oracles/qualified_vision_persistence_mapper_v1/cropped_lower.oracle.json",
+      "oracleSha256": "26a823714dafd2ed77d0d0869256904192b12aa1da09fe9b339d9abd6440d413",
+      "oracleVersion": 1,
+      "providerId": "QualifiedVisionPersistenceMapper",
+      "scenarioId": "cropped_lower",
+      "sourceParserFixtureSha256": "35ab49ebce791b701bbc1c25d0b2fdf301370627bc87ec70761e649f84715ab2",
+      "status": "ready"
+    },
+    {
+      "invocationCount": 1,
+      "mappingStatus": "invalidInput",
+      "oraclePath": "backend_qualification/provider_oracles/qualified_vision_persistence_mapper_v1/fabric_detail_only.oracle.json",
+      "oracleSha256": "fffd261a3a5c344de6781365c5783e145746d64ed7eba0216080374adcf98402",
+      "oracleVersion": 1,
+      "providerId": "QualifiedVisionPersistenceMapper",
+      "scenarioId": "fabric_detail_only",
+      "sourceParserFixtureSha256": "50c4116cff91f780317f36eeeb244a0658ac88da6ff0a357878fcef5da5988df",
+      "status": "ready"
+    },
+    {
+      "invocationCount": 1,
+      "mappingStatus": "mapped",
+      "oraclePath": "backend_qualification/provider_oracles/qualified_vision_persistence_mapper_v1/front_only_garment.oracle.json",
+      "oracleSha256": "41c674bce01019cbaaec1dea27624e42970e84f5dc118bb2777be01c8bb80a35",
+      "oracleVersion": 1,
+      "providerId": "QualifiedVisionPersistenceMapper",
+      "scenarioId": "front_only_garment",
+      "sourceParserFixtureSha256": "365c0acec4215e42c8252c7d6bcd644dc666198efd373f23a6d904cb44949ac8",
+      "status": "ready"
+    },
+    {
+      "oracleVersion": 1,
+      "providerId": "QualifiedVisionPersistenceMapper",
+      "reason": "captured_source_not_ready",
+      "scenarioId": "side_only_garment",
+      "status": "source_missing"
+    },
+    {
+      "oracleVersion": 1,
+      "providerId": "QualifiedVisionPersistenceMapper",
+      "reason": "captured_source_not_ready",
+      "scenarioId": "back_only_garment",
+      "status": "source_missing"
+    },
+    {
+      "invocationCount": 1,
+      "mappingStatus": "mapped",
+      "oraclePath": "backend_qualification/provider_oracles/qualified_vision_persistence_mapper_v1/shoe_without_outsole.oracle.json",
+      "oracleSha256": "8a8ca768cf6492b52a8fe6af2f36580e75288b2645f529f456a78d1dbc80769f",
+      "oracleVersion": 1,
+      "providerId": "QualifiedVisionPersistenceMapper",
+      "scenarioId": "shoe_without_outsole",
+      "sourceParserFixtureSha256": "bc24208c7a9de4d356e50ef86b6f0478692d0f191f29d337a8271cd265c931ae",
+      "status": "ready"
+    },
+    {
+      "oracleVersion": 1,
+      "providerId": "QualifiedVisionPersistenceMapper",
+      "reason": "captured_source_not_ready",
+      "scenarioId": "outsole_only",
+      "status": "source_missing"
+    },
+    {
+      "oracleVersion": 1,
+      "providerId": "QualifiedVisionPersistenceMapper",
+      "reason": "captured_source_not_ready",
+      "scenarioId": "folded_occluded_item",
+      "status": "source_missing"
+    },
+    {
+      "oracleVersion": 1,
+      "providerId": "QualifiedVisionPersistenceMapper",
+      "reason": "captured_source_not_ready",
+      "scenarioId": "multiple_garments",
+      "status": "source_missing"
+    },
+    {
+      "invocationCount": 1,
+      "mappingStatus": "mapped",
+      "oraclePath": "backend_qualification/provider_oracles/qualified_vision_persistence_mapper_v1/dark_low_contrast.oracle.json",
+      "oracleSha256": "1dc7df1fb3973b2b47973ece44172ab824df786fa5632d49fbf8ac458cc86407",
+      "oracleVersion": 1,
+      "providerId": "QualifiedVisionPersistenceMapper",
+      "scenarioId": "dark_low_contrast",
+      "sourceParserFixtureSha256": "88b0e54a4deccd2517696986e640c8012e4d1551b0fd328f7fada56e213eefa5",
+      "status": "ready"
+    },
+    {
+      "invocationCount": 1,
+      "mappingStatus": "mapped",
+      "oraclePath": "backend_qualification/provider_oracles/qualified_vision_persistence_mapper_v1/blurred_item.oracle.json",
+      "oracleSha256": "145a3fda2b920f27af53e3b29abc7f5c1182f663fa6f0c4a054ee92608ed0745",
+      "oracleVersion": 1,
+      "providerId": "QualifiedVisionPersistenceMapper",
+      "scenarioId": "blurred_item",
+      "sourceParserFixtureSha256": "eaf71d8f9ff6d980529e26a8774514bb58cbb4f0b520c8bb5705418672c00098",
+      "status": "ready"
+    },
+    {
+      "oracleVersion": 1,
+      "providerId": "QualifiedVisionPersistenceMapper",
+      "reason": "captured_source_not_ready",
+      "scenarioId": "non_wardrobe_object",
+      "status": "source_missing"
+    },
+    {
+      "oracleVersion": 1,
+      "providerId": "QualifiedVisionPersistenceMapper",
+      "reason": "captured_source_not_ready",
+      "scenarioId": "cross_family_ambiguity",
+      "status": "source_missing"
+    },
+    {
+      "oracleVersion": 1,
+      "providerId": "QualifiedVisionPersistenceMapper",
+      "reason": "captured_source_not_ready",
+      "scenarioId": "complementary_multi_view",
+      "status": "source_missing"
+    },
+    {
+      "invocationCount": 1,
+      "mappingStatus": "mapped",
+      "oraclePath": "backend_qualification/provider_oracles/qualified_vision_persistence_mapper_v1/conflicting_multi_view.oracle.json",
+      "oracleSha256": "6dfc8401318344b3d1cb0ff830a05fc334ebbaf379c5d5d688048640d24e7e7a",
+      "oracleVersion": 1,
+      "providerId": "QualifiedVisionPersistenceMapper",
+      "scenarioId": "conflicting_multi_view",
+      "sourceParserFixtureSha256": "a29c3afa5207c8fc28a6b9973bd2c8255713e39441a7e5ad1e27191e91959e82",
+      "status": "ready"
+    }
+  ],
+  "generationCommand": "flutter test --dart-define=UPDATE_QUALIFIED_VISION_PERSISTENCE_MAPPER_ORACLES=true test/backend_qualified_vision_persistence_mapper_oracle_export_test.dart",
+  "invocationCount": 8,
+  "manifestVersion": 1,
+  "oracleSourceStrategy": "offline_authoritative_mapper_oracle",
+  "oracleVersion": 1,
+  "orderingPolicy": {
+    "invocation": "single_scenario_invocation",
+    "machineEvidence": "mapper_rank_family_canonical_observation_capability_then_property_id",
+    "mapKeys": "canonical_json_lexicographic",
+    "omittedReasons": "sorted_lexicographic",
+    "scenario": "vision_v2_adversarial_scenarios_manifest_order"
+  },
+  "persistenceEvidenceVersion": 1,
+  "persistenceSchemaVersion": 1,
+  "providerId": "QualifiedVisionPersistenceMapper",
+  "providerImplementationSha256": "6dfb54ebe24014e1cd11d70bd752c5d727e5a3445f8ed8aed54a7616b71a1260",
+  "providerVersion": "qualified-vision-persistence-mapper-v1",
+  "readyScenarioCount": 8,
+  "resolverCompatibilityVersion": 1,
+  "resolverOracleManifest": "backend_qualification/backend_wardrobe_profile_resolver_oracle_manifest.json",
+  "resolverOracleManifestSha256": "040116f03964b15b1a16bc83e7e20abfd5ad3d9e3e9c6f3254cf9ac3f2993ee1",
+  "scenarioCount": 16,
+  "serializerSha256": "2a6d8aa4a242cf81f90826c26ed0d1265175f92ae95db08f05d90b4ebcd91f18",
+  "sourceMissingScenarioCount": 8,
+  "upstreamBindings": {
+    "capabilityInference": "capability-inference-v1",
+    "familyIdentity": "vision-family-identity-resolver-v1",
+    "identityQualification": "vision-identity-qualification-v1",
+    "observationEvidence": "qualification-v1",
+    "persistenceCodec": "wardrobe-profile-persistence-codec-v1",
+    "persistenceEvidence": 1,
+    "persistenceSchema": 1,
+    "profileResolver": "wardrobe-profile-resolver-v1"
+  }
+}

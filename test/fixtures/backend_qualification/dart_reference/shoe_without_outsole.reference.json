@@ -1,0 +1,381 @@
+{
+  "capabilityEvidence": [],
+  "contractVersion": 1,
+  "familyQualification": {
+    "family": "boots",
+    "tier": "confirmed"
+  },
+  "fixtureId": "shoe_without_outsole",
+  "identityQualification": {
+    "selectedCanonicalType": "boots",
+    "tier": "supported"
+  },
+  "machineEvidence": [
+    {
+      "confidence": 0.65,
+      "id": "canonical:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:boots",
+      "method": "vision_v2_identity_candidate",
+      "nature": "inferred",
+      "property": "identity.canonicalType",
+      "qualificationTier": "supported",
+      "source": "ai_inference",
+      "supportingEvidenceIds": [
+        "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:visual.observations.footwearUpperHeight"
+      ],
+      "value": "boots",
+      "valueState": "known"
+    },
+    {
+      "confidence": 0.8235000000000001,
+      "id": "family:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:boots",
+      "method": "vision_family_identity",
+      "nature": "inferred",
+      "property": "identity.family",
+      "qualificationTier": "confirmed",
+      "source": "ai_inference",
+      "supportingEvidenceIds": [
+        "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:visual.observations.footwearConstruction",
+        "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:visual.observations.footwearFastening",
+        "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:visual.observations.footwearUpperHeight",
+        "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:visual.observations.surfaceAppearance"
+      ],
+      "value": "boots",
+      "valueState": "known"
+    },
+    {
+      "confidence": 1.0,
+      "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:visual.coverage",
+      "method": "vision_observation",
+      "nature": "observed",
+      "property": "visual.coverage",
+      "source": "visual_observation",
+      "supportingEvidenceIds": [],
+      "value": null,
+      "valueState": "not_applicable"
+    },
+    {
+      "confidence": 0.9,
+      "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:visual.observations.footwearConstruction",
+      "method": "vision_observation",
+      "nature": "observed",
+      "property": "visual.observations.footwearConstruction",
+      "source": "visual_observation",
+      "supportingEvidenceIds": [],
+      "value": "closed",
+      "valueState": "known"
+    },
+    {
+      "confidence": 0.85,
+      "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:visual.observations.footwearFastening",
+      "method": "vision_observation",
+      "nature": "observed",
+      "property": "visual.observations.footwearFastening",
+      "source": "visual_observation",
+      "supportingEvidenceIds": [],
+      "value": "laces",
+      "valueState": "known"
+    },
+    {
+      "confidence": 0.85,
+      "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:visual.observations.footwearUpperHeight",
+      "method": "vision_observation",
+      "nature": "observed",
+      "property": "visual.observations.footwearUpperHeight",
+      "source": "visual_observation",
+      "supportingEvidenceIds": [],
+      "value": "ankle",
+      "valueState": "known"
+    },
+    {
+      "confidence": 0.6,
+      "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:visual.observations.formalCues",
+      "method": "vision_observation",
+      "nature": "observed",
+      "property": "visual.observations.formalCues",
+      "source": "visual_observation",
+      "supportingEvidenceIds": [],
+      "value": "low",
+      "valueState": "known"
+    },
+    {
+      "confidence": 1.0,
+      "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:visual.observations.frontClosure",
+      "method": "vision_observation",
+      "nature": "observed",
+      "property": "visual.observations.frontClosure",
+      "source": "visual_observation",
+      "supportingEvidenceIds": [],
+      "value": null,
+      "valueState": "not_applicable"
+    },
+    {
+      "confidence": 1.0,
+      "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:visual.observations.hasHood",
+      "method": "vision_observation",
+      "nature": "observed",
+      "property": "visual.observations.hasHood",
+      "source": "visual_observation",
+      "supportingEvidenceIds": [],
+      "value": null,
+      "valueState": "not_applicable"
+    },
+    {
+      "confidence": 1.0,
+      "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:visual.observations.necklineShape",
+      "method": "vision_observation",
+      "nature": "observed",
+      "property": "visual.observations.necklineShape",
+      "source": "visual_observation",
+      "supportingEvidenceIds": [],
+      "value": null,
+      "valueState": "not_applicable"
+    },
+    {
+      "confidence": 0.8,
+      "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:visual.observations.soleProfile",
+      "method": "vision_observation",
+      "nature": "observed",
+      "property": "visual.observations.soleProfile",
+      "source": "visual_observation",
+      "supportingEvidenceIds": [],
+      "value": "standard",
+      "valueState": "known"
+    },
+    {
+      "confidence": 0.7,
+      "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:visual.observations.sportyCues",
+      "method": "vision_observation",
+      "nature": "observed",
+      "property": "visual.observations.sportyCues",
+      "source": "visual_observation",
+      "supportingEvidenceIds": [],
+      "value": "medium",
+      "valueState": "known"
+    },
+    {
+      "confidence": 0.85,
+      "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:visual.observations.surfaceAppearance",
+      "method": "vision_observation",
+      "nature": "observed",
+      "property": "visual.observations.surfaceAppearance",
+      "source": "visual_observation",
+      "supportingEvidenceIds": [],
+      "value": "smooth",
+      "valueState": "known"
+    },
+    {
+      "confidence": 1.0,
+      "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:visual.observations.visibleBulk",
+      "method": "vision_observation",
+      "nature": "observed",
+      "property": "visual.observations.visibleBulk",
+      "source": "visual_observation",
+      "supportingEvidenceIds": [],
+      "value": null,
+      "valueState": "not_applicable"
+    },
+    {
+      "confidence": 1.0,
+      "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:visual.observations.visiblePocketStructure",
+      "method": "vision_observation",
+      "nature": "observed",
+      "property": "visual.observations.visiblePocketStructure",
+      "source": "visual_observation",
+      "supportingEvidenceIds": [],
+      "value": null,
+      "valueState": "not_applicable"
+    },
+    {
+      "confidence": 0,
+      "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:visual.observations.visibleStretchCue",
+      "method": "vision_observation",
+      "nature": "observed",
+      "property": "visual.observations.visibleStretchCue",
+      "source": "visual_observation",
+      "supportingEvidenceIds": [],
+      "value": null,
+      "valueState": "not_visible"
+    },
+    {
+      "confidence": 0.75,
+      "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:visual.observations.visibleTread",
+      "method": "vision_observation",
+      "nature": "observed",
+      "property": "visual.observations.visibleTread",
+      "source": "visual_observation",
+      "supportingEvidenceIds": [],
+      "value": "moderate",
+      "valueState": "known"
+    }
+  ],
+  "observationEvidence": [
+    {
+      "confidence": 1.0,
+      "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:fixture%3A%2F%2Fshoe_without_outsole%2Fview_1:visual.coverage",
+      "method": "vision_observation",
+      "nature": "observed",
+      "property": "visual.coverage",
+      "source": "visual_observation",
+      "supportingEvidenceIds": [],
+      "value": null,
+      "valueState": "not_applicable"
+    },
+    {
+      "confidence": 0.9,
+      "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:fixture%3A%2F%2Fshoe_without_outsole%2Fview_1:visual.observations.footwearConstruction",
+      "method": "vision_observation",
+      "nature": "observed",
+      "property": "visual.observations.footwearConstruction",
+      "source": "visual_observation",
+      "supportingEvidenceIds": [],
+      "value": "closed",
+      "valueState": "known"
+    },
+    {
+      "confidence": 0.85,
+      "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:fixture%3A%2F%2Fshoe_without_outsole%2Fview_1:visual.observations.footwearFastening",
+      "method": "vision_observation",
+      "nature": "observed",
+      "property": "visual.observations.footwearFastening",
+      "source": "visual_observation",
+      "supportingEvidenceIds": [],
+      "value": "laces",
+      "valueState": "known"
+    },
+    {
+      "confidence": 0.85,
+      "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:fixture%3A%2F%2Fshoe_without_outsole%2Fview_1:visual.observations.footwearUpperHeight",
+      "method": "vision_observation",
+      "nature": "observed",
+      "property": "visual.observations.footwearUpperHeight",
+      "source": "visual_observation",
+      "supportingEvidenceIds": [],
+      "value": "ankle",
+      "valueState": "known"
+    },
+    {
+      "confidence": 0.6,
+      "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:fixture%3A%2F%2Fshoe_without_outsole%2Fview_1:visual.observations.formalCues",
+      "method": "vision_observation",
+      "nature": "observed",
+      "property": "visual.observations.formalCues",
+      "source": "visual_observation",
+      "supportingEvidenceIds": [],
+      "value": "low",
+      "valueState": "known"
+    },
+    {
+      "confidence": 1.0,
+      "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:fixture%3A%2F%2Fshoe_without_outsole%2Fview_1:visual.observations.frontClosure",
+      "method": "vision_observation",
+      "nature": "observed",
+      "property": "visual.observations.frontClosure",
+      "source": "visual_observation",
+      "supportingEvidenceIds": [],
+      "value": null,
+      "valueState": "not_applicable"
+    },
+    {
+      "confidence": 1.0,
+      "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:fixture%3A%2F%2Fshoe_without_outsole%2Fview_1:visual.observations.hasHood",
+      "method": "vision_observation",
+      "nature": "observed",
+      "property": "visual.observations.hasHood",
+      "source": "visual_observation",
+      "supportingEvidenceIds": [],
+      "value": null,
+      "valueState": "not_applicable"
+    },
+    {
+      "confidence": 1.0,
+      "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:fixture%3A%2F%2Fshoe_without_outsole%2Fview_1:visual.observations.necklineShape",
+      "method": "vision_observation",
+      "nature": "observed",
+      "property": "visual.observations.necklineShape",
+      "source": "visual_observation",
+      "supportingEvidenceIds": [],
+      "value": null,
+      "valueState": "not_applicable"
+    },
+    {
+      "confidence": 0.8,
+      "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:fixture%3A%2F%2Fshoe_without_outsole%2Fview_1:visual.observations.soleProfile",
+      "method": "vision_observation",
+      "nature": "observed",
+      "property": "visual.observations.soleProfile",
+      "source": "visual_observation",
+      "supportingEvidenceIds": [],
+      "value": "standard",
+      "valueState": "known"
+    },
+    {
+      "confidence": 0.7,
+      "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:fixture%3A%2F%2Fshoe_without_outsole%2Fview_1:visual.observations.sportyCues",
+      "method": "vision_observation",
+      "nature": "observed",
+      "property": "visual.observations.sportyCues",
+      "source": "visual_observation",
+      "supportingEvidenceIds": [],
+      "value": "medium",
+      "valueState": "known"
+    },
+    {
+      "confidence": 0.85,
+      "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:fixture%3A%2F%2Fshoe_without_outsole%2Fview_1:visual.observations.surfaceAppearance",
+      "method": "vision_observation",
+      "nature": "observed",
+      "property": "visual.observations.surfaceAppearance",
+      "source": "visual_observation",
+      "supportingEvidenceIds": [],
+      "value": "smooth",
+      "valueState": "known"
+    },
+    {
+      "confidence": 1.0,
+      "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:fixture%3A%2F%2Fshoe_without_outsole%2Fview_1:visual.observations.visibleBulk",
+      "method": "vision_observation",
+      "nature": "observed",
+      "property": "visual.observations.visibleBulk",
+      "source": "visual_observation",
+      "supportingEvidenceIds": [],
+      "value": null,
+      "valueState": "not_applicable"
+    },
+    {
+      "confidence": 1.0,
+      "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:fixture%3A%2F%2Fshoe_without_outsole%2Fview_1:visual.observations.visiblePocketStructure",
+      "method": "vision_observation",
+      "nature": "observed",
+      "property": "visual.observations.visiblePocketStructure",
+      "source": "visual_observation",
+      "supportingEvidenceIds": [],
+      "value": null,
+      "valueState": "not_applicable"
+    },
+    {
+      "confidence": 0,
+      "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:fixture%3A%2F%2Fshoe_without_outsole%2Fview_1:visual.observations.visibleStretchCue",
+      "method": "vision_observation",
+      "nature": "observed",
+      "property": "visual.observations.visibleStretchCue",
+      "source": "visual_observation",
+      "supportingEvidenceIds": [],
+      "value": null,
+      "valueState": "not_visible"
+    },
+    {
+      "confidence": 0.75,
+      "id": "observation:fixture%3Acurrent_pipeline_capture_v1%3Ashoe_without_outsole%3Aview_1:fixture%3A%2F%2Fshoe_without_outsole%2Fview_1:visual.observations.visibleTread",
+      "method": "vision_observation",
+      "nature": "observed",
+      "property": "visual.observations.visibleTread",
+      "source": "visual_observation",
+      "supportingEvidenceIds": [],
+      "value": "moderate",
+      "valueState": "known"
+    }
+  ],
+  "omittedReasons": [],
+  "producer": "dart_vision_v2_shadow_orchestrator",
+  "producerVersion": "qualification-v1"
+}

@@ -1,0 +1,14 @@
+{
+  "datasetId": "current_wardrobe_assets_v1",
+  "inventoryVersion": 1,
+  "items": [],
+  "runtimeStatus": "blocked_by_runtime_source",
+  "blocker": "Firebase project authentication exists, but no existing least-privilege read-only wardrobe document and Storage metadata export path is available.",
+  "summary": {
+    "wardrobeItems": null,
+    "usableNormalizedUserPhotos": null,
+    "derivedOrProductOnly": null,
+    "missingImages": null,
+    "privacyReviewRequired": null
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "artifactContentSha256": "82a0c90efd764dd27a91bb4c472e67749c95f5204323982fdfde64b9e3627fde",
+  "artifactId": "ClothingKnowledgeBasePriorArtifact",
+  "artifactPath": "backend_qualification/artifacts/clothing_knowledge_base_prior_v1.json",
+  "artifactVersion": "clothing-kb-prior-artifact-v1",
+  "exporterImplementationSha256": "df81911d64d8a58c69d232c2f389f81bda0385028f7c760652525fc0f150546f",
+  "generationCommand": "flutter test --dart-define=UPDATE_CLOTHING_KB_PRIOR_ARTIFACT=true test/backend_clothing_kb_prior_artifact_export_test.dart",
+  "itemCount": 131,
+  "kind": "kb_artifact",
+  "manifestVersion": 1,
+  "orderingPolicy": {
+    "aliases": "lexicographic",
+    "items": "canonical_type_lexicographic",
+    "mapKeys": "canonical_json_lexicographic"
+  },
+  "schemaVersion": 1,
+  "sourceDartPath": "lib/data/clothing_knowledge_base.dart",
+  "sourceDartSha256": "e13831a31d6420059acb4b84bed040e1590b25a23d65ecd97da8befddfe3b12b",
+  "status": "artifact_ready"
+}
