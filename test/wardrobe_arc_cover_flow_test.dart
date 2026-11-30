@@ -29,6 +29,21 @@ Widget _host({required List<WardrobeArcCoverFlowItem> items}) {
   );
 }
 
+Widget _hostWithResetKey({
+  required List<WardrobeArcCoverFlowItem> items,
+  required String resetKey,
+}) {
+  return MaterialApp(
+    home: Scaffold(
+      body: SizedBox(
+        width: 390,
+        height: 600,
+        child: WardrobeArcCoverFlow(items: items, resetKey: resetKey),
+      ),
+    ),
+  );
+}
+
 void main() {
   test('arc physics bounds a fling to three garments', () {
     expect(WardrobeArcCoverFlowPhysics.maxFlingItems, 3);
@@ -83,5 +98,49 @@ void main() {
     );
 
     expect(find.text('Mikina'), findsAtLeastNWidgets(1));
+  });
+
+  testWidgets('a changed category reset key returns to its newest first item', (
+    tester,
+  ) async {
+    final firstCategory = [
+      _item(
+        id: 'latest-shirt',
+        title: 'Najnovšie tričko',
+        onOpen: () {},
+        onLongPress: () {},
+      ),
+      _item(
+        id: 'older-shirt',
+        title: 'Staršie tričko',
+        onOpen: () {},
+        onLongPress: () {},
+      ),
+    ];
+    await tester.pumpWidget(
+      _hostWithResetKey(items: firstCategory, resetKey: 'tops|all'),
+    );
+    expect(find.text('Najnovšie tričko'), findsOneWidget);
+
+    final secondCategory = [
+      _item(
+        id: 'latest-hoodie',
+        title: 'Najnovšia mikina',
+        onOpen: () {},
+        onLongPress: () {},
+      ),
+      _item(
+        id: 'older-hoodie',
+        title: 'Staršia mikina',
+        onOpen: () {},
+        onLongPress: () {},
+      ),
+    ];
+    await tester.pumpWidget(
+      _hostWithResetKey(items: secondCategory, resetKey: 'hoodies|all'),
+    );
+    await tester.pump();
+
+    expect(find.text('Najnovšia mikina'), findsOneWidget);
   });
 }

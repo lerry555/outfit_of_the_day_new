@@ -408,6 +408,14 @@ class _WindMeshImageState extends State<_WindMeshImage> {
   @override
   void initState() {
     super.initState();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Resolving an ImageProvider derives local image configuration from the
+    // inherited widget tree. Doing it here rather than initState prevents the
+    // MediaQuery dependency exception during the first Wardrobe frame.
     _resolve();
   }
 
