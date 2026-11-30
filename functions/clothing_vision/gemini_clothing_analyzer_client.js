@@ -163,6 +163,11 @@ function createGeminiClothingAnalyzerClient(options = {}) {
      * }} request
      */
     async analyze(request) {
+      // The schema/model stay pinned. Only the compact, server-derived
+      // wardrobe context varies, and it remains advisory to source pixels.
+      const requestPromptMeta = useV2 ? getClothingAnalyzerGeminiPromptV2({
+        wardrobeType: request.wardrobeType,
+      }) : promptMeta;
       const started = Date.now();
       let retryCount = 0;
       let truncationRecovered = false;
@@ -193,7 +198,7 @@ function createGeminiClothingAnalyzerClient(options = {}) {
 
       async function once(tokens) {
         const body = buildGeminiAnalyzeRequestBody({
-          prompt: promptMeta.prompt,
+          prompt: requestPromptMeta.prompt,
           mimeType: request.mimeType,
           base64: request.imageBase64,
           maxOutputTokens: tokens,
@@ -314,9 +319,9 @@ function createGeminiClothingAnalyzerClient(options = {}) {
       const telemetry = {
         provider: "GEMINI",
         model: MODEL_ID,
-        analyzerVersion: promptMeta.analyzerVersion || ANALYZER_VERSION,
-        promptVersion: promptMeta.promptVersion,
-        promptHash: promptMeta.promptHash,
+        analyzerVersion: requestPromptMeta.analyzerVersion || ANALYZER_VERSION,
+        promptVersion: requestPromptMeta.promptVersion,
+        promptHash: requestPromptMeta.promptHash,
         inputTokens: sum("inputTokens"),
         outputTokens: sum("outputTokens"),
         reasoningTokens: sum("reasoningTokens"),
@@ -345,7 +350,7 @@ function createGeminiClothingAnalyzerClient(options = {}) {
       return {
         parsed,
         telemetry,
-        promptMeta,
+        promptMeta: requestPromptMeta,
       };
     },
   });

@@ -1,0 +1,11 @@
+"use strict";
+const fs=require("fs"),path=require("path"),crypto=require("crypto");
+const ROOT=path.resolve(__dirname,"..",".local_carbon_v3_2_approval_ledger");
+const digest=v=>crypto.createHash("sha256").update(String(v)).digest("hex");
+function safeId(v){return typeof v==="string"&&/^[A-Za-z0-9._-]{8,128}$/.test(v)}
+// POSIX lets us flush directory metadata.  Windows' Node runtime rejects an
+// fsync on a directory; the exclusive NTFS create plus FlushFileBuffers on the
+// record is still the strongest portable primitive available to this CLI.
+function fsyncDir(dir){if(process.platform==="win32")return;const fd=fs.openSync(dir,"r");try{fs.fsyncSync(fd)}finally{fs.closeSync(fd)}}
+function createApprovalLedger({root=ROOT}={}){const absolute=path.resolve(root);return Object.freeze({root:absolute,health(){try{fs.mkdirSync(absolute,{recursive:true});const probe=path.join(absolute,`.health-${process.pid}-${crypto.randomUUID()}`),fd=fs.openSync(probe,"wx",0o600);try{fs.writeFileSync(fd,"v32");fs.fsyncSync(fd)}finally{fs.closeSync(fd)}fs.unlinkSync(probe);fsyncDir(absolute);return {ready:true,root:absolute}}catch(_){throw Error("V32_LEDGER_UNAVAILABLE")}},consume({approvalId,canonicalPayload,approvalMacSha256}){if(!safeId(approvalId)||typeof canonicalPayload!=="string"||!approvalMacSha256)throw Error("V32_LEDGER_IDENTITY_INVALID");fs.mkdirSync(absolute,{recursive:true});const file=path.join(absolute,`${approvalId}.json`),record={approvalId,canonicalPayloadDigest:digest(canonicalPayload),approvalMacDigest:digest(approvalMacSha256),consumedAtMs:Date.now()};let fd;try{fd=fs.openSync(file,"wx",0o600);fs.writeFileSync(fd,JSON.stringify(record));fs.fsyncSync(fd);fs.closeSync(fd);fd=null;fsyncDir(absolute);return {kind:"CONSUMED",record};}catch(e){if(fd!==undefined&&fd!==null)try{fs.closeSync(fd)}catch{}if(e.code!=="EEXIST")throw Error("V32_LEDGER_WRITE_FAILED");let prior;try{prior=JSON.parse(fs.readFileSync(file,"utf8"))}catch(_){throw Error("V32_LEDGER_CORRUPT")};if(prior.canonicalPayloadDigest===record.canonicalPayloadDigest&&prior.approvalMacDigest===record.approvalMacDigest)return {kind:"REPLAY",record:prior};return {kind:"CONFLICT",record:prior};}}});}
+module.exports={ROOT,createApprovalLedger};

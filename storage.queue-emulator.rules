@@ -1,0 +1,10 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    // The ingress E2E uses Firebase Admin against a demo project.  Client
+    // permissions are deliberately denied; this fixture is never deployed.
+    match /{path=**} {
+      allow read, write: if false;
+    }
+  }
+}

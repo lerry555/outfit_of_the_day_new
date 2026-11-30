@@ -5,6 +5,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import '../domain/style_preferences/styling_presentation.dart';
+import '../domain/style_preferences/wardrobe_type.dart';
 
 class StylePreferencesScreen extends StatefulWidget {
   const StylePreferencesScreen({super.key});
@@ -89,6 +90,7 @@ class _StylePreferencesScreenState extends State<StylePreferencesScreen> {
   final Set<String> _preferredStyles = <String>{};
   final List<String> _favoriteBrands = <String>[];
   StylingPresentation _stylingPresentation = StylingPresentation.noPreference;
+  WardrobeType _wardrobeType = WardrobeType.unspecified;
 
   bool _isLoading = true;
   bool _isSaving = false;
@@ -151,6 +153,7 @@ class _StylePreferencesScreenState extends State<StylePreferencesScreen> {
         _stylingPresentation = StylingPresentation.parse(
           data['stylingPresentation'] ?? data['wardrobeTarget'],
         );
+        _wardrobeType = WardrobeType.parse(data['wardrobeType']);
         _avoidedColors.removeWhere((color) => _favoriteColors.contains(color));
 
         final topSize = _stringValue(data['topSize']);
@@ -279,6 +282,8 @@ class _StylePreferencesScreenState extends State<StylePreferencesScreen> {
             'preferredStyles': _preferredStyles.toList(),
             'favoriteBrands': _favoriteBrands,
             'stylingPresentation': _stylingPresentation.wireName,
+            'wardrobeType': _wardrobeType.wireName,
+            'wardrobeTypeContextVersion': 'wardrobe-type-context-v1',
             'topSize': _topSizeController.text.trim(),
             'outerwearSize': _outerwearSizeController.text.trim(),
             'pantsSize': _pantsSizeController.text.trim(),
@@ -393,6 +398,36 @@ class _StylePreferencesScreenState extends State<StylePreferencesScreen> {
                       ),
                     ),
                     const SizedBox(height: 10),
+                    _SectionCard(
+                      title: 'Typ šatníka',
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Pre koho budeš vytvárať šatník? Pomôže nám to lepšie rozpoznávať a prezentovať tvoje oblečenie.',
+                            style: TextStyle(color: _textSecondary, fontSize: 12.5, height: 1.35),
+                          ),
+                          const SizedBox(height: 10),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: WardrobeType.values.map((option) {
+                              final selected = _wardrobeType == option;
+                              return ChoiceChip(
+                                label: Text(option.slovakLabel),
+                                selected: selected,
+                                onSelected: (_) => setState(() => _wardrobeType = option),
+                                labelStyle: TextStyle(color: selected ? Colors.black : _textPrimary, fontWeight: FontWeight.w600),
+                                selectedColor: _accent,
+                                backgroundColor: const Color(0xFF222227),
+                                side: BorderSide(color: selected ? _accent : _border),
+                              );
+                            }).toList(growable: false),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
                     _SectionCard(
                       title: 'Ako ťa má Stylist obliekať',
                       child: Column(

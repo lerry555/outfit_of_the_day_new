@@ -33,6 +33,7 @@ Map<String, dynamic> _ownedV2Item({
   String? originalImageUrl = _remoteSeed,
   Map<String, dynamic>? processing,
   Map<String, dynamic>? colorProfile,
+  Map<String, dynamic>? catalogPhoto,
 }) {
   return <String, dynamic>{
     'storagePath': _storagePath,
@@ -46,8 +47,11 @@ Map<String, dynamic> _ownedV2Item({
     if (cleanStoragePath != null) 'cleanStoragePath': cleanStoragePath,
     if (productStoragePath != null) 'productStoragePath': productStoragePath,
     if (processing != null) 'processing': processing,
+    if (catalogPhoto != null) 'catalogPhoto': catalogPhoto,
+    '__id': 'item-1',
     'canonicalType': 'hoodie',
-    'colorProfile': colorProfile ??
+    'colorProfile':
+        colorProfile ??
         {
           'primary': {'family': 'black', 'hex': '#000000'},
         },
@@ -55,6 +59,31 @@ Map<String, dynamic> _ownedV2Item({
     'formality': 2,
   };
 }
+
+Map<String, dynamic> _approvedCatalogPhoto({
+  String? state,
+  bool displayEligible = true,
+  String? url,
+  String? sourcePath,
+  String? candidatePath,
+  String owner = _uid,
+}) => <String, dynamic>{
+  'state': state ?? 'APPROVED',
+  'displayEligible': displayEligible,
+  'sourceOwnerId': owner,
+  'sourceStoragePath': sourcePath ?? _storagePath,
+  'sourceSha256': 'a' * 64,
+  'candidateSha256': 'b' * 64,
+  'candidateStoragePath':
+      candidatePath ?? 'wardrobe_ai_candidates/$_uid/item-1/candidate.jpg',
+  'candidateImageUrl':
+      url ?? 'https://firebasestorage.googleapis.com/catalog-approved.jpg',
+  'validation': const {
+    'practicalRecognizabilityVerdict': 'ACCEPT',
+    'catalogQualityVerdict': 'PASS',
+    'overallVerdict': 'PASS',
+  },
+};
 
 Map<String, dynamic> _legacyProductLinkItem() {
   return <String, dynamic>{
@@ -85,11 +114,84 @@ void main() {
       final pick = pickBestWardrobeImageUrl(item);
       expect(pick.url, _ownedUrl);
       expect(pick.reason, 'imageUrl');
-      expect(
-        isOwnedV2SameSourceDisplayUrl(item: item, url: _ownedUrl),
-        isTrue,
-      );
+      expect(isOwnedV2SameSourceDisplayUrl(item: item, url: _ownedUrl), isTrue);
     });
+  });
+
+  group('approved catalog photographs', () {
+    test(
+      'only the complete backend APPROVED contract outranks existing display fallbacks',
+      () {
+        final approved = _approvedCatalogPhoto();
+        final item = _ownedV2Item(catalogPhoto: approved);
+        expect(canUseApprovedCatalogPhoto(item), isTrue);
+        expect(approvedCatalogPhotoUrl(item), approved['candidateImageUrl']);
+        expect(pickBestWardrobeImageUrl(item).reason, 'catalog_approved');
+        expect(
+          wardrobeImageUrlCandidates(item).first,
+          approved['candidateImageUrl'],
+        );
+      },
+    );
+
+    test(
+      'pending, failed, rejected and display-ineligible catalog data always falls back',
+      () {
+        for (final state in ['PENDING', 'FAILED', 'REJECTED']) {
+          final item = _ownedV2Item(
+            catalogPhoto: _approvedCatalogPhoto(state: state),
+          );
+          expect(canUseApprovedCatalogPhoto(item), isFalse, reason: state);
+          expect(
+            pickBestWardrobeImageUrl(item).reason,
+            'imageUrl',
+            reason: state,
+          );
+        }
+        final hidden = _ownedV2Item(
+          catalogPhoto: _approvedCatalogPhoto(displayEligible: false),
+        );
+        expect(canUseApprovedCatalogPhoto(hidden), isFalse);
+        expect(pickBestWardrobeImageUrl(hidden).reason, 'imageUrl');
+      },
+    );
+
+    test(
+      'an untrusted catalog URL, stale source, foreign owner or wrong item path cannot replace the source',
+      () {
+        final invalids = <Map<String, dynamic>>[
+          _approvedCatalogPhoto(url: 'not a url'),
+          _approvedCatalogPhoto(sourcePath: 'wardrobe/$_uid/other.jpg'),
+          _approvedCatalogPhoto(owner: 'other-user'),
+          _approvedCatalogPhoto(
+            candidatePath:
+                'wardrobe_ai_candidates/$_uid/other-item/candidate.jpg',
+          ),
+        ];
+        for (final photo in invalids) {
+          final item = _ownedV2Item(catalogPhoto: photo);
+          expect(canUseApprovedCatalogPhoto(item), isFalse);
+          expect(pickBestWardrobeImageUrl(item).reason, 'imageUrl');
+        }
+      },
+    );
+
+    test(
+      'missing catalogPhoto and a catalog image load failure preserve existing candidate fallback order',
+      () {
+        final missing = _ownedV2Item(
+          cleanImageUrl: _cleanUrl,
+          cleanStoragePath: _cleanPath,
+        );
+        expect(pickBestWardrobeImageUrl(missing).url, _cleanUrl);
+        // UI uses wardrobeImageUrlCandidates after a network error; the approved
+        // URL is first and the owned original remains available immediately after it.
+        final approved = _ownedV2Item(catalogPhoto: _approvedCatalogPhoto());
+        final candidates = wardrobeImageUrlCandidates(approved);
+        expect(candidates.first, contains('catalog-approved.jpg'));
+        expect(candidates, contains(_ownedUrl));
+      },
+    );
   });
 
   group('safe same-source derivatives', () {
@@ -100,10 +202,7 @@ void main() {
         cleanStoragePath: _cleanPath,
         processing: {'cutout': 'done', 'product': 'queued'},
       );
-      expect(
-        isOwnedV2SameSourceDisplayUrl(item: item, url: _cleanUrl),
-        isTrue,
-      );
+      expect(isOwnedV2SameSourceDisplayUrl(item: item, url: _cleanUrl), isTrue);
       final pick = pickBestWardrobeImageUrl(item);
       expect(pick.url, _cleanUrl);
       expect(pick.reason, 'cutout');
@@ -141,10 +240,7 @@ void main() {
       expect(pick.url, _ownedUrl);
       expect(pick.reason, 'imageUrl');
       expect(pickHomeOutfitImageUrl(item).url, _ownedUrl);
-      expect(
-        wardrobeImageUrlCandidates(item),
-        isNot(contains(_serperWinner)),
-      );
+      expect(wardrobeImageUrlCandidates(item), isNot(contains(_serperWinner)));
     });
 
     test('unrelated wardrobe_product object is not treated as same-source', () {
@@ -219,32 +315,41 @@ void main() {
   });
 
   group('legacy product-link items', () {
-    test('legacy product-done winner still displays without owned storagePath', () {
-      final item = _legacyProductLinkItem();
-      expect(isOwnedV2CanonicalStoragePath(item['storagePath']?.toString()), isFalse);
-      expect(canUseProductImageUrl(item), isTrue);
-      final pick = pickBestWardrobeImageUrl(item);
-      expect(pick.url, _serperWinner);
-      expect(pick.reason, 'product_done');
-    });
+    test(
+      'legacy product-done winner still displays without owned storagePath',
+      () {
+        final item = _legacyProductLinkItem();
+        expect(
+          isOwnedV2CanonicalStoragePath(item['storagePath']?.toString()),
+          isFalse,
+        );
+        expect(canUseProductImageUrl(item), isTrue);
+        final pick = pickBestWardrobeImageUrl(item);
+        expect(pick.url, _serperWinner);
+        expect(pick.reason, 'product_done');
+      },
+    );
   });
 
   group('processing decision', () {
-    test('owned-V2 product-link continues to skip the unsafe post-save job', () {
-      final decision = decideProductLinkImageProcessing(
-        sourceUrl: 'https://www.adidas.com/sk/hoodie',
-        selectedImageUrl: _ownedUrl,
-        ownedWardrobeStoragePath: _storagePath,
-      );
-      expect(decision.needsProcessing, isFalse);
-      expect(decision.reason, kOwnedV2AnalyzerSourceSkipReason);
+    test(
+      'owned-V2 product-link continues to skip the unsafe post-save job',
+      () {
+        final decision = decideProductLinkImageProcessing(
+          sourceUrl: 'https://www.adidas.com/sk/hoodie',
+          selectedImageUrl: _ownedUrl,
+          ownedWardrobeStoragePath: _storagePath,
+        );
+        expect(decision.needsProcessing, isFalse);
+        expect(decision.reason, kOwnedV2AnalyzerSourceSkipReason);
 
-      final legacy = decideProductLinkImageProcessing(
-        sourceUrl: 'https://www.zalando.sk/item',
-        selectedImageUrl: _remoteSeed,
-      );
-      expect(legacy.needsProcessing, isTrue);
-      expect(legacy.reason, 'searching_better_image');
-    });
+        final legacy = decideProductLinkImageProcessing(
+          sourceUrl: 'https://www.zalando.sk/item',
+          selectedImageUrl: _remoteSeed,
+        );
+        expect(legacy.needsProcessing, isTrue);
+        expect(legacy.reason, 'searching_better_image');
+      },
+    );
   });
 }

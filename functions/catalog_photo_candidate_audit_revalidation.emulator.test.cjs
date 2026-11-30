@@ -1,0 +1,65 @@
+"use strict";
+const test=require("node:test"),assert=require("node:assert/strict"),admin=require("firebase-admin");
+const crypto=require("node:crypto");
+const {createFirestoreCatalogPhotoQueueStore}=require("./catalog_photo_queue_store_v1");
+const {candidateAuditRevalidationQueueId}=require("./catalog_photo_queue_v1");
+const projectId=process.env.GCLOUD_PROJECT||"demo-candidate-audit";
+if(!admin.apps.length)admin.initializeApp({projectId}); const db=admin.firestore();
+const hash=x=>crypto.createHash("sha256").update(x).digest("hex");
+
+async function wipe(name){const s=await db.collection(name).get();await Promise.all(s.docs.map(d=>d.ref.delete()));}
+async function seedClaimedAudit({suffix="one",snapshot={version:"wardrobe-type-context-v1",wardrobeType:"male",provenance:"user_style_preferences"}}={}){
+  for(const c of ["catalogPhotoQueue","users"])await wipe(c);
+  const uid=`audit-owner-${suffix}`,itemId="tank",sourcePath=`wardrobe/${uid}/tank.jpg`,sourceSha=hash(`source-${suffix}`),candidatePath=`wardrobe_ai_candidates/${uid}/${itemId}/historic/c.jpg`,candidateSha=hash(`candidate-${suffix}`),originalQueueId=hash(`original-${suffix}`),queueId=hash(`audit-${suffix}`),authId=`auth-${suffix}`,token="x".repeat(31)+suffix.slice(0,1);
+  const catalog={state:"APPROVED",displayEligible:true,sourceStoragePath:sourcePath,sourceSha256:sourceSha,candidateStoragePath:candidatePath,candidateSha256:candidateSha};
+  // Normal wardrobe documents derive owner identity from their users/{uid}
+  // path; they do not persist a redundant uid payload field.
+  // Production wardrobe documents are identified by their path and do not
+  // need a mutable duplicate `id` field for the audit dispatch fence.
+  await db.doc(`users/${uid}/wardrobe/${itemId}`).set({storagePath:sourcePath,catalogPhoto:catalog,catalogPhotoRevision:8,catalogPhotoRevisionToken:token,publishedByQueueId:originalQueueId});
+  await db.doc(`catalogPhotoQueue/${originalQueueId}`).set({queueId:originalQueueId,uid,itemId,sourceStoragePath:sourcePath,sourceSha256:sourceSha,state:"APPROVED",validationPolicyVersion:"carbon-v3.2"});
+  await db.doc(`catalogPhotoCandidateAuditRevalidationAuthorizations/${authId}`).set({kind:"CANDIDATE_AUDIT_REVALIDATION_V1",auditAuthorizationId:authId,auditQueueId:queueId,used:true,uid,itemId,sourceStoragePath:sourcePath,sourceSha256:sourceSha,sourceGeneration:"s1",originalQueueId,candidateStoragePath:candidatePath,candidateSha256:candidateSha,candidateGeneration:"c1",catalogPhotoRevision:8,catalogPhotoRevisionToken:token,wardrobeTypeSnapshot:snapshot,validationPolicyVersion:"carbon-v3.2"});
+  await db.doc(`catalogPhotoQueue/${queueId}`).set({queueId,uid,itemId,sourceStoragePath:sourcePath,sourceSha256:sourceSha,sourceGeneration:"s1",candidate:{storagePath:candidatePath,sha256:candidateSha,generation:"c1"},state:"CLAIMED_NOT_DISPATCHED",leaseToken:"lease",generationCalls:1,validationCalls:0,auditOnly:true,candidateAuditRevalidationEnabled:true,publishDisabled:true,repairEnabled:false,bestEffortEnabled:false,wardrobeTypeSnapshot:snapshot,candidateAuditRevalidation:{kind:"CANDIDATE_AUDIT_REVALIDATION_V1",runtimeMarker:"catalog-candidate-audit-revalidation-runtime-v1",originalQueueId,auditAuthorizationId:authId,candidateGeneration:"c1",catalogPhotoRevision:8,catalogPhotoRevisionToken:token,publishedByQueueId:originalQueueId}});
+  return {uid,itemId,queueId,sourceSha,candidateSha,sourcePath,candidatePath,token};
+}
+test("audit-only approved candidate job has one Carbon slot and cannot alter the wardrobe record",async()=>{
+  for(const c of ["catalogPhotoQueue","catalogPhotoOperations","catalogPhotoBudgets","catalogPhotoCandidateAuditRevalidationAuthorizations","users"])await wipe(c);
+  await db.doc("catalogPhotoOperations/global").set({enabled:true,providerReady:true,killSwitch:false,activeLeases:0,maxConcurrentGenerations:1});await db.doc("catalogPhotoBudgets/current").set({pricingVerified:true,expiresAtMs:Date.now()+60_000,maxEstimatedEur:1,committedEstimatedEur:0,reservedEstimatedEur:0});
+  const uid="audit-owner",itemId="tank",sourcePath=`wardrobe/${uid}/tank.jpg`,sourceSha=hash("source"),candidatePath=`wardrobe_ai_candidates/${uid}/${itemId}/historic/c.jpg`,candidateSha=hash("candidate"),originalQueueId=hash("original"),authId="audit-auth",token="x".repeat(32),type={version:"wardrobe-type-context-v1",wardrobeType:"male",provenance:"user_style_preferences"};
+  const catalog={state:"APPROVED",displayEligible:true,sourceStoragePath:sourcePath,sourceSha256:sourceSha,candidateStoragePath:candidatePath,candidateSha256:candidateSha,validation:{practicalRecognizabilityVerdict:"ACCEPT",catalogQualityVerdict:"PASS",overallVerdict:"PASS"}};
+  const item={uid,id:itemId,storagePath:sourcePath,catalogPhoto:catalog,catalogPhotoRevision:8,catalogPhotoRevisionToken:token,publishedByQueueId:originalQueueId};
+  await db.doc(`users/${uid}/wardrobe/${itemId}`).set(item);await db.doc(`catalogPhotoQueue/${originalQueueId}`).set({queueId:originalQueueId,uid,itemId,sourceStoragePath:sourcePath,sourceSha256:sourceSha,state:"APPROVED",validationPolicyVersion:"carbon-v3.2"});
+  const auditQueueId=candidateAuditRevalidationQueueId({uid,itemId,sourceSha256:sourceSha,originalQueueId,candidateSha256:candidateSha,auditAuthorizationId:authId}),authRef=db.doc(`catalogPhotoCandidateAuditRevalidationAuthorizations/${authId}`);
+  await authRef.set({kind:"CANDIDATE_AUDIT_REVALIDATION_V1",auditAuthorizationId:authId,uid,itemId,sourceStoragePath:sourcePath,sourceSha256:sourceSha,sourceGeneration:"s1",originalQueueId,candidateStoragePath:candidatePath,candidateSha256:candidateSha,candidateGeneration:"c1",catalogPhotoRevision:8,catalogPhotoRevisionToken:token,wardrobeTypeSnapshot:type,validationPolicyVersion:"carbon-v3.2",used:false});
+  const store=createFirestoreCatalogPhotoQueueStore({db,clock:()=>7});const input={item:{uid,id:itemId,storagePath:sourcePath},sourceSha256:sourceSha,originalQueueId,auditAuthorizationId:authId,authorizationRef:authRef,sourceGenerationEvidence:{currentGeneration:"s1",currentSourceSha256:sourceSha,verifiedAtMs:7},candidateGenerationEvidence:{storagePath:candidatePath,sha256:candidateSha,generation:"c1",contentType:"image/jpeg",verifiedAtMs:7},catalogSnapshot:{catalogPhotoRevision:8,catalogPhotoRevisionToken:token,publishedByQueueId:originalQueueId},wardrobeTypeSnapshot:type,providerConfig:{generationModel:"g",validationModel:"gemini-4-carbon",validationPolicyVersion:"carbon-v3.2",imageSize:"1K",generationThinkingLevel:"minimal",repairEnabled:false,maxRepairAttempts:0,bestEffortEnabled:false,publishDisabled:true,candidateAuditRevalidationEnabled:true,candidateAuditRevalidationAllowedQueueIds:[auditQueueId]}};
+  const [one,two]=await Promise.all([store.enqueueCandidateAuditRevalidation(input),store.enqueueCandidateAuditRevalidation(input)]);assert.equal([one,two].filter(x=>x.kind==="CANDIDATE_AUDIT_REVALIDATION_ENQUEUED").length,1);
+  const job=(await db.doc(`catalogPhotoQueue/${auditQueueId}`).get()).data();assert.equal(job.auditOnly,true);assert.equal(job.generationCalls,1);assert.equal(job.validationCalls,0);assert.equal(job.repairEnabled,false);assert.equal(job.bestEffortEnabled,false);assert.equal(job.publishDisabled,true);assert.equal(job.wardrobeTypeSnapshot.wardrobeType,"male");
+  const unchanged=(await db.doc(`users/${uid}/wardrobe/${itemId}`).get()).data();assert.deepEqual(unchanged.catalogPhoto,catalog);assert.equal(unchanged.catalogPhotoRevision,8);assert.equal(unchanged.catalogPhotoRevisionToken,token);assert.equal((await authRef.get()).data().used,true);
+});
+test("atomic audit validation intent fences stale catalog and admits only one parallel Carbon request",async()=>{
+  const first=await seedClaimedAudit({suffix:"a"}),store=createFirestoreCatalogPhotoQueueStore({db,clock:()=>7});
+  await db.doc(`users/${first.uid}/wardrobe/${first.itemId}`).update({catalogPhotoRevisionToken:"changed-token-that-is-long-enough"});
+  const stale=await store.recordCandidateAuditRevalidationValidationIntent({queueId:first.queueId,leaseToken:"lease",sourceEvidence:{generation:"s1",sha256:first.sourceSha},candidateEvidence:{generation:"c1",sha256:first.candidateSha}});
+  assert.equal(stale.kind,"CANDIDATE_AUDIT_REVALIDATION_CATALOG_STALE");assert.equal((await db.doc(`catalogPhotoQueue/${first.queueId}`).get()).data().validationCalls,0);
+  const second=await seedClaimedAudit({suffix:"b"});
+  const args={queueId:second.queueId,leaseToken:"lease",sourceEvidence:{generation:"s1",sha256:second.sourceSha},candidateEvidence:{generation:"c1",sha256:second.candidateSha}};
+  const result=await Promise.all([store.recordCandidateAuditRevalidationValidationIntent(args),store.recordCandidateAuditRevalidationValidationIntent(args)]);
+  assert.equal(result.filter(x=>x.kind==="DISPATCH_INTENT_RECORDED").length,1);assert.equal(result.filter(x=>x.kind!=="DISPATCH_INTENT_RECORDED").length,1);
+  const queue=(await db.doc(`catalogPhotoQueue/${second.queueId}`).get()).data();assert.equal(queue.state,"DISPATCH_INTENT_RECORDED");assert.equal(queue.validationCalls,1);
+});
+test("audit authorization binds wardrobe snapshot version and provenance exactly",async()=>{
+  for(const c of ["catalogPhotoQueue","catalogPhotoOperations","catalogPhotoBudgets","catalogPhotoCandidateAuditRevalidationAuthorizations","users"])await wipe(c);
+  await db.doc("catalogPhotoOperations/global").set({enabled:true,providerReady:true,killSwitch:false,activeLeases:0,maxConcurrentGenerations:1});await db.doc("catalogPhotoBudgets/current").set({pricingVerified:true,expiresAtMs:Date.now()+60_000,maxEstimatedEur:1,committedEstimatedEur:0,reservedEstimatedEur:0});
+  const uid="auth-owner",itemId="tank",sourcePath=`wardrobe/${uid}/tank.jpg`,sourceSha=hash("source-auth"),candidatePath=`wardrobe_ai_candidates/${uid}/${itemId}/historic/c.jpg`,candidateSha=hash("candidate-auth"),originalQueueId=hash("original-auth"),authId="audit-auth-mismatch",token="z".repeat(32),type={version:"wardrobe-type-context-v1",wardrobeType:"male",provenance:"user_style_preferences"};
+  await db.doc(`users/${uid}/wardrobe/${itemId}`).set({uid,id:itemId,storagePath:sourcePath,catalogPhoto:{state:"APPROVED",sourceStoragePath:sourcePath,sourceSha256:sourceSha,candidateStoragePath:candidatePath,candidateSha256:candidateSha},catalogPhotoRevision:8,catalogPhotoRevisionToken:token,publishedByQueueId:originalQueueId});await db.doc(`catalogPhotoQueue/${originalQueueId}`).set({queueId:originalQueueId,uid,itemId,sourceStoragePath:sourcePath,sourceSha256:sourceSha,state:"APPROVED",validationPolicyVersion:"carbon-v3.2"});
+  const authRef=db.doc(`catalogPhotoCandidateAuditRevalidationAuthorizations/${authId}`);await authRef.set({kind:"CANDIDATE_AUDIT_REVALIDATION_V1",auditAuthorizationId:authId,uid,itemId,sourceStoragePath:sourcePath,sourceSha256:sourceSha,sourceGeneration:"s1",originalQueueId,candidateStoragePath:candidatePath,candidateSha256:candidateSha,candidateGeneration:"c1",catalogPhotoRevision:8,catalogPhotoRevisionToken:token,wardrobeTypeSnapshot:{...type,provenance:"unknown"},validationPolicyVersion:"carbon-v3.2",used:false});
+  const queueId=candidateAuditRevalidationQueueId({uid,itemId,sourceSha256:sourceSha,originalQueueId,candidateSha256:candidateSha,auditAuthorizationId:authId}),store=createFirestoreCatalogPhotoQueueStore({db,clock:()=>7});
+  const r=await store.enqueueCandidateAuditRevalidation({item:{uid,id:itemId,storagePath:sourcePath},sourceSha256:sourceSha,originalQueueId,auditAuthorizationId:authId,authorizationRef:authRef,sourceGenerationEvidence:{currentGeneration:"s1",currentSourceSha256:sourceSha,verifiedAtMs:7},candidateGenerationEvidence:{storagePath:candidatePath,sha256:candidateSha,generation:"c1",verifiedAtMs:7},catalogSnapshot:{catalogPhotoRevision:8,catalogPhotoRevisionToken:token,publishedByQueueId:originalQueueId},wardrobeTypeSnapshot:type,providerConfig:{generationModel:"g",validationModel:"gemini-4-carbon",validationPolicyVersion:"carbon-v3.2",imageSize:"1K",generationThinkingLevel:"minimal",repairEnabled:false,maxRepairAttempts:0,bestEffortEnabled:false,publishDisabled:true,candidateAuditRevalidationEnabled:true,candidateAuditRevalidationAllowedQueueIds:[queueId]}});
+  assert.equal(r.kind,"CANDIDATE_AUDIT_REVALIDATION_AUTH_INVALID");assert.equal((await authRef.get()).data().used,false);
+});
+test("atomic audit dispatch rechecks the consumed authorization before Carbon",async()=>{
+  const seeded=await seedClaimedAudit({suffix:"c"}),store=createFirestoreCatalogPhotoQueueStore({db,clock:()=>7});
+  await db.doc(`catalogPhotoCandidateAuditRevalidationAuthorizations/auth-c`).update({wardrobeTypeSnapshot:{version:"wardrobe-type-context-v1",wardrobeType:"male",provenance:"unknown"}});
+  const r=await store.recordCandidateAuditRevalidationValidationIntent({queueId:seeded.queueId,leaseToken:"lease",sourceEvidence:{generation:"s1",sha256:seeded.sourceSha},candidateEvidence:{generation:"c1",sha256:seeded.candidateSha}});
+  assert.equal(r.kind,"CANDIDATE_AUDIT_REVALIDATION_AUTH_STALE");assert.equal((await db.doc(`catalogPhotoQueue/${seeded.queueId}`).get()).data().validationCalls,0);
+});

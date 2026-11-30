@@ -1,0 +1,20 @@
+#!/usr/bin/env node
+"use strict";
+const crypto = require("node:crypto");
+const fs = require("node:fs");
+const path = require("node:path");
+const args = Object.fromEntries(process.argv.slice(2).map(arg => {const [k,v]=arg.replace(/^--/,"").split("=",2);return[k,v===undefined?true:v]}));
+if (!args.dir || !args.out) throw new Error("OWNER_BATCH_MERGE_ARGUMENTS_REQUIRED");
+const files = fs.readdirSync(path.resolve(args.dir)).filter(name => /^catalog_v32_owner_inventory_chunk_\d{2}_\d{2}\.json$/.test(name)).sort();
+const chunks = files.map(name => JSON.parse(fs.readFileSync(path.join(path.resolve(args.dir), name), "utf8")));
+if (!chunks.length) throw new Error("OWNER_BATCH_MERGE_NO_CHUNKS");
+const first = chunks[0];
+const total = first.inventoryPaging.totalItemsObserved;
+if (!chunks.every(chunk => chunk.ownerUid === first.ownerUid && chunk.projectId === first.projectId && chunk.inventoryPaging.totalItemsObserved === total)) throw new Error("OWNER_BATCH_MERGE_SCOPE_MISMATCH");
+const rows = chunks.flatMap(chunk => chunk.allItems).sort((a,b) => a.itemId.localeCompare(b.itemId));
+if (rows.length !== total || new Set(rows.map(row => row.itemId)).size !== total) throw new Error("OWNER_BATCH_MERGE_INCOMPLETE_OR_DUPLICATE");
+const eligible = rows.filter(row => row.eligible).map((row, index) => ({...row,policyVersion:"carbon-v3.2",generationCallsMax:1,validationCallsMax:1,repairCallsMax:0,scheduledArrivalOffsetSeconds:index*60,idempotencyKey:crypto.createHash("sha256").update(`${first.ownerUid}:${row.itemId}:${row.source.sha256}:carbon-v3.2`).digest("hex"),publicationMode:"PUBLISH_ON_ACCEPT_PASS_PASS"}));
+const eur = first.pricingManifest.conservativeEurPerJob;
+const out = {kind:"CATALOG_V32_OWNER_BATCH_MANIFEST",mode:"READ_ONLY_PREAPPROVAL",generatedAt:new Date().toISOString(),projectId:first.projectId,storageBucket:first.storageBucket,ownerUid:first.ownerUid,pricingManifest:first.pricingManifest,limits:{arrivalIntervalSeconds:60,maxConcurrentGenerations:2,generationCallsMax:eligible.length,validationCallsMax:eligible.length,repairCallsMax:0,providerCallsMax:eligible.length*2,internalReservationEur:Number((eligible.length*eur).toFixed(6)),ingressDurationSeconds:eligible.length?((eligible.length-1)*60):0},allItems:rows,eligible,exclusions:rows.filter(row=>!row.eligible).map(row=>({itemId:row.itemId,exclusion:row.exclusion})),liveEligible:false,note:"Read-only pre-approval manifest. Re-verify every source SHA/generation and current queue state immediately before queue activation."};
+const target=path.resolve(args.out);fs.writeFileSync(target,`${JSON.stringify(out,null,2)}\n`,{encoding:"utf8",flag:"wx"});
+console.log(JSON.stringify({kind:out.kind,ownerUid:out.ownerUid,totalItems:rows.length,eligibleItems:eligible.length,limits:out.limits,destination:target},null,2));

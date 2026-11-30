@@ -1,0 +1,1688 @@
+{
+  "artifactId": "ClothingKnowledgeBasePriorArtifact",
+  "artifactVersion": "clothing-kb-prior-artifact-v1",
+  "excludedFromArtifact": [
+    "skName",
+    "categoryLabels",
+    "wardrobeDisplayHelpers",
+    "debugLogHelpers",
+    "flutterFoundationImport"
+  ],
+  "itemCount": 131,
+  "items": [
+    {
+      "aliases": [
+        "back pack"
+      ],
+      "canonicalType": "backpack",
+      "category": "dopl_tasky",
+      "formalityDefault": 2,
+      "layerRole": "accessory",
+      "mainCategory": "doplnky",
+      "subcategory": "ruksak",
+      "warmthDefault": 1
+    },
+    {
+      "aliases": [
+        "baseball cap",
+        "cap",
+        "snapback"
+      ],
+      "canonicalType": "baseball_cap",
+      "category": "dopl_hlava",
+      "formalityDefault": 2,
+      "layerRole": "accessory",
+      "mainCategory": "doplnky",
+      "subcategory": "siltovka",
+      "warmthDefault": 2
+    },
+    {
+      "aliases": [
+        "basketball jersey"
+      ],
+      "canonicalType": "basketball_jersey",
+      "category": "sport_oblecenie",
+      "formalityDefault": 2,
+      "layerRole": "base_layer",
+      "mainCategory": "oblecenie",
+      "subcategory": "sport_tricko",
+      "warmthDefault": 2
+    },
+    {
+      "aliases": [
+        "basketball sneakers"
+      ],
+      "canonicalType": "basketball_shoes",
+      "category": "tenisky",
+      "formalityDefault": 2,
+      "layerRole": "footwear",
+      "mainCategory": "obuv",
+      "subcategory": "tenisky_sportove",
+      "warmthDefault": 3
+    },
+    {
+      "aliases": [
+        "knit hat",
+        "wool hat"
+      ],
+      "canonicalType": "beanie",
+      "category": "dopl_hlava",
+      "formalityDefault": 2,
+      "layerRole": "accessory",
+      "mainCategory": "doplnky",
+      "subcategory": "ciapka",
+      "warmthDefault": 5
+    },
+    {
+      "aliases": [],
+      "canonicalType": "belt",
+      "category": "dopl_ostatne",
+      "formalityDefault": 5,
+      "layerRole": "accessory",
+      "mainCategory": "doplnky",
+      "subcategory": "opasok",
+      "warmthDefault": 1
+    },
+    {
+      "aliases": [
+        "bikini bottom"
+      ],
+      "canonicalType": "bikini_bottom",
+      "category": "plavky",
+      "formalityDefault": 2,
+      "layerRole": "bottom",
+      "mainCategory": "oblecenie",
+      "subcategory": "plavky_spodok",
+      "warmthDefault": 1
+    },
+    {
+      "aliases": [
+        "bikini top"
+      ],
+      "canonicalType": "bikini_top",
+      "category": "plavky",
+      "formalityDefault": 2,
+      "layerRole": "bottom",
+      "mainCategory": "oblecenie",
+      "subcategory": "plavky_vrch",
+      "warmthDefault": 1
+    },
+    {
+      "aliases": [
+        "blejzer"
+      ],
+      "canonicalType": "blazer",
+      "category": "bundy_kabaty",
+      "formalityDefault": 8,
+      "layerRole": "outer_layer",
+      "mainCategory": "oblecenie",
+      "subcategory": "sako",
+      "warmthDefault": 5
+    },
+    {
+      "aliases": [
+        "bluzka",
+        "halenka"
+      ],
+      "canonicalType": "blouse",
+      "category": "tricka_topy",
+      "formalityDefault": 5,
+      "layerRole": "base_layer",
+      "mainCategory": "oblecenie",
+      "subcategory": "bluzka",
+      "warmthDefault": 3
+    },
+    {
+      "aliases": [
+        "bomber"
+      ],
+      "canonicalType": "bomber_jacket",
+      "category": "bundy_kabaty",
+      "formalityDefault": 4,
+      "layerRole": "outer_layer",
+      "mainCategory": "oblecenie",
+      "subcategory": "bunda_bomber",
+      "warmthDefault": 5
+    },
+    {
+      "aliases": [
+        "boot"
+      ],
+      "canonicalType": "boots",
+      "category": "cizmy",
+      "formalityDefault": 4,
+      "layerRole": "footwear",
+      "mainCategory": "obuv",
+      "subcategory": "cizmy_vysoke",
+      "warmthDefault": 7
+    },
+    {
+      "aliases": [
+        "bow tie",
+        "bowtie"
+      ],
+      "canonicalType": "bow_tie",
+      "category": "dopl_ostatne",
+      "formalityDefault": 9,
+      "layerRole": "accessory",
+      "mainCategory": "doplnky",
+      "subcategory": "motylik",
+      "warmthDefault": 1
+    },
+    {
+      "aliases": [
+        "fishing hat"
+      ],
+      "canonicalType": "bucket_hat",
+      "category": "dopl_hlava",
+      "formalityDefault": 2,
+      "layerRole": "accessory",
+      "mainCategory": "doplnky",
+      "subcategory": "bucket_hat",
+      "warmthDefault": 2
+    },
+    {
+      "aliases": [
+        "canvas sneakers",
+        "plátěnky"
+      ],
+      "canonicalType": "canvas_shoes",
+      "category": "tenisky",
+      "formalityDefault": 3,
+      "layerRole": "footwear",
+      "mainCategory": "obuv",
+      "subcategory": "tenisky_fashion",
+      "warmthDefault": 3
+    },
+    {
+      "aliases": [
+        "kardigan"
+      ],
+      "canonicalType": "cardigan",
+      "category": "svetre",
+      "formalityDefault": 4,
+      "layerRole": "mid_layer",
+      "mainCategory": "oblecenie",
+      "subcategory": "sveter_kardigan",
+      "warmthDefault": 5
+    },
+    {
+      "aliases": [
+        "cargo trousers"
+      ],
+      "canonicalType": "cargo_pants",
+      "category": "nohavice_rifle",
+      "formalityDefault": 2,
+      "layerRole": "bottom",
+      "mainCategory": "oblecenie",
+      "subcategory": "nohavice_cargo",
+      "warmthDefault": 4
+    },
+    {
+      "aliases": [
+        "cargo shorts"
+      ],
+      "canonicalType": "cargo_shorts",
+      "category": "sortky_sukne",
+      "formalityDefault": 2,
+      "layerRole": "bottom",
+      "mainCategory": "oblecenie",
+      "subcategory": "sortky",
+      "warmthDefault": 2
+    },
+    {
+      "aliases": [
+        "casual shirt"
+      ],
+      "canonicalType": "casual_shirt",
+      "category": "kosele",
+      "formalityDefault": 4,
+      "layerRole": "base_layer",
+      "mainCategory": "oblecenie",
+      "subcategory": "kosela_oversize",
+      "warmthDefault": 3
+    },
+    {
+      "aliases": [
+        "ankle boots",
+        "chelsea boot"
+      ],
+      "canonicalType": "chelsea_boots",
+      "category": "cizmy",
+      "formalityDefault": 5,
+      "layerRole": "footwear",
+      "mainCategory": "obuv",
+      "subcategory": "cizmy_clenkove",
+      "warmthDefault": 6
+    },
+    {
+      "aliases": [
+        "chino pants"
+      ],
+      "canonicalType": "chinos",
+      "category": "nohavice_rifle",
+      "formalityDefault": 5,
+      "layerRole": "bottom",
+      "mainCategory": "oblecenie",
+      "subcategory": "nohavice_chino",
+      "warmthDefault": 4
+    },
+    {
+      "aliases": [
+        "cocktail dress"
+      ],
+      "canonicalType": "cocktail_dress",
+      "category": "saty_overaly",
+      "formalityDefault": 8,
+      "layerRole": "bottom",
+      "mainCategory": "oblecenie",
+      "subcategory": "saty_midi",
+      "warmthDefault": 3
+    },
+    {
+      "aliases": [
+        "compression leggings"
+      ],
+      "canonicalType": "compression_tights",
+      "category": "sport_oblecenie",
+      "formalityDefault": 1,
+      "layerRole": "bottom",
+      "mainCategory": "oblecenie",
+      "subcategory": "sport_leginy",
+      "warmthDefault": 3
+    },
+    {
+      "aliases": [
+        "compression shirt"
+      ],
+      "canonicalType": "compression_top",
+      "category": "sport_oblecenie",
+      "formalityDefault": 1,
+      "layerRole": "base_layer",
+      "mainCategory": "oblecenie",
+      "subcategory": "sport_tricko",
+      "warmthDefault": 2
+    },
+    {
+      "aliases": [
+        "corduroy trousers"
+      ],
+      "canonicalType": "corduroy_pants",
+      "category": "nohavice_rifle",
+      "formalityDefault": 4,
+      "layerRole": "bottom",
+      "mainCategory": "oblecenie",
+      "subcategory": "nohavice_klasicke",
+      "warmthDefault": 5
+    },
+    {
+      "aliases": [
+        "crew neck sweatshirt",
+        "crewneck"
+      ],
+      "canonicalType": "crewneck_sweatshirt",
+      "category": "mikiny",
+      "formalityDefault": 2,
+      "layerRole": "mid_layer",
+      "mainCategory": "oblecenie",
+      "subcategory": "mikina_klasicka",
+      "warmthDefault": 5
+    },
+    {
+      "aliases": [
+        "croptop"
+      ],
+      "canonicalType": "crop_top",
+      "category": "tricka_topy",
+      "formalityDefault": 3,
+      "layerRole": "base_layer",
+      "mainCategory": "oblecenie",
+      "subcategory": "crop_top",
+      "warmthDefault": 2
+    },
+    {
+      "aliases": [
+        "cross-body bag",
+        "crossbody",
+        "shoulder bag"
+      ],
+      "canonicalType": "crossbody_bag",
+      "category": "dopl_tasky",
+      "formalityDefault": 4,
+      "layerRole": "accessory",
+      "mainCategory": "doplnky",
+      "subcategory": "taska_crossbody",
+      "warmthDefault": 1
+    },
+    {
+      "aliases": [
+        "bike jersey",
+        "cycling jersey"
+      ],
+      "canonicalType": "cycling_jersey",
+      "category": "sport_oblecenie",
+      "formalityDefault": 2,
+      "layerRole": "base_layer",
+      "mainCategory": "oblecenie",
+      "subcategory": "sport_tricko",
+      "warmthDefault": 2
+    },
+    {
+      "aliases": [
+        "bike shorts",
+        "cycling bib shorts"
+      ],
+      "canonicalType": "cycling_shorts",
+      "category": "sortky_sukne",
+      "formalityDefault": 1,
+      "layerRole": "bottom",
+      "mainCategory": "oblecenie",
+      "subcategory": "sortky_sportove",
+      "warmthDefault": 2
+    },
+    {
+      "aliases": [
+        "denim jacket",
+        "jean jacket"
+      ],
+      "canonicalType": "denim_jacket",
+      "category": "bundy_kabaty",
+      "formalityDefault": 3,
+      "layerRole": "outer_layer",
+      "mainCategory": "oblecenie",
+      "subcategory": "bunda_riflova",
+      "warmthDefault": 4
+    },
+    {
+      "aliases": [
+        "jean shorts"
+      ],
+      "canonicalType": "denim_shorts",
+      "category": "sortky_sukne",
+      "formalityDefault": 3,
+      "layerRole": "bottom",
+      "mainCategory": "oblecenie",
+      "subcategory": "sortky",
+      "warmthDefault": 2
+    },
+    {
+      "aliases": [
+        "saty"
+      ],
+      "canonicalType": "dress",
+      "category": "saty_overaly",
+      "formalityDefault": 6,
+      "layerRole": "bottom",
+      "mainCategory": "oblecenie",
+      "subcategory": "saty",
+      "warmthDefault": 4
+    },
+    {
+      "aliases": [
+        "button up shirt",
+        "formal shirt"
+      ],
+      "canonicalType": "dress_shirt",
+      "category": "kosele",
+      "formalityDefault": 7,
+      "layerRole": "base_layer",
+      "mainCategory": "oblecenie",
+      "subcategory": "kosela_klasicka",
+      "warmthDefault": 3
+    },
+    {
+      "aliases": [
+        "formal shoes"
+      ],
+      "canonicalType": "dress_shoes",
+      "category": "elegantna_obuv",
+      "formalityDefault": 7,
+      "layerRole": "footwear",
+      "mainCategory": "obuv",
+      "subcategory": "poltopanky",
+      "warmthDefault": 4
+    },
+    {
+      "aliases": [
+        "evening gown",
+        "gala dress"
+      ],
+      "canonicalType": "evening_dress",
+      "category": "saty_overaly",
+      "formalityDefault": 9,
+      "layerRole": "bottom",
+      "mainCategory": "oblecenie",
+      "subcategory": "saty_maxi",
+      "warmthDefault": 4
+    },
+    {
+      "aliases": [
+        "belt bag",
+        "bum bag",
+        "fannypack"
+      ],
+      "canonicalType": "fanny_pack",
+      "category": "dopl_tasky",
+      "formalityDefault": 2,
+      "layerRole": "accessory",
+      "mainCategory": "doplnky",
+      "subcategory": "ladvinka",
+      "warmthDefault": 1
+    },
+    {
+      "aliases": [
+        "flannel shirt"
+      ],
+      "canonicalType": "flannel_shirt",
+      "category": "kosele",
+      "formalityDefault": 3,
+      "layerRole": "base_layer",
+      "mainCategory": "oblecenie",
+      "subcategory": "kosela_flanelova",
+      "warmthDefault": 4
+    },
+    {
+      "aliases": [
+        "fleece pullover",
+        "fleece top"
+      ],
+      "canonicalType": "fleece",
+      "category": "mikiny",
+      "formalityDefault": 2,
+      "layerRole": "mid_layer",
+      "mainCategory": "oblecenie",
+      "subcategory": "mikina_klasicka",
+      "warmthDefault": 6
+    },
+    {
+      "aliases": [
+        "flip flops",
+        "thongs"
+      ],
+      "canonicalType": "flip_flops",
+      "category": "letna_obuv",
+      "formalityDefault": 1,
+      "layerRole": "footwear",
+      "mainCategory": "obuv",
+      "subcategory": "zabky",
+      "warmthDefault": 1
+    },
+    {
+      "aliases": [
+        "football cleats",
+        "soccer cleats"
+      ],
+      "canonicalType": "football_boots",
+      "category": "tenisky",
+      "formalityDefault": 2,
+      "layerRole": "footwear",
+      "mainCategory": "obuv",
+      "subcategory": "tenisky_sportove",
+      "warmthDefault": 3
+    },
+    {
+      "aliases": [
+        "football shirt",
+        "soccer jersey"
+      ],
+      "canonicalType": "football_jersey",
+      "category": "sport_oblecenie",
+      "formalityDefault": 2,
+      "layerRole": "base_layer",
+      "mainCategory": "oblecenie",
+      "subcategory": "sport_tricko",
+      "warmthDefault": 2
+    },
+    {
+      "aliases": [
+        "glove"
+      ],
+      "canonicalType": "gloves",
+      "category": "dopl_saly_rukavice",
+      "formalityDefault": 3,
+      "layerRole": "accessory",
+      "mainCategory": "doplnky",
+      "subcategory": "rukavice",
+      "warmthDefault": 6
+    },
+    {
+      "aliases": [
+        "hand bag",
+        "purse"
+      ],
+      "canonicalType": "handbag",
+      "category": "dopl_tasky",
+      "formalityDefault": 5,
+      "layerRole": "accessory",
+      "mainCategory": "doplnky",
+      "subcategory": "kabelka",
+      "warmthDefault": 1
+    },
+    {
+      "aliases": [
+        "high heels",
+        "pumps"
+      ],
+      "canonicalType": "heels",
+      "category": "elegantna_obuv",
+      "formalityDefault": 8,
+      "layerRole": "footwear",
+      "mainCategory": "obuv",
+      "subcategory": "lodicky",
+      "warmthDefault": 3
+    },
+    {
+      "aliases": [
+        "henley shirt"
+      ],
+      "canonicalType": "henley",
+      "category": "tricka_topy",
+      "formalityDefault": 3,
+      "layerRole": "base_layer",
+      "mainCategory": "oblecenie",
+      "subcategory": "tricko_dlhy_rukav",
+      "warmthDefault": 3
+    },
+    {
+      "aliases": [
+        "hiking jacket",
+        "outdoor jacket"
+      ],
+      "canonicalType": "hiking_jacket",
+      "category": "sport_oblecenie",
+      "formalityDefault": 2,
+      "layerRole": "outer_layer",
+      "mainCategory": "oblecenie",
+      "subcategory": "softshell_bunda",
+      "warmthDefault": 6
+    },
+    {
+      "aliases": [
+        "hiking set",
+        "outdoor outfit"
+      ],
+      "canonicalType": "hiking_outfit",
+      "category": "sport_oblecenie",
+      "formalityDefault": 2,
+      "layerRole": "mid_layer",
+      "mainCategory": "oblecenie",
+      "subcategory": "sport_suprava",
+      "warmthDefault": 5
+    },
+    {
+      "aliases": [
+        "hiking trousers",
+        "outdoor pants"
+      ],
+      "canonicalType": "hiking_pants",
+      "category": "sport_oblecenie",
+      "formalityDefault": 2,
+      "layerRole": "bottom",
+      "mainCategory": "oblecenie",
+      "subcategory": "sport_leginy",
+      "warmthDefault": 5
+    },
+    {
+      "aliases": [
+        "hiking boots",
+        "trail shoes"
+      ],
+      "canonicalType": "hiking_shoes",
+      "category": "sport_obuv_doplnky",
+      "formalityDefault": 2,
+      "layerRole": "footwear",
+      "mainCategory": "obuv",
+      "subcategory": "obuv_turisticka",
+      "warmthDefault": 5
+    },
+    {
+      "aliases": [
+        "hooded sweatshirt",
+        "kapucnova mikina"
+      ],
+      "canonicalType": "hoodie",
+      "category": "mikiny",
+      "formalityDefault": 2,
+      "layerRole": "mid_layer",
+      "mainCategory": "oblecenie",
+      "subcategory": "mikina_s_kapucnou",
+      "warmthDefault": 5
+    },
+    {
+      "aliases": [
+        "denim jeans"
+      ],
+      "canonicalType": "jeans",
+      "category": "nohavice_rifle",
+      "formalityDefault": 3,
+      "layerRole": "bottom",
+      "mainCategory": "oblecenie",
+      "subcategory": "rifle",
+      "warmthDefault": 5
+    },
+    {
+      "aliases": [
+        "jogger pants"
+      ],
+      "canonicalType": "joggers",
+      "category": "nohavice_rifle",
+      "formalityDefault": 2,
+      "layerRole": "bottom",
+      "mainCategory": "oblecenie",
+      "subcategory": "nohavice_joggery",
+      "warmthDefault": 4
+    },
+    {
+      "aliases": [
+        "jump suit"
+      ],
+      "canonicalType": "jumpsuit",
+      "category": "saty_overaly",
+      "formalityDefault": 5,
+      "layerRole": "bottom",
+      "mainCategory": "oblecenie",
+      "subcategory": "overal",
+      "warmthDefault": 4
+    },
+    {
+      "aliases": [
+        "knit sweater",
+        "knitted sweater"
+      ],
+      "canonicalType": "knit_sweater",
+      "category": "svetre",
+      "formalityDefault": 4,
+      "layerRole": "mid_layer",
+      "mainCategory": "oblecenie",
+      "subcategory": "sveter_pleteny",
+      "warmthDefault": 6
+    },
+    {
+      "aliases": [
+        "knit vest",
+        "sweater vest"
+      ],
+      "canonicalType": "knitted_vest",
+      "category": "svetre",
+      "formalityDefault": 4,
+      "layerRole": "mid_layer",
+      "mainCategory": "oblecenie",
+      "subcategory": "sveter_pleteny",
+      "warmthDefault": 4
+    },
+    {
+      "aliases": [
+        "biker jacket"
+      ],
+      "canonicalType": "leather_jacket",
+      "category": "bundy_kabaty",
+      "formalityDefault": 5,
+      "layerRole": "outer_layer",
+      "mainCategory": "oblecenie",
+      "subcategory": "bunda_kozena",
+      "warmthDefault": 6
+    },
+    {
+      "aliases": [
+        "leginy"
+      ],
+      "canonicalType": "leggings",
+      "category": "nohavice_rifle",
+      "formalityDefault": 2,
+      "layerRole": "bottom",
+      "mainCategory": "oblecenie",
+      "subcategory": "leginy",
+      "warmthDefault": 3
+    },
+    {
+      "aliases": [
+        "light jacket",
+        "spring jacket"
+      ],
+      "canonicalType": "light_jacket",
+      "category": "bundy_kabaty",
+      "formalityDefault": 3,
+      "layerRole": "outer_layer",
+      "mainCategory": "oblecenie",
+      "subcategory": "bunda_prechodna",
+      "warmthDefault": 4
+    },
+    {
+      "aliases": [
+        "linen trousers"
+      ],
+      "canonicalType": "linen_pants",
+      "category": "nohavice_rifle",
+      "formalityDefault": 5,
+      "layerRole": "bottom",
+      "mainCategory": "oblecenie",
+      "subcategory": "nohavice_klasicke",
+      "warmthDefault": 3
+    },
+    {
+      "aliases": [
+        "linen shorts"
+      ],
+      "canonicalType": "linen_shorts",
+      "category": "sortky_sukne",
+      "formalityDefault": 4,
+      "layerRole": "bottom",
+      "mainCategory": "oblecenie",
+      "subcategory": "sortky",
+      "warmthDefault": 2
+    },
+    {
+      "aliases": [
+        "loafer"
+      ],
+      "canonicalType": "loafers",
+      "category": "elegantna_obuv",
+      "formalityDefault": 6,
+      "layerRole": "footwear",
+      "mainCategory": "obuv",
+      "subcategory": "mokasiny",
+      "warmthDefault": 4
+    },
+    {
+      "aliases": [
+        "long sleeve t shirt",
+        "longsleeve"
+      ],
+      "canonicalType": "long_sleeve_t_shirt",
+      "category": "tricka_topy",
+      "formalityDefault": 2,
+      "layerRole": "base_layer",
+      "mainCategory": "oblecenie",
+      "subcategory": "tricko_dlhy_rukav",
+      "warmthDefault": 3
+    },
+    {
+      "aliases": [
+        "long skirt",
+        "maxi skirt"
+      ],
+      "canonicalType": "maxi_skirt",
+      "category": "sortky_sukne",
+      "formalityDefault": 5,
+      "layerRole": "bottom",
+      "mainCategory": "oblecenie",
+      "subcategory": "sukna_maxi",
+      "warmthDefault": 3
+    },
+    {
+      "aliases": [
+        "midi skirt"
+      ],
+      "canonicalType": "midi_skirt",
+      "category": "sortky_sukne",
+      "formalityDefault": 5,
+      "layerRole": "bottom",
+      "mainCategory": "oblecenie",
+      "subcategory": "sukna_midi",
+      "warmthDefault": 3
+    },
+    {
+      "aliases": [
+        "mini skirt"
+      ],
+      "canonicalType": "mini_skirt",
+      "category": "sortky_sukne",
+      "formalityDefault": 4,
+      "layerRole": "bottom",
+      "mainCategory": "oblecenie",
+      "subcategory": "sukna_mini",
+      "warmthDefault": 2
+    },
+    {
+      "aliases": [
+        "long coat",
+        "over coat"
+      ],
+      "canonicalType": "overcoat",
+      "category": "bundy_kabaty",
+      "formalityDefault": 7,
+      "layerRole": "outer_layer",
+      "mainCategory": "oblecenie",
+      "subcategory": "kabat",
+      "warmthDefault": 8
+    },
+    {
+      "aliases": [
+        "shacket",
+        "shirt jacket"
+      ],
+      "canonicalType": "overshirt",
+      "category": "kosele",
+      "formalityDefault": 4,
+      "layerRole": "mid_layer",
+      "mainCategory": "oblecenie",
+      "subcategory": "kosela_oversize",
+      "warmthDefault": 4
+    },
+    {
+      "aliases": [
+        "oxford",
+        "oxfords"
+      ],
+      "canonicalType": "oxford_shoes",
+      "category": "elegantna_obuv",
+      "formalityDefault": 8,
+      "layerRole": "footwear",
+      "mainCategory": "obuv",
+      "subcategory": "poltopanky",
+      "warmthDefault": 4
+    },
+    {
+      "aliases": [
+        "parka coat"
+      ],
+      "canonicalType": "parka",
+      "category": "bundy_kabaty",
+      "formalityDefault": 3,
+      "layerRole": "outer_layer",
+      "mainCategory": "oblecenie",
+      "subcategory": "bunda_zimna",
+      "warmthDefault": 8
+    },
+    {
+      "aliases": [
+        "polo"
+      ],
+      "canonicalType": "polo_shirt",
+      "category": "tricka_topy",
+      "formalityDefault": 4,
+      "layerRole": "base_layer",
+      "mainCategory": "oblecenie",
+      "subcategory": "polo_tricko",
+      "warmthDefault": 3
+    },
+    {
+      "aliases": [
+        "down jacket",
+        "puffer"
+      ],
+      "canonicalType": "puffer_jacket",
+      "category": "bundy_kabaty",
+      "formalityDefault": 3,
+      "layerRole": "outer_layer",
+      "mainCategory": "oblecenie",
+      "subcategory": "bunda_zimna",
+      "warmthDefault": 9
+    },
+    {
+      "aliases": [
+        "down vest",
+        "puffer vest"
+      ],
+      "canonicalType": "puffer_vest",
+      "category": "bundy_kabaty",
+      "formalityDefault": 3,
+      "layerRole": "outer_layer",
+      "mainCategory": "oblecenie",
+      "subcategory": "vesta",
+      "warmthDefault": 7
+    },
+    {
+      "aliases": [
+        "1/4 zip",
+        "quarter zip"
+      ],
+      "canonicalType": "quarter_zip_pullover",
+      "category": "mikiny",
+      "formalityDefault": 3,
+      "layerRole": "mid_layer",
+      "mainCategory": "oblecenie",
+      "subcategory": "mikina_na_zips",
+      "warmthDefault": 5
+    },
+    {
+      "aliases": [
+        "macintosh",
+        "rain jacket",
+        "raincoat"
+      ],
+      "canonicalType": "rain_jacket",
+      "category": "bundy_kabaty",
+      "formalityDefault": 3,
+      "layerRole": "outer_layer",
+      "mainCategory": "oblecenie",
+      "subcategory": "prsiplast",
+      "warmthDefault": 4
+    },
+    {
+      "aliases": [
+        "playsuit",
+        "short jumpsuit"
+      ],
+      "canonicalType": "romper",
+      "category": "saty_overaly",
+      "formalityDefault": 4,
+      "layerRole": "bottom",
+      "mainCategory": "oblecenie",
+      "subcategory": "overal",
+      "warmthDefault": 3
+    },
+    {
+      "aliases": [
+        "running jacket"
+      ],
+      "canonicalType": "running_jacket",
+      "category": "sport_oblecenie",
+      "formalityDefault": 2,
+      "layerRole": "outer_layer",
+      "mainCategory": "oblecenie",
+      "subcategory": "softshell_bunda",
+      "warmthDefault": 4
+    },
+    {
+      "aliases": [
+        "running tights"
+      ],
+      "canonicalType": "running_leggings",
+      "category": "sport_oblecenie",
+      "formalityDefault": 2,
+      "layerRole": "bottom",
+      "mainCategory": "oblecenie",
+      "subcategory": "sport_leginy",
+      "warmthDefault": 3
+    },
+    {
+      "aliases": [
+        "runners",
+        "running shoes"
+      ],
+      "canonicalType": "running_shoes",
+      "category": "tenisky",
+      "formalityDefault": 2,
+      "layerRole": "footwear",
+      "mainCategory": "obuv",
+      "subcategory": "tenisky_bezecke",
+      "warmthDefault": 3
+    },
+    {
+      "aliases": [
+        "run shorts"
+      ],
+      "canonicalType": "running_shorts",
+      "category": "sortky_sukne",
+      "formalityDefault": 1,
+      "layerRole": "bottom",
+      "mainCategory": "oblecenie",
+      "subcategory": "sortky_sportove",
+      "warmthDefault": 2
+    },
+    {
+      "aliases": [
+        "sandal"
+      ],
+      "canonicalType": "sandals",
+      "category": "letna_obuv",
+      "formalityDefault": 3,
+      "layerRole": "footwear",
+      "mainCategory": "obuv",
+      "subcategory": "sandale",
+      "warmthDefault": 1
+    },
+    {
+      "aliases": [
+        "scarf"
+      ],
+      "canonicalType": "scarf",
+      "category": "dopl_saly_rukavice",
+      "formalityDefault": 4,
+      "layerRole": "accessory",
+      "mainCategory": "doplnky",
+      "subcategory": "sal",
+      "warmthDefault": 5
+    },
+    {
+      "aliases": [
+        "kratasy",
+        "short pants"
+      ],
+      "canonicalType": "shorts",
+      "category": "sortky_sukne",
+      "formalityDefault": 2,
+      "layerRole": "bottom",
+      "mainCategory": "oblecenie",
+      "subcategory": "sortky",
+      "warmthDefault": 2
+    },
+    {
+      "aliases": [
+        "ski gloves",
+        "snow gloves"
+      ],
+      "canonicalType": "ski_gloves",
+      "category": "dopl_saly_rukavice",
+      "formalityDefault": 2,
+      "layerRole": "accessory",
+      "mainCategory": "doplnky",
+      "subcategory": "rukavice",
+      "warmthDefault": 7
+    },
+    {
+      "aliases": [
+        "ski jacket",
+        "snow jacket"
+      ],
+      "canonicalType": "ski_jacket",
+      "category": "bundy_kabaty",
+      "formalityDefault": 2,
+      "layerRole": "outer_layer",
+      "mainCategory": "oblecenie",
+      "subcategory": "bunda_zimna",
+      "warmthDefault": 9
+    },
+    {
+      "aliases": [
+        "ski trousers",
+        "snow pants"
+      ],
+      "canonicalType": "ski_pants",
+      "category": "sport_oblecenie",
+      "formalityDefault": 2,
+      "layerRole": "bottom",
+      "mainCategory": "oblecenie",
+      "subcategory": "sport_leginy",
+      "warmthDefault": 7
+    },
+    {
+      "aliases": [
+        "skinny jeans"
+      ],
+      "canonicalType": "skinny_jeans",
+      "category": "nohavice_rifle",
+      "formalityDefault": 3,
+      "layerRole": "bottom",
+      "mainCategory": "oblecenie",
+      "subcategory": "rifle_skinny",
+      "warmthDefault": 5
+    },
+    {
+      "aliases": [
+        "sukna"
+      ],
+      "canonicalType": "skirt",
+      "category": "sortky_sukne",
+      "formalityDefault": 5,
+      "layerRole": "bottom",
+      "mainCategory": "oblecenie",
+      "subcategory": "sukna",
+      "warmthDefault": 3
+    },
+    {
+      "aliases": [
+        "pool slides",
+        "slide sandals"
+      ],
+      "canonicalType": "slides",
+      "category": "letna_obuv",
+      "formalityDefault": 2,
+      "layerRole": "footwear",
+      "mainCategory": "obuv",
+      "subcategory": "slapky",
+      "warmthDefault": 1
+    },
+    {
+      "aliases": [
+        "slim fit jeans",
+        "slim jeans"
+      ],
+      "canonicalType": "slim_jeans",
+      "category": "nohavice_rifle",
+      "formalityDefault": 3,
+      "layerRole": "bottom",
+      "mainCategory": "oblecenie",
+      "subcategory": "rifle",
+      "warmthDefault": 5
+    },
+    {
+      "aliases": [
+        "sneaker",
+        "trainers"
+      ],
+      "canonicalType": "sneakers",
+      "category": "tenisky",
+      "formalityDefault": 2,
+      "layerRole": "footwear",
+      "mainCategory": "obuv",
+      "subcategory": "tenisky_fashion",
+      "warmthDefault": 3
+    },
+    {
+      "aliases": [
+        "softshell jacket"
+      ],
+      "canonicalType": "softshell",
+      "category": "sport_oblecenie",
+      "formalityDefault": 2,
+      "layerRole": "outer_layer",
+      "mainCategory": "oblecenie",
+      "subcategory": "softshell_bunda",
+      "warmthDefault": 5
+    },
+    {
+      "aliases": [
+        "sport coat",
+        "sport jacket"
+      ],
+      "canonicalType": "sport_coat",
+      "category": "bundy_kabaty",
+      "formalityDefault": 7,
+      "layerRole": "outer_layer",
+      "mainCategory": "oblecenie",
+      "subcategory": "sako",
+      "warmthDefault": 5
+    },
+    {
+      "aliases": [
+        "athletic shorts",
+        "gym shorts"
+      ],
+      "canonicalType": "sport_shorts",
+      "category": "sortky_sukne",
+      "formalityDefault": 1,
+      "layerRole": "bottom",
+      "mainCategory": "oblecenie",
+      "subcategory": "sortky_sportove",
+      "warmthDefault": 2
+    },
+    {
+      "aliases": [
+        "straight jeans",
+        "straight leg jeans"
+      ],
+      "canonicalType": "straight_jeans",
+      "category": "nohavice_rifle",
+      "formalityDefault": 3,
+      "layerRole": "bottom",
+      "mainCategory": "oblecenie",
+      "subcategory": "rifle",
+      "warmthDefault": 5
+    },
+    {
+      "aliases": [
+        "business suit",
+        "two piece suit"
+      ],
+      "canonicalType": "suit",
+      "category": "bundy_kabaty",
+      "formalityDefault": 9,
+      "layerRole": "outer_layer",
+      "mainCategory": "oblecenie",
+      "subcategory": "sako",
+      "warmthDefault": 5
+    },
+    {
+      "aliases": [
+        "suit jacket"
+      ],
+      "canonicalType": "suit_jacket",
+      "category": "bundy_kabaty",
+      "formalityDefault": 9,
+      "layerRole": "outer_layer",
+      "mainCategory": "oblecenie",
+      "subcategory": "sako",
+      "warmthDefault": 5
+    },
+    {
+      "aliases": [
+        "dress trousers",
+        "slacks",
+        "suit pants"
+      ],
+      "canonicalType": "suit_trousers",
+      "category": "nohavice_rifle",
+      "formalityDefault": 8,
+      "layerRole": "bottom",
+      "mainCategory": "oblecenie",
+      "subcategory": "nohavice_elegantne",
+      "warmthDefault": 4
+    },
+    {
+      "aliases": [
+        "suit vest"
+      ],
+      "canonicalType": "suit_vest",
+      "category": "bundy_kabaty",
+      "formalityDefault": 8,
+      "layerRole": "mid_layer",
+      "mainCategory": "oblecenie",
+      "subcategory": "vesta",
+      "warmthDefault": 4
+    },
+    {
+      "aliases": [
+        "sun dress",
+        "sundress"
+      ],
+      "canonicalType": "summer_dress",
+      "category": "saty_overaly",
+      "formalityDefault": 5,
+      "layerRole": "bottom",
+      "mainCategory": "oblecenie",
+      "subcategory": "saty_kratke",
+      "warmthDefault": 2
+    },
+    {
+      "aliases": [
+        "sunglass"
+      ],
+      "canonicalType": "sunglasses",
+      "category": "dopl_ostatne",
+      "formalityDefault": 3,
+      "layerRole": "accessory",
+      "mainCategory": "doplnky",
+      "subcategory": "slnecne_okuliare",
+      "warmthDefault": 1
+    },
+    {
+      "aliases": [
+        "jersey shorts",
+        "sweat shorts"
+      ],
+      "canonicalType": "sweat_shorts",
+      "category": "sortky_sukne",
+      "formalityDefault": 2,
+      "layerRole": "bottom",
+      "mainCategory": "oblecenie",
+      "subcategory": "sortky_sportove",
+      "warmthDefault": 2
+    },
+    {
+      "aliases": [
+        "jumper",
+        "pullover"
+      ],
+      "canonicalType": "sweater",
+      "category": "svetre",
+      "formalityDefault": 4,
+      "layerRole": "mid_layer",
+      "mainCategory": "oblecenie",
+      "subcategory": "sveter_klasicky",
+      "warmthDefault": 6
+    },
+    {
+      "aliases": [
+        "sweat pants",
+        "track sweatpants"
+      ],
+      "canonicalType": "sweatpants",
+      "category": "nohavice_rifle",
+      "formalityDefault": 2,
+      "layerRole": "bottom",
+      "mainCategory": "oblecenie",
+      "subcategory": "nohavice_teplakove",
+      "warmthDefault": 4
+    },
+    {
+      "aliases": [
+        "pullover sweatshirt"
+      ],
+      "canonicalType": "sweatshirt",
+      "category": "mikiny",
+      "formalityDefault": 2,
+      "layerRole": "mid_layer",
+      "mainCategory": "oblecenie",
+      "subcategory": "mikina_klasicka",
+      "warmthDefault": 5
+    },
+    {
+      "aliases": [
+        "board shorts",
+        "swim trunks"
+      ],
+      "canonicalType": "swim_shorts",
+      "category": "plavky",
+      "formalityDefault": 1,
+      "layerRole": "bottom",
+      "mainCategory": "oblecenie",
+      "subcategory": "plavecke_sortky",
+      "warmthDefault": 1
+    },
+    {
+      "aliases": [
+        "bathing suit",
+        "one piece swimsuit"
+      ],
+      "canonicalType": "swimsuit",
+      "category": "plavky",
+      "formalityDefault": 2,
+      "layerRole": "bottom",
+      "mainCategory": "oblecenie",
+      "subcategory": "plavky_jednodielne",
+      "warmthDefault": 1
+    },
+    {
+      "aliases": [
+        "t shirt",
+        "tee",
+        "tshirt"
+      ],
+      "canonicalType": "t_shirt",
+      "category": "tricka_topy",
+      "formalityDefault": 2,
+      "layerRole": "base_layer",
+      "mainCategory": "oblecenie",
+      "subcategory": "tricko",
+      "warmthDefault": 2
+    },
+    {
+      "aliases": [
+        "sleeveless",
+        "tank"
+      ],
+      "canonicalType": "tank_top",
+      "category": "tricka_topy",
+      "formalityDefault": 2,
+      "layerRole": "base_layer",
+      "mainCategory": "oblecenie",
+      "subcategory": "tielko",
+      "warmthDefault": 1
+    },
+    {
+      "aliases": [
+        "base layer bottom",
+        "thermal leggings"
+      ],
+      "canonicalType": "thermal_bottom",
+      "category": "tricka_topy",
+      "formalityDefault": 1,
+      "layerRole": "bottom",
+      "mainCategory": "oblecenie",
+      "subcategory": "undershirt",
+      "warmthDefault": 4
+    },
+    {
+      "aliases": [
+        "base layer top",
+        "thermal shirt"
+      ],
+      "canonicalType": "thermal_top",
+      "category": "tricka_topy",
+      "formalityDefault": 1,
+      "layerRole": "base_layer",
+      "mainCategory": "oblecenie",
+      "subcategory": "undershirt",
+      "warmthDefault": 4
+    },
+    {
+      "aliases": [
+        "necktie"
+      ],
+      "canonicalType": "tie",
+      "category": "dopl_ostatne",
+      "formalityDefault": 8,
+      "layerRole": "accessory",
+      "mainCategory": "doplnky",
+      "subcategory": "kravata",
+      "warmthDefault": 1
+    },
+    {
+      "aliases": [
+        "tote",
+        "tote bag"
+      ],
+      "canonicalType": "tote_bag",
+      "category": "dopl_tasky",
+      "formalityDefault": 4,
+      "layerRole": "accessory",
+      "mainCategory": "doplnky",
+      "subcategory": "kabelka_listova",
+      "warmthDefault": 1
+    },
+    {
+      "aliases": [
+        "track jacket",
+        "treningova bunda"
+      ],
+      "canonicalType": "track_jacket",
+      "category": "mikiny",
+      "formalityDefault": 2,
+      "layerRole": "mid_layer",
+      "mainCategory": "oblecenie",
+      "subcategory": "mikina_na_zips",
+      "warmthDefault": 5
+    },
+    {
+      "aliases": [
+        "track pants",
+        "training pants"
+      ],
+      "canonicalType": "track_pants",
+      "category": "sport_oblecenie",
+      "formalityDefault": 2,
+      "layerRole": "bottom",
+      "mainCategory": "oblecenie",
+      "subcategory": "sport_suprava",
+      "warmthDefault": 4
+    },
+    {
+      "aliases": [
+        "sport training jacket",
+        "training jacket"
+      ],
+      "canonicalType": "training_jacket",
+      "category": "mikiny",
+      "formalityDefault": 2,
+      "layerRole": "mid_layer",
+      "mainCategory": "oblecenie",
+      "subcategory": "mikina_na_zips",
+      "warmthDefault": 5
+    },
+    {
+      "aliases": [
+        "gym shoes",
+        "training shoes"
+      ],
+      "canonicalType": "training_shoes",
+      "category": "sport_obuv_doplnky",
+      "formalityDefault": 2,
+      "layerRole": "footwear",
+      "mainCategory": "obuv",
+      "subcategory": "obuv_treningova",
+      "warmthDefault": 3
+    },
+    {
+      "aliases": [
+        "training shirt",
+        "workout top"
+      ],
+      "canonicalType": "training_top",
+      "category": "sport_oblecenie",
+      "formalityDefault": 2,
+      "layerRole": "base_layer",
+      "mainCategory": "oblecenie",
+      "subcategory": "sport_tricko",
+      "warmthDefault": 2
+    },
+    {
+      "aliases": [
+        "trench",
+        "trench coat",
+        "trenchcoat"
+      ],
+      "canonicalType": "trench_coat",
+      "category": "bundy_kabaty",
+      "formalityDefault": 7,
+      "layerRole": "outer_layer",
+      "mainCategory": "oblecenie",
+      "subcategory": "trenchcoat",
+      "warmthDefault": 6
+    },
+    {
+      "aliases": [
+        "rolak",
+        "turtle neck"
+      ],
+      "canonicalType": "turtleneck",
+      "category": "svetre",
+      "formalityDefault": 4,
+      "layerRole": "base_layer",
+      "mainCategory": "oblecenie",
+      "subcategory": "sveter_rolak",
+      "warmthDefault": 4
+    },
+    {
+      "aliases": [
+        "v neck t shirt",
+        "vneck"
+      ],
+      "canonicalType": "v_neck_t_shirt",
+      "category": "tricka_topy",
+      "formalityDefault": 2,
+      "layerRole": "base_layer",
+      "mainCategory": "oblecenie",
+      "subcategory": "tricko",
+      "warmthDefault": 2
+    },
+    {
+      "aliases": [
+        "letterman jacket",
+        "varsity"
+      ],
+      "canonicalType": "varsity_jacket",
+      "category": "bundy_kabaty",
+      "formalityDefault": 3,
+      "layerRole": "outer_layer",
+      "mainCategory": "oblecenie",
+      "subcategory": "bunda_prechodna",
+      "warmthDefault": 5
+    },
+    {
+      "aliases": [
+        "gilet",
+        "waistcoat"
+      ],
+      "canonicalType": "vest",
+      "category": "bundy_kabaty",
+      "formalityDefault": 4,
+      "layerRole": "outer_layer",
+      "mainCategory": "oblecenie",
+      "subcategory": "vesta",
+      "warmthDefault": 4
+    },
+    {
+      "aliases": [
+        "dress vest",
+        "waistcoat"
+      ],
+      "canonicalType": "waistcoat",
+      "category": "bundy_kabaty",
+      "formalityDefault": 8,
+      "layerRole": "mid_layer",
+      "mainCategory": "oblecenie",
+      "subcategory": "vesta",
+      "warmthDefault": 4
+    },
+    {
+      "aliases": [
+        "wristwatch"
+      ],
+      "canonicalType": "watch",
+      "category": "dopl_ostatne",
+      "formalityDefault": 5,
+      "layerRole": "accessory",
+      "mainCategory": "doplnky",
+      "subcategory": "hodinky",
+      "warmthDefault": 1
+    },
+    {
+      "aliases": [
+        "wide leg pants",
+        "wide leg trousers"
+      ],
+      "canonicalType": "wide_leg_pants",
+      "category": "nohavice_rifle",
+      "formalityDefault": 4,
+      "layerRole": "bottom",
+      "mainCategory": "oblecenie",
+      "subcategory": "rifle_wide_leg",
+      "warmthDefault": 4
+    },
+    {
+      "aliases": [
+        "wind breaker",
+        "windbreaker jacket"
+      ],
+      "canonicalType": "windbreaker",
+      "category": "bundy_kabaty",
+      "formalityDefault": 2,
+      "layerRole": "outer_layer",
+      "mainCategory": "oblecenie",
+      "subcategory": "bunda_prechodna",
+      "warmthDefault": 3
+    },
+    {
+      "aliases": [
+        "snow boots",
+        "winter boot"
+      ],
+      "canonicalType": "winter_boots",
+      "category": "cizmy",
+      "formalityDefault": 3,
+      "layerRole": "footwear",
+      "mainCategory": "obuv",
+      "subcategory": "snehule",
+      "warmthDefault": 8
+    },
+    {
+      "aliases": [
+        "tuque",
+        "winter beanie"
+      ],
+      "canonicalType": "winter_hat",
+      "category": "dopl_hlava",
+      "formalityDefault": 2,
+      "layerRole": "accessory",
+      "mainCategory": "doplnky",
+      "subcategory": "ciapka",
+      "warmthDefault": 6
+    },
+    {
+      "aliases": [
+        "winter jacket",
+        "zimna bunda"
+      ],
+      "canonicalType": "winter_jacket",
+      "category": "bundy_kabaty",
+      "formalityDefault": 3,
+      "layerRole": "outer_layer",
+      "mainCategory": "oblecenie",
+      "subcategory": "bunda_zimna",
+      "warmthDefault": 9
+    },
+    {
+      "aliases": [
+        "zip hoodie",
+        "zip up hoodie"
+      ],
+      "canonicalType": "zip_hoodie",
+      "category": "mikiny",
+      "formalityDefault": 2,
+      "layerRole": "mid_layer",
+      "mainCategory": "oblecenie",
+      "subcategory": "mikina_na_zips",
+      "warmthDefault": 5
+    }
+  ],
+  "lookupPolicy": {
+    "alias": "exact_normalized_key",
+    "canonical": "exact_normalized_key",
+    "normalization": "trim_lower_case_strip_diacritics_collapse_separators_dart_parity"
+  },
+  "providerFields": [
+    "canonicalType",
+    "mainCategory",
+    "category",
+    "subcategory",
+    "layerRole",
+    "warmthDefault",
+    "formalityDefault",
+    "aliases"
+  ],
+  "schemaVersion": 1,
+  "sourceDartPath": "lib/data/clothing_knowledge_base.dart",
+  "sourceDartSha256": "e13831a31d6420059acb4b84bed040e1590b25a23d65ecd97da8befddfe3b12b"
+}

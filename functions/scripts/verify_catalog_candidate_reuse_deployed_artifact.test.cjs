@@ -1,0 +1,6 @@
+"use strict";
+const test=require("node:test"),assert=require("node:assert/strict"),fs=require("fs"),os=require("os"),path=require("path");
+const {assertCandidateReuseArtifact}=require("./verify_catalog_candidate_reuse_deployed_artifact.cjs");
+function fixture({marker=true}={}){const root=fs.mkdtempSync(path.join(os.tmpdir(),"candidate-reuse-artifact-"));fs.writeFileSync(path.join(root,"catalog_photo_queue_runtime_v1.js"),marker?"CANDIDATE_REUSE_RUNTIME_MARKER CANDIDATE_REUSE_RUNTIME_UNAVAILABLE recordCandidateReusePolicyReplay":"recordCandidateReusePolicyReplay");fs.writeFileSync(path.join(root,"catalog_photo_queue_store_v1.js"),marker?"runtimeMarker:\"catalog-candidate-reuse-runtime-v1\" enqueueCandidateReuseResume":"enqueueCandidateReuseResume");fs.writeFileSync(path.join(root,"catalog_photo_live_adapters_v1.js"),"postGeneration :generateContent");return root;}
+test("artifact attestation proves the Candidate Reuse route and GenerateContent generation transport",()=>{const result=assertCandidateReuseArtifact(fixture());assert.equal(result.ok,true);assert.equal(result.marker,"catalog-candidate-reuse-runtime-v1");});
+test("artifact attestation fails closed when a stale deployment lacks Candidate Reuse routing",()=>assert.throws(()=>assertCandidateReuseArtifact(fixture({marker:false})),/CANDIDATE_REUSE_ARTIFACT_UNVERIFIED/));
