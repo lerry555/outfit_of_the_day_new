@@ -49,6 +49,51 @@ void main() {
     expect(WardrobeArcCoverFlowPhysics.maxFlingItems, 3);
   });
 
+  DragEndDetails dragEnd(double horizontalVelocity) => DragEndDetails(
+    velocity: Velocity(pixelsPerSecond: Offset(horizontalVelocity, 0)),
+    primaryVelocity: horizontalVelocity,
+  );
+
+  test('slow, medium and fast flicks select one, two and three items', () {
+    expect(
+      WardrobeArcCoverFlowPhysics.targetPageForDragEnd(
+        currentPage: 10000,
+        details: dragEnd(-350),
+        dragDistance: -28,
+      ),
+      10001,
+    );
+    expect(
+      WardrobeArcCoverFlowPhysics.targetPageForDragEnd(
+        currentPage: 10000,
+        details: dragEnd(-1000),
+        dragDistance: -40,
+      ),
+      10002,
+    );
+    expect(
+      WardrobeArcCoverFlowPhysics.targetPageForDragEnd(
+        currentPage: 10000,
+        details: dragEnd(-2800),
+        dragDistance: -60,
+      ),
+      10003,
+    );
+  });
+
+  test('rightward flick keeps the correct cyclic direction and cap', () {
+    expect(
+      WardrobeArcCoverFlowPhysics.targetPageForDragEnd(
+        currentPage: 10000,
+        details: dragEnd(3200),
+        dragDistance: 80,
+      ),
+      9997,
+    );
+    expect(WardrobeArcCoverFlowPhysics.cyclicItemIndex(10003, 3), 1);
+    expect(WardrobeArcCoverFlowPhysics.cyclicItemIndex(9999, 3), 0);
+  });
+
   testWidgets('renders a neutral empty state', (tester) async {
     await tester.pumpWidget(_host(items: const []));
 

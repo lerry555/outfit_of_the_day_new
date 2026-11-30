@@ -35,6 +35,8 @@ class WardrobeArcCoverFlowItem {
 /// an unbounded number of wardrobe items.
 class WardrobeArcCoverFlowPhysics extends PageScrollPhysics {
   static const double maxFlingItems = 3;
+  static const double _mediumFlickVelocity = 720;
+  static const double _fastFlickVelocity = 1550;
 
   const WardrobeArcCoverFlowPhysics({super.parent});
 
@@ -46,6 +48,36 @@ class WardrobeArcCoverFlowPhysics extends PageScrollPhysics {
   @override
   SpringDescription get spring =>
       const SpringDescription(mass: 0.9, stiffness: 220, damping: 24);
+
+  /// Converts the actual horizontal [DragEndDetails.velocity] into a bounded
+  /// item skip. A deliberate slow drag still moves one item; a medium/fast
+  /// flick moves two/three respectively. Negative x is a leftward gesture,
+  /// which advances the carousel page.
+  static int targetPageForDragEnd({
+    required double currentPage,
+    required DragEndDetails details,
+    required double dragDistance,
+  }) {
+    final velocity = details.velocity.pixelsPerSecond.dx;
+    final signedMotion = velocity.abs() >= 40 ? velocity : dragDistance;
+    if (signedMotion.abs() < 12) return currentPage.round();
+
+    final speed = velocity.abs();
+    final skip = speed >= _fastFlickVelocity
+        ? 3
+        : speed >= _mediumFlickVelocity
+        ? 2
+        : 1;
+    // A drag to the left reveals the page with the next item.
+    final pageDirection = signedMotion.isNegative ? 1 : -1;
+    return currentPage.round() + pageDirection * skip;
+  }
+
+  static int cyclicItemIndex(int page, int itemCount) {
+    if (itemCount <= 0) return 0;
+    final remainder = page % itemCount;
+    return remainder < 0 ? remainder + itemCount : remainder;
+  }
 
   @override
   Simulation? createBallisticSimulation(
@@ -61,10 +93,17 @@ class WardrobeArcCoverFlowPhysics extends PageScrollPhysics {
         : 1.0;
     final pageExtent = position.viewportDimension * viewportFraction;
     final currentPage = position.pixels / pageExtent;
-    final impulse = (velocity / pageExtent * 0.42)
-        .clamp(-maxFlingItems, maxFlingItems)
-        .toDouble();
-    final targetPage = (currentPage + impulse).roundToDouble();
+    final targetPage = targetPageForDragEnd(
+      currentPage: currentPage,
+      details: DragEndDetails(
+        velocity: Velocity(pixelsPerSecond: Offset(velocity, 0)),
+        primaryVelocity: velocity,
+      ),
+      // ScrollPhysics does not receive the original drag displacement. The
+      // nonzero ballistic velocity is enough here; pointer handling below
+      // supplies the precise distance for a slow release.
+      dragDistance: velocity.sign * 12,
+    ).toDouble();
     final targetPixels = (targetPage * pageExtent)
         .clamp(position.minScrollExtent, position.maxScrollExtent)
         .toDouble();
@@ -117,6 +156,10 @@ class _WardrobeArcCoverFlowState extends State<WardrobeArcCoverFlow>
   late AnimationController _windDecay;
   String _lastResetKey = '';
   double _windStrength = 0;
+  _ArcDragSample? _dragStart;
+  _ArcDragSample? _previousDragSample;
+  _ArcDragSample? _latestDragSample;
+  bool _manualSettleScheduled = false;
 
   int get _itemCount => widget.items.length;
 
@@ -163,7 +206,66 @@ class _WardrobeArcCoverFlowState extends State<WardrobeArcCoverFlow>
     super.dispose();
   }
 
-  int _itemIndexForPage(int page) => page % _itemCount;
+  int _itemIndexForPage(int page) =>
+      WardrobeArcCoverFlowPhysics.cyclicItemIndex(page, _itemCount);
+
+  void _onPointerDown(PointerDownEvent event) {
+    final sample = _ArcDragSample(event.position, event.timeStamp);
+    _dragStart = sample;
+    _previousDragSample = sample;
+    _latestDragSample = sample;
+  }
+
+  void _onPointerMove(PointerMoveEvent event) {
+    if (_dragStart == null) return;
+    _previousDragSample = _latestDragSample;
+    _latestDragSample = _ArcDragSample(event.position, event.timeStamp);
+  }
+
+  void _onPointerUp(PointerUpEvent event, bool reducedMotion) {
+    final start = _dragStart;
+    final latest = _latestDragSample;
+    final previous = _previousDragSample;
+    _dragStart = null;
+    _latestDragSample = null;
+    _previousDragSample = null;
+    if (start == null || latest == null || _manualSettleScheduled) return;
+
+    final end = _ArcDragSample(event.position, event.timeStamp);
+    final velocityStart = previous ?? start;
+    final duration = end.timeStamp - velocityStart.timeStamp;
+    final durationSeconds = math.max(duration.inMicroseconds / 1000000, 0.001);
+    final velocity = (end.position.dx - velocityStart.position.dx) /
+        durationSeconds;
+    final dragDistance = end.position.dx - start.position.dx;
+    if (dragDistance.abs() < 12 && velocity.abs() < 40) return;
+
+    _manualSettleScheduled = true;
+    // Listener receives raw pointer events without competing with PageView's
+    // drag recognizer. Waiting one frame lets Flutter process its real
+    // DragEndDetails first, then this velocity-aware target replaces the
+    // default one-page ballistic destination.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _manualSettleScheduled = false;
+      if (!mounted || !_controller.hasClients || reducedMotion) return;
+      final currentPage = _controller.page ?? _controller.initialPage.toDouble();
+      final target = WardrobeArcCoverFlowPhysics.targetPageForDragEnd(
+        currentPage: currentPage,
+        details: DragEndDetails(
+          velocity: Velocity(pixelsPerSecond: Offset(velocity, 0)),
+          primaryVelocity: velocity,
+        ),
+        dragDistance: dragDistance,
+      );
+      if (target == currentPage.round()) return;
+      final skipped = (target - currentPage.round()).abs();
+      _controller.animateToPage(
+        target,
+        duration: Duration(milliseconds: 250 + skipped * 70),
+        curve: Curves.easeOutCubic,
+      );
+    });
+  }
 
   void _selectPage(int page, bool reducedMotion) {
     if (!_controller.hasClients) return;
@@ -223,14 +325,18 @@ class _WardrobeArcCoverFlowState extends State<WardrobeArcCoverFlow>
             NotificationListener<ScrollNotification>(
               onNotification: (notification) =>
                   _onScrollNotification(notification, reducedMotion),
-              child: PageView.builder(
-                controller: _controller,
-                clipBehavior: Clip.none,
-                physics: _itemCount == 1
-                    ? const NeverScrollableScrollPhysics()
-                    : const WardrobeArcCoverFlowPhysics(),
-                itemCount: _itemCount == 1 ? 1 : 20000,
-                itemBuilder: (context, pageIndex) {
+              child: Listener(
+                onPointerDown: _onPointerDown,
+                onPointerMove: _onPointerMove,
+                onPointerUp: (event) => _onPointerUp(event, reducedMotion),
+                child: PageView.builder(
+                  controller: _controller,
+                  clipBehavior: Clip.none,
+                  physics: _itemCount == 1
+                      ? const NeverScrollableScrollPhysics()
+                      : const WardrobeArcCoverFlowPhysics(),
+                  itemCount: _itemCount == 1 ? 1 : 20000,
+                  itemBuilder: (context, pageIndex) {
                   final item = widget.items[_itemIndexForPage(pageIndex)];
                   return AnimatedBuilder(
                     animation: _controller,
@@ -292,7 +398,8 @@ class _WardrobeArcCoverFlowState extends State<WardrobeArcCoverFlow>
                       );
                     },
                   );
-                },
+                  },
+                ),
               ),
             ),
             IgnorePointer(
@@ -343,6 +450,13 @@ class _WardrobeArcCoverFlowState extends State<WardrobeArcCoverFlow>
       },
     );
   }
+}
+
+class _ArcDragSample {
+  final Offset position;
+  final Duration timeStamp;
+
+  const _ArcDragSample(this.position, this.timeStamp);
 }
 
 class _CoverFlowGarmentImage extends StatelessWidget {
