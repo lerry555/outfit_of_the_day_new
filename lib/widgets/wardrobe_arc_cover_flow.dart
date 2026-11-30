@@ -156,6 +156,15 @@ ImageProvider<Object> wardrobeCoverFlowImageProvider(String url) {
   );
 }
 
+/// Converts an actual page-scroll delta into the approved, bounded 35% fabric
+/// impulse. A small floor keeps a real phone flick visible, while the caller's
+/// decay controller returns the garment to rest immediately afterwards.
+double wardrobeCoverFlowWindStrengthForScrollDelta(double scrollDelta) {
+  final magnitude = scrollDelta.abs();
+  if (magnitude <= 0) return 0;
+  return (0.075 + magnitude / 16 * 0.35).clamp(0.0, 0.35).toDouble();
+}
+
 /// A cyclic, gesture-driven wardrobe Cover Flow.
 ///
 /// Only a narrow neighborhood of pages is built by [PageView]. The centered
@@ -188,6 +197,8 @@ class _WardrobeArcCoverFlowState extends State<WardrobeArcCoverFlow>
   late AnimationController _windDecay;
   String _lastResetKey = '';
   double _windStrength = 0;
+  double _windDirection = 1;
+  double _windPhase = 0;
   _ArcDragSample? _dragStart;
   _ArcDragSample? _previousDragSample;
   _ArcDragSample? _latestDragSample;
@@ -236,6 +247,7 @@ class _WardrobeArcCoverFlowState extends State<WardrobeArcCoverFlow>
       if (!mounted || !_controller.hasClients) return;
       _windDecay.stop();
       _windStrength = 0;
+      _windPhase = 0;
       final page = _pageForItem(widget.initialItemIndex);
       _lastObservedPage = page;
       _controller.jumpToPage(page);
@@ -363,11 +375,17 @@ class _WardrobeArcCoverFlowState extends State<WardrobeArcCoverFlow>
     if (reducedMotion || notification is! ScrollUpdateNotification) {
       return false;
     }
-    final delta = notification.scrollDelta?.abs() ?? 0;
-    if (delta <= 0) return false;
+    final signedDelta = notification.scrollDelta ?? 0;
+    if (signedDelta == 0) return false;
     // 35% is the approved fabric-motion intensity. The value is bounded and
-    // then decays after the scroll settles, so quiet dragging stays subtle.
-    _windStrength = ((delta / 34).clamp(0.0, 1.0) * 0.35).toDouble();
+    // then decays after the scroll settles. The prior /34 mapping was too
+    // weak for normal Android frame deltas, so the mesh was effectively still.
+    _windStrength = math.max(
+      _windStrength * 0.72,
+      wardrobeCoverFlowWindStrengthForScrollDelta(signedDelta),
+    );
+    _windDirection = signedDelta.isNegative ? -1 : 1;
+    _windPhase += _windDirection * math.min(signedDelta.abs() / 42, 0.7);
     _windDecay
       ..stop()
       ..value = 0
@@ -390,6 +408,8 @@ class _WardrobeArcCoverFlowState extends State<WardrobeArcCoverFlow>
     final visibleWind = reducedMotion
         ? 0.0
         : _windStrength * (1 - Curves.easeOut.transform(_windDecay.value));
+    final visibleWindPhase = _windPhase +
+        _windDirection * _windDecay.value * math.pi * 1.4;
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -466,6 +486,8 @@ class _WardrobeArcCoverFlowState extends State<WardrobeArcCoverFlow>
                                     usesTransparentCutout:
                                         item.usesTransparentCutout,
                                     windStrength: isCentered ? visibleWind : 0,
+                                    windPhase:
+                                        isCentered ? visibleWindPhase : 0,
                                   ),
                                 ),
                               ),
@@ -540,11 +562,13 @@ class _CoverFlowGarmentImage extends StatelessWidget {
   final String? imageUrl;
   final bool usesTransparentCutout;
   final double windStrength;
+  final double windPhase;
 
   const _CoverFlowGarmentImage({
     required this.imageUrl,
     required this.usesTransparentCutout,
     required this.windStrength,
+    required this.windPhase,
   });
 
   @override
@@ -558,7 +582,11 @@ class _CoverFlowGarmentImage extends StatelessWidget {
 
     final provider = wardrobeCoverFlowImageProvider(url);
     if (usesTransparentCutout) {
-      return _WindMeshImage(provider: provider, windStrength: windStrength);
+      return _WindMeshImage(
+        provider: provider,
+        windStrength: windStrength,
+        windPhase: windPhase,
+      );
     }
 
     // This is a truthful fallback. If the stored asset is opaque, its canvas
@@ -580,8 +608,13 @@ class _CoverFlowGarmentImage extends StatelessWidget {
 class _WindMeshImage extends StatefulWidget {
   final ImageProvider provider;
   final double windStrength;
+  final double windPhase;
 
-  const _WindMeshImage({required this.provider, required this.windStrength});
+  const _WindMeshImage({
+    required this.provider,
+    required this.windStrength,
+    required this.windPhase,
+  });
 
   @override
   State<_WindMeshImage> createState() => _WindMeshImageState();
@@ -647,7 +680,11 @@ class _WindMeshImageState extends State<_WindMeshImage> {
       );
     }
     return CustomPaint(
-      painter: _WindMeshPainter(image, widget.windStrength),
+      painter: _WindMeshPainter(
+        image,
+        widget.windStrength,
+        widget.windPhase,
+      ),
       child: const SizedBox.expand(),
     );
   }
@@ -656,8 +693,9 @@ class _WindMeshImageState extends State<_WindMeshImage> {
 class _WindMeshPainter extends CustomPainter {
   final ui.Image image;
   final double strength;
+  final double phase;
 
-  const _WindMeshPainter(this.image, this.strength);
+  const _WindMeshPainter(this.image, this.strength, this.phase);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -672,8 +710,8 @@ class _WindMeshPainter extends CustomPainter {
       height: source.height * scale,
     );
 
-    const columns = 5;
-    const rows = 6;
+    const columns = 6;
+    const rows = 7;
     final positions = <Offset>[];
     final textureCoordinates = <Offset>[];
     final indices = <int>[];
@@ -686,10 +724,15 @@ class _WindMeshPainter extends CustomPainter {
       final fabricWeight = math.pow(v, 2.3).toDouble();
       for (var x = 0; x <= columns; x++) {
         final u = x / columns;
-        final wave = math.sin((u * math.pi * 2.3) + (v * math.pi * 0.8));
+        final wave = math.sin(
+          (u * math.pi * 2.3) + (v * math.pi * 0.8) + phase,
+        );
         final xOffset = (wave * maxOffset * fabricWeight).toDouble();
         final yOffset =
-            (math.cos(u * math.pi * 2) * maxOffset * 0.14 * fabricWeight)
+            (math.cos(u * math.pi * 2 + phase * 0.7) *
+                    maxOffset *
+                    0.14 *
+                    fabricWeight)
                 .toDouble();
         positions.add(
           Offset(
@@ -735,6 +778,8 @@ class _WindMeshPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _WindMeshPainter oldDelegate) {
-    return oldDelegate.image != image || oldDelegate.strength != strength;
+    return oldDelegate.image != image ||
+        oldDelegate.strength != strength ||
+        oldDelegate.phase != phase;
   }
 }

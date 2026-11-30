@@ -127,6 +127,13 @@ void main() {
     expect(preload, containsAll([12, 11, 13, 14]));
   });
 
+  test('wind impulse is visible for ordinary flicks and bounded to 35%', () {
+    expect(wardrobeCoverFlowWindStrengthForScrollDelta(0), 0);
+    expect(wardrobeCoverFlowWindStrengthForScrollDelta(3), greaterThan(0));
+    expect(wardrobeCoverFlowWindStrengthForScrollDelta(16), closeTo(0.35, 0.001));
+    expect(wardrobeCoverFlowWindStrengthForScrollDelta(200), 0.35);
+  });
+
   testWidgets('renders a neutral empty state', (tester) async {
     await tester.pumpWidget(_host(items: const []));
 
