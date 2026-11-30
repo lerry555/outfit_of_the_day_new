@@ -18,3 +18,28 @@ test("configuration-read failure is fail-closed before any transport can be enab
  assert.deepEqual(await createCanaryConfigProvider({db:unavailable})(),{queueEnabled:false,providerReady:false});
  await assert.rejects(createCanaryConfigProvider({db:unavailable,codeCanaryCapability:true,codeProviderBinding:true})(),/FIRESTORE_UNAVAILABLE/);
 });
+
+test("server control may select only a compiled immutable policy for new jobs",async()=>{
+ const control={mode:"CANARY",queueEnabled:true,providerReady:true,dispatchPaused:false,rolloutId:"r",expiresAtMs:Date.now()+10000,maxApprovedItems:1,allowedQueueIds:[id],validationPolicyVersion:"carbon-v3.2"};
+ const budget={approved:true,pricingVerified:true,expiresAtMs:Date.now()+10000,maxEstimatedEur:.5};
+ const active=await createCanaryConfigProvider({db:db(control,budget),codeCanaryCapability:true,codeProviderBinding:true,providerConfig:{validationPolicyVersion:"carbon-v2.9"}})();
+ assert.equal(active.validationPolicyVersion,"carbon-v3.2");
+ const invalid={...control,validationPolicyVersion:"carbon-v999"};
+ assert.deepEqual(await createCanaryConfigProvider({db:db(invalid,budget),codeCanaryCapability:true,codeProviderBinding:true})(),{queueEnabled:false,providerReady:false});
+});
+
+test("production-owned repair configuration is preserved in a newly issued immutable job",async()=>{
+ const control={mode:"CANARY",queueEnabled:true,providerReady:true,dispatchPaused:false,rolloutId:"r",expiresAtMs:Date.now()+10000,maxApprovedItems:1,allowedQueueIds:[id],validationPolicyVersion:"carbon-v3.2"};
+ const budget={approved:true,pricingVerified:true,expiresAtMs:Date.now()+10000,maxEstimatedEur:.5};
+ const active=await createCanaryConfigProvider({db:db(control,budget),codeCanaryCapability:true,codeProviderBinding:true,providerConfig:{generationModel:"g",validationModel:"v",validationPolicyVersion:"carbon-v3.2",imageSize:"1K",generationThinkingLevel:"minimal",repairEnabled:true,maxRepairAttempts:2}})();
+ assert.equal(active.repairEnabled,true); assert.equal(active.maxRepairAttempts,2);
+});
+
+test("prompt audit requires an explicit control flag and immutable allowlist",async()=>{
+ const control={mode:"LIMITED_LIVE",queueEnabled:true,providerReady:true,dispatchPaused:false,rolloutId:"r",expiresAtMs:Date.now()+10000,maxApprovedItems:1,allowedQueueIds:[id],promptAuditEnabled:true,promptAuditAllowedQueueIds:[id]};
+ const budget={approved:true,pricingVerified:true,expiresAtMs:Date.now()+10000,maxEstimatedEur:.5};
+ const active=await createCanaryConfigProvider({db:db(control,budget),codeCanaryCapability:true,codeProviderBinding:true})();
+ assert.equal(active.activation.promptAuditEnabled,true);assert.deepEqual(active.activation.promptAuditAllowedQueueIds,[id]);
+ const disabled=await createCanaryConfigProvider({db:db({...control,promptAuditEnabled:false},budget),codeCanaryCapability:true,codeProviderBinding:true})();
+ assert.equal(disabled.activation.promptAuditEnabled,false);
+});

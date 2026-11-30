@@ -2,13 +2,25 @@
   "firestore": {
     "rules": "firestore.rules"
   },
+  "storage": {
+    "rules": "storage.rules"
+  },
   "functions": {
     "source": "functions",
     "ignore": [
       "node_modules",
       ".git",
+      ".local_tools",
+      ".local_tools/**",
+      ".local_audit",
+      ".local_audit/**",
       "firebase-debug.log",
       "firebase-debug.*.log",
+      "firestore-debug.log",
+      "*.test.js",
+      "*.test.cjs",
+      "*.emulator.test.cjs",
+      "firebase.*emulator*.json",
       "*.local"
     ]
   },

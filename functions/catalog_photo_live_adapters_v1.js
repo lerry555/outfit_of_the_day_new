@@ -23,6 +23,11 @@ function usageMetadataOf(response) {
   return response?.usage_metadata || response?.usageMetadata || response?.usage || null;
 }
 
+function generateContentParts(response) {
+  return (Array.isArray(response?.candidates) ? response.candidates : []).flatMap(candidate =>
+    Array.isArray(candidate?.content?.parts) ? candidate.content.parts : []);
+}
+
 function modelOutputBlocks(response) {
   const steps = Array.isArray(response?.steps) ? response.steps : [];
   return steps.flatMap(step => step?.type === "model_output" && Array.isArray(step.content) ? step.content : []);
@@ -30,7 +35,8 @@ function modelOutputBlocks(response) {
 
 function safeResponseDiagnostics(response, transportMeta = null) {
   const blocks = modelOutputBlocks(response);
-  const images = blocks.filter(block => block?.type === "image");
+  const generateParts = generateContentParts(response);
+  const images = [...blocks.filter(block => block?.type === "image"), ...generateParts.filter(part => part?.inlineData || part?.inline_data)];
   const texts = blocks.filter(block => block?.type === "text");
   const direct = response?.output_image && typeof response.output_image === "object" ? response.output_image : null;
   return {
@@ -40,9 +46,10 @@ function safeResponseDiagnostics(response, transportMeta = null) {
     outputImagePresent: !!direct,
     outputImageDataPresent: typeof direct?.data === "string" && direct.data.length > 0,
     modelOutputBlockCount: blocks.length,
+    generateContentPartCount: generateParts.length,
     imageBlockCount: images.length,
     textBlockCount: texts.length,
-    imageMimeTypePresent: !!(direct?.mime_type || direct?.mimeType || images.some(block => block?.mime_type || block?.mimeType)),
+    imageMimeTypePresent: !!(direct?.mime_type || direct?.mimeType || images.some(block => block?.mime_type || block?.mimeType || block?.inlineData?.mimeType || block?.inline_data?.mime_type)),
     imageReferencePresent: !!(direct?.uri || direct?.image_uri || direct?.file_uri || images.some(block => block?.uri || block?.image_uri || block?.file_uri)),
     usageMetadataPresent: !!usageMetadataOf(response),
   };
@@ -69,7 +76,11 @@ async function parseGeneratedImage(response) {
   // `output_image` is documented as the final image convenience property.
   // A REST response can instead require the documented model-output steps
   // traversal, particularly when the result contains interleaved content.
-  const blocks = [direct, ...modelOutputBlocks(response).filter(block => block?.type === "image")];
+  const blocks = [
+    direct,
+    ...modelOutputBlocks(response).filter(block => block?.type === "image"),
+    ...generateContentParts(response).map(part => part?.inlineData || part?.inline_data).filter(Boolean),
+  ];
   const block = blocks.find(value => typeof value?.data === "string" && value.data.length > 0);
   if (!block) {
     diagnostics.parserReason = diagnostics.imageReferencePresent ? "IMAGE_REFERENCE_UNSUPPORTED" : "IMAGE_BLOCK_MISSING";
@@ -107,7 +118,9 @@ function outputTextOf(response) {
 function outputTextResult(response) {
   if (typeof response?.output_text === "string") return {text: response.output_text, branch: "OUTPUT_TEXT"};
   const text = modelOutputBlocks(response).find(block => block?.type === "text" && typeof block.text === "string")?.text;
-  return typeof text === "string" ? {text, branch: "MODEL_OUTPUT_TEXT"} : {text: null, branch: "TEXT_MISSING"};
+  if (typeof text === "string") return {text, branch: "MODEL_OUTPUT_TEXT"};
+  const generateText = generateContentParts(response).find(part => typeof part?.text === "string")?.text;
+  return typeof generateText === "string" ? {text: generateText, branch: "GENERATE_CONTENT_TEXT"} : {text: null, branch: "TEXT_MISSING"};
 }
 
 const VERDICTS = new Set(["ACCEPT", "REJECT", "REVIEW", "PASS", "FAIL"]);
@@ -164,12 +177,25 @@ function validationDiagnostics({response, parserBranch, disposition, evaluation 
 function validationObservationForAudit(observation) {
   if (!observation || typeof observation !== "object") return null;
   const text = value => typeof value === "string" ? value.slice(0, 280) : "";
+  const v3 = observation.schemaVersion === "catalog-identity-observation-v3.0" || observation.schemaVersion === "catalog-identity-observation-v3.1" || observation.schemaVersion === "catalog-identity-observation-v3.2";
   const detail = value => ({
     id:text(value?.id), featureType:text(value?.featureType),
     originalAppearance:text(value?.originalAppearance), candidateAppearance:text(value?.candidateAppearance),
     differenceType:text(value?.differenceType), visibility:{original:text(value?.visibility?.original),candidate:text(value?.visibility?.candidate)},
     evidenceStrength:text(value?.evidenceStrength), identitySalience:text(value?.identitySalience),
     practicalImpact:text(value?.practicalImpact), impactReason:text(value?.impactReason), uncertaintyReason:text(value?.uncertaintyReason),
+    ...(v3 ? {
+      identityCritical:text(value?.identityCritical), visualSalience:text(value?.visualSalience),
+      mobileVisibility:text(value?.mobileVisibility), readability:text(value?.readability),
+      confidence:Number.isFinite(value?.confidence) ? value.confidence : null,
+      brandAnchorPreserved:value?.brandAnchorPreserved === true,
+      candidateRepresentsDifferentKnownIdentity:value?.candidateRepresentsDifferentKnownIdentity === true,
+      decisionRationale:text(value?.decisionRationale),
+      ...(observation.schemaVersion === "catalog-identity-observation-v3.2" ? {colourDifferenceCause: value?.colourDifferenceCause && typeof value.colourDifferenceCause === "object" ? {
+        kind:text(value.colourDifferenceCause.kind), confidence:Number.isFinite(value.colourDifferenceCause.confidence) ? value.colourDifferenceCause.confidence : null,
+        rationale:text(value.colourDifferenceCause.rationale),
+      } : null} : {}),
+    } : {}),
   });
   return {
     schemaVersion:text(observation.schemaVersion),
@@ -178,8 +204,24 @@ function validationObservationForAudit(observation) {
       presentationTypeObserved:text(observation.catalog.presentationTypeObserved), background:text(observation.catalog.background),
       shapeNaturalness:text(observation.catalog.shapeNaturalness), garmentVisibility:text(observation.catalog.garmentVisibility),
       composition:text(observation.catalog.composition), artifacts:text(observation.catalog.artifacts), ghostMannequin:text(observation.catalog.ghostMannequin),
+      ...(v3 ? {artifactSeverity:text(observation.catalog.artifactSeverity), artifactRationale:text(observation.catalog.artifactRationale)} : {}),
     } : null,
     unresolvedQuestions:Array.isArray(observation.unresolvedQuestions) ? observation.unresolvedQuestions.slice(0,16).map(text) : [],
+    ...(["catalog-identity-observation-v3.1", "catalog-identity-observation-v3.2"].includes(observation.schemaVersion) ? {identityAnchors: observation.identityAnchors && typeof observation.identityAnchors === "object" ? {
+      confidence:Number.isFinite(observation.identityAnchors.confidence) ? observation.identityAnchors.confidence : null,
+      brandPreserved:observation.identityAnchors.brandPreserved === true,
+      categoryPreserved:observation.identityAnchors.categoryPreserved === true,
+      silhouettePreserved:observation.identityAnchors.silhouettePreserved === true,
+      dominantGraphicPreserved:observation.identityAnchors.dominantGraphicPreserved === true,
+      rationale:text(observation.identityAnchors.rationale),
+    } : null} : {}),
+    ...(observation.schemaVersion === "catalog-identity-observation-v3.2" ? {colourIdentityAnchor: observation.colourIdentityAnchor && typeof observation.colourIdentityAnchor === "object" ? {
+      confidence:Number.isFinite(observation.colourIdentityAnchor.confidence) ? observation.colourIdentityAnchor.confidence : null,
+      colourFamilyPreserved:observation.colourIdentityAnchor.colourFamilyPreserved === true,
+      colourLayoutPreserved:observation.colourIdentityAnchor.colourLayoutPreserved === true,
+      materialWashPreserved:observation.colourIdentityAnchor.materialWashPreserved === true,
+      rationale:text(observation.colourIdentityAnchor.rationale),
+    } : null} : {}),
   };
 }
 
@@ -204,7 +246,8 @@ function createFirestoreCatalogJobStore({db, admin}) {
         const itemRef = db.collection("users").doc(job.uid).collection("wardrobe").doc(job.itemId);
         const itemSnap = await tx.get(itemRef);
         if (!itemSnap.exists || itemSnap.data().storagePath !== job.sourceStoragePath) throw new Error("CATALOG_AI_ITEM_LINEAGE_CHANGED");
-        tx.set(itemRef, {...patch, catalogPhoto: {...patch.catalogPhoto, approvedAt: FieldValue.serverTimestamp()}}, {merge: true});
+        const currentRevision=Number.isSafeInteger(Number(itemSnap.data().catalogPhotoRevision)) && Number(itemSnap.data().catalogPhotoRevision)>=0 ? Number(itemSnap.data().catalogPhotoRevision) : 0;
+        tx.set(itemRef, {...patch, catalogPhoto: {...patch.catalogPhoto, approvedAt: FieldValue.serverTimestamp()}, catalogPhotoRevision:currentRevision+1, catalogPhotoRevisionToken:crypto.randomUUID(), publishedByQueueId:job.queueId || jobId}, {merge: true});
         tx.set(jobRef, {state: "APPROVED", candidate, validation, finalizedAt: FieldValue.serverTimestamp()}, {merge: true});
       });
     },
@@ -230,9 +273,11 @@ function createFirebaseStorageCatalogAdapter({bucket}) {
         throw new Error("CATALOG_AI_CANDIDATE_DIMENSIONS_INVALID");
       }
       const id = crypto.createHash("sha256").update(bytes).digest("hex").slice(0, 24);
-      const path = `wardrobe_ai_candidates/${job.uid}/${job.itemId}/${job.jobId}/${id}.jpg`;
+      const queueId = String(job.queueId || job.jobId || "");
+      if (!queueId) throw new Error("CATALOG_AI_CANDIDATE_QUEUE_ID_MISSING");
+      const path = `wardrobe_ai_candidates/${job.uid}/${job.itemId}/${queueId}/${id}.jpg`;
       const token = crypto.randomUUID();
-      await bucket.file(path).save(bytes, {contentType, metadata: {metadata: {firebaseStorageDownloadTokens: token, catalogPhotoJobId: job.jobId, sourceSha256: job.sourceSha256}}});
+      await bucket.file(path).save(bytes, {contentType, metadata: {metadata: {firebaseStorageDownloadTokens: token, catalogPhotoJobId: queueId, sourceSha256: job.sourceSha256}}});
       const encoded = encodeURIComponent(path);
       return {id, storagePath: path, candidateWidth, candidateHeight, candidateAspectRatio: candidateWidth / candidateHeight, downloadUrl: `https://firebasestorage.googleapis.com/v0/b/${bucket.name}/o/${encoded}?alt=media&token=${token}`};
     }},
@@ -267,33 +312,93 @@ function createNoRetryGeminiTransport({fetchImpl = fetch, getApiKey, providerRea
     Object.defineProperty(parsed, "__catalogTransportMeta", {value: {httpStatus: response.status}, enumerable: false});
     return parsed;
   }
-  return {post};
+  // Catalog image generation/Repair uses the documented GenerateContent
+  // image response shape. Keep `post` intact for old immutable validation
+  // contracts; new generation never routes through Interactions.
+  async function postGeneration(payload) {
+    if (providerReady !== true) throw new Error("CATALOG_AI_PROVIDER_NOT_RELEASED");
+    if (!payload || typeof payload.model !== "string" || !payload.model) throw new Error("CATALOG_AI_GENERATION_MODEL_INVALID");
+    const key = getApiKey();
+    const signal = AbortSignal.timeout(timeoutMs);
+    let response;
+    try {
+      response = await fetchImpl(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(payload.model)}:generateContent`, {method:"POST",signal,headers:{"Content-Type":"application/json","x-goog-api-key":key},body:JSON.stringify(payload.body)});
+    } catch (e) { throw new Error(`CATALOG_AI_TRANSPORT_AMBIGUOUS:${e?.name || "network"}`); }
+    const parsed = await jsonBody(response);
+    const transportMeta = {httpStatus:response.status, contentType:typeof response?.headers?.get === "function" ? response.headers.get("content-type") || null : null, contentLength:typeof response?.headers?.get === "function" ? response.headers.get("content-length") || null : null};
+    if (!response.ok) {
+      const diagnostics=safeResponseDiagnostics(parsed,transportMeta); diagnostics.parserReason="HTTP_NON_SUCCESS";
+      throw new CatalogProviderResponseError(`CATALOG_AI_HTTP_${response.status}`,diagnostics);
+    }
+    if (!parsed || typeof parsed !== "object") throw new CatalogProviderResponseError("CATALOG_AI_RESPONSE_JSON_INVALID",{...transportMeta,parserReason:"RESPONSE_JSON_INVALID"});
+    Object.defineProperty(parsed,"__catalogTransportMeta",{value:transportMeta,enumerable:false});
+    return parsed;
+  }
+  return {post,postGeneration};
 }
 
-function buildGenerationPayload({model, prompt, source, imageSize = "1K", thinkingLevel = "minimal"}) {
-  // These are documented Image Generation / Interactions fields.  Do not add
-  // a guessed max-output-token field here: the image endpoint does not expose
-  // a documented hard billing cap for all generated/thinking output.
+function buildGenerationPayload({model, prompt, source, candidateReference = null, imageSize = "1K", thinkingLevel = "minimal", maxOutputTokens, store}) {
+  if (thinkingLevel !== undefined && !["minimal","medium","high"].includes(thinkingLevel)) throw new Error("CATALOG_AI_GENERATION_THINKING_INVALID");
+  // `thinkingLevel: minimal` is not supported by the deployed image model.
+  // The immutable legacy field is validated for lineage but intentionally is
+  // not serialized into the GenerateContent contract.
+  const parts=[{text:prompt},{inlineData:{mimeType:source.mimeType || "image/jpeg",data:source.bytes.toString("base64")}}];
+  if(candidateReference){if(!Buffer.isBuffer(candidateReference.bytes)||!candidateReference.bytes.length)throw new Error("CATALOG_AI_REPAIR_REFERENCE_INVALID");parts.push({inlineData:{mimeType:candidateReference.contentType||candidateReference.mimeType||"image/jpeg",data:candidateReference.bytes.toString("base64")}});}
+  const body = {contents:[{role:"user",parts}],generationConfig:{responseModalities:["IMAGE"],imageConfig:{imageSize}}};
+  if (store !== undefined && store !== false) throw new Error("CATALOG_AI_GENERATION_STORE_INVALID");
+  if (maxOutputTokens !== undefined) {
+    if (!Number.isSafeInteger(maxOutputTokens) || maxOutputTokens < 1536 || maxOutputTokens > 8192) throw new Error("CATALOG_AI_GENERATION_MAX_OUTPUT_TOKENS_INVALID");
+    body.generationConfig.maxOutputTokens = maxOutputTokens;
+  }
+  return {model,body};
+}
+
+function buildValidationPayload({model, prompt, schema, source, candidate, maxOutputTokens}) {
+  const payload = {model, store: false, input: [{type: "text", text: prompt}, {type: "image", mime_type: source.mimeType || "image/jpeg", data: source.bytes.toString("base64")}, {type: "image", mime_type: candidate.contentType || "image/jpeg", data: candidate.bytes.toString("base64")}], response_format: {type: "text", mime_type: "application/json", schema}};
+  // Validation jobs normally leave this undefined to preserve their immutable
+  // production snapshot.  A local, explicitly bounded diagnostic may opt in.
+  // Reject malformed values before dispatch rather than silently weakening the
+  // requested financial guard.
+  if (maxOutputTokens !== undefined) {
+    if (!Number.isSafeInteger(maxOutputTokens) || maxOutputTokens < 256 || maxOutputTokens > 8192) throw new Error("CATALOG_AI_VALIDATION_MAX_OUTPUT_TOKENS_INVALID");
+    payload.generation_config = {max_output_tokens: maxOutputTokens};
+  }
+  return payload;
+}
+
+function createGeminiAdapters({transport, v32Transport = null, generationPrompt, validationPrompt, validationSchema, normalizeAndEvaluate}) {
   return {
-    model,
-    input: [{type: "text", text: prompt}, {type: "image", mime_type: source.mimeType || "image/jpeg", data: source.bytes.toString("base64")}],
-    response_format: {type: "image", mime_type: "image/jpeg", image_size: imageSize},
-    generation_config: {thinking_level: thinkingLevel},
-  };
-}
-
-function buildValidationPayload({model, prompt, schema, source, candidate}) {
-  return {model, input: [{type: "text", text: prompt}, {type: "image", mime_type: source.mimeType || "image/jpeg", data: source.bytes.toString("base64")}, {type: "image", mime_type: candidate.contentType || "image/jpeg", data: candidate.bytes.toString("base64")}], response_format: {type: "text", mime_type: "application/json", schema}};
-}
-
-function createGeminiAdapters({transport, generationPrompt, validationPrompt, validationSchema, normalizeAndEvaluate}) {
-  return {
-    generator: {async generate({job, source}) {
-      const response = await transport.post(buildGenerationPayload({model: job.generationModel, prompt: generationPrompt(job), source, imageSize: job.imageSize, thinkingLevel: job.generationThinkingLevel}), {job});
+    generator: {
+      // The caller may pre-build this value for a narrowly allowlisted audit.
+      // The exact same string is then put into the provider payload; there is
+      // no separate repair-prompt construction path.
+      preparePrompt: ({job}) => generationPrompt(job),
+      async generate({job, source, candidateReference = null, prompt = null}) {
+      const exactPrompt = prompt == null ? generationPrompt(job) : prompt;
+      if (typeof exactPrompt !== "string" || !exactPrompt.length) throw new Error("CATALOG_AI_GENERATION_PROMPT_INVALID");
+      const payload=buildGenerationPayload({model: job.generationModel, prompt: exactPrompt, source, candidateReference, imageSize: job.imageSize, thinkingLevel: job.generationThinkingLevel, maxOutputTokens: job.generationMaxOutputTokens, store: job.localOnlyStoreResponse});
+      const response = typeof transport.postGeneration === "function" ? await transport.postGeneration(payload,{job}) : await transport.post(payload,{job});
       return parseGeneratedImage(response);
     }},
     validator: {async validate({job, source, candidate}) {
-      const response = await transport.post(buildValidationPayload({model: job.validationModel, prompt: validationPrompt(job), schema: validationSchema, source, candidate}), {job});
+      // V3.2 is explicitly routed through Gemini GenerateContent.  Older
+      // immutable jobs retain the historical Interactions transport unchanged.
+      if (job?.validationPolicyVersion === "carbon-v3.2") {
+        if (!v32Transport || typeof v32Transport.validate !== "function") throw new Error("CATALOG_AI_V32_TRANSPORT_UNAVAILABLE");
+        const response = await v32Transport.validate({requestId: typeof job.validationRequestId === "string" && job.validationRequestId ? job.validationRequestId : crypto.randomUUID(), promptKind: "FIRST", modelId: job.validationModel, source: job.sourceStoragePath, candidate: candidate.storagePath || candidate.id || "candidate", sourceBytes: source.bytes, candidateBytes: candidate.bytes, sourceMimeType: source.mimeType || source.contentType, candidateMimeType: candidate.contentType, maxOutputTokens: 4096, wardrobeTypeSnapshot: job.wardrobeTypeSnapshot || null});
+        const observation = response?.observation;
+        if (!observation || typeof observation !== "object") throw new CatalogProviderResponseError("CATALOG_AI_VALIDATION_OUTPUT_MISSING", {httpStatus:null, parserReason:"V32_OUTPUT_MISSING"});
+        let evaluation;
+        try { evaluation = normalizeAndEvaluate({rawResponse: null, text: JSON.stringify(observation), job}); }
+        catch (_) { throw new CatalogProviderResponseError("CATALOG_AI_VALIDATION_CONTRACT_INVALID", {httpStatus:null, parserReason:"V32_CONTRACT_INVALID"}); }
+        const publishable = evaluation?.practicalRecognizabilityVerdict === "ACCEPT" && evaluation?.catalogQualityVerdict === "PASS" && evaluation?.overallVerdict === "PASS";
+        const practical = safeVerdict(evaluation.practicalRecognizabilityVerdict), quality = safeVerdict(evaluation.catalogQualityVerdict), overall = safeVerdict(evaluation.overallVerdict);
+        const rejectionReasonCodes = evaluation?.review?.reason ? [String(evaluation.review.reason)] : [];
+        const diagnostics = {httpStatus:200, providerInteractionIdPresent:typeof response.providerInteractionId === "string", responseStatus:"COMPLETED", responseParserBranch:"GENERATE_CONTENT_JSON", validationDisposition:publishable?"ACCEPT_PASS":practical === "REJECT"?"EXPLICIT_REJECT":"NOT_ACCEPT_PASS", normalizedVerdict:{practicalRecognizabilityVerdict:practical,catalogQualityVerdict:quality,overallVerdict:overall}, rejectionReasonCodes, qualityFlags:null, contractCode:null, usageMetadataPresent:!!response.usage};
+        return {...evaluation, usageMetadata:response.usage || null, diagnostics, validationOutcome:{practicalRecognizabilityVerdict:practical,catalogQualityVerdict:quality,overallVerdict:overall,disposition:diagnostics.validationDisposition,rejectionReasonCodes}, validationObservation:validationObservationForAudit(observation)};
+      }
+      const schema = typeof validationSchema === "function" ? validationSchema(job) : validationSchema;
+      const response = await transport.post(buildValidationPayload({model: job.validationModel, prompt: validationPrompt(job), schema, source, candidate, maxOutputTokens: job.validationMaxOutputTokens}), {job});
       const extracted = outputTextResult(response);
       if (typeof extracted.text !== "string") {
         throw new CatalogProviderResponseError("CATALOG_AI_VALIDATION_OUTPUT_MISSING", validationDiagnostics({response, parserBranch: extracted.branch, disposition: "OUTPUT_MISSING"}));

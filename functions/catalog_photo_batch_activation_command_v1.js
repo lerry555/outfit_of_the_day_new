@@ -12,7 +12,10 @@ function validateBatchActivation({projectId, rolloutId, expiresAtMs, budgetEur, 
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]{2,127}$/.test(String(rolloutId || ""))) throw new Error("BATCH_CANARY_ROLLOUT_INVALID");
   if (!Number.isFinite(expiresAtMs) || expiresAtMs <= nowMs) throw new Error("BATCH_CANARY_EXPIRY_INVALID");
   if (!Number.isFinite(budgetEur) || budgetEur <= 0 || budgetEur > MAX_CANARY_BUDGET_EUR) throw new Error("BATCH_CANARY_BUDGET_INVALID");
-  if (!pricing || pricing.status !== "VERIFIED_BLOCKING_UNTIL_EXPLICIT_LIVE_APPROVAL" || pricing.dispatchAllowed !== false || !Number.isFinite(pricing.estimate?.conservativeEur) || Date.parse(pricing.expiresAt) <= nowMs || Date.parse(pricing.exchangeRate?.expiresAt) <= nowMs) throw new Error("BATCH_CANARY_PRICING_INVALID");
+  // A future-dated verified price is not usable early. `effectiveAt` is
+  // optional only for historical manifests predating this fence.
+  const effectiveAt = pricing?.effectiveAt === undefined ? -Infinity : Date.parse(pricing.effectiveAt);
+  if (!pricing || pricing.status !== "VERIFIED_BLOCKING_UNTIL_EXPLICIT_LIVE_APPROVAL" || pricing.dispatchAllowed !== false || !Number.isFinite(pricing.estimate?.conservativeEur) || !Number.isFinite(effectiveAt) || nowMs < effectiveAt || Date.parse(pricing.expiresAt) <= nowMs || Date.parse(pricing.exchangeRate?.expiresAt) <= nowMs) throw new Error("BATCH_CANARY_PRICING_INVALID");
   const rows = selection?.selection;
   if (!Array.isArray(rows) || rows.length < 1 || rows.length > MAX_CANARY_ITEMS) throw new Error("BATCH_CANARY_SELECTION_INVALID");
   const ids = rows.map(row => row?.queueId);

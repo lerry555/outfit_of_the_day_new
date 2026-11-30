@@ -10,11 +10,10 @@ for (const [name, item] of Object.entries({
   tank: {canonicalFamily: "top", canonicalType: "tank top"},
   tshirt: {canonicalFamily: "top", canonicalType: "t-shirt"},
   sweatshirt: {canonicalFamily: "sweatshirt"},
-  trousers: {canonicalFamily: "bottom", canonicalType: "trousers"},
   jacket: {canonicalFamily: "outerwear", canonicalType: "jacket"},
 })) {
-  test(`${name} requires a ghost-mannequin garment view and forbids flat lay`, () => {
-    assert.equal(presentationProfileForItem(item), PRESENTATION_PROFILES.GHOST_MANNEQUIN_GARMENT);
+  test(`${name} requires an upper-garment ghost view and forbids flat lay`, () => {
+    assert.equal(presentationProfileForItem(item), PRESENTATION_PROFILES.UPPER_GARMENT_GHOST);
     const prompt = buildCatalogGenerationPrompt(jobFor(item));
     assert.match(prompt, /three-dimensional ghost-mannequin/i);
     assert.match(prompt, /Never create a flat lay/i);
@@ -28,6 +27,15 @@ test("footwear uses a free-standing product presentation, never a ghost torso or
   assert.match(prompt, /do not invent a matching shoe/i);
   assert.match(prompt, /Never create a flat lay/i);
   assert.doesNotMatch(prompt, /invisible torso/i);
+});
+
+test("lower and full garments use their physical ghost profiles", () => {
+  const lower = buildCatalogGenerationPrompt(jobFor({canonicalFamily:"bottom",canonicalType:"trousers"}));
+  const full = buildCatalogGenerationPrompt(jobFor({canonicalFamily:"one_piece",canonicalType:"dress"}));
+  assert.match(lower,/lower-garment ghost presentation/i);
+  assert.doesNotMatch(lower,/Give the shoulders, sleeves, torso and hems/i);
+  assert.match(full,/full-garment ghost presentation/i);
+  assert.match(full,/retain sleeves only when they exist/i);
 });
 
 test("accessories use a free-standing product presentation without a forced mannequin", () => {
@@ -54,11 +62,11 @@ test("central visual contract requires uniform framing without borrowing another
 
 test("queue issuer persists the exact presentation profile used by generation", () => {
   const garment = manifestRequirement({canonicalFamily: "top", canonicalType: "tank top"});
-  assert.deepEqual(garment, {requireGhostMannequin: true, requestedPresentationType: "GHOST_MANNEQUIN", presentationProfile: "GHOST_MANNEQUIN_GARMENT"});
+  assert.deepEqual(garment, {requireGhostMannequin: true, requestedPresentationType: "GHOST_MANNEQUIN", presentationProfile: "UPPER_GARMENT_GHOST"});
   const footwear = manifestRequirement({canonicalFamily: "footwear", canonicalType: "boot"});
-  assert.deepEqual(footwear, {requireGhostMannequin: false, requestedPresentationType: "PRODUCT_STUDIO", presentationProfile: "PRODUCT_STUDIO_FOOTWEAR"});
+  assert.deepEqual(footwear, {requireGhostMannequin: false, requestedPresentationType: "PRODUCT_STUDIO", presentationProfile: "FOOTWEAR_STUDIO"});
   const accessory = manifestRequirement({canonicalFamily: "accessories", canonicalType: "bag"});
-  assert.deepEqual(accessory, {requireGhostMannequin: false, requestedPresentationType: "PRODUCT_STUDIO", presentationProfile: "PRODUCT_STUDIO_ACCESSORY"});
+  assert.deepEqual(accessory, {requireGhostMannequin: false, requestedPresentationType: "PRODUCT_STUDIO", presentationProfile: "ACCESSORY_STUDIO"});
 });
 
 test("verified analyzer metadata constrains colour and fit without forwarding free text", () => {
@@ -103,7 +111,83 @@ test("wardrobe type is a weak, immutable prompt context and unspecified stays ne
   assert.match(male,/Do not create female anatomical bust shaping/i);
   assert.match(male,/tank_top/i);
   assert.match(male,/primary black \(#121214\)/i);
-  assert.match(female,/Female garments may be straight, relaxed or oversized/i);
+  assert.match(female,/Female garments may be straight, relaxed, fitted, or oversized/i);
   assert.doesNotMatch(female,/create female anatomical bust shaping/i);
   assert.match(unknown,/Do not make male or female wardrobe assumptions/i);
+});
+
+test("clean product presentation permits removable surface cleanup while locking product identity", () => {
+  const hoodie = buildCatalogGenerationPrompt(jobFor({canonicalFamily:"top", canonicalType:"hoodie"}));
+  const shoes = buildCatalogGenerationPrompt(jobFor({canonicalFamily:"footwear", canonicalType:"sneaker"}));
+  for (const prompt of [hoodie, shoes]) {
+    assert.match(prompt, /transient surface dust, lint, smudges and ordinary superficial dirt or stains/i);
+    assert.match(prompt, /If it is unclear whether a visible mark is dirt or an intentional pattern.*preserve it/i);
+    assert.match(prompt, /Never use cleanup to alter the true colour, logo, text, graphics, brand, material, fit, cut, proportions, silhouette/i);
+    assert.match(prompt, /Do not impose breasts, a waist, gendered anatomical contouring/i);
+  }
+  assert.match(hoodie, /clean neutral white without grey or yellow cast/i);
+  assert.match(shoes, /clean and refresh superficial dirt from the upper and sole/i);
+  assert.match(shoes, /sole, laces or other construction/i);
+});
+
+function issuedJob(item) {
+  return {...jobFor(item), analysisConstraints: catalogAnalysisConstraintsForItem(item)};
+}
+
+function hoodInstructionCount(prompt) {
+  return (prompt.match(/Hood-down presentation:/g) || []).length;
+}
+
+test("confirmed hoodie metadata persists a hood-down constraint into ordinary production generation", () => {
+  const item={canonicalFamily:"sweatshirt",canonicalType:"hoodie",fieldConfidence:{canonicalType:.95}};
+  const constraints=catalogAnalysisConstraintsForItem(item);
+  assert.equal(constraints.hoodPresent,true);
+  const prompt=buildCatalogGenerationPrompt(issuedJob(item));
+  assert.match(prompt,/Hood-down presentation: The hood must rest naturally behind the neckline/i);
+  assert.equal(hoodInstructionCount(prompt),1);
+});
+
+test("generic sweatshirt, t-shirt, and unknown metadata fail closed without a hood-down instruction", () => {
+  const nonHooded=[
+    {canonicalFamily:"sweatshirt",canonicalType:"crewneck_sweatshirt",fieldConfidence:{canonicalType:.95}},
+    {canonicalFamily:"top",canonicalType:"t_shirt",fieldConfidence:{canonicalType:.95}},
+    {canonicalFamily:"outerwear",canonicalType:"jacket",attributes:{hasHood:true},fieldConfidence:{canonicalType:.95,hasHood:.4}},
+  ];
+  for (const item of nonHooded) {
+    const constraints=catalogAnalysisConstraintsForItem(item);
+    assert.notEqual(constraints.hoodPresent,true);
+    assert.doesNotMatch(buildCatalogGenerationPrompt(issuedJob(item)),/Hood-down presentation/i);
+  }
+});
+
+test("a hooded jacket needs a high-confidence typed positive hood observation", () => {
+  const hooded={canonicalFamily:"outerwear",canonicalType:"rain_jacket",attributes:{hasHood:true},fieldConfidence:{canonicalType:.95,hasHood:.95}};
+  const plain={canonicalFamily:"outerwear",canonicalType:"rain_jacket",attributes:{hasHood:false},fieldConfidence:{canonicalType:.95,hasHood:.95}};
+  assert.equal(catalogAnalysisConstraintsForItem(hooded).hoodPresent,true);
+  assert.match(buildCatalogGenerationPrompt(issuedJob(hooded)),/Hood-down presentation/i);
+  assert.notEqual(catalogAnalysisConstraintsForItem(plain).hoodPresent,true);
+  assert.doesNotMatch(buildCatalogGenerationPrompt(issuedJob(plain)),/Hood-down presentation/i);
+});
+
+test("audited replay override stays server-only and never duplicates production hood intent", () => {
+  const hoodie={canonicalFamily:"sweatshirt",canonicalType:"hoodie",fieldConfidence:{canonicalType:.95}};
+  const ordinary=buildCatalogGenerationPrompt(issuedJob(hoodie));
+  const attemptedClientShape=buildCatalogGenerationPrompt({...issuedJob({canonicalFamily:"sweatshirt",canonicalType:"crewneck_sweatshirt",fieldConfidence:{canonicalType:.95}}),experiment:{kind:"HOOD_DOWN_PRESENTATION_V1"}});
+  const replay=buildCatalogGenerationPrompt({...issuedJob(hoodie),publishDisabled:true,lineage:{kind:"AUDITED_REPLAY"},experiment:{kind:"HOOD_DOWN_PRESENTATION_V1"}});
+  assert.equal(hoodInstructionCount(ordinary),1);
+  assert.doesNotMatch(attemptedClientShape,/Hood-down presentation/i);
+  assert.equal(hoodInstructionCount(replay),1);
+});
+
+test("repair generation retains the confirmed hood-down intent without changing a non-hooded prompt", () => {
+  const hoodie={canonicalFamily:"sweatshirt",canonicalType:"zip_hoodie",fieldConfidence:{canonicalType:.95}};
+  const repairPlan={version:"catalog-repair-v1",issues:[{featureType:"LOGO",differenceType:"ALTERED",originalAppearance:"NIKE",candidateAppearance:"MIKE"}]};
+  const initial=buildCatalogGenerationPrompt(issuedJob(hoodie));
+  const repaired=buildCatalogGenerationPrompt({...issuedJob(hoodie),repairPlan});
+  const crewneck={canonicalFamily:"sweatshirt",canonicalType:"crewneck_sweatshirt",fieldConfidence:{canonicalType:.95}};
+  assert.equal(hoodInstructionCount(initial),1);
+  assert.equal(hoodInstructionCount(repaired),1);
+  assert.match(repaired,/original: 'NIKE'; rejected candidate: 'MIKE'/i);
+  assert.equal(buildCatalogGenerationPrompt(issuedJob(crewneck)),buildCatalogGenerationPrompt(issuedJob(crewneck)));
+  assert.doesNotMatch(buildCatalogGenerationPrompt(issuedJob(crewneck)),/Hood-down presentation/i);
 });

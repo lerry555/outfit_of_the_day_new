@@ -2,6 +2,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const {normalise, evaluate} = require("./catalog_photo_policy_v2_9");
+const {GEMINI_V29_OBSERVATION_SCHEMA} = require("./catalog_photo_observation_schema_v2_9");
 
 const requirement = {requireGhostMannequin: true, requestedPresentationType: "GHOST_MANNEQUIN"};
 function detail(overrides = {}) { return {id:"d1",featureType:"LABEL",originalAppearance:"visible original detail",candidateAppearance:"visible candidate detail",differenceType:"MISSING",visibility:{original:"CLEAR",candidate:"CLEAR"},evidenceStrength:"CONFIRMED",identitySalience:"LOW",practicalImpact:"MINOR",impactReason:"non-defining visible label",uncertaintyReason:"",...overrides}; }
@@ -43,4 +44,32 @@ test("sanitized historical Carbon acceptance semantics remain a practical accept
 test("characteristic moved distressing remains a reject", () => {
   const record = observation([detail({featureType:"DISTRESSING",differenceType:"MOVED",identitySalience:"DEFINING",practicalImpact:"IDENTITY_BREAKING",impactReason:"characteristic rip moved"})]);
   assert.equal(evaluate(record, requirement).overallVerdict, "FAIL");
+});
+test("surface cleanup is allowed but a changed Nike wordmark remains identity-breaking", () => {
+  const cleaned = observation([detail({featureType:"SURFACE_CONDITION", differenceType:"ALTERED", identitySalience:"LOW", practicalImpact:"MINOR", impactReason:"ordinary surface dirt removed while construction remains visible"})]);
+  assert.equal(evaluate(cleaned, requirement).overallVerdict, "PASS");
+  const alteredWordmark = observation([detail({featureType:"TEXT", originalAppearance:"NIKE wordmark", candidateAppearance:"MIKE wordmark", differenceType:"TEXT_DISTORTION", identitySalience:"DEFINING", practicalImpact:"IDENTITY_BREAKING", impactReason:"brand wordmark changed"})]);
+  assert.equal(evaluate(alteredWordmark, requirement).overallVerdict, "FAIL");
+});
+test("mobile catalogue policy accepts tolerable construction drift but never a changed brand", () => {
+  const cleanSneakers = observation([
+    detail({featureType:"SOLE", differenceType:"ALTERED", identitySalience:"DEFINING", practicalImpact:"IDENTITY_BREAKING", impactReason:"minor toe-bumper and sole-groove geometry differs"}),
+    detail({id:"d2", featureType:"SEAM", differenceType:"ALTERED", identitySalience:"HIGH", practicalImpact:"IDENTITY_BREAKING", impactReason:"upper seam geometry differs"}),
+    detail({id:"d3", featureType:"SURFACE_CONDITION", differenceType:"ALTERED", identitySalience:"LOW", practicalImpact:"NONE", impactReason:"surface dirt removed"}),
+  ]);
+  cleanSneakers.catalog.presentationTypeObserved = "PRODUCT_STUDIO";
+  cleanSneakers.catalog.ghostMannequin = "NOT_REQUIRED";
+  const cleanHoodie = observation([detail({featureType:"PANEL", differenceType:"MISSING", identitySalience:"HIGH", practicalImpact:"MATERIAL", impactReason:"side panel seam is simplified"})]);
+  const chelsea = observation([detail({featureType:"ZIP", differenceType:"MISSING", identitySalience:"MEDIUM", practicalImpact:"MATERIAL", impactReason:"small pocket zip is less visible"})]);
+  assert.equal(evaluate(cleanSneakers, {requestedPresentationType:"PRODUCT_STUDIO"}).overallVerdict, "PASS");
+  assert.equal(evaluate(cleanHoodie, requirement).overallVerdict, "PASS");
+  assert.equal(evaluate(chelsea, requirement).overallVerdict, "PASS");
+  const mike = observation([detail({featureType:"BRAND", originalAppearance:"NIKE wordmark", candidateAppearance:"MIKE wordmark", differenceType:"TEXT_DISTORTION", identitySalience:"DEFINING", practicalImpact:"IDENTITY_BREAKING", impactReason:"visible primary brand changed"})]);
+  assert.equal(evaluate(mike, requirement).overallVerdict, "FAIL");
+});
+test("Carbon structured output can report surface condition separately from product identity", () => {
+  const types = GEMINI_V29_OBSERVATION_SCHEMA.properties.differences.items.properties.featureType.enum;
+  assert.ok(types.includes("SURFACE_CONDITION"));
+  assert.ok(types.includes("LOGO"));
+  assert.ok(types.includes("SOLE"));
 });

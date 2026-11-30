@@ -14,6 +14,14 @@ function decideDispatch({activation = {}, budget = {}, nowMs = Date.now()}) {
   if (!activation.rolloutId || !Number.isFinite(activation.expiresAtMs) || nowMs >= activation.expiresAtMs) return {ok: false, code: "LIVE_SCOPE_MISSING_OR_EXPIRED"};
   if (mode === "CANARY" && (!Number.isInteger(activation.maxApprovedItems) || activation.maxApprovedItems < 1 || activation.maxApprovedItems > 5)) return {ok: false, code: "LIVE_CANARY_SCOPE_INVALID"};
   if (mode === "CANARY" && (!Array.isArray(activation.allowedQueueIds) || activation.allowedQueueIds.length < 1 || activation.allowedQueueIds.length > activation.maxApprovedItems || activation.allowedQueueIds.some(id => typeof id !== "string" || !/^[a-f0-9]{64}$/.test(id)))) return {ok: false, code: "LIVE_CANARY_ALLOWLIST_INVALID"};
+  // This is intentionally not a general FULL_LIVE escape hatch.  It exists
+  // only for a durable, pre-committed owner load batch whose compiled
+  // scheduler adds no more than one immutable allowlisted row per minute.
+  // LIMITED_LIVE is still an explicitly bounded, owner-scoped rollout. It
+  // needs a larger cardinality than CANARY for a complete wardrobe refresh,
+  // but must remain finite and allowlisted.
+  if (mode === "LIMITED_LIVE" && (!Number.isInteger(activation.maxApprovedItems) || activation.maxApprovedItems < 1 || activation.maxApprovedItems > 100)) return {ok: false, code: "LIVE_LIMITED_SCOPE_INVALID"};
+  if (mode === "LIMITED_LIVE" && (!Array.isArray(activation.allowedQueueIds) || activation.allowedQueueIds.length < 1 || activation.allowedQueueIds.length > activation.maxApprovedItems || activation.allowedQueueIds.some(id => typeof id !== "string" || !/^[a-f0-9]{64}$/.test(id)))) return {ok: false, code: "LIVE_LIMITED_ALLOWLIST_INVALID"};
   if (budget.approved !== true || !budget.pricingVerified || !Number.isFinite(budget.expiresAtMs) || nowMs >= budget.expiresAtMs) return {ok: false, code: "LIVE_BUDGET_UNAPPROVED_OR_EXPIRED"};
   if (!Number.isFinite(budget.maxEstimatedEur) || budget.maxEstimatedEur <= 0) return {ok: false, code: "LIVE_BUDGET_INVALID"};
   return {ok: true, mode, rolloutId: activation.rolloutId, allowedQueueIds: activation.allowedQueueIds || [], notGuaranteedBillingCap: true};
@@ -21,7 +29,10 @@ function decideDispatch({activation = {}, budget = {}, nowMs = Date.now()}) {
 
 function queueAllowedByScope({readiness, queueId}) {
   if (!readiness?.ok) return false;
-  return readiness.mode !== "CANARY" || readiness.allowedQueueIds.includes(queueId);
+  // No scoped rollout may claim an arbitrary PENDING row. FULL_LIVE is not
+  // dispatchable in this contract; CANARY and LIMITED_LIVE both require an
+  // exact immutable allowlist match.
+  return readiness.allowedQueueIds.includes(queueId);
 }
 
 module.exports = {MODES, decideDispatch, queueAllowedByScope};

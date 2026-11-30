@@ -78,6 +78,13 @@ function unauthDb() {
   return testEnv.unauthenticatedContext().firestore();
 }
 
+test("server-only audited replay authorizations cannot be minted by a client", async () => {
+  await assertFails(setDoc(doc(ownerDb(), "catalogPhotoReplayAuthorizations/client-forged"), {
+    uid: OWNER, used: false,
+  }));
+  await assertFails(getDoc(doc(ownerDb(), "catalogPhotoReplayAuthorizations/client-forged")));
+});
+
 // ---------------------------------------------------------------------------
 // READ
 // ---------------------------------------------------------------------------
@@ -187,6 +194,20 @@ test("14 owner update multiple UX fields", async () => {
     colors: ["blue"],
     styles: ["casual"],
   }));
+});
+
+test("14a owner cannot replace an immutable original storagePath", async () => {
+  await seedOwnerItem("immutable-source", {name:"A", storagePath:`wardrobe/${OWNER}/original.jpg`});
+  await assertFails(updateDoc(doc(ownerDb(), wardrobePath(OWNER, "immutable-source")), {
+    storagePath:`wardrobe/${OWNER}/replacement.jpg`,
+  }));
+});
+
+test("14b owner cannot forge server catalog revision fencing", async () => {
+  await seedOwnerItem("fence", {name:"A", storagePath:`wardrobe/${OWNER}/original.jpg`, catalogPhotoRevision:4, catalogPhotoRevisionToken:"server-token-012345", publishedByQueueId:"q"});
+  await assertFails(updateDoc(doc(ownerDb(), wardrobePath(OWNER, "fence")), {catalogPhotoRevision:5}));
+  await assertFails(updateDoc(doc(ownerDb(), wardrobePath(OWNER, "fence")), {catalogPhotoRevisionToken:"client-token-012345"}));
+  await assertFails(updateDoc(doc(ownerDb(), wardrobePath(OWNER, "fence")), {publishedByQueueId:"other"}));
 });
 
 test("15 foreign update denied", async () => {

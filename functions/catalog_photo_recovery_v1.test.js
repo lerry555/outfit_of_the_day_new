@@ -1,0 +1,11 @@
+"use strict";
+const test=require("node:test"),assert=require("node:assert/strict");
+const {RECOVERY_KIND,timeoutEligible,planCandidateValidationRecovery}=require("./catalog_photo_recovery_v1");
+const original={queueId:"q",uid:"u",itemId:"i",sourceStoragePath:"wardrobe/u/i.jpg",sourceSha256:"a".repeat(64),state:"AMBIGUOUS",dispatchPhase:"VALIDATION",generationCalls:1,validationCalls:1,validationPolicyVersion:"carbon-v3.2",candidate:{storagePath:"wardrobe_ai_candidates/u/i/q/a.jpg",sha256:"b".repeat(64)}};
+const item={uid:"u",id:"i",storagePath:"wardrobe/u/i.jpg"};
+const sourceEvidence={currentSourceSha256:original.sourceSha256,currentGeneration:"1",verifiedAtMs:1};
+const candidateEvidence={storagePath:original.candidate.storagePath,sha256:original.candidate.sha256,generation:"2",verifiedAtMs:1};
+const authorization={kind:RECOVERY_KIND,recoveryAuthorizationId:"r",originalQueueId:"q",used:false};
+const config={candidateValidationRecoveryEnabled:true,validationPolicyVersion:"carbon-v3.2"};
+test("only a completed initial generation plus ambiguous Carbon validation is recoverable",()=>{assert.equal(timeoutEligible(original),true);assert.equal(timeoutEligible({...original,dispatchPhase:"GENERATION"}),false);assert.equal(timeoutEligible({...original,state:"FALLBACK"}),false)});
+test("recovery requires fresh evidence and a distinct unused authorization",()=>{assert.equal(planCandidateValidationRecovery({original,item,sourceEvidence,candidateEvidence,authorization,providerConfig:config}).ok,true);assert.equal(planCandidateValidationRecovery({original,item,sourceEvidence:{...sourceEvidence,currentGeneration:""},candidateEvidence,authorization,providerConfig:config}).code,"RECOVERY_SOURCE_EVIDENCE_INVALID");assert.equal(planCandidateValidationRecovery({original,item,sourceEvidence,candidateEvidence,authorization:{...authorization,used:true},providerConfig:config}).code,"RECOVERY_AUTHORIZATION_INVALID")});

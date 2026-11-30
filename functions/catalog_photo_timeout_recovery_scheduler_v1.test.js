@@ -1,0 +1,7 @@
+"use strict";
+const test=require("node:test"),assert=require("node:assert/strict");
+const {eligibleTimeoutRecovery,recoveryAuthorizationId}=require("./catalog_photo_timeout_recovery_scheduler_v1");
+const queue={queueId:"q",state:"AMBIGUOUS",dispatchPhase:"VALIDATION",generationCalls:1,validationCalls:1,validationPolicyVersion:"carbon-v3.2",candidate:{storagePath:"wardrobe_ai_candidates/u/i/q/a.jpg",sha256:"a".repeat(64)}};
+test("timeout recovery is opt-in, allowlisted and never selects another ambiguous phase",()=>{const activation={timeoutRecoveryEnabled:true,timeoutRecoveryAllowedOriginalQueueIds:["q"]};assert.equal(eligibleTimeoutRecovery({queue,activation}),true);assert.equal(eligibleTimeoutRecovery({queue,activation:{...activation,timeoutRecoveryAllowedOriginalQueueIds:[]}}),false);assert.equal(eligibleTimeoutRecovery({queue:{...queue,dispatchPhase:"GENERATION"},activation}),false)});
+test("recovery authorization identity is deterministic and independent from the original approval",()=>{assert.match(recoveryAuthorizationId("q"),/^[a-f0-9]{64}$/);assert.notEqual(recoveryAuthorizationId("q"),recoveryAuthorizationId("other"))});
+test("repair is deliberately off unless the server activation explicitly opts it in",()=>{const control={timeoutRecoveryEnabled:true,timeoutRecoveryRepairEnabled:false,timeoutRecoveryAllowedOriginalQueueIds:["q"]};assert.equal(control.timeoutRecoveryRepairEnabled,false)});

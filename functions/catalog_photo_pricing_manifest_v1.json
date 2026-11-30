@@ -1,11 +1,12 @@
 {
-  "version": "catalog-photo-pricing-v2",
+  "version": "catalog-photo-pricing-v5",
   "status": "VERIFIED_BLOCKING_UNTIL_EXPLICIT_LIVE_APPROVAL",
   "currency": "EUR",
   "generationModel": "gemini-nano-banana-2.1",
   "validationModel": "gemini-4-carbon",
-  "verifiedAt": "2026-11-14T18:25:00+01:00",
-  "expiresAt": "2026-11-15T18:25:00+01:00",
+  "verifiedAt": "2026-11-30T08:00:00+01:00",
+  "effectiveAt": "2026-11-30T00:00:00+01:00",
+  "expiresAt": "2026-11-30T23:59:00+01:00",
   "serviceTier": "standard",
   "sources": {
     "geminiPricing": "https://ai.google.dev/gemini-api/docs/pricing",
@@ -13,7 +14,7 @@
     "models": "https://ai.google.dev/gemini-api/docs/models",
     "usdEur": "https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html"
   },
-  "exchangeRate": {"base":"EUR","quote":"USD","eurToUsd":1.1052,"usdToEur":0.904813609,"observedDate":"2026-11-13","expiresAt":"2026-11-15T18:25:00+01:00"},
+  "exchangeRate": {"base":"EUR","quote":"USD","eurToUsd":1.0957,"usdToEur":0.912658574,"observedDate":"2026-11-27","expiresAt":"2026-11-30T23:59:00+01:00","source":"https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html"},
   "pricingUsdPerMillionTokens": {
     "generationInputTextImageVideo":1.5,
     "generationOutputTextAndThinking":7.5,
@@ -21,6 +22,7 @@
     "validationInput":2,
     "validationOutputIncludingThinking":10
   },
+  "validationPricingValidity": {"serviceTier":"standard","effectiveFrom":"2026-11-30T00:00:00+01:00","effectiveThrough":"2026-11-30T23:59:00+01:00","inputUsdPerMillionTokens":2,"outputIncludingThinkingUsdPerMillionTokens":10,"thinkingBilling":"included_in_output_price","imageInputBilling":"included_in_input_price","groundingAndTools":"not_enabled","source":"https://ai.google.dev/gemini-api/docs/pricing"},
   "historicalCanaryUsageAssumption": {
     "generationInputTokens":1240,
     "generationNonImageOutputAndThinkingTokens":1508,
@@ -28,7 +30,8 @@
     "validationInputTokens":3694,
     "validationOutputAndThinkingTokens":1000
   },
-  "estimate": {"generationUsd":0.04677,"validationUsd":0.017388,"historicalSubtotalUsd":0.064158,"historicalSubtotalEur":0.058051,"historicalReserveFraction":0.5,"historicalUsageBasedEur":0.087077,"generationInputTokens":10000,"generationOutputAndThinkingTokens":8000,"validationInputTokens":10000,"validationOutputAndThinkingTokens":8000,"worstCaseSubtotalUsd":0.2086,"worstCaseSubtotalEur":0.188745,"subtotalEur":0.188745,"reserveFraction":0.5,"conservativeEur":0.283118},
+  "estimate": {"generationUsd":0.04677,"validationUsd":0.017388,"historicalSubtotalUsd":0.064158,"historicalSubtotalEur":0.058554,"historicalReserveFraction":0.5,"historicalUsageBasedEur":0.087831,"generationInputTokens":10000,"generationOutputAndThinkingTokens":8000,"validationInputTokens":10000,"validationOutputAndThinkingTokens":8000,"worstCaseSubtotalUsd":0.2086,"worstCaseSubtotalEur":0.190381,"subtotalEur":0.190381,"reserveFraction":0.5,"conservativeEur":0.285572},
+  "candidateAuditValidationEstimate": {"scope":"one Carbon V3.2 candidate-only validation; no Gemini generation, Repair, publishing, grounding or tools","validationInputTokens":10000,"validationOutputAndThinkingTokens":8000,"subtotalUsd":0.1,"subtotalEur":0.091266,"reserveFraction":0.5,"conservativeEur":0.136899,"twoRequestConservativeEur":0.273798},
   "limitations": ["Image-output and thinking usage are billed by the provider and are not a hard client-side billing cap.","The EUR amount is an internal reservation, not a guaranteed invoice maximum.","No grounding or tool calls are included; enabling either requires a new manifest."],
   "dispatchAllowed": false,
   "note": "A pricing manifest is an internal conservative reservation, never a provider-guaranteed billing cap."

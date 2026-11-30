@@ -1,7 +1,7 @@
 "use strict";
 
 // The provider schema is helpful, but this local validator is authoritative.
-const TYPES = new Set(["BRAND", "LOGO", "TEXT", "COLOUR", "PATTERN", "POCKET", "SEAM", "ZIP", "BUTTON", "DISTRESSING", "CUT", "LABEL", "SOLE", "LACES", "PANEL", "OTHER"]);
+const TYPES = new Set(["BRAND", "LOGO", "TEXT", "COLOUR", "PATTERN", "POCKET", "SEAM", "ZIP", "BUTTON", "DISTRESSING", "CUT", "LABEL", "SOLE", "LACES", "PANEL", "SURFACE_CONDITION", "OTHER"]);
 const DIFFERENCE_TYPES = new Set(["MISSING", "ADDED", "ALTERED", "MOVED", "TEXT_DISTORTION", "COLOUR_CHANGED", "SHAPE_CHANGED", "PERSPECTIVE_ONLY", "LIGHTING_ONLY", "UNCHANGED", "OTHER"]);
 const IMPACT = new Set(["NONE", "MINOR", "MATERIAL", "IDENTITY_BREAKING", "UNKNOWN"]);
 const EVIDENCE = new Set(["CONFIRMED", "PROBABLE", "UNCERTAIN", "NOT_ASSESSABLE"]);
@@ -11,6 +11,12 @@ const PRESENTATION = new Set(["GHOST_MANNEQUIN", "PRODUCT_STUDIO", "FLAT_LAY", "
 const GHOST = new Set(["PASS", "FAIL", "NOT_REQUIRED", "REVIEW"]);
 const STATES = new Set(["PASS", "FAIL", "REVIEW"]);
 const SECONDARY = new Set(["LABEL", "TEXT", "POCKET", "SEAM", "ZIP", "BUTTON", "LACES", "OTHER"]);
+// The wardrobe is consumed primarily as a two-column mobile catalogue (256 px
+// cached previews), not as a manufacturing inspection tool. These details may
+// be cleaned or rendered slightly differently without changing what a user
+// recognizes, unless the model identifies a separately protected identity
+// change such as brand, text, colour, graphic, cut or product substitution.
+const MOBILE_TOLERANT_CONSTRUCTION = new Set(["POCKET", "SEAM", "ZIP", "BUTTON", "LABEL", "SOLE", "LACES", "PANEL"]);
 const GENERIC = new Set(["apparel", "badge", "brand", "club", "crest", "emblem", "football", "garment", "graphic", "jersey", "logo", "mark", "team", "text"]);
 const ROOT_KEYS = ["schemaVersion", "differences", "catalog", "unresolvedQuestions"];
 const DIFFERENCE_KEYS = ["id", "featureType", "originalAppearance", "candidateAppearance", "differenceType", "visibility", "evidenceStrength", "identitySalience", "practicalImpact", "impactReason", "uncertaintyReason"];
@@ -40,8 +46,11 @@ function normalise(record) {
     if ((detail.visibility.original === "NOT_ASSESSABLE" || detail.visibility.candidate === "NOT_ASSESSABLE") && detail.evidenceStrength === "CONFIRMED") fail("V29_CONFIRMED_NOT_ASSESSABLE");
     const sharedIdentityAnchors = [...anchors(detail.originalAppearance)].filter(word => anchors(detail.candidateAppearance).has(word));
     const preservedLogo = ["LOGO", "BRAND"].includes(detail.featureType) && ["ALTERED", "TEXT_DISTORTION"].includes(detail.differenceType) && detail.practicalImpact === "MATERIAL" && detail.evidenceStrength === "CONFIRMED" && sharedIdentityAnchors.length > 0;
-    const effectivePracticalImpact = detail.practicalImpact === "MATERIAL" && ((SECONDARY.has(detail.featureType) && ["LOW", "MEDIUM"].includes(detail.identitySalience)) || preservedLogo) ? "MINOR" : detail.practicalImpact;
-    return {...detail, effectivePracticalImpact, sharedIdentityAnchors};
+    const mobileTolerableConstruction = MOBILE_TOLERANT_CONSTRUCTION.has(detail.featureType) && ["MISSING", "ADDED", "ALTERED", "MOVED", "SHAPE_CHANGED", "PERSPECTIVE_ONLY", "OTHER"].includes(detail.differenceType);
+    const effectivePracticalImpact = mobileTolerableConstruction && ["MATERIAL", "IDENTITY_BREAKING"].includes(detail.practicalImpact)
+      ? "MINOR"
+      : detail.practicalImpact === "MATERIAL" && ((SECONDARY.has(detail.featureType) && ["LOW", "MEDIUM"].includes(detail.identitySalience)) || preservedLogo) ? "MINOR" : detail.practicalImpact;
+    return {...detail, effectivePracticalImpact, sharedIdentityAnchors, mobileTolerableConstruction};
   });
   exactKeys(record.catalog, CATALOG_KEYS, "V29_CATALOG_INVALID");
   const catalog = record.catalog;
@@ -61,7 +70,7 @@ function evaluate(record, requirement = {}) {
   const presentation = !expectedPresentation ? "NOT_REQUIRED" : catalog.presentationTypeObserved === expectedPresentation ? "PASS" : catalog.presentationTypeObserved === "UNCERTAIN" ? "REVIEW" : "FAIL";
   const artifactReview = catalog.artifacts === "REVIEW" && differences.some(detail => detail.featureType === "OTHER" && detail.evidenceStrength === "CONFIRMED" && ["MATERIAL", "IDENTITY_BREAKING", "UNKNOWN"].includes(detail.effectivePracticalImpact));
   const catalogQualityVerdict = [catalog.background, catalog.shapeNaturalness, catalog.garmentVisibility, catalog.composition, catalog.artifacts].includes("FAIL") || ghost === "FAIL" || presentation === "FAIL" ? "FAIL" : [catalog.background, catalog.shapeNaturalness, catalog.garmentVisibility, catalog.composition].includes("REVIEW") || artifactReview || ghost === "REVIEW" || presentation === "REVIEW" ? "REVIEW" : "PASS";
-  return {strictIdentityVerdict: differences.some(detail => detail.differenceType !== "UNCHANGED" && detail.evidenceStrength === "CONFIRMED") ? "MISMATCH" : "MATCH", practicalRecognizabilityVerdict, catalogQualityVerdict, overallVerdict: practicalRecognizabilityVerdict === "REJECT" || catalogQualityVerdict === "FAIL" ? "FAIL" : practicalRecognizabilityVerdict === "REVIEW" || catalogQualityVerdict === "REVIEW" ? "REVIEW" : "PASS", minorDifferenceCount: differences.filter(detail => detail.effectivePracticalImpact === "MINOR").length, differenceCount: differences.length, unsubstantiatedArtifactReviewIgnored: catalog.artifacts === "REVIEW" && !artifactReview, publishEligible: false};
+  return {strictIdentityVerdict: differences.some(detail => detail.differenceType !== "UNCHANGED" && detail.evidenceStrength === "CONFIRMED") ? "MISMATCH" : "MATCH", practicalRecognizabilityVerdict, catalogQualityVerdict, overallVerdict: practicalRecognizabilityVerdict === "REJECT" || catalogQualityVerdict === "FAIL" ? "FAIL" : practicalRecognizabilityVerdict === "REVIEW" || catalogQualityVerdict === "REVIEW" ? "REVIEW" : "PASS", minorDifferenceCount: differences.filter(detail => detail.effectivePracticalImpact === "MINOR").length, differenceCount: differences.length, mobileToleratedConstructionDifferenceCount: differences.filter(detail => detail.mobileTolerableConstruction).length, unsubstantiatedArtifactReviewIgnored: catalog.artifacts === "REVIEW" && !artifactReview, publishEligible: false};
 }
 
 function select(candidate) { if (!candidate?.evaluation) fail("CANDIDATE_EVALUATION_INVALID"); return {selectionState: "SELECTED_BEST_AVAILABLE", selectedCandidateId: candidate.candidateId, selectedEvaluation: candidate.evaluation, recommendedNextAction: "KEEP_BEST_AVAILABLE_LIMIT_REACHED", automaticGenerationEnabled: false}; }

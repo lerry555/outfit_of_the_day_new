@@ -14,15 +14,18 @@ const functions = require("firebase-functions");
 const logger = require("firebase-functions/logger");
 const admin = require("firebase-admin");
 const {createFirebaseStorageCatalogAdapter, createNoRetryGeminiTransport, createGeminiAdapters} = require("./catalog_photo_live_adapters_v1");
+const {createV32GeminiTransport} = require("./catalog_photo_v32_gemini_transport");
 const {createFirestoreCatalogPhotoQueueStore} = require("./catalog_photo_queue_store_v1");
 const {createCatalogPhotoQueueIssuer, createCatalogPhotoQueueWorker} = require("./catalog_photo_queue_runtime_v1");
 const {buildCatalogGenerationPrompt} = require("./catalog_photo_generation_prompt_v1");
 const {createCanaryConfigProvider} = require("./catalog_photo_canary_activation_v1");
 const catalogPricingManifest = require("./catalog_photo_pricing_manifest_v1.json");
 const {GEMINI_API_KEY_SECRET, resolveGeminiSecret} = require("./clothing_vision/gemini_secret_binding");
-const {evaluate: evaluateCatalogPhotoObservation, select: selectCatalogCandidate} = require("./catalog_photo_policy_v2_9");
-const {GEMINI_V29_OBSERVATION_SCHEMA} = require("./catalog_photo_observation_schema_v2_9");
+const {validationPromptForJob, validationSchemaForJob, normalizeAndEvaluateForJob} = require("./catalog_photo_validation_contract_v1");
 const {normaliseWardrobeType} = require("./wardrobe_type_context_v1");
+const {createValidationCanaryWorker} = require("./catalog_photo_validation_canary_v1");
+const {createCatalogPhotoLoadBatchScheduler} = require("./catalog_photo_load_batch_scheduler_v1");
+const {createCatalogPhotoTimeoutRecoveryScheduler} = require("./catalog_photo_timeout_recovery_scheduler_v1");
 const {
   OPENAI_API_KEY_SECRET,
   resolveOpenAISecret,
@@ -47,14 +50,17 @@ const db = admin.firestore();
 // test fixture may opt into a fake provider; deploy configuration cannot.
 const emulatorCatalogE2e = queueEmulatorOnly;
 const catalogQueueConfig = emulatorCatalogE2e
-  ? () => ({queueEnabled: true, providerReady: true, generationModel: "gemini-nano-banana-2.1", validationModel: "gemini-4-carbon", imageSize: "1K", generationThinkingLevel: "minimal", activation: {mode:"CANARY",queueEnabled:true,providerReady:true,dispatchPaused:false,rolloutId:"emulator-only",expiresAtMs:Date.now()+600000,maxApprovedItems:5,allowedQueueIds:["a".repeat(64),"b".repeat(64),"c".repeat(64),"d".repeat(64),"e".repeat(64)]}, budget: {approved:true,pricingVerified:true,expiresAtMs:Date.now()+600000,maxEstimatedEur:100}})
+  ? () => ({queueEnabled: true, providerReady: true, generationModel: "gemini-nano-banana-2.1", validationModel: "gemini-4-carbon", validationPolicyVersion:"carbon-v3.2", imageSize: "1K", generationThinkingLevel: "minimal", repairEnabled:true, maxRepairAttempts:3, bestEffortEnabled:true, activation: {mode:"CANARY",queueEnabled:true,providerReady:true,dispatchPaused:false,rolloutId:"emulator-only",expiresAtMs:Date.now()+600000,maxApprovedItems:5,allowedQueueIds:["a".repeat(64),"b".repeat(64),"c".repeat(64),"d".repeat(64),"e".repeat(64)]}, budget: {approved:true,pricingVerified:true,expiresAtMs:Date.now()+600000,maxEstimatedEur:100}})
   : createCanaryConfigProvider({
     db,
     // A separate future code deployment must deliberately change both values.
     // Environment variables and Firestore cannot activate provider dispatch.
     codeCanaryCapability: true,
     codeProviderBinding: true,
-    providerConfig: {generationModel: "gemini-nano-banana-2.1", validationModel: "gemini-4-carbon", imageSize: "1K", generationThinkingLevel: "minimal"},
+    // New normal-upload V3.2 jobs persist this bounded repair contract.  It
+    // cannot alter historical immutable jobs, and dispatch is still governed
+    // independently by the control-plane and budget gates.
+    providerConfig: {generationModel: "gemini-nano-banana-2.1", validationModel: "gemini-4-carbon", validationPolicyVersion:"carbon-v3.2", imageSize: "1K", generationThinkingLevel: "minimal", repairEnabled:true, maxRepairAttempts:3, bestEffortEnabled:true},
   });
 function emulatorMockTransport() {
   return {post: async (payload, {job} = {}) => {
@@ -69,12 +75,16 @@ function emulatorMockTransport() {
 function createCatalogQueueDependencies() {
   const storage = createFirebaseStorageCatalogAdapter({bucket: admin.storage().bucket()});
   const transport = emulatorCatalogE2e ? emulatorMockTransport() : createNoRetryGeminiTransport({providerReady: true, getApiKey: resolveGeminiSecret});
+  const v32Transport = emulatorCatalogE2e ? {validate: async ({promptKind}) => {
+    const observation = {schemaVersion:"catalog-identity-observation-v3.2",differences:[],catalog:{presentationTypeObserved:"GHOST_MANNEQUIN",ghostMannequin:"PASS",background:"PASS",shapeNaturalness:"PASS",garmentVisibility:"PASS",composition:"PASS",artifacts:"PASS",artifactSeverity:"NONE",artifactRationale:"none"},unresolvedQuestions:[],identityAnchors:{confidence:.95,brandPreserved:true,categoryPreserved:true,silhouettePreserved:true,dominantGraphicPreserved:true,rationale:"fixture anchors"},colourIdentityAnchor:{confidence:.95,colourFamilyPreserved:true,colourLayoutPreserved:true,materialWashPreserved:true,rationale:"fixture colour"}};
+    return {observation,usage:{total_input_tokens:10,total_output_tokens:4,thoughts_tokens:null,total_tokens:14},providerInteractionId:`emulator-v32-${promptKind}`};
+  }} : createV32GeminiTransport({enabled:true,getApiKey:resolveGeminiSecret});
   const ai = createGeminiAdapters({
-    transport,
+    transport, v32Transport,
     generationPrompt: buildCatalogGenerationPrompt,
-    validationPrompt: () => "Compare the original and candidate garment image. Report concrete visual evidence only. Separate identity preservation from catalog presentation; minor unreadable label or micro-text deviations are not automatically identity changes.",
-    validationSchema: GEMINI_V29_OBSERVATION_SCHEMA,
-    normalizeAndEvaluate: ({text, job}) => { const evaluation = evaluateCatalogPhotoObservation(JSON.parse(text), job.manifestRequirement || {}); return {...evaluation, selector: selectCatalogCandidate({candidateId: job.queueId || job.jobId, evaluation})}; },
+    validationPrompt: validationPromptForJob,
+    validationSchema: validationSchemaForJob,
+    normalizeAndEvaluate: normalizeAndEvaluateForJob,
   });
   return {...storage, ...ai, sourceReader: storage.sourceReader, candidateReader: storage.sourceReader, queueStore: createFirestoreCatalogPhotoQueueStore({db}), findWardrobeItem: async ({uid, sourceStoragePath}) => { const snapshot = await db.collection("users").doc(uid).collection("wardrobe").where("storagePath", "==", sourceStoragePath).limit(2).get(); return snapshot.size === 1 ? {id: snapshot.docs[0].id, ...snapshot.docs[0].data()} : null; }, findWardrobeType: async ({uid}) => { const snapshot = await db.collection("users").doc(uid).collection("stylePreferences").doc("main").get(); return normaliseWardrobeType(snapshot.data()?.wardrobeType); }};
 }
@@ -102,7 +112,11 @@ module.exports.stylistChatV2 = functions
   }));
 
 module.exports.catalogPhotoOnWardrobeCreate = functions.region("us-central1").storage.object()
-  .onFinalize(createCatalogPhotoQueueIssuer({...createCatalogQueueDependencies(), configProvider: catalogQueueConfig, logger}).onStorageFinalize);
+  // Dependency construction touches the Storage bucket and must happen at
+  // invocation time. Firebase CLI trigger discovery runs without a default
+  // bucket, so eager construction made the catalog exports invisible and
+  // prevented a scoped deployment.
+  .onFinalize(object => createCatalogPhotoQueueIssuer({...createCatalogQueueDependencies(), configProvider: catalogQueueConfig, logger}).onStorageFinalize(object));
 
 module.exports.catalogPhotoQueueOnWardrobeProcessingReady = functions.region("us-central1")
   .firestore.document("users/{uid}/wardrobe/{itemId}").onWrite((change, context) => {
@@ -125,5 +139,36 @@ module.exports.catalogPhotoQueueWorker = functions.region("us-central1").runWith
   secrets: [GEMINI_API_KEY_SECRET],
 }).pubsub.schedule("every 1 minutes")
   // The reservation is code-owned and comes from the audited manifest.  It
-  // must never silently fall back to a cheaper historical usage estimate.
-  .onRun(() => createCatalogPhotoQueueWorker({db, ...createCatalogQueueDependencies(), configProvider: catalogQueueConfig, estimateEur: catalogPricingManifest.estimate.conservativeEur, logger}).runOnce());
+  // must never silently fall back to a cheaper historical usage estimate. A
+  // repair-enabled V3.2 job can consume initial generation plus three repairs.
+  .onRun(() => createCatalogPhotoQueueWorker({db, ...createCatalogQueueDependencies(), configProvider: catalogQueueConfig, estimateEur: catalogPricingManifest.estimate.conservativeEur, repairEstimateEur:catalogPricingManifest.estimate.conservativeEur*4, candidateAuditEstimateEur:catalogPricingManifest.candidateAuditValidationEstimate?.conservativeEur, logger}).runOnce());
+
+// The scheduler is ingress only.  It persists one immutable load-batch state
+// in Firestore and adds at most one already-authorized item per minute; it
+// has no Gemini secret and cannot dispatch a provider request itself.
+module.exports.catalogPhotoLoadBatchScheduler = functions.region("us-central1").runWith({timeoutSeconds:120,memory:"256MB"})
+  .pubsub.schedule("every 1 minutes").onRun(() => {
+    const deps=createCatalogQueueDependencies();
+    return createCatalogPhotoLoadBatchScheduler({db,queueStore:deps.queueStore,sourceReader:deps.sourceReader,
+      findWardrobeItem:async({uid,itemId})=>{const s=await db.doc(`users/${uid}/wardrobe/${itemId}`).get();return s.exists?{id:s.id,uid,...s.data()}:null;},
+      findWardrobeType:async({uid})=>{const s=await db.doc(`users/${uid}/stylePreferences/main`).get();return normaliseWardrobeType(s.data()?.wardrobeType);},
+      configProvider:catalogQueueConfig,logger}).runOnce();
+  });
+
+// This scheduler has no provider secret and cannot dispatch by itself.  It is
+// inert unless a server-authored control plane explicitly allowlists terminal
+// validation timeouts for a separately authorised candidate-only child job.
+module.exports.catalogPhotoTimeoutRecoveryScheduler = functions.region("us-central1").runWith({timeoutSeconds:120,memory:"256MB"})
+  .pubsub.schedule("every 5 minutes").onRun(() => {
+    const deps=createCatalogQueueDependencies();
+    return createCatalogPhotoTimeoutRecoveryScheduler({db,queueStore:deps.queueStore,sourceReader:deps.sourceReader,candidateReader:deps.candidateReader,
+      findWardrobeItem:async({uid,itemId})=>{const s=await db.doc(`users/${uid}/wardrobe/${itemId}`).get();return s.exists?{id:s.id,uid,...s.data()}:null;},
+      configProvider:catalogQueueConfig,logger}).runOnce();
+  });
+
+module.exports.catalogPhotoValidationCanaryWorker = functions.region("us-central1").runWith({
+  timeoutSeconds: 540, memory: "512MB", secrets: [GEMINI_API_KEY_SECRET],
+}).pubsub.schedule("every 1 minutes").onRun(() => {
+  const deps=createCatalogQueueDependencies();
+  return createValidationCanaryWorker({db,sourceReader:deps.sourceReader,candidateReader:deps.candidateReader,validator:deps.validator,logger}).runOnce();
+});

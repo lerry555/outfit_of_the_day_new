@@ -23,3 +23,7 @@ test("only the scheduled catalog worker declares the Gemini secret binding", () 
   assert.doesNotMatch(source, /catalogPhotoOnWardrobeCreate = functions\.region\("us-central1"\)\.runWith\(\{secrets: \[GEMINI_API_KEY_SECRET\]/);
   assert.doesNotMatch(source, /catalogPhotoQueueOnWardrobeProcessingReady = functions\.region\("us-central1"\)\.runWith\(\{secrets: \[GEMINI_API_KEY_SECRET\]/);
 });
+
+test("normal upload configuration persists the bounded V3.2 repair contract", () => {
+  assert.match(source, /validationPolicyVersion:"carbon-v3\.2"[\s\S]{0,240}repairEnabled:true, maxRepairAttempts:3/);
+});

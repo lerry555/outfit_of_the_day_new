@@ -1,0 +1,21 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function signedIn() { return request.auth != null; }
+    function owns(uid) { return signedIn() && request.auth.uid == uid; }
+
+    // An original is create-once. Replacing an item requires deleting its
+    // wardrobe document/object and creating a new item, which gives fresh
+    // regeneration a stable Storage generation and identity.
+    match /wardrobe/{uid}/{path=**} {
+      allow read: if owns(uid);
+      allow create: if owns(uid) && resource == null;
+      allow update: if false;
+      allow delete: if owns(uid);
+    }
+    match /wardrobe_clean/{uid}/{path=**} { allow read: if owns(uid); allow write: if false; }
+    match /wardrobe_product/{uid}/{path=**} { allow read: if owns(uid); allow write: if false; }
+    match /wardrobe_ai_candidates/{uid}/{itemId}/{path=**} { allow read: if owns(uid); allow write: if false; }
+    match /{allPaths=**} { allow read, write: if false; }
+  }
+}

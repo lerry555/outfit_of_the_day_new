@@ -41,6 +41,11 @@ service cloud.firestore {
     match /catalogPhotoCanaryAuthorizations/{authorizationId} {
       allow read, create, update, delete: if false;
     }
+    // Single-use audited replay authorizations are issued and consumed only by
+    // trusted server code.  A client cannot mint, inspect, or reuse one.
+    match /catalogPhotoReplayAuthorizations/{authorizationId} {
+      allow read, create, update, delete: if false;
+    }
     match /catalogPhotoCanaryRequests/{requestId} {
       allow read, create, update, delete: if false;
     }
@@ -57,7 +62,8 @@ service cloud.firestore {
     }
 
     function wardrobeBackendOwnedKeys() {
-      return ['qualificationAuthority', 'wardrobeProfile', 'catalogPhoto'];
+      return ['qualificationAuthority', 'wardrobeProfile', 'catalogPhoto',
+        'catalogPhotoRevision', 'catalogPhotoRevisionToken', 'publishedByQueueId'];
     }
 
     function wardrobeBackendFieldsAbsentOnCreate() {
@@ -69,6 +75,17 @@ service cloud.firestore {
     function wardrobeBackendFieldsUnchangedOnUpdate() {
       return !request.resource.data.diff(resource.data).affectedKeys()
           .hasAny(wardrobeBackendOwnedKeys());
+    }
+
+    // The original is a create-time identity. Replacing an item requires
+    // deleting it and creating a new wardrobe document; an in-flight catalog
+    // job can therefore fence safely on this immutable path.
+    function wardrobeSourceUnchangedOnUpdate() {
+      // Product-link and legacy metadata-only wardrobe documents can exist
+      // without an uploaded original.  Preserve those legitimate updates;
+      // once a source exists it becomes immutable for the life of this ID.
+      return !resource.data.keys().hasAll(['storagePath'])
+          || request.resource.data.storagePath == resource.data.storagePath;
     }
 
     // Shopping catalog truth is written only by trusted backend services.
@@ -154,7 +171,8 @@ service cloud.firestore {
         && wardrobeBackendFieldsAbsentOnCreate();
 
       allow update: if isOwner(userId)
-        && wardrobeBackendFieldsUnchangedOnUpdate();
+        && wardrobeBackendFieldsUnchangedOnUpdate()
+        && wardrobeSourceUnchangedOnUpdate();
 
       // Whole-document delete remains owner-allowed (existing product behavior).
       allow delete: if isOwner(userId);

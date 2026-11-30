@@ -5,15 +5,18 @@
 // deployment, then a server-only control document can define the short-lived
 // rollout and allowlist.
 const ACTIVATION_PATH = "catalogPhotoCanaryControl/current";
+const SUPPORTED_VALIDATION_POLICIES = new Set(["carbon-v2.9", "carbon-v3.0", "carbon-v3.1", "carbon-v3.2"]);
 
 function offConfig() {
   return {queueEnabled: false, providerReady: false};
 }
 
 function validControl(data) {
-  if (!data || data.mode !== "CANARY") return null;
+  if (!data || !["CANARY", "LIMITED_LIVE"].includes(data.mode)) return null;
+  const validationPolicyVersion = data.validationPolicyVersion == null ? null : String(data.validationPolicyVersion);
+  if (validationPolicyVersion !== null && !SUPPORTED_VALIDATION_POLICIES.has(validationPolicyVersion)) return null;
   return {
-    mode: "CANARY",
+    mode: data.mode,
     queueEnabled: data.queueEnabled === true,
     providerReady: data.providerReady === true,
     dispatchPaused: data.dispatchPaused === true,
@@ -21,6 +24,18 @@ function validControl(data) {
     expiresAtMs: Number(data.expiresAtMs),
     maxApprovedItems: Number(data.maxApprovedItems),
     allowedQueueIds: Array.isArray(data.allowedQueueIds) ? data.allowedQueueIds : [],
+    // Prompt text is high-fidelity diagnostic evidence.  It is never enabled
+    // for ordinary traffic: both the explicit control flag and the immutable
+    // queue-id allowlist are required before an issuer can opt a job in.
+    promptAuditEnabled: data.promptAuditEnabled === true,
+    promptAuditAllowedQueueIds: Array.isArray(data.promptAuditAllowedQueueIds) ? data.promptAuditAllowedQueueIds : [],
+    // Recovery is independently opt-in and names the *terminal original*
+    // queues. The recovery scheduler derives a fresh child identity; it never
+    // treats an AMBIGUOUS request as retryable in place.
+    timeoutRecoveryEnabled: data.timeoutRecoveryEnabled === true,
+    timeoutRecoveryAllowedOriginalQueueIds: Array.isArray(data.timeoutRecoveryAllowedOriginalQueueIds) ? data.timeoutRecoveryAllowedOriginalQueueIds : [],
+    timeoutRecoveryRepairEnabled: data.timeoutRecoveryRepairEnabled === true,
+    validationPolicyVersion,
   };
 }
 
@@ -37,8 +52,11 @@ function createCanaryConfigProvider({db, codeCanaryCapability = false, codeProvi
     const activation = validControl(controlSnap.exists ? controlSnap.data() : null);
     if (!activation) return offConfig();
     const budget = budgetSnap.exists ? budgetSnap.data() : {};
-    return {...providerConfig, queueEnabled: true, providerReady: true, activation, budget};
+    // Policy selection is captured by the issuer in every new immutable job.
+    // It can only choose a version explicitly compiled into this deployment;
+    // it cannot add an arbitrary model, prompt, or policy from Firestore.
+    return {...providerConfig, ...(activation.validationPolicyVersion ? {validationPolicyVersion: activation.validationPolicyVersion} : {}), queueEnabled: true, providerReady: true, activation, budget};
   };
 }
 
-module.exports = {ACTIVATION_PATH, offConfig, validControl, createCanaryConfigProvider};
+module.exports = {ACTIVATION_PATH, SUPPORTED_VALIDATION_POLICIES, offConfig, validControl, createCanaryConfigProvider};

@@ -10252,3 +10252,10 @@ exports.processWardrobeProductLinkImage = functions
       CALLABLE_NAMES.lifecycle + "," + CALLABLE_NAMES.authority + ")",
   );
 })();
+
+// Firebase CLI trigger discovery resolves this legacy entrypoint in some
+// environments even though package.json names index_v2.js.  Re-export the
+// catalog queue functions from the same module object so both discovery paths
+// expose an identical, reviewed catalog surface.  index_v2 intentionally
+// imports this module first, so the circular require shares these exports.
+Object.assign(exports, require("./index_v2"));

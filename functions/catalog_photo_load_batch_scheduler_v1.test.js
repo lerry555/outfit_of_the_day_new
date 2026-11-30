@@ -1,0 +1,14 @@
+"use strict";
+const assert=require("assert");
+const {safeRow,expectedQueueId}=require("./catalog_photo_load_batch_scheduler_v1");
+const row={itemId:"x",sourceSha256:"a".repeat(64),sourceGeneration:"1",ingressKind:"RECOVERY",originalQueueId:"b".repeat(64),scheduledAtMs:1};
+assert.equal(safeRow(row),true);
+assert.equal(safeRow({...row,ingressKind:"NO"}),false);
+const item={id:"x",storagePath:"wardrobe/u/a.jpg"};
+assert.match(expectedQueueId({uid:"u",item,row,rolloutId:"rollout-1"}),/^[a-f0-9]{64}$/);
+assert.notEqual(expectedQueueId({uid:"u",item,row,rolloutId:"rollout-1"}),expectedQueueId({uid:"u",item,row:{...row,ingressKind:"CARBON_RETRY"},rolloutId:"rollout-1"}));
+const fresh={itemId:"x",sourceSha256:"a".repeat(64),sourceGeneration:"1",ingressKind:"FRESH_REGENERATION",scheduledAtMs:1};
+assert.equal(safeRow(fresh),true);
+assert.match(expectedQueueId({uid:"u",item,row:fresh,rolloutId:"wardrobe-refresh-1"}),/^[a-f0-9]{64}$/);
+assert.notEqual(expectedQueueId({uid:"u",item,row:fresh,rolloutId:"wardrobe-refresh-1"}),expectedQueueId({uid:"u",item,row:fresh,rolloutId:"wardrobe-refresh-2"}));
+console.log("catalog_photo_load_batch_scheduler_v1.test.js PASS");

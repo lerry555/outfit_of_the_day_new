@@ -110,7 +110,7 @@ function catalogPhotoPatch({job, candidate, validation, downloadUrl}) {
       sourceSha256: job.sourceSha256,
       generationModel: job.generationModel,
       validationModel: job.validationModel,
-      generationRequestId: job.generationRequestId,
+      ...(typeof job.generationRequestId === "string" && job.generationRequestId ? {generationRequestId: job.generationRequestId} : {}),
       candidateStoragePath: candidate.storagePath,
       candidateSha256: candidate.sha256,
       ...(Number.isInteger(candidate.candidateWidth) && Number.isInteger(candidate.candidateHeight) && candidate.candidateWidth > 0 && candidate.candidateHeight > 0
@@ -125,6 +125,27 @@ function catalogPhotoPatch({job, candidate, validation, downloadUrl}) {
       selectedCandidateId: candidate.id,
     },
     processing: {catalogAi: "approved"},
+  };
+}
+
+// A separate publication state preserves the real non-PASS Carbon outcome.
+// Callers must first prove `best` eligibility through the V3.2 selector; this
+// helper intentionally never changes a validation verdict to PASS.
+function catalogBestEffortPatch({job, candidate, validation, downloadUrl}) {
+  if (!candidate || !/^[a-f0-9]{64}$/.test(candidate.sha256 || "")) throw new Error("CATALOG_AI_CANDIDATE_HASH_INVALID");
+  if (!String(candidate.storagePath || "").startsWith(`wardrobe_ai_candidates/${job.uid}/${job.itemId}/`)) throw new Error("CATALOG_AI_CANDIDATE_PATH_INVALID");
+  return {
+    catalogPhoto: {
+      version: RUNTIME_VERSION, state:"BEST_EFFORT_APPROVED", bestEffort:true, displayEligible:true,
+      sourceOwnerId:job.uid, sourceStoragePath:job.sourceStoragePath, sourceSha256:job.sourceSha256,
+      generationModel:job.generationModel, validationModel:job.validationModel,
+      ...(typeof job.generationRequestId === "string" && job.generationRequestId ? {generationRequestId:job.generationRequestId} : {}),
+      candidateStoragePath:candidate.storagePath, candidateSha256:candidate.sha256,
+      ...(Number.isInteger(candidate.candidateWidth) && Number.isInteger(candidate.candidateHeight) && candidate.candidateWidth>0 && candidate.candidateHeight>0 ? {candidateWidth:candidate.candidateWidth,candidateHeight:candidate.candidateHeight,candidateAspectRatio:candidate.candidateWidth/candidate.candidateHeight} : {}),
+      candidateImageUrl:downloadUrl,
+      validation:{practicalRecognizabilityVerdict:validation.practicalRecognizabilityVerdict,catalogQualityVerdict:validation.catalogQualityVerdict,overallVerdict:validation.overallVerdict},
+      selectedCandidateId:candidate.id,
+    }, processing:{catalogAi:"best_effort_approved"},
   };
 }
 
@@ -190,4 +211,4 @@ function createCatalogPhotoRuntime({store, sourceReader, candidateWriter, genera
   };
 }
 
-module.exports = {RUNTIME_VERSION, TERMINAL, sha256, stableJobId, assertOwnedSource, defaultFeatureConfig, preflight, newReservation, assertSafeReplay, isPublishable, catalogPhotoPatch, createCatalogPhotoRuntime};
+module.exports = {RUNTIME_VERSION, TERMINAL, sha256, stableJobId, assertOwnedSource, defaultFeatureConfig, preflight, newReservation, assertSafeReplay, isPublishable, catalogPhotoPatch, catalogBestEffortPatch, createCatalogPhotoRuntime};
