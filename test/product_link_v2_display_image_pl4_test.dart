@@ -210,7 +210,7 @@ void main() {
     });
 
     test(
-      'Cover Flow uses a proven same-source cutout before an opaque catalog fallback',
+      'Cover Flow keeps the identity-validated catalog over an unverified cutout',
       () {
         final item = _ownedV2Item(
           cutoutImageUrl: _cleanUrl,
@@ -219,16 +219,48 @@ void main() {
         );
 
         final coverFlow = pickWardrobeCoverFlowImageUrl(item);
-        expect(coverFlow.url, _cleanUrl);
-        expect(coverFlow.reason, 'cutout_transparent_candidate');
-        expect(coverFlow.isTransparentCutout, isTrue);
+        expect(coverFlow.url, item['catalogPhoto']['candidateImageUrl']);
+        expect(coverFlow.reason, 'catalog_approved_opaque');
+        expect(coverFlow.isTransparentCutout, isFalse);
+        expect(coverFlow.needsTransparentCatalogVariant, isTrue);
 
         final onlyCatalog = _ownedV2Item(catalogPhoto: _approvedCatalogPhoto());
         final catalogFallback = pickWardrobeCoverFlowImageUrl(onlyCatalog);
-        expect(catalogFallback.reason, 'catalog_approved');
+        expect(catalogFallback.reason, 'catalog_approved_opaque');
         expect(catalogFallback.isTransparentCutout, isFalse);
       },
     );
+
+    test('Cover Flow uses only an explicitly alpha-verified cutout', () {
+      final item = _ownedV2Item(
+        cutoutImageUrl: _cleanUrl,
+        cleanStoragePath: _cleanPath,
+      )..['imageVariants'] = {
+          'cutout': {'alphaVerified': true},
+        };
+
+      final coverFlow = pickWardrobeCoverFlowImageUrl(item);
+      expect(coverFlow.url, _cleanUrl);
+      expect(coverFlow.reason, 'cutout_alpha_verified');
+      expect(coverFlow.isTransparentCutout, isTrue);
+    });
+
+    test('an explicitly alpha-verified approved catalog remains preferred', () {
+      final catalog = _approvedCatalogPhoto()..['alphaVerified'] = true;
+      final item = _ownedV2Item(
+        cutoutImageUrl: _cleanUrl,
+        cleanStoragePath: _cleanPath,
+        catalogPhoto: catalog,
+      )..['imageVariants'] = {
+          'cutout': {'alphaVerified': true},
+        };
+
+      final coverFlow = pickWardrobeCoverFlowImageUrl(item);
+      expect(coverFlow.url, catalog['candidateImageUrl']);
+      expect(coverFlow.reason, 'catalog_approved_alpha_verified');
+      expect(coverFlow.isTransparentCutout, isTrue);
+      expect(coverFlow.needsTransparentCatalogVariant, isFalse);
+    });
 
     test('same-source studio product photo may still display', () {
       final item = _ownedV2Item(

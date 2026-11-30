@@ -155,12 +155,47 @@ class WardrobeImagePick {
 /// opaque image has had its background removed in the UI.
 class WardrobeCoverFlowImagePick extends WardrobeImagePick {
   final bool isTransparentCutout;
+  /// True when an APPROVED catalog image is available, but the document does
+  /// not contain a separately alpha-verified catalog/cutout derivative. This
+  /// is diagnostic state only; Cover Flow must never invent transparency.
+  final bool needsTransparentCatalogVariant;
 
   const WardrobeCoverFlowImagePick({
     required super.url,
     required super.reason,
     required this.isTransparentCutout,
+    this.needsTransparentCatalogVariant = false,
   });
+}
+
+bool _isExplicitlyAlphaVerified(dynamic value) {
+  if (value is bool) return value;
+  if (value is! Map) return false;
+  final map = value.cast<String, dynamic>();
+  return map['alphaVerified'] == true || map['hasAlpha'] == true;
+}
+
+/// A PNG filename alone is not proof of alpha pixels. The client only enables
+/// mesh deformation after the image pipeline has persisted an explicit alpha
+/// verification marker. Older cutouts remain valid display fallbacks but are
+/// treated as opaque until that fact is known.
+bool _hasVerifiedCutoutAlpha(Map<String, dynamic> item) {
+  if (_isExplicitlyAlphaVerified(item['cutoutAlphaVerified']) ||
+      _isExplicitlyAlphaVerified(item['cutoutHasAlpha'])) {
+    return true;
+  }
+  final variants = item['imageVariants'];
+  if (variants is Map) {
+    return _isExplicitlyAlphaVerified(
+      variants.cast<String, dynamic>()['cutout'],
+    );
+  }
+  return false;
+}
+
+bool _hasVerifiedCatalogAlpha(Map<String, dynamic> item) {
+  final catalog = item['catalogPhoto'];
+  return catalog is Map && _isExplicitlyAlphaVerified(catalog['alphaVerified']);
 }
 
 /// Chooses the safest image for the spatial Cover Flow.
@@ -173,11 +208,30 @@ class WardrobeCoverFlowImagePick extends WardrobeImagePick {
 WardrobeCoverFlowImagePick pickWardrobeCoverFlowImageUrl(
   Map<String, dynamic> item,
 ) {
+  final catalog = approvedCatalogPhotoUrl(item);
   final cutout = _getStr(item, 'cutoutImageUrl');
-  if (_allowOwnedV2DisplayUrl(item, cutout)) {
+  final verifiedCutout =
+      _allowOwnedV2DisplayUrl(item, cutout) && _hasVerifiedCutoutAlpha(item);
+
+  // An APPROVED catalog candidate is the identity-validated asset. A generic
+  // rembg derivative is useful for Home composition, but cannot silently
+  // replace it in the Wardrobe just because it has an alpha channel.
+  if (catalog != null) {
+    final verifiedCatalogAlpha = _hasVerifiedCatalogAlpha(item);
+    return WardrobeCoverFlowImagePick(
+      url: catalog,
+      reason: verifiedCatalogAlpha
+          ? 'catalog_approved_alpha_verified'
+          : 'catalog_approved_opaque',
+      isTransparentCutout: verifiedCatalogAlpha,
+      needsTransparentCatalogVariant: !verifiedCatalogAlpha && !verifiedCutout,
+    );
+  }
+
+  if (verifiedCutout) {
     return WardrobeCoverFlowImagePick(
       url: cutout,
-      reason: 'cutout_transparent_candidate',
+      reason: 'cutout_alpha_verified',
       isTransparentCutout: true,
     );
   }
