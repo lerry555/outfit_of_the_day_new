@@ -2,6 +2,7 @@
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/material.dart';
 
 import 'package:outfitofTheDay/utils/wardrobe_image_url_priority.dart';
@@ -12,6 +13,18 @@ import 'add_clothing_screen.dart';
 import 'wardrobe_set_screens.dart';
 import '../domain/wardrobe_v2/wardrobe_set_v2.dart';
 import '../Services/wardrobe_set_repository.dart';
+
+/// Deliberately narrow client-side affordance; Storage Rules remain the
+/// authoritative owner check before the candidate can be read.
+const ownerOnlyRepair2PreviewOwnerUid = 'ZYag22IU3sbQOQEa9kTAbkaeSqb2';
+const ownerOnlyRepair2PreviewItemId = 'HnuW35HtioHHxnC5988y';
+
+bool shouldShowOwnerOnlyRepair2Preview({
+  required String clothingItemId,
+  required String? currentUid,
+}) =>
+    clothingItemId == ownerOnlyRepair2PreviewItemId &&
+    currentUid == ownerOnlyRepair2PreviewOwnerUid;
 
 class ClothingDetailScreen extends StatelessWidget {
   final String clothingItemId;
@@ -127,6 +140,13 @@ class ClothingDetailScreen extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _buildImage(d),
+        if (shouldShowOwnerOnlyRepair2Preview(
+          clothingItemId: clothingItemId,
+          currentUid: FirebaseAuth.instance.currentUser?.uid,
+        )) ...[
+          const SizedBox(height: 16),
+          const _OwnerOnlyRepair2Preview(),
+        ],
         if (setId.isNotEmpty) ...[
           const SizedBox(height: 16),
           ListTile(
@@ -441,7 +461,13 @@ class ClothingDetailScreen extends StatelessWidget {
                   .doc(clothingItemId)
                   .snapshots(),
               builder: (context, snapshot) {
-                final data = snapshot.data?.data() ?? clothingItemData;
+                // Firestore document data does not contain its own id.  The
+                // catalog-photo display contract binds candidates to that id,
+                // so retain it when the stream supersedes the list fallback.
+                final data = <String, dynamic>{
+                  ...(snapshot.data?.data() ?? clothingItemData),
+                  '__id': clothingItemId,
+                };
 
                 return SingleChildScrollView(
                   padding: const EdgeInsets.all(16),
@@ -449,6 +475,97 @@ class ClothingDetailScreen extends StatelessWidget {
                 );
               },
             ),
+    );
+  }
+}
+
+/// A deliberately narrow, read-only review surface for one owner-approved
+/// candidate. It never changes the published catalog contract and cannot be
+/// reached by another account: Storage Rules still enforce the owner check.
+class _OwnerOnlyRepair2Preview extends StatefulWidget {
+  static const _candidatePath =
+      'wardrobe_ai_candidates/$ownerOnlyRepair2PreviewOwnerUid/'
+      '$ownerOnlyRepair2PreviewItemId/'
+      'd494f33081a7a1c96505b3f801f5dbf7b480a639ebb64e0c0f001d23dcfa5b2a/'
+      '9f8641b0d88974476da43757.jpg';
+
+  const _OwnerOnlyRepair2Preview();
+
+  @override
+  State<_OwnerOnlyRepair2Preview> createState() =>
+      _OwnerOnlyRepair2PreviewState();
+}
+
+class _OwnerOnlyRepair2PreviewState extends State<_OwnerOnlyRepair2Preview> {
+  late final Future<String> _url = FirebaseStorage.instance
+      .ref(_OwnerOnlyRepair2Preview._candidatePath)
+      .getDownloadURL();
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: Colors.amber.shade50,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.amber.shade700),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Row(
+              children: [
+                Icon(Icons.pending_actions_outlined),
+                SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Náhľad Repair 2 — nepublikované / nevalidované',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Tento náhľad nemení aktuálnu katalógovú fotografiu ani nespúšťa AI spracovanie.',
+            ),
+            const SizedBox(height: 12),
+            FutureBuilder<String>(
+              future: _url,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState != ConnectionState.done) {
+                  return const SizedBox(
+                    height: 320,
+                    child: Center(child: CircularProgressIndicator()),
+                  );
+                }
+                if (snapshot.hasError || !snapshot.hasData) {
+                  return const SizedBox(
+                    height: 96,
+                    child: Center(child: Text('Náhľad sa nepodarilo načítať.')),
+                  );
+                }
+                return ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: Image.network(
+                    snapshot.data!,
+                    height: 420,
+                    fit: BoxFit.contain,
+                    errorBuilder: (context, error, stackTrace) =>
+                        const SizedBox(
+                          height: 96,
+                          child: Center(
+                            child: Text('Obrázok nie je dostupný.'),
+                          ),
+                        ),
+                  ),
+                );
+              },
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

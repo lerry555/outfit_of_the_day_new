@@ -57,6 +57,67 @@ bool _allowOwnedV2DisplayUrl(Map<String, dynamic> item, String? url) {
   return isOwnedV2SameSourceDisplayUrl(item: item, url: url);
 }
 
+String? _pathOwner(String? path) {
+  final parts = (path ?? '').trim().split('/');
+  return parts.length >= 3 && parts.first == 'wardrobe' && parts[1].isNotEmpty
+      ? parts[1]
+      : null;
+}
+
+String? _itemId(Map<String, dynamic> item) =>
+    _getStr(item, '__id') ?? _getStr(item, 'id') ?? _getStr(item, 'documentId');
+
+/// Accept only the exact backend-owned APPROVED contract.  Queue candidates,
+/// canaries and rejected outputs never write this document shape and therefore
+/// cannot become a display image merely by carrying a URL.
+bool canUseApprovedCatalogPhoto(Map<String, dynamic> item) {
+  final raw = item['catalogPhoto'];
+  if (raw is! Map) return false;
+  final photo = raw.cast<String, dynamic>();
+  if (photo['state'] != 'APPROVED' || photo['displayEligible'] != true) {
+    return false;
+  }
+  final validation = photo['validation'];
+  if (validation is! Map ||
+      validation['practicalRecognizabilityVerdict'] != 'ACCEPT' ||
+      validation['catalogQualityVerdict'] != 'PASS' ||
+      validation['overallVerdict'] != 'PASS') {
+    return false;
+  }
+  final sourcePath = _getStr(item, 'storagePath');
+  final sourceOwner = _pathOwner(sourcePath);
+  final itemId = _itemId(item);
+  final candidatePath = (photo['candidateStoragePath'] ?? '').toString().trim();
+  final url = (photo['candidateImageUrl'] ?? '').toString().trim();
+  if (sourcePath == null ||
+      sourceOwner == null ||
+      itemId == null ||
+      !_isHttpUrl(url)) {
+    return false;
+  }
+  if (photo['sourceOwnerId']?.toString().trim() != sourceOwner ||
+      photo['sourceStoragePath']?.toString().trim() != sourcePath ||
+      !RegExp(
+        r'^[a-f0-9]{64}$',
+      ).hasMatch((photo['sourceSha256'] ?? '').toString()) ||
+      !RegExp(
+        r'^[a-f0-9]{64}$',
+      ).hasMatch((photo['candidateSha256'] ?? '').toString())) {
+    return false;
+  }
+  return candidatePath.startsWith(
+    'wardrobe_ai_candidates/$sourceOwner/$itemId/',
+  );
+}
+
+String? approvedCatalogPhotoUrl(Map<String, dynamic> item) {
+  if (!canUseApprovedCatalogPhoto(item)) return null;
+  return _getStr(
+    (item['catalogPhoto'] as Map).cast<String, dynamic>(),
+    'candidateImageUrl',
+  );
+}
+
 bool canUseProductImageUrl(Map<String, dynamic> item) {
   final product = _getStr(item, 'productImageUrl');
   if (!_isHttpUrl(product)) return false;
@@ -86,6 +147,10 @@ class WardrobeImagePick {
 }
 
 WardrobeImagePick pickBestWardrobeImageUrl(Map<String, dynamic> item) {
+  final catalog = approvedCatalogPhotoUrl(item);
+  if (catalog != null) {
+    return WardrobeImagePick(url: catalog, reason: 'catalog_approved');
+  }
   if (canUseProductImageUrl(item)) {
     return WardrobeImagePick(
       url: _getStr(item, 'productImageUrl'),
@@ -227,6 +292,7 @@ List<String> wardrobeImageUrlCandidates(Map<String, dynamic> item) {
     out.add(u);
   }
 
+  add(approvedCatalogPhotoUrl(item));
   if (canUseProductImageUrl(item)) {
     add(_getStr(item, 'productImageUrl'));
   }
