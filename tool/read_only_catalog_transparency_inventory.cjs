@@ -64,8 +64,18 @@ function classifyItem({ownerId, id, data}) {
     hasOriginal: image,
     sourceStoragePath: typeof data.storagePath === "string" ? data.storagePath : null,
     sourceSha256: catalog?.sourceSha256 || null,
+    sourceGeneration: approvedCatalog ? catalog.sourceGeneration || null : null,
     candidateStoragePath: approvedCatalog ? catalog.candidateStoragePath : null,
     candidateSha256: approvedCatalog ? catalog.candidateSha256 : null,
+    candidateGeneration: approvedCatalog ? catalog.candidateGeneration || null : null,
+    // A publisher must compare the exact catalog baseline captured during this
+    // read-only inventory.  These are intentionally copied verbatim; no
+    // default value is safe for a compare-and-swap fence.
+    catalogSnapshot: approvedCatalog ? {
+      catalogPhotoRevision: data.catalogPhotoRevision,
+      catalogPhotoRevisionToken: data.catalogPhotoRevisionToken,
+      publishedByQueueId: data.publishedByQueueId,
+    } : null,
     catalogQueueId: approvedCatalog ? catalog.publishedByQueueId || data.publishedByQueueId || null : null,
   };
 }
@@ -104,7 +114,10 @@ function parseArgs(argv) {
     outputDir: path.resolve(String(args.get("--output-dir"))),
     projectId: String(args.get("--project") || "outfitoftheday-4d401"),
     bucketName: String(args.get("--bucket") || "outfitoftheday-4d401.firebasestorage.app"),
-    sampleCount: Math.max(0, Math.min(8, Number(args.get("--sample-count") || 0))),
+    // The first use was a visual sample (eight items), but the same strictly
+    // read-only mechanism is also used to prepare a complete owner-scoped
+    // local review.  It can never select more than the owner's wardrobe.
+    sampleCount: Math.max(0, Math.min(500, Number(args.get("--sample-count") || 0))),
   };
 }
 

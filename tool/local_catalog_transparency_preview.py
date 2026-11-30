@@ -9,10 +9,12 @@ creates transparent PNGs plus before/after review boards for a human review.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
+import numpy as np
 from rembg import new_session, remove
 
 
@@ -64,6 +66,24 @@ def alpha_metrics(image: Image.Image) -> dict[str, object]:
     }
 
 
+def file_sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def foreground_rgb_delta(original: Image.Image, result: Image.Image) -> float:
+    """Checks that the local matte did not recolour opaque garment pixels."""
+    original_rgb = np.asarray(original.convert("RGB"), dtype=np.int16)
+    result_rgba = np.asarray(result.convert("RGBA"), dtype=np.int16)
+    mask = result_rgba[:, :, 3] >= 240
+    if not np.any(mask):
+        return float("inf")
+    return round(float(np.abs(original_rgb - result_rgba[:, :, :3])[mask].mean()), 4)
+
+
 def review_board(original: Image.Image, cutout: Image.Image, caption: str) -> Image.Image:
     card_size = (600, 760)
     gap = 28
@@ -101,13 +121,26 @@ def process(source: Path, output: Path, session) -> dict[str, object]:
     preview_path.parent.mkdir(parents=True, exist_ok=True)
     result.save(transparent_path, format="PNG", optimize=True)
     review_board(original, result, source.stem).save(preview_path, format="PNG", optimize=True)
+    metrics = alpha_metrics(result)
+    rgb_delta = foreground_rgb_delta(original, result)
+    metrics["foregroundMeanRgbDelta"] = rgb_delta
+    metrics["dimensionsPreserved"] = result.size == original.size
+    metrics["approvedForPublishing"] = bool(
+        metrics["hasAlpha"]
+        and metrics["transparentPixels"] > 0
+        and metrics["dimensionsPreserved"]
+        and not metrics["requiresManualReview"]
+        and rgb_delta <= 8.0
+    )
     return {
         "sourceFile": str(source),
+        "sourceSha256": file_sha256(source),
         "transparentPreviewFile": str(transparent_path),
+        "transparentSha256": file_sha256(transparent_path),
         "comparisonFile": str(preview_path),
         "sourceSize": list(original.size),
         "resultSize": list(result.size),
-        **alpha_metrics(result),
+        **metrics,
     }
 
 
