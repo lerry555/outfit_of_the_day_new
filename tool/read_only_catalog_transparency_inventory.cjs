@@ -71,6 +71,7 @@ function classifyItem({ownerId, id, data}) {
 }
 
 function selectDiverseSample(rows, maxItems) {
+  if (maxItems <= 0) return [];
   const selected = [];
   const seen = new Set();
   for (const row of rows.filter(row => row.status === "APPROVED_OPAQUE")) {

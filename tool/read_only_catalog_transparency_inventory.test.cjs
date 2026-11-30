@@ -55,4 +55,5 @@ test("sample selection is diverse and never selects non-approved records", () =>
     {id:"c",status:"ORIGINAL_ONLY",category:"tops",canonicalType:"shirt",color:["green"]},
   ];
   assert.deepEqual(selectDiverseSample(rows, 2).map(row => row.id), ["a", "b"]);
+  assert.deepEqual(selectDiverseSample(rows, 0), []);
 });
