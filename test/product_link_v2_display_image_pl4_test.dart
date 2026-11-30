@@ -245,8 +245,34 @@ void main() {
       expect(coverFlow.isTransparentCutout, isTrue);
     });
 
-    test('an explicitly alpha-verified approved catalog remains preferred', () {
-      final catalog = _approvedCatalogPhoto()..['alphaVerified'] = true;
+    test('an exactly bound approved transparent catalog variant is preferred', () {
+      final catalog = _approvedCatalogPhoto()
+        ..['candidateGeneration'] = '2'
+        ..['sourceGeneration'] = '1'
+        ..['transparentVariant'] = {
+          'schemaVersion': 'catalog-photo-transparent-variant-v1',
+          'state': 'APPROVED',
+          'displayEligible': true,
+          'alphaVerified': true,
+          'ownerId': _uid,
+          'itemId': 'item-1',
+          'parentCandidateStoragePath':
+              'wardrobe_ai_candidates/$_uid/item-1/candidate.jpg',
+          'parentCandidateSha256': 'b' * 64,
+          'parentCandidateGeneration': '2',
+          'parentSourceStoragePath': _storagePath,
+          'parentSourceSha256': 'a' * 64,
+          'parentSourceGeneration': '1',
+          'storagePath':
+              'wardrobe_ai_catalog_variants/$_uid/item-1/alpha.png',
+          'sha256': 'c' * 64,
+          'generation': '3',
+          'imageUrl': 'https://example.test/transparent.png',
+          'alphaValidation': {
+            'alphaChannelVerdict': 'PASS',
+            'transparentPixelCount': 100,
+          },
+        };
       final item = _ownedV2Item(
         cutoutImageUrl: _cleanUrl,
         cleanStoragePath: _cleanPath,
@@ -256,10 +282,40 @@ void main() {
         };
 
       final coverFlow = pickWardrobeCoverFlowImageUrl(item);
-      expect(coverFlow.url, catalog['candidateImageUrl']);
-      expect(coverFlow.reason, 'catalog_approved_alpha_verified');
+      expect(coverFlow.url, 'https://example.test/transparent.png');
+      expect(coverFlow.reason, 'catalog_transparent_approved');
       expect(coverFlow.isTransparentCutout, isTrue);
       expect(coverFlow.needsTransparentCatalogVariant, isFalse);
+    });
+
+    test('a stale transparent catalog variant cannot replace the approved photo', () {
+      final catalog = _approvedCatalogPhoto()
+        ..['transparentVariant'] = {
+          'schemaVersion': 'catalog-photo-transparent-variant-v1',
+          'state': 'APPROVED',
+          'displayEligible': true,
+          'alphaVerified': true,
+          'ownerId': _uid,
+          'itemId': 'item-1',
+          'parentCandidateStoragePath': 'stale/candidate.jpg',
+          'parentCandidateSha256': 'b' * 64,
+          'parentSourceStoragePath': _storagePath,
+          'parentSourceSha256': 'a' * 64,
+          'storagePath':
+              'wardrobe_ai_catalog_variants/$_uid/item-1/alpha.png',
+          'sha256': 'c' * 64,
+          'generation': '3',
+          'imageUrl': 'https://example.test/transparent.png',
+          'alphaValidation': {
+            'alphaChannelVerdict': 'PASS',
+            'transparentPixelCount': 100,
+          },
+        };
+      final pick = pickWardrobeCoverFlowImageUrl(
+        _ownedV2Item(catalogPhoto: catalog),
+      );
+      expect(pick.reason, 'catalog_approved_opaque');
+      expect(pick.isTransparentCutout, isFalse);
     });
 
     test('same-source studio product photo may still display', () {

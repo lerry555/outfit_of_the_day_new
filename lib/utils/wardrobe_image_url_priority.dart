@@ -193,9 +193,62 @@ bool _hasVerifiedCutoutAlpha(Map<String, dynamic> item) {
   return false;
 }
 
-bool _hasVerifiedCatalogAlpha(Map<String, dynamic> item) {
-  final catalog = item['catalogPhoto'];
-  return catalog is Map && _isExplicitlyAlphaVerified(catalog['alphaVerified']);
+Map<String, dynamic>? _approvedTransparentCatalogVariant(
+  Map<String, dynamic> item,
+) {
+  if (!canUseApprovedCatalogPhoto(item)) return null;
+  final catalog = (item['catalogPhoto'] as Map).cast<String, dynamic>();
+  final variant = catalog['transparentVariant'];
+  if (variant is! Map) return null;
+  final value = variant.cast<String, dynamic>();
+  final owner = _pathOwner(_getStr(item, 'storagePath'));
+  final itemId = _itemId(item);
+  if (owner == null || itemId == null ||
+      value['schemaVersion'] != 'catalog-photo-transparent-variant-v1' ||
+      value['state'] != 'APPROVED' ||
+      value['displayEligible'] != true ||
+      value['alphaVerified'] != true ||
+      !_isExplicitlyAlphaVerified(value['alphaVerified']) ||
+      value['ownerId']?.toString().trim() != owner ||
+      value['itemId']?.toString().trim() != itemId ||
+      value['parentCandidateStoragePath']?.toString().trim() !=
+          catalog['candidateStoragePath']?.toString().trim() ||
+      value['parentCandidateSha256']?.toString().trim() !=
+          catalog['candidateSha256']?.toString().trim() ||
+      value['parentSourceStoragePath']?.toString().trim() !=
+          catalog['sourceStoragePath']?.toString().trim() ||
+      value['parentSourceSha256']?.toString().trim() !=
+          catalog['sourceSha256']?.toString().trim() ||
+      !RegExp(r'^[a-f0-9]{64}$')
+          .hasMatch(value['sha256']?.toString().trim() ?? '') ||
+      (value['generation']?.toString().trim() ?? '').isEmpty ||
+      !_isHttpUrl(value['imageUrl']?.toString()) ||
+      !(value['storagePath']?.toString().trim() ?? '').startsWith(
+        'wardrobe_ai_catalog_variants/$owner/$itemId/',
+      )) {
+    return null;
+  }
+  final alphaValidation = value['alphaValidation'];
+  if (alphaValidation is! Map ||
+      alphaValidation['alphaChannelVerdict'] != 'PASS' ||
+      (alphaValidation['transparentPixelCount'] as num? ?? 0) <= 0) {
+    return null;
+  }
+  final catalogCandidateGeneration =
+      catalog['candidateGeneration']?.toString().trim() ?? '';
+  if (catalogCandidateGeneration.isNotEmpty &&
+      value['parentCandidateGeneration']?.toString().trim() !=
+          catalogCandidateGeneration) {
+    return null;
+  }
+  final catalogSourceGeneration =
+      catalog['sourceGeneration']?.toString().trim() ?? '';
+  if (catalogSourceGeneration.isNotEmpty &&
+      value['parentSourceGeneration']?.toString().trim() !=
+          catalogSourceGeneration) {
+    return null;
+  }
+  return value;
 }
 
 /// Chooses the safest image for the spatial Cover Flow.
@@ -217,14 +270,19 @@ WardrobeCoverFlowImagePick pickWardrobeCoverFlowImageUrl(
   // rembg derivative is useful for Home composition, but cannot silently
   // replace it in the Wardrobe just because it has an alpha channel.
   if (catalog != null) {
-    final verifiedCatalogAlpha = _hasVerifiedCatalogAlpha(item);
+    final transparentVariant = _approvedTransparentCatalogVariant(item);
+    if (transparentVariant != null) {
+      return WardrobeCoverFlowImagePick(
+        url: transparentVariant['imageUrl']?.toString(),
+        reason: 'catalog_transparent_approved',
+        isTransparentCutout: true,
+      );
+    }
     return WardrobeCoverFlowImagePick(
       url: catalog,
-      reason: verifiedCatalogAlpha
-          ? 'catalog_approved_alpha_verified'
-          : 'catalog_approved_opaque',
-      isTransparentCutout: verifiedCatalogAlpha,
-      needsTransparentCatalogVariant: !verifiedCatalogAlpha && !verifiedCutout,
+      reason: 'catalog_approved_opaque',
+      isTransparentCutout: false,
+      needsTransparentCatalogVariant: !verifiedCutout,
     );
   }
 
