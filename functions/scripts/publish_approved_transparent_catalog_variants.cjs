@@ -24,7 +24,7 @@ function loadSegmentRows(reviewDir) {
     (fs.existsSync(completeReport) ? [completeReport] : fs.readdirSync(reviewDir, {withFileTypes: true})
     .filter(entry => entry.isDirectory() && entry.name.startsWith("local_alpha_"))
     .map(entry => path.join(reviewDir, entry.name, "segment_report.json"))
-    .filter(reportPath => fs.existsSync(reportPath));
+    .filter(reportPath => fs.existsSync(reportPath)));
   if (!reports.length) throw new Error("LOCAL_SEGMENTATION_REPORT_MISSING");
   const rows = new Map();
   for (const reportPath of reports) {
