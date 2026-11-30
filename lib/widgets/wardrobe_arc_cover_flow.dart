@@ -124,6 +124,38 @@ class WardrobeArcCoverFlowPhysics extends PageScrollPhysics {
   }
 }
 
+/// Returns the small, cyclic cache window used by Cover Flow. The initial
+/// window contains the active garment and both nearest neighbours; while the
+/// user moves we add just one look-ahead image in the current direction.
+List<int> wardrobeCoverFlowPreloadIndexes({
+  required int itemCount,
+  required int centerIndex,
+  int direction = 0,
+}) {
+  if (itemCount <= 0) return const <int>[];
+  int normalize(int value) =>
+      WardrobeArcCoverFlowPhysics.cyclicItemIndex(value, itemCount);
+  final indexes = <int>{
+    normalize(centerIndex),
+    normalize(centerIndex - 1),
+    normalize(centerIndex + 1),
+  };
+  if (direction != 0 && itemCount > 3) {
+    indexes.add(normalize(centerIndex + (direction.isNegative ? -2 : 2)));
+  }
+  return indexes.toList(growable: false);
+}
+
+ImageProvider<Object> wardrobeCoverFlowImageProvider(String url) {
+  // This exact provider is shared by Image and precacheImage. ResizeImage has
+  // stable equality, so rebuilds reuse Flutter's in-memory decoded image.
+  return ResizeImage(
+    NetworkImage(url),
+    width: 720,
+    allowUpscaling: false,
+  );
+}
+
 /// A cyclic, gesture-driven wardrobe Cover Flow.
 ///
 /// Only a narrow neighborhood of pages is built by [PageView]. The centered
@@ -160,6 +192,8 @@ class _WardrobeArcCoverFlowState extends State<WardrobeArcCoverFlow>
   _ArcDragSample? _previousDragSample;
   _ArcDragSample? _latestDragSample;
   bool _manualSettleScheduled = false;
+  int _preloadEpoch = 0;
+  int? _lastObservedPage;
 
   int get _itemCount => widget.items.length;
 
@@ -177,6 +211,7 @@ class _WardrobeArcCoverFlowState extends State<WardrobeArcCoverFlow>
       initialPage: _pageForItem(widget.initialItemIndex),
       viewportFraction: 0.58,
     );
+    _lastObservedPage = _controller.initialPage;
     _windDecay =
         AnimationController(
           vsync: this,
@@ -184,6 +219,12 @@ class _WardrobeArcCoverFlowState extends State<WardrobeArcCoverFlow>
         )..addListener(() {
           if (mounted && _windStrength > 0) setState(() {});
         });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _schedulePreload(_controller.initialPage);
   }
 
   @override
@@ -195,7 +236,10 @@ class _WardrobeArcCoverFlowState extends State<WardrobeArcCoverFlow>
       if (!mounted || !_controller.hasClients) return;
       _windDecay.stop();
       _windStrength = 0;
-      _controller.jumpToPage(_pageForItem(widget.initialItemIndex));
+      final page = _pageForItem(widget.initialItemIndex);
+      _lastObservedPage = page;
+      _controller.jumpToPage(page);
+      _schedulePreload(page);
     });
   }
 
@@ -208,6 +252,38 @@ class _WardrobeArcCoverFlowState extends State<WardrobeArcCoverFlow>
 
   int _itemIndexForPage(int page) =>
       WardrobeArcCoverFlowPhysics.cyclicItemIndex(page, _itemCount);
+
+  void _schedulePreload(int page, {int direction = 0}) {
+    if (_itemCount == 0) return;
+    final epoch = ++_preloadEpoch;
+    final indexes = wardrobeCoverFlowPreloadIndexes(
+      itemCount: _itemCount,
+      centerIndex: _itemIndexForPage(page),
+      direction: direction,
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted || epoch != _preloadEpoch) return;
+      for (final index in indexes) {
+        if (!mounted || epoch != _preloadEpoch) return;
+        final url = widget.items[index].imageUrl?.trim() ?? '';
+        if (url.isEmpty) continue;
+        await precacheImage(
+          wardrobeCoverFlowImageProvider(url),
+          context,
+          onError: (_, stackTrace) {},
+        );
+      }
+    });
+  }
+
+  void _onPageChanged(int page) {
+    final previous = _lastObservedPage;
+    _lastObservedPage = page;
+    _schedulePreload(
+      page,
+      direction: previous == null || page == previous ? 0 : page - previous,
+    );
+  }
 
   void _onPointerDown(PointerDownEvent event) {
     final sample = _ArcDragSample(event.position, event.timeStamp);
@@ -336,6 +412,7 @@ class _WardrobeArcCoverFlowState extends State<WardrobeArcCoverFlow>
                       ? const NeverScrollableScrollPhysics()
                       : const WardrobeArcCoverFlowPhysics(),
                   itemCount: _itemCount == 1 ? 1 : 20000,
+                  onPageChanged: _onPageChanged,
                   itemBuilder: (context, pageIndex) {
                   final item = widget.items[_itemIndexForPage(pageIndex)];
                   return AnimatedBuilder(
@@ -479,11 +556,7 @@ class _CoverFlowGarmentImage extends StatelessWidget {
       );
     }
 
-    final provider = ResizeImage(
-      NetworkImage(url),
-      width: 720,
-      allowUpscaling: false,
-    );
+    final provider = wardrobeCoverFlowImageProvider(url);
     if (usesTransparentCutout) {
       return _WindMeshImage(provider: provider, windStrength: windStrength);
     }

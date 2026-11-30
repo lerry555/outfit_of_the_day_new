@@ -94,6 +94,39 @@ void main() {
     expect(WardrobeArcCoverFlowPhysics.cyclicItemIndex(9999, 3), 0);
   });
 
+  test('preload keeps a small cyclic neighborhood and looks ahead by direction', () {
+    expect(
+      wardrobeCoverFlowPreloadIndexes(itemCount: 8, centerIndex: 0),
+      unorderedEquals([0, 7, 1]),
+    );
+    expect(
+      wardrobeCoverFlowPreloadIndexes(
+        itemCount: 8,
+        centerIndex: 4,
+        direction: 1,
+      ),
+      unorderedEquals([4, 3, 5, 6]),
+    );
+    expect(
+      wardrobeCoverFlowPreloadIndexes(
+        itemCount: 8,
+        centerIndex: 0,
+        direction: -1,
+      ),
+      unorderedEquals([0, 7, 1, 6]),
+    );
+  });
+
+  test('preload never expands to the entire wardrobe', () {
+    final preload = wardrobeCoverFlowPreloadIndexes(
+      itemCount: 46,
+      centerIndex: 12,
+      direction: 1,
+    );
+    expect(preload.length, 4);
+    expect(preload, containsAll([12, 11, 13, 14]));
+  });
+
   testWidgets('renders a neutral empty state', (tester) async {
     await tester.pumpWidget(_host(items: const []));
 
