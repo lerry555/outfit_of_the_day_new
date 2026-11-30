@@ -1,0 +1,544 @@
+import 'dart:math' as math;
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+
+/// One real wardrobe item rendered by [WardrobeArcCoverFlow].
+///
+/// The caller owns navigation and destructive actions. This keeps the visual
+/// component reusable for every wardrobe category without duplicating its data
+/// or permission rules.
+class WardrobeArcCoverFlowItem {
+  final String id;
+  final String title;
+  final String subtitle;
+  final String? imageUrl;
+  final bool usesTransparentCutout;
+  final VoidCallback onOpen;
+  final VoidCallback onLongPress;
+
+  const WardrobeArcCoverFlowItem({
+    required this.id,
+    required this.title,
+    required this.subtitle,
+    required this.imageUrl,
+    required this.usesTransparentCutout,
+    required this.onOpen,
+    required this.onLongPress,
+  });
+}
+
+/// Bounded, page-snapping physics for the Wardrobe arc.
+///
+/// A flick may pass up to three pieces, then settles through a gentle spring.
+/// The cap prevents an accidental high-velocity gesture from spinning through
+/// an unbounded number of wardrobe items.
+class WardrobeArcCoverFlowPhysics extends PageScrollPhysics {
+  static const double maxFlingItems = 3;
+
+  const WardrobeArcCoverFlowPhysics({super.parent});
+
+  @override
+  WardrobeArcCoverFlowPhysics applyTo(ScrollPhysics? ancestor) {
+    return WardrobeArcCoverFlowPhysics(parent: buildParent(ancestor));
+  }
+
+  @override
+  SpringDescription get spring =>
+      const SpringDescription(mass: 0.9, stiffness: 220, damping: 24);
+
+  @override
+  Simulation? createBallisticSimulation(
+    ScrollMetrics position,
+    double velocity,
+  ) {
+    if (position.viewportDimension <= 0) {
+      return super.createBallisticSimulation(position, velocity);
+    }
+
+    final viewportFraction = position is PageMetrics
+        ? position.viewportFraction
+        : 1.0;
+    final pageExtent = position.viewportDimension * viewportFraction;
+    final currentPage = position.pixels / pageExtent;
+    final impulse = (velocity / pageExtent * 0.42)
+        .clamp(-maxFlingItems, maxFlingItems)
+        .toDouble();
+    final targetPage = (currentPage + impulse).roundToDouble();
+    final targetPixels = (targetPage * pageExtent)
+        .clamp(position.minScrollExtent, position.maxScrollExtent)
+        .toDouble();
+
+    if ((targetPixels - position.pixels).abs() <
+            toleranceFor(position).distance &&
+        velocity.abs() < toleranceFor(position).velocity) {
+      return null;
+    }
+
+    return ScrollSpringSimulation(
+      spring,
+      position.pixels,
+      targetPixels,
+      velocity.clamp(-8500, 8500).toDouble(),
+      tolerance: toleranceFor(position),
+    );
+  }
+}
+
+/// A cyclic, gesture-driven wardrobe Cover Flow.
+///
+/// Only a narrow neighborhood of pages is built by [PageView]. The centered
+/// garment occupies its own visual lane, while side garments follow a shallow
+/// 3D arc without being hidden behind it. For alpha cutouts, a small GPU mesh
+/// applies fabric-only wind to the lower part of the image. Opaque images use
+/// the same geometry but deliberately skip that mesh: moving a white JPEG
+/// canvas would not constitute background removal.
+class WardrobeArcCoverFlow extends StatefulWidget {
+  final List<WardrobeArcCoverFlowItem> items;
+  final String resetKey;
+  final int initialItemIndex;
+
+  const WardrobeArcCoverFlow({
+    super.key,
+    required this.items,
+    required this.resetKey,
+    this.initialItemIndex = 0,
+  });
+
+  @override
+  State<WardrobeArcCoverFlow> createState() => _WardrobeArcCoverFlowState();
+}
+
+class _WardrobeArcCoverFlowState extends State<WardrobeArcCoverFlow>
+    with SingleTickerProviderStateMixin {
+  static const int _cycleAnchor = 10000;
+
+  late PageController _controller;
+  late AnimationController _windDecay;
+  String _lastResetKey = '';
+  double _windStrength = 0;
+
+  int get _itemCount => widget.items.length;
+
+  int _pageForItem(int itemIndex) {
+    if (_itemCount <= 1) return 0;
+    final anchor = _cycleAnchor - (_cycleAnchor % _itemCount);
+    return anchor + itemIndex.clamp(0, _itemCount - 1);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _lastResetKey = widget.resetKey;
+    _controller = PageController(
+      initialPage: _pageForItem(widget.initialItemIndex),
+      viewportFraction: 0.58,
+    );
+    _windDecay =
+        AnimationController(
+          vsync: this,
+          duration: const Duration(milliseconds: 520),
+        )..addListener(() {
+          if (mounted && _windStrength > 0) setState(() {});
+        });
+  }
+
+  @override
+  void didUpdateWidget(covariant WardrobeArcCoverFlow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_lastResetKey == widget.resetKey || _itemCount == 0) return;
+    _lastResetKey = widget.resetKey;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_controller.hasClients) return;
+      _windDecay.stop();
+      _windStrength = 0;
+      _controller.jumpToPage(_pageForItem(widget.initialItemIndex));
+    });
+  }
+
+  @override
+  void dispose() {
+    _windDecay.dispose();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  int _itemIndexForPage(int page) => page % _itemCount;
+
+  void _selectPage(int page, bool reducedMotion) {
+    if (!_controller.hasClients) return;
+    if (reducedMotion) {
+      _controller.jumpToPage(page);
+      return;
+    }
+    _controller.animateToPage(
+      page,
+      duration: const Duration(milliseconds: 360),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  bool _onScrollNotification(
+    ScrollNotification notification,
+    bool reducedMotion,
+  ) {
+    if (reducedMotion || notification is! ScrollUpdateNotification)
+      return false;
+    final delta = notification.scrollDelta?.abs() ?? 0;
+    if (delta <= 0) return false;
+    // 35% is the approved fabric-motion intensity. The value is bounded and
+    // then decays after the scroll settles, so quiet dragging stays subtle.
+    _windStrength = ((delta / 34).clamp(0.0, 1.0) * 0.35).toDouble();
+    _windDecay
+      ..stop()
+      ..value = 0
+      ..forward();
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_itemCount == 0) {
+      return const Center(
+        child: Text(
+          'V tejto kategórii zatiaľ nič nemáš.',
+          style: TextStyle(color: Colors.white70),
+        ),
+      );
+    }
+
+    final reducedMotion = MediaQuery.of(context).disableAnimations;
+    final visibleWind = reducedMotion
+        ? 0.0
+        : _windStrength * (1 - Curves.easeOut.transform(_windDecay.value));
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final sceneWidth = MediaQuery.sizeOf(context).width;
+        final sceneHeight = constraints.maxHeight;
+        return Stack(
+          alignment: Alignment.center,
+          children: [
+            NotificationListener<ScrollNotification>(
+              onNotification: (notification) =>
+                  _onScrollNotification(notification, reducedMotion),
+              child: PageView.builder(
+                controller: _controller,
+                clipBehavior: Clip.none,
+                physics: _itemCount == 1
+                    ? const NeverScrollableScrollPhysics()
+                    : const WardrobeArcCoverFlowPhysics(),
+                itemCount: _itemCount == 1 ? 1 : 20000,
+                itemBuilder: (context, pageIndex) {
+                  final item = widget.items[_itemIndexForPage(pageIndex)];
+                  return AnimatedBuilder(
+                    animation: _controller,
+                    builder: (context, _) {
+                      final currentPage = _controller.hasClients
+                          ? (_controller.page ??
+                                _controller.initialPage.toDouble())
+                          : _controller.initialPage.toDouble();
+                      final rawOffset = pageIndex - currentPage;
+                      final offset = rawOffset.clamp(-1.25, 1.25).toDouble();
+                      final distance = rawOffset.abs();
+                      if (distance > 1.25) return const SizedBox.expand();
+
+                      final scale = (1 - distance * 0.30)
+                          .clamp(0.64, 1.0)
+                          .toDouble();
+                      final opacity = (1 - distance * 0.22)
+                          .clamp(0.52, 1.0)
+                          .toDouble();
+                      // PageView's viewportFraction positions the neighboring
+                      // pages along the arc. This tiny nudge keeps their edges
+                      // separated without pushing them out of the viewport.
+                      final x = offset * sceneWidth * 0.024;
+                      final y = distance * distance * sceneHeight * 0.035;
+                      final isCentered = distance < 0.28;
+                      final matrix = Matrix4.identity()
+                        ..setEntry(3, 2, reducedMotion ? 0 : 0.00125)
+                        ..translate(x, reducedMotion ? 0.0 : y)
+                        ..rotateY(reducedMotion ? 0.0 : -offset * 0.34)
+                        ..scale(scale);
+
+                      return Center(
+                        child: Opacity(
+                          opacity: opacity,
+                          child: Transform(
+                            alignment: Alignment.center,
+                            transform: matrix,
+                            child: SizedBox(
+                              width: sceneWidth * 0.55,
+                              height: sceneHeight * 0.78,
+                              child: GestureDetector(
+                                behavior: HitTestBehavior.translucent,
+                                onTap: () => isCentered
+                                    ? item.onOpen()
+                                    : _selectPage(pageIndex, reducedMotion),
+                                onLongPress: item.onLongPress,
+                                child: RepaintBoundary(
+                                  child: _CoverFlowGarmentImage(
+                                    imageUrl: item.imageUrl,
+                                    usesTransparentCutout:
+                                        item.usesTransparentCutout,
+                                    windStrength: isCentered ? visibleWind : 0,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  );
+                },
+              ),
+            ),
+            IgnorePointer(
+              child: Align(
+                alignment: const Alignment(0, 0.89),
+                child: AnimatedBuilder(
+                  animation: _controller,
+                  builder: (context, _) {
+                    final page = _controller.hasClients
+                        ? (_controller.page ??
+                              _controller.initialPage.toDouble())
+                        : _controller.initialPage.toDouble();
+                    final item = widget.items[_itemIndexForPage(page.round())];
+                    return Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          item.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 15,
+                          ),
+                        ),
+                        if (item.subtitle.trim().isNotEmpty)
+                          Text(
+                            item.subtitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              color: Colors.white60,
+                              fontWeight: FontWeight.w600,
+                              fontSize: 12,
+                            ),
+                          ),
+                      ],
+                    );
+                  },
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _CoverFlowGarmentImage extends StatelessWidget {
+  final String? imageUrl;
+  final bool usesTransparentCutout;
+  final double windStrength;
+
+  const _CoverFlowGarmentImage({
+    required this.imageUrl,
+    required this.usesTransparentCutout,
+    required this.windStrength,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final url = imageUrl?.trim() ?? '';
+    if (url.isEmpty) {
+      return const Center(
+        child: Icon(Icons.image_not_supported_outlined, color: Colors.white38),
+      );
+    }
+
+    final provider = ResizeImage(
+      NetworkImage(url),
+      width: 720,
+      allowUpscaling: false,
+    );
+    if (usesTransparentCutout) {
+      return _WindMeshImage(provider: provider, windStrength: windStrength);
+    }
+
+    // This is a truthful fallback. If the stored asset is opaque, its canvas
+    // stays visible rather than being covered with a misleading UI mask.
+    return Image(
+      image: provider,
+      fit: BoxFit.contain,
+      filterQuality: FilterQuality.high,
+      errorBuilder: (_, __, ___) => const Center(
+        child: Icon(Icons.broken_image_outlined, color: Colors.white38),
+      ),
+    );
+  }
+}
+
+/// Local mesh fallback for a transparent garment: the upper area stays pinned;
+/// the lower rows receive a small phase-shifted displacement. This avoids a
+/// whole-image horizontal stretch and keeps logos near the chest stable.
+class _WindMeshImage extends StatefulWidget {
+  final ImageProvider provider;
+  final double windStrength;
+
+  const _WindMeshImage({required this.provider, required this.windStrength});
+
+  @override
+  State<_WindMeshImage> createState() => _WindMeshImageState();
+}
+
+class _WindMeshImageState extends State<_WindMeshImage> {
+  ImageStream? _stream;
+  ImageStreamListener? _listener;
+  ui.Image? _image;
+
+  @override
+  void initState() {
+    super.initState();
+    _resolve();
+  }
+
+  @override
+  void didUpdateWidget(covariant _WindMeshImage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.provider != widget.provider) _resolve();
+  }
+
+  void _resolve() {
+    final previousListener = _listener;
+    if (previousListener != null) _removeListener(previousListener);
+    _stream = widget.provider.resolve(createLocalImageConfiguration(context));
+    _listener = ImageStreamListener((info, _) {
+      if (mounted) setState(() => _image = info.image);
+    });
+    _stream!.addListener(_listener!);
+  }
+
+  void _removeListener(ImageStreamListener listener) {
+    _stream?.removeListener(listener);
+  }
+
+  @override
+  void dispose() {
+    final listener = _listener;
+    if (listener != null) _removeListener(listener);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final image = _image;
+    if (image == null) {
+      return Image(
+        image: widget.provider,
+        fit: BoxFit.contain,
+        filterQuality: FilterQuality.high,
+        errorBuilder: (_, __, ___) => const Center(
+          child: Icon(Icons.broken_image_outlined, color: Colors.white38),
+        ),
+      );
+    }
+    return CustomPaint(
+      painter: _WindMeshPainter(image, widget.windStrength),
+      child: const SizedBox.expand(),
+    );
+  }
+}
+
+class _WindMeshPainter extends CustomPainter {
+  final ui.Image image;
+  final double strength;
+
+  const _WindMeshPainter(this.image, this.strength);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    final source = Size(image.width.toDouble(), image.height.toDouble());
+    final scale = math
+        .min(size.width / source.width, size.height / source.height)
+        .toDouble();
+    final destination = Rect.fromCenter(
+      center: size.center(Offset.zero),
+      width: source.width * scale,
+      height: source.height * scale,
+    );
+
+    const columns = 5;
+    const rows = 6;
+    final positions = <Offset>[];
+    final textureCoordinates = <Offset>[];
+    final indices = <int>[];
+    final maxOffset =
+        (math.min(destination.width * 0.032, 10.0) * strength / 0.35)
+            .toDouble();
+
+    for (var y = 0; y <= rows; y++) {
+      final v = y / rows;
+      final fabricWeight = math.pow(v, 2.3).toDouble();
+      for (var x = 0; x <= columns; x++) {
+        final u = x / columns;
+        final wave = math.sin((u * math.pi * 2.3) + (v * math.pi * 0.8));
+        final xOffset = (wave * maxOffset * fabricWeight).toDouble();
+        final yOffset =
+            (math.cos(u * math.pi * 2) * maxOffset * 0.14 * fabricWeight)
+                .toDouble();
+        positions.add(
+          Offset(
+            destination.left + destination.width * u + xOffset,
+            destination.top + destination.height * v + yOffset,
+          ),
+        );
+        textureCoordinates.add(Offset(source.width * u, source.height * v));
+      }
+    }
+
+    for (var y = 0; y < rows; y++) {
+      for (var x = 0; x < columns; x++) {
+        final topLeft = y * (columns + 1) + x;
+        final topRight = topLeft + 1;
+        final bottomLeft = topLeft + columns + 1;
+        final bottomRight = bottomLeft + 1;
+        indices.addAll([
+          topLeft,
+          bottomLeft,
+          topRight,
+          topRight,
+          bottomLeft,
+          bottomRight,
+        ]);
+      }
+    }
+
+    final vertices = ui.Vertices(
+      ui.VertexMode.triangles,
+      positions,
+      textureCoordinates: textureCoordinates,
+      indices: indices,
+    );
+    final shader = ui.ImageShader(
+      image,
+      TileMode.clamp,
+      TileMode.clamp,
+      Matrix4.identity().storage,
+    );
+    canvas.drawVertices(vertices, BlendMode.srcOver, Paint()..shader = shader);
+  }
+
+  @override
+  bool shouldRepaint(covariant _WindMeshPainter oldDelegate) {
+    return oldDelegate.image != image || oldDelegate.strength != strength;
+  }
+}

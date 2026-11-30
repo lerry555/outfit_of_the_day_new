@@ -146,6 +146,50 @@ class WardrobeImagePick {
   const WardrobeImagePick({required this.url, required this.reason});
 }
 
+/// A display choice for the spatial Wardrobe Cover Flow.
+///
+/// Cover Flow is intentionally different from the ordinary catalog card: when
+/// a trusted, same-source cutout exists it is the only asset that can actually
+/// float over the dark scene.  A catalog JPEG is still a valid fallback, but
+/// this class makes that distinction explicit instead of pretending that an
+/// opaque image has had its background removed in the UI.
+class WardrobeCoverFlowImagePick extends WardrobeImagePick {
+  final bool isTransparentCutout;
+
+  const WardrobeCoverFlowImagePick({
+    required super.url,
+    required super.reason,
+    required this.isTransparentCutout,
+  });
+}
+
+/// Chooses the safest image for the spatial Cover Flow.
+///
+/// A `cutoutImageUrl` is accepted only through the same source lineage checks
+/// used elsewhere in the app. Cleaned images are deliberately *not* marked as
+/// transparent here: a clean image may still be an opaque catalog canvas.
+/// The cutout asset remains authoritative about alpha; callers must not draw a
+/// fake background-removal effect for an opaque fallback.
+WardrobeCoverFlowImagePick pickWardrobeCoverFlowImageUrl(
+  Map<String, dynamic> item,
+) {
+  final cutout = _getStr(item, 'cutoutImageUrl');
+  if (_allowOwnedV2DisplayUrl(item, cutout)) {
+    return WardrobeCoverFlowImagePick(
+      url: cutout,
+      reason: 'cutout_transparent_candidate',
+      isTransparentCutout: true,
+    );
+  }
+
+  final fallback = pickBestWardrobeImageUrl(item);
+  return WardrobeCoverFlowImagePick(
+    url: fallback.url,
+    reason: fallback.reason,
+    isTransparentCutout: false,
+  );
+}
+
 WardrobeImagePick pickBestWardrobeImageUrl(Map<String, dynamic> item) {
   final catalog = approvedCatalogPhotoUrl(item);
   if (catalog != null) {

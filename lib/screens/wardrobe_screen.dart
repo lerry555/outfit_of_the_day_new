@@ -15,6 +15,7 @@ import 'package:outfitofTheDay/utils/wardrobe_image_url_priority.dart';
 import 'package:outfitofTheDay/utils/wardrobe_list_utils.dart';
 import 'package:outfitofTheDay/widgets/wardrobe_processing_banner.dart';
 import 'package:outfitofTheDay/widgets/wardrobe_processing_spinner.dart';
+import 'package:outfitofTheDay/widgets/wardrobe_arc_cover_flow.dart';
 
 bool _wardrobeV2MatchesSearch(
   Map<String, dynamic> data,
@@ -1401,11 +1402,15 @@ class _WardrobeTileGlass extends StatelessWidget {
 class WardrobeCategoryScreen extends StatefulWidget {
   final String mainGroupKey;
   final String categoryKey;
+  /// Kept as an explicit screen option for safe UI rollback; normal navigation
+  /// always uses the spatial Cover Flow default.
+  final bool useArcCoverFlow;
 
   const WardrobeCategoryScreen({
     Key? key,
     required this.mainGroupKey,
     required this.categoryKey,
+    this.useArcCoverFlow = true,
   }) : super(key: key);
 
   @override
@@ -1546,6 +1551,102 @@ class _WardrobeCategoryScreenState extends State<WardrobeCategoryScreen> {
   }
 
   bool _isUrlFilled(String? s) => s != null && s.trim().isNotEmpty;
+
+  void _openDetail(Map<String, dynamic> data) {
+    final id = data['__id'] as String?;
+    if (id == null || id.isEmpty) return;
+
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) =>
+            ClothingDetailScreen(clothingItemId: id, clothingItemData: data),
+      ),
+    );
+  }
+
+  Future<void> _showCoverFlowActions(Map<String, dynamic> data) async {
+    final name = (data['name'] as String?)?.trim().isNotEmpty == true
+        ? (data['name'] as String)
+        : (data['subCategoryLabel'] as String?) ?? 'Tento kúsok';
+
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: _WardrobeLuxuryPalette.bgMid,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 18, 24, 8),
+                child: Text(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              ListTile(
+                leading: const Icon(Icons.open_in_new, color: Colors.white),
+                title: const Text(
+                  'Otvoriť detail',
+                  style: TextStyle(color: Colors.white),
+                ),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  _openDetail(data);
+                },
+              ),
+              ListTile(
+                leading: const Icon(
+                  Icons.delete_outline,
+                  color: Colors.redAccent,
+                ),
+                title: const Text(
+                  'Vymazať oblečenie',
+                  style: TextStyle(color: Colors.redAccent),
+                ),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  _confirmAndDelete(context, data);
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  List<Map<String, dynamic>> _itemsForCoverFlow(
+    List<Map<String, dynamic>> sortedItems,
+  ) {
+    // The requested default for Tops is T-shirts first. Filtering always wins,
+    // and every other category retains the user's selected sort order.
+    if (widget.categoryKey != 'topy' || _selectedSubKey != null) {
+      return sortedItems;
+    }
+    final tShirts = <Map<String, dynamic>>[];
+    final rest = <Map<String, dynamic>>[];
+    for (final item in sortedItems) {
+      if (ClothingKnowledgeBase.wardrobeDisplaySubCategoryKey(item) ==
+          'tricko') {
+        tShirts.add(item);
+      } else {
+        rest.add(item);
+      }
+    }
+    return [...tShirts, ...rest];
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1758,6 +1859,12 @@ class _WardrobeCategoryScreenState extends State<WardrobeCategoryScreen> {
                         );
                       }
 
+                      // The same spatial component is the default in every
+                      // category; filters, search and sorting remain owned by
+                      // this screen. The optional flag is a UI-only rollback.
+                      final useCoverFlow = widget.useArcCoverFlow;
+                      final coverFlowItems = _itemsForCoverFlow(items);
+
                       return Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
@@ -1768,101 +1875,150 @@ class _WardrobeCategoryScreenState extends State<WardrobeCategoryScreen> {
                             ),
                           ],
                           Expanded(
-                            child: GridView.builder(
-                              padding: const EdgeInsets.fromLTRB(12, 0, 12, 18),
-                              gridDelegate:
-                                  const SliverGridDelegateWithFixedCrossAxisCount(
-                                    crossAxisCount: 2,
-                                    crossAxisSpacing: 12,
-                                    mainAxisSpacing: 12,
-                                    childAspectRatio: 0.78,
-                                  ),
-                              itemCount: items.length,
-                              itemBuilder: (context, index) {
-                                final data = items[index];
-
-                                final cutoutStatus = _statusFromProcessing(
-                                  data,
-                                  'cutout',
-                                );
-                                final productStatus = _statusFromProcessing(
-                                  data,
-                                  'product',
-                                );
-
-                                final String? cleanImage =
-                                    data['cleanImageUrl'] as String?;
-                                final String? cutoutImage =
-                                    data['cutoutImageUrl'] as String?;
-                                final String? productImage =
-                                    data['productImageUrl'] as String?;
-
-                                final bool hasCutoutOrClean =
-                                    _isUrlFilled(cleanImage) ||
-                                    _isUrlFilled(cutoutImage);
-                                final bool hasProduct = _isUrlFilled(
-                                  productImage,
-                                );
-
-                                final bool cutoutInProgress =
-                                    !hasCutoutOrClean &&
-                                    (cutoutStatus == 'queued' ||
-                                        cutoutStatus == 'running');
-
-                                final bool productInProgress =
-                                    hasCutoutOrClean &&
-                                    !hasProduct &&
-                                    (productStatus == 'queued' ||
-                                        productStatus == 'running');
-
-                                final bool showSpinner =
-                                    cutoutInProgress ||
-                                    productInProgress ||
-                                    wardrobeItemShowsImageProcessingBadge(data);
-                                final bool showError =
-                                    (!showSpinner) &&
-                                    (cutoutStatus == 'error' ||
-                                        productStatus == 'error');
-
-                                final name =
-                                    (data['name'] as String?)
-                                            ?.trim()
-                                            .isNotEmpty ==
-                                        true
-                                    ? data['name'] as String
-                                    : (data['subCategoryLabel'] as String?) ??
-                                          'Neznámy kúsok';
-
-                                final subline =
-                                    ClothingKnowledgeBase.wardrobeDisplayCategoryLabel(
-                                      data,
-                                    );
-
-                                return _WardrobeTileGlass(
-                                  data: data,
-                                  title: name,
-                                  subtitle: subline,
-                                  showSpinner: showSpinner,
-                                  showError: showError,
-                                  onDelete: () =>
-                                      _confirmAndDelete(context, data),
-                                  onOpenDetail: () {
-                                    final id = data['__id'] as String?;
-                                    if (id == null) return;
-
-                                    Navigator.push(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (_) => ClothingDetailScreen(
-                                          clothingItemId: id,
-                                          clothingItemData: data,
+                            child: useCoverFlow
+                                ? WardrobeArcCoverFlow(
+                                    key: ValueKey(
+                                      'wardrobe-cover-flow-${widget.categoryKey}',
+                                    ),
+                                    resetKey:
+                                        '${widget.categoryKey}|${_selectedSubKey ?? 'all'}|$_searchQuery|$_sortOption',
+                                    items: coverFlowItems
+                                        .map((data) {
+                                          final image =
+                                              pickWardrobeCoverFlowImageUrl(
+                                                data,
+                                              );
+                                          final name =
+                                              (data['name'] as String?)
+                                                      ?.trim()
+                                                      .isNotEmpty ==
+                                                  true
+                                              ? data['name'] as String
+                                              : (data['subCategoryLabel']
+                                                        as String?) ??
+                                                    'Neznámy kúsok';
+                                          return WardrobeArcCoverFlowItem(
+                                            id:
+                                                (data['__id'] as String?) ??
+                                                name,
+                                            title: name,
+                                            subtitle:
+                                                ClothingKnowledgeBase.wardrobeDisplayCategoryLabel(
+                                                  data,
+                                                ),
+                                            imageUrl: image.url,
+                                            usesTransparentCutout:
+                                                image.isTransparentCutout,
+                                            onOpen: () => _openDetail(data),
+                                            onLongPress: () =>
+                                                _showCoverFlowActions(data),
+                                          );
+                                        })
+                                        .toList(growable: false),
+                                  )
+                                : GridView.builder(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      12,
+                                      0,
+                                      12,
+                                      18,
+                                    ),
+                                    gridDelegate:
+                                        const SliverGridDelegateWithFixedCrossAxisCount(
+                                          crossAxisCount: 2,
+                                          crossAxisSpacing: 12,
+                                          mainAxisSpacing: 12,
+                                          childAspectRatio: 0.78,
                                         ),
-                                      ),
-                                    );
-                                  },
-                                );
-                              },
-                            ),
+                                    itemCount: items.length,
+                                    itemBuilder: (context, index) {
+                                      final data = items[index];
+
+                                      final cutoutStatus =
+                                          _statusFromProcessing(data, 'cutout');
+                                      final productStatus =
+                                          _statusFromProcessing(
+                                            data,
+                                            'product',
+                                          );
+
+                                      final String? cleanImage =
+                                          data['cleanImageUrl'] as String?;
+                                      final String? cutoutImage =
+                                          data['cutoutImageUrl'] as String?;
+                                      final String? productImage =
+                                          data['productImageUrl'] as String?;
+
+                                      final bool hasCutoutOrClean =
+                                          _isUrlFilled(cleanImage) ||
+                                          _isUrlFilled(cutoutImage);
+                                      final bool hasProduct = _isUrlFilled(
+                                        productImage,
+                                      );
+
+                                      final bool cutoutInProgress =
+                                          !hasCutoutOrClean &&
+                                          (cutoutStatus == 'queued' ||
+                                              cutoutStatus == 'running');
+
+                                      final bool productInProgress =
+                                          hasCutoutOrClean &&
+                                          !hasProduct &&
+                                          (productStatus == 'queued' ||
+                                              productStatus == 'running');
+
+                                      final bool showSpinner =
+                                          cutoutInProgress ||
+                                          productInProgress ||
+                                          wardrobeItemShowsImageProcessingBadge(
+                                            data,
+                                          );
+                                      final bool showError =
+                                          (!showSpinner) &&
+                                          (cutoutStatus == 'error' ||
+                                              productStatus == 'error');
+
+                                      final name =
+                                          (data['name'] as String?)
+                                                  ?.trim()
+                                                  .isNotEmpty ==
+                                              true
+                                          ? data['name'] as String
+                                          : (data['subCategoryLabel']
+                                                    as String?) ??
+                                                'Neznámy kúsok';
+
+                                      final subline =
+                                          ClothingKnowledgeBase.wardrobeDisplayCategoryLabel(
+                                            data,
+                                          );
+
+                                      return _WardrobeTileGlass(
+                                        data: data,
+                                        title: name,
+                                        subtitle: subline,
+                                        showSpinner: showSpinner,
+                                        showError: showError,
+                                        onDelete: () =>
+                                            _confirmAndDelete(context, data),
+                                        onOpenDetail: () {
+                                          final id = data['__id'] as String?;
+                                          if (id == null) return;
+
+                                          Navigator.push(
+                                            context,
+                                            MaterialPageRoute(
+                                              builder: (_) =>
+                                                  ClothingDetailScreen(
+                                                    clothingItemId: id,
+                                                    clothingItemData: data,
+                                                  ),
+                                            ),
+                                          );
+                                        },
+                                      );
+                                    },
+                                  ),
                           ),
                         ],
                       );

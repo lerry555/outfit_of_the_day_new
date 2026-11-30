@@ -209,6 +209,27 @@ void main() {
       expect(pickHomeOutfitImageUrl(item).url, _cleanUrl);
     });
 
+    test(
+      'Cover Flow uses a proven same-source cutout before an opaque catalog fallback',
+      () {
+        final item = _ownedV2Item(
+          cutoutImageUrl: _cleanUrl,
+          cleanStoragePath: _cleanPath,
+          catalogPhoto: _approvedCatalogPhoto(),
+        );
+
+        final coverFlow = pickWardrobeCoverFlowImageUrl(item);
+        expect(coverFlow.url, _cleanUrl);
+        expect(coverFlow.reason, 'cutout_transparent_candidate');
+        expect(coverFlow.isTransparentCutout, isTrue);
+
+        final onlyCatalog = _ownedV2Item(catalogPhoto: _approvedCatalogPhoto());
+        final catalogFallback = pickWardrobeCoverFlowImageUrl(onlyCatalog);
+        expect(catalogFallback.reason, 'catalog_approved');
+        expect(catalogFallback.isTransparentCutout, isFalse);
+      },
+    );
+
     test('same-source studio product photo may still display', () {
       final item = _ownedV2Item(
         cleanImageUrl: _cleanUrl,
