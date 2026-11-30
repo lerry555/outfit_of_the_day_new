@@ -15,7 +15,13 @@ function arg(name) {
 }
 
 function loadSegmentRows(reviewDir) {
-  const reports = fs.readdirSync(reviewDir, {withFileTypes: true})
+  const validationReport = path.join(reviewDir, "local_alpha_validation_complete", "segment_report.json");
+  const completeReport = path.join(reviewDir, "local_alpha_preview_complete", "segment_report.json");
+  // A complete run is a single immutable review set.  Prefer it over any
+  // earlier interrupted batch evidence so a safe retry never combines two
+  // competing local derivatives for one catalog candidate.
+  const reports = fs.existsSync(validationReport) ? [validationReport] :
+    (fs.existsSync(completeReport) ? [completeReport] : fs.readdirSync(reviewDir, {withFileTypes: true})
     .filter(entry => entry.isDirectory() && entry.name.startsWith("local_alpha_"))
     .map(entry => path.join(reviewDir, entry.name, "segment_report.json"))
     .filter(reportPath => fs.existsSync(reportPath));
