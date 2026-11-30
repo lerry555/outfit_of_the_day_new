@@ -540,27 +540,58 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
                   ),
 
                   Expanded(
-                    child: TabBarView(
-                      children: mainGroupKeys.map((mainGroupKey) {
-                        return _WardrobeTabBody(
-                          firestore: _firestore,
-                          authUid: _authUser.uid,
-                          mainGroupKey: mainGroupKey,
-                          sortOption: _sortOption,
-                          sortOptions: _sortOptions,
-                          searchController: _searchController,
-                          searchQuery: _searchQuery,
-                          onSearchChanged: (v) =>
-                              setState(() => _searchQuery = v),
-                          onSortChanged: (v) => setState(() => _sortOption = v),
-                          normalizeKeysForDisplay: normalizeKeysForDisplay,
-                          matchesSearch: _matchesSearch,
-                          compareDocs: _compareDocs,
-                          hasActiveProcessing: wardrobeItemHasActiveProcessing,
-                          onDeleteItem: (item) =>
-                              _confirmAndDelete(context, item),
+                    child: StreamBuilder<QuerySnapshot>(
+                      stream: _firestore
+                          .collection('users')
+                          .doc(_authUser.uid)
+                          .collection('wardrobe')
+                          .snapshots(),
+                      builder: (context, snapshot) {
+                        if (snapshot.connectionState ==
+                            ConnectionState.waiting) {
+                          return const Center(
+                            child: SizedBox(
+                              width: 22,
+                              height: 22,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            ),
+                          );
+                        }
+                        if (snapshot.hasError) {
+                          return const Center(
+                            child: Text(
+                              'Nastala chyba pri načítaní šatníka.',
+                              style: TextStyle(color: Colors.white70),
+                            ),
+                          );
+                        }
+                        final docs = snapshot.data?.docs ?? const [];
+                        // Browsing is read-only. Never issue legacy image
+                        // repair calls from a Firestore render callback.
+                        return TabBarView(
+                          children: mainGroupKeys.map((mainGroupKey) {
+                            return _WardrobeTabBody(
+                              docs: docs,
+                              mainGroupKey: mainGroupKey,
+                              sortOption: _sortOption,
+                              sortOptions: _sortOptions,
+                              searchController: _searchController,
+                              searchQuery: _searchQuery,
+                              onSearchChanged: (v) =>
+                                  setState(() => _searchQuery = v),
+                              onSortChanged: (v) =>
+                                  setState(() => _sortOption = v),
+                              normalizeKeysForDisplay: normalizeKeysForDisplay,
+                              matchesSearch: _matchesSearch,
+                              compareDocs: _compareDocs,
+                              hasActiveProcessing:
+                                  wardrobeItemHasActiveProcessing,
+                              onDeleteItem: (item) =>
+                                  _confirmAndDelete(context, item),
+                            );
+                          }).toList(),
                         );
-                      }).toList(),
+                      },
                     ),
                   ),
                 ],
@@ -577,8 +608,7 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
 /// Tab body (search + sort + content)
 /// ============================================================================
 class _WardrobeTabBody extends StatelessWidget {
-  final FirebaseFirestore firestore;
-  final String authUid;
+  final List<QueryDocumentSnapshot> docs;
   final String mainGroupKey;
 
   final String sortOption;
@@ -600,8 +630,7 @@ class _WardrobeTabBody extends StatelessWidget {
   final void Function(Map<String, dynamic> item) onDeleteItem;
 
   const _WardrobeTabBody({
-    required this.firestore,
-    required this.authUid,
+    required this.docs,
     required this.mainGroupKey,
     required this.sortOption,
     required this.sortOptions,
@@ -618,136 +647,103 @@ class _WardrobeTabBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return StreamBuilder<QuerySnapshot>(
-      stream: firestore
-          .collection('users')
-          .doc(authUid)
-          .collection('wardrobe')
-          .snapshots(),
-      builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(
-            child: SizedBox(
-              width: 22,
-              height: 22,
-              child: CircularProgressIndicator(strokeWidth: 2),
+    final normalized = <Map<String, dynamic>>[];
+    for (final d in docs) {
+      final raw = Map<String, dynamic>.from(d.data() as Map);
+      final data = normalizeKeysForDisplay(raw);
+      data['__id'] = d.id;
+      if (!_wardrobeItemBelongsToMainGroup(data, mainGroupKey)) {
+        continue;
+      }
+
+      if (searchQuery.trim().isNotEmpty &&
+          !matchesSearch(data, searchQuery.trim())) {
+        continue;
+      }
+
+      normalized.add(data);
+    }
+
+    normalized.sort((a, b) => compareDocs(a, b));
+    final hasAnyProcessing = normalized.any(hasActiveProcessing);
+
+    final Map<String, List<Map<String, dynamic>>> byCategory = {};
+    for (final item in normalized) {
+      var ck = ClothingKnowledgeBase.wardrobeDisplayCategoryKey(item);
+      if (ck.isEmpty) {
+        final projected = item['uiProjection'];
+        if (projected is Map) {
+          ck = (projected['category'] ?? '').toString();
+        }
+      }
+      if (ck.isEmpty) continue;
+      byCategory.putIfAbsent(ck, () => []);
+      byCategory[ck]!.add(item);
+    }
+    for (final list in byCategory.values) {
+      sortWardrobeItemsNewestFirst(list);
+    }
+
+    final categoryKeysInOrder = categoryTree[mainGroupKey] ?? [];
+    final totalCount = byCategory.values.fold<int>(0, (p, e) => p + e.length);
+    final visibleCategories = [
+      for (final ck in categoryKeysInOrder)
+        if ((byCategory[ck] ?? []).isNotEmpty) ck,
+    ];
+    final headerCount = hasAnyProcessing ? 2 : 1;
+    final bodyCount = totalCount == 0 ? 1 : visibleCategories.length;
+
+    return ListView.builder(
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 18),
+      itemCount: headerCount + bodyCount,
+      itemBuilder: (context, index) {
+        if (index == 0) {
+          return _WardrobeCompactControls(
+            searchQuery: searchQuery,
+            sortValue: sortOption,
+            sortOptions: sortOptions,
+            searchController: searchController,
+            onSearchChanged: onSearchChanged,
+            onSortChanged: onSortChanged,
+          );
+        }
+        if (hasAnyProcessing && index == 1) {
+          return const Padding(
+            padding: EdgeInsets.only(top: 12),
+            child: WardrobeProcessingBanner(),
+          );
+        }
+        final bodyIndex = index - headerCount;
+        if (totalCount == 0) {
+          return const Padding(
+            padding: EdgeInsets.only(top: 40),
+            child: Center(
+              child: Text(
+                'Zatiaľ tu nemáš žiadne kúsky.',
+                style: TextStyle(color: Colors.white70),
+              ),
             ),
           );
         }
-
-        if (snapshot.hasError) {
-          return const Center(
-            child: Text(
-              'Nastala chyba pri načítaní šatníka.',
-              style: TextStyle(color: Colors.white70),
-            ),
-          );
-        }
-
-        final docs = snapshot.data?.docs ?? [];
-
-        final normalized = <Map<String, dynamic>>[];
-        for (final d in docs) {
-          final raw = Map<String, dynamic>.from(d.data() as Map);
-          final data = normalizeKeysForDisplay(raw);
-          data['__id'] = d.id;
-          if (!_wardrobeItemBelongsToMainGroup(data, mainGroupKey)) {
-            continue;
-          }
-
-          if (searchQuery.trim().isNotEmpty &&
-              !matchesSearch(data, searchQuery.trim())) {
-            continue;
-          }
-
-          normalized.add(data);
-        }
-
-        normalized.sort((a, b) => compareDocs(a, b));
-        final hasAnyProcessing = normalized.any(hasActiveProcessing);
-
-        final Map<String, List<Map<String, dynamic>>> byCategory = {};
-        for (final item in normalized) {
-          var ck = ClothingKnowledgeBase.wardrobeDisplayCategoryKey(item);
-          if (ck.isEmpty) {
-            final projected = item['uiProjection'];
-            if (projected is Map) {
-              ck = (projected['category'] ?? '').toString();
-            }
-          }
-          if (ck.isEmpty) continue;
-          byCategory.putIfAbsent(ck, () => []);
-          byCategory[ck]!.add(item);
-        }
-        for (final list in byCategory.values) {
-          sortWardrobeItemsNewestFirst(list);
-        }
-
-        final categoryKeysInOrder = categoryTree[mainGroupKey] ?? [];
-        final totalCount = byCategory.values.fold<int>(
-          0,
-          (p, e) => p + e.length,
-        );
-        final visibleCategories = [
-          for (final ck in categoryKeysInOrder)
-            if ((byCategory[ck] ?? []).isNotEmpty) ck,
-        ];
-        final headerCount = hasAnyProcessing ? 2 : 1;
-        final bodyCount = totalCount == 0 ? 1 : visibleCategories.length;
-
-        return ListView.builder(
-          padding: const EdgeInsets.fromLTRB(12, 0, 12, 18),
-          itemCount: headerCount + bodyCount,
-          itemBuilder: (context, index) {
-            if (index == 0) {
-              return _WardrobeCompactControls(
-                searchQuery: searchQuery,
-                sortValue: sortOption,
-                sortOptions: sortOptions,
-                searchController: searchController,
-                onSearchChanged: onSearchChanged,
-                onSortChanged: onSortChanged,
-              );
-            }
-            if (hasAnyProcessing && index == 1) {
-              return const Padding(
-                padding: EdgeInsets.only(top: 12),
-                child: WardrobeProcessingBanner(),
-              );
-            }
-            final bodyIndex = index - headerCount;
-            if (totalCount == 0) {
-              return const Padding(
-                padding: EdgeInsets.only(top: 40),
-                child: Center(
-                  child: Text(
-                    'Zatiaľ tu nemáš žiadne kúsky.',
-                    style: TextStyle(color: Colors.white70),
+        final ck = visibleCategories[bodyIndex];
+        return Padding(
+          padding: EdgeInsets.only(top: bodyIndex == 0 ? 12 : 0),
+          child: _CategorySectionGlass(
+            title: categoryLabels[ck] ?? ck,
+            items: byCategory[ck]!,
+            onOpenAll: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => WardrobeCategoryScreen(
+                    mainGroupKey: mainGroupKey,
+                    categoryKey: ck,
                   ),
                 ),
               );
-            }
-            final ck = visibleCategories[bodyIndex];
-            return Padding(
-              padding: EdgeInsets.only(top: bodyIndex == 0 ? 12 : 0),
-              child: _CategorySectionGlass(
-                title: categoryLabels[ck] ?? ck,
-                items: byCategory[ck]!,
-                onOpenAll: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => WardrobeCategoryScreen(
-                        mainGroupKey: mainGroupKey,
-                        categoryKey: ck,
-                      ),
-                    ),
-                  );
-                },
-                onDeleteItem: onDeleteItem,
-              ),
-            );
-          },
+            },
+            onDeleteItem: onDeleteItem,
+          ),
         );
       },
     );
@@ -768,61 +764,61 @@ class _GlassAppBar extends StatelessWidget {
     return ClipRRect(
       borderRadius: BorderRadius.circular(18),
       child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          decoration: BoxDecoration(
-            color: Colors.white.withOpacity(0.06),
-            border: Border.all(color: Colors.white.withOpacity(0.10)),
-            borderRadius: BorderRadius.circular(18),
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                  color: _WardrobeLuxuryPalette.accent.withOpacity(0.16),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: _WardrobeLuxuryPalette.accent.withOpacity(0.42),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        decoration: BoxDecoration(
+          color: Colors.white.withOpacity(0.06),
+          border: Border.all(color: Colors.white.withOpacity(0.10)),
+          borderRadius: BorderRadius.circular(18),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Container(
+              width: 42,
+              height: 42,
+              decoration: BoxDecoration(
+                color: _WardrobeLuxuryPalette.accent.withOpacity(0.16),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: _WardrobeLuxuryPalette.accent.withOpacity(0.42),
+                ),
+              ),
+              alignment: Alignment.center,
+              child: const Icon(
+                Icons.checkroom_rounded,
+                size: 20,
+                color: _WardrobeLuxuryPalette.accent,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 20,
+                      fontWeight: FontWeight.w900,
+                    ),
                   ),
-                ),
-                alignment: Alignment.center,
-                child: const Icon(
-                  Icons.checkroom_rounded,
-                  size: 20,
-                  color: _WardrobeLuxuryPalette.accent,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      title,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 20,
-                        fontWeight: FontWeight.w900,
-                      ),
+                  const SizedBox(height: 3),
+                  Text(
+                    subtitle,
+                    style: const TextStyle(
+                      color: Colors.white70,
+                      fontSize: 12.5,
+                      height: 1.3,
+                      fontWeight: FontWeight.w500,
                     ),
-                    const SizedBox(height: 3),
-                    Text(
-                      subtitle,
-                      style: const TextStyle(
-                        color: Colors.white70,
-                        fontSize: 12.5,
-                        height: 1.3,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-            ],
-          ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -837,30 +833,30 @@ class _GlassTabs extends StatelessWidget {
     return ClipRRect(
       borderRadius: BorderRadius.circular(999),
       child: Container(
-          decoration: BoxDecoration(
-            color: Colors.black.withOpacity(0.25),
-            borderRadius: BorderRadius.circular(999),
-            border: Border.all(color: Colors.white.withOpacity(0.10)),
+        decoration: BoxDecoration(
+          color: Colors.black.withOpacity(0.25),
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: Colors.white.withOpacity(0.10)),
+        ),
+        child: TabBar(
+          isScrollable: true,
+          indicator: const UnderlineTabIndicator(
+            borderSide: BorderSide(color: Colors.transparent, width: 0),
           ),
-          child: TabBar(
-            isScrollable: true,
-            indicator: const UnderlineTabIndicator(
-              borderSide: BorderSide(color: Colors.transparent, width: 0),
-            ),
-            labelColor: _WardrobeLuxuryPalette.accent,
-            unselectedLabelColor: Colors.white70,
-            labelStyle: const TextStyle(
-              fontWeight: FontWeight.w800,
-              fontSize: 12,
-            ),
-            unselectedLabelStyle: const TextStyle(
-              fontWeight: FontWeight.w700,
-              fontSize: 12,
-            ),
-            dividerColor: Colors.transparent,
-            overlayColor: const WidgetStatePropertyAll(Colors.transparent),
-            tabs: tabs.map((t) => Tab(text: t)).toList(),
+          labelColor: _WardrobeLuxuryPalette.accent,
+          unselectedLabelColor: Colors.white70,
+          labelStyle: const TextStyle(
+            fontWeight: FontWeight.w800,
+            fontSize: 12,
           ),
+          unselectedLabelStyle: const TextStyle(
+            fontWeight: FontWeight.w700,
+            fontSize: 12,
+          ),
+          dividerColor: Colors.transparent,
+          overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+          tabs: tabs.map((t) => Tab(text: t)).toList(),
+        ),
       ),
     );
   }
@@ -889,57 +885,57 @@ class _GlassSearchAndSort extends StatelessWidget {
     return ClipRRect(
       borderRadius: BorderRadius.circular(18),
       child: Container(
-          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-          decoration: BoxDecoration(
-            color: Colors.white.withOpacity(0.06),
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: Colors.white.withOpacity(0.10)),
-          ),
-          child: Column(
-            children: [
-              TextField(
-                controller: controller,
-                style: const TextStyle(color: Colors.white),
-                cursorColor: Colors.white70,
-                decoration: InputDecoration(
-                  prefixIcon: const Icon(Icons.search, color: Colors.white70),
-                  hintText: hint,
-                  hintStyle: const TextStyle(color: Colors.white54),
-                  filled: true,
-                  fillColor: Colors.black.withOpacity(0.28),
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 12,
-                  ),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(999),
-                    borderSide: BorderSide.none,
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+        decoration: BoxDecoration(
+          color: Colors.white.withOpacity(0.06),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: Colors.white.withOpacity(0.10)),
+        ),
+        child: Column(
+          children: [
+            TextField(
+              controller: controller,
+              style: const TextStyle(color: Colors.white),
+              cursorColor: Colors.white70,
+              decoration: InputDecoration(
+                prefixIcon: const Icon(Icons.search, color: Colors.white70),
+                hintText: hint,
+                hintStyle: const TextStyle(color: Colors.white54),
+                filled: true,
+                fillColor: Colors.black.withOpacity(0.28),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(999),
+                  borderSide: BorderSide.none,
+                ),
+              ),
+              onChanged: onSearchChanged,
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                const Icon(Icons.sort, color: Colors.white60, size: 18),
+                const SizedBox(width: 8),
+                const Text(
+                  'Triediť:',
+                  style: TextStyle(
+                    color: Colors.white70,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
-                onChanged: onSearchChanged,
-              ),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  const Icon(Icons.sort, color: Colors.white60, size: 18),
-                  const SizedBox(width: 8),
-                  const Text(
-                    'Triediť:',
-                    style: TextStyle(
-                      color: Colors.white70,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const Spacer(),
-                  _GlassDropdown(
-                    value: sortValue,
-                    items: sortOptions,
-                    onChanged: onSortChanged,
-                  ),
-                ],
-              ),
-            ],
-          ),
+                const Spacer(),
+                _GlassDropdown(
+                  value: sortValue,
+                  items: sortOptions,
+                  onChanged: onSortChanged,
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -1051,146 +1047,143 @@ class _CategorySectionGlass extends StatelessWidget {
             ],
           ),
 
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        title,
-                        style: const TextStyle(
-                          color: _WardrobeLuxuryPalette.accent,
-                          fontSize: 15.5,
-                          fontWeight: FontWeight.w800,
-                        ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      title,
+                      style: const TextStyle(
+                        color: _WardrobeLuxuryPalette.accent,
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w800,
                       ),
                     ),
-                    TextButton(
-                      onPressed: onOpenAll,
-                      child: Text(
-                        'Zobraziť všetko (${items.length})',
-                        style: TextStyle(
-                          color: _WardrobeLuxuryPalette.accent.withOpacity(
-                            0.88,
-                          ),
-                          fontWeight: FontWeight.w700,
-                        ),
+                  ),
+                  TextButton(
+                    onPressed: onOpenAll,
+                    child: Text(
+                      'Zobraziť všetko (${items.length})',
+                      style: TextStyle(
+                        color: _WardrobeLuxuryPalette.accent.withOpacity(0.88),
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
-                  ],
-                ),
-                const SizedBox(height: 10),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
 
-                // ✅ 3 vedľa seba + horizontal scroll
-                LayoutBuilder(
-                  builder: (context, c) {
-                    // aby vyšli 3 tiles vedľa seba s medzerami
-                    const gap = 12.0;
-                    final available = c.maxWidth;
-                    final tileWidth =
-                        (available - gap * 2) / 3; // 3 tiles => 2 medzery
-                    final tileHeight =
-                        tileWidth / 0.92; // približne rovnaký pomer ako v gride
+              // ✅ 3 vedľa seba + horizontal scroll
+              LayoutBuilder(
+                builder: (context, c) {
+                  // aby vyšli 3 tiles vedľa seba s medzerami
+                  const gap = 12.0;
+                  final available = c.maxWidth;
+                  final tileWidth =
+                      (available - gap * 2) / 3; // 3 tiles => 2 medzery
+                  final tileHeight =
+                      tileWidth / 0.92; // približne rovnaký pomer ako v gride
 
-                    return SizedBox(
-                      height: tileHeight,
-                      child: ListView.separated(
-                        scrollDirection: Axis.horizontal,
-                        itemCount: preview.length,
-                        separatorBuilder: (_, __) => const SizedBox(width: gap),
-                        itemBuilder: (context, index) {
-                          final data = preview[index];
+                  return SizedBox(
+                    height: tileHeight,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: preview.length,
+                      separatorBuilder: (_, __) => const SizedBox(width: gap),
+                      itemBuilder: (context, index) {
+                        final data = preview[index];
 
-                          // Spinner logic
-                          final cutoutStatus = _statusFromProcessing(
-                            data,
-                            'cutout',
-                          );
-                          final productStatus = _statusFromProcessing(
-                            data,
-                            'product',
-                          );
+                        // Spinner logic
+                        final cutoutStatus = _statusFromProcessing(
+                          data,
+                          'cutout',
+                        );
+                        final productStatus = _statusFromProcessing(
+                          data,
+                          'product',
+                        );
 
-                          final String? cleanImage =
-                              data['cleanImageUrl'] as String?;
-                          final String? cutoutImage =
-                              data['cutoutImageUrl'] as String?;
-                          final String? productImage =
-                              data['productImageUrl'] as String?;
+                        final String? cleanImage =
+                            data['cleanImageUrl'] as String?;
+                        final String? cutoutImage =
+                            data['cutoutImageUrl'] as String?;
+                        final String? productImage =
+                            data['productImageUrl'] as String?;
 
-                          final bool hasCutoutOrClean =
-                              _isUrlFilled(cleanImage) ||
-                              _isUrlFilled(cutoutImage);
-                          final bool hasProduct = _isUrlFilled(productImage);
+                        final bool hasCutoutOrClean =
+                            _isUrlFilled(cleanImage) ||
+                            _isUrlFilled(cutoutImage);
+                        final bool hasProduct = _isUrlFilled(productImage);
 
-                          final bool cutoutInProgress =
-                              !hasCutoutOrClean &&
-                              (cutoutStatus == 'queued' ||
-                                  cutoutStatus == 'running');
+                        final bool cutoutInProgress =
+                            !hasCutoutOrClean &&
+                            (cutoutStatus == 'queued' ||
+                                cutoutStatus == 'running');
 
-                          final bool productInProgress =
-                              hasCutoutOrClean &&
-                              !hasProduct &&
-                              (productStatus == 'queued' ||
-                                  productStatus == 'running');
+                        final bool productInProgress =
+                            hasCutoutOrClean &&
+                            !hasProduct &&
+                            (productStatus == 'queued' ||
+                                productStatus == 'running');
 
-                          final bool showSpinner =
-                              cutoutInProgress ||
-                              productInProgress ||
-                              wardrobeItemShowsImageProcessingBadge(data);
-                          final bool showError =
-                              (!showSpinner) &&
-                              (cutoutStatus == 'error' ||
-                                  productStatus == 'error');
+                        final bool showSpinner =
+                            cutoutInProgress ||
+                            productInProgress ||
+                            wardrobeItemShowsImageProcessingBadge(data);
+                        final bool showError =
+                            (!showSpinner) &&
+                            (cutoutStatus == 'error' ||
+                                productStatus == 'error');
 
-                          final name =
-                              (data['name'] as String?)?.trim().isNotEmpty ==
-                                  true
-                              ? data['name'] as String
-                              : (data['subCategoryLabel'] as String?) ??
-                                    'Neznámy kúsok';
+                        final name =
+                            (data['name'] as String?)?.trim().isNotEmpty == true
+                            ? data['name'] as String
+                            : (data['subCategoryLabel'] as String?) ??
+                                  'Neznámy kúsok';
 
-                          final subline =
-                              ClothingKnowledgeBase.wardrobeDisplayCategoryLabel(
-                                data,
-                              );
+                        final subline =
+                            ClothingKnowledgeBase.wardrobeDisplayCategoryLabel(
+                              data,
+                            );
 
-                          return SizedBox(
-                            width: tileWidth,
-                            child: _WardrobeTileGlass(
-                              data: data,
-                              title: name,
-                              subtitle: subline,
-                              showSpinner: showSpinner,
-                              showError: showError,
-                              onDelete: () => onDeleteItem(data),
-                              onOpenDetail: () {
-                                final id = data['__id'] as String?;
-                                if (id == null) return;
+                        return SizedBox(
+                          width: tileWidth,
+                          child: _WardrobeTileGlass(
+                            data: data,
+                            title: name,
+                            subtitle: subline,
+                            showSpinner: showSpinner,
+                            showError: showError,
+                            onDelete: () => onDeleteItem(data),
+                            onOpenDetail: () {
+                              final id = data['__id'] as String?;
+                              if (id == null) return;
 
-                                Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (_) => ClothingDetailScreen(
-                                      clothingItemId: id,
-                                      clothingItemData: data,
-                                    ),
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => ClothingDetailScreen(
+                                    clothingItemId: id,
+                                    clothingItemData: data,
                                   ),
-                                );
-                              },
-                            ),
-                          );
-                        },
-                      ),
-                    );
-                  },
-                ),
-              ],
-            ),
+                                ),
+                              );
+                            },
+                          ),
+                        );
+                      },
+                    ),
+                  );
+                },
+              ),
+            ],
           ),
         ),
-      );
+      ),
+    );
   }
 }
 
@@ -1282,123 +1275,123 @@ class _WardrobeTileGlass extends StatelessWidget {
               width: setColor == null ? 1 : 3,
             ),
           ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(
-                  child: ClipRRect(
-                    borderRadius: const BorderRadius.vertical(
-                      top: Radius.circular(18),
-                    ),
-                    child: Stack(
-                      children: [
-                        Positioned.fill(
-                          child: wardrobeItemImage(
-                            data: data,
-                            imageUrl: imageUrl,
-                            showSpinner: showSpinner,
-                            cacheWidth: kWardrobeTileImageCacheWidth,
-                          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: ClipRRect(
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(18),
+                  ),
+                  child: Stack(
+                    children: [
+                      Positioned.fill(
+                        child: wardrobeItemImage(
+                          data: data,
+                          imageUrl: imageUrl,
+                          showSpinner: showSpinner,
+                          cacheWidth: kWardrobeTileImageCacheWidth,
                         ),
-                        if (showSpinner) _topLeftSpinner(),
-                        _topRightDeleteButton(),
-                        if (setId.isNotEmpty)
-                          Positioned(
-                            left: 8,
-                            bottom: 8,
-                            child: Tooltip(
-                              message: 'Súčasť setu',
-                              child: CircleAvatar(
-                                radius: 14,
-                                backgroundColor: setColor,
-                                child: Icon(
-                                  WardrobeSetPresentationV2.icon(setId),
-                                  size: 16,
-                                  color: Colors.black,
-                                ),
-                              ),
-                            ),
-                          ),
-                        if (pendingSet)
-                          const Positioned(
-                            left: 8,
-                            top: 8,
-                            child: Tooltip(
-                              message: 'Nedokončený set',
-                              child: Icon(
-                                Icons.help_outline,
-                                color: Colors.amber,
-                              ),
-                            ),
-                          ),
-                        if (showError)
-                          const Positioned(
-                            bottom: 8,
-                            right: 8,
-                            child: Icon(
-                              Icons.error_outline,
-                              size: 16,
-                              color: Colors.redAccent,
-                            ),
-                          ),
+                      ),
+                      if (showSpinner) _topLeftSpinner(),
+                      _topRightDeleteButton(),
+                      if (setId.isNotEmpty)
                         Positioned(
-                          left: 0,
-                          right: 0,
-                          bottom: 0,
-                          height: 60,
-                          child: IgnorePointer(
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  begin: Alignment.topCenter,
-                                  end: Alignment.bottomCenter,
-                                  colors: [
-                                    Colors.transparent,
-                                    Colors.black.withOpacity(0.55),
-                                  ],
-                                ),
+                          left: 8,
+                          bottom: 8,
+                          child: Tooltip(
+                            message: 'Súčasť setu',
+                            child: CircleAvatar(
+                              radius: 14,
+                              backgroundColor: setColor,
+                              child: Icon(
+                                WardrobeSetPresentationV2.icon(setId),
+                                size: 16,
+                                color: Colors.black,
                               ),
                             ),
                           ),
                         ),
-                      ],
-                    ),
+                      if (pendingSet)
+                        const Positioned(
+                          left: 8,
+                          top: 8,
+                          child: Tooltip(
+                            message: 'Nedokončený set',
+                            child: Icon(
+                              Icons.help_outline,
+                              color: Colors.amber,
+                            ),
+                          ),
+                        ),
+                      if (showError)
+                        const Positioned(
+                          bottom: 8,
+                          right: 8,
+                          child: Icon(
+                            Icons.error_outline,
+                            size: 16,
+                            color: Colors.redAccent,
+                          ),
+                        ),
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        height: 60,
+                        child: IgnorePointer(
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [
+                                  Colors.transparent,
+                                  Colors.black.withOpacity(0.55),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(9, 8, 9, 3),
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 12.5,
+                  ),
+                ),
+              ),
+              if (subtitle.trim().isNotEmpty)
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(9, 8, 9, 3),
+                  padding: const EdgeInsets.fromLTRB(9, 0, 9, 8),
                   child: Text(
-                    title,
+                    subtitle,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 12.5,
+                      color: Colors.white60,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
-                ),
-                if (subtitle.trim().isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(9, 0, 9, 8),
-                    child: Text(
-                      subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white60,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  )
-                else
-                  const SizedBox(height: 8),
-              ],
-            ),
+                )
+              else
+                const SizedBox(height: 8),
+            ],
           ),
         ),
-      );
+      ),
+    );
   }
 }
 
@@ -1703,15 +1696,22 @@ class _WardrobeCategoryScreenState extends State<WardrobeCategoryScreen> {
                         );
                       }
 
-                      final allItems = (snapshot.data?.docs ?? []).map((d) {
-                        final raw = Map<String, dynamic>.from(d.data() as Map);
-                        final data = normalizeKeysForDisplay(raw);
-                        data['__id'] = d.id;
-                        return data;
-                      }).where((data) => _wardrobeItemBelongsToMainGroup(
-                        data,
-                        widget.mainGroupKey,
-                      )).toList();
+                      final allItems = (snapshot.data?.docs ?? [])
+                          .map((d) {
+                            final raw = Map<String, dynamic>.from(
+                              d.data() as Map,
+                            );
+                            final data = normalizeKeysForDisplay(raw);
+                            data['__id'] = d.id;
+                            return data;
+                          })
+                          .where(
+                            (data) => _wardrobeItemBelongsToMainGroup(
+                              data,
+                              widget.mainGroupKey,
+                            ),
+                          )
+                          .toList();
 
                       final hasAnyProcessing = wardrobeListHasActiveProcessing(
                         allItems,
@@ -1898,16 +1898,16 @@ class _GlassChipsRow extends StatelessWidget {
     return ClipRRect(
       borderRadius: BorderRadius.circular(999),
       child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-          decoration: BoxDecoration(
-            color: Colors.white.withOpacity(0.06),
-            border: Border.all(color: Colors.white.withOpacity(0.10)),
-            borderRadius: BorderRadius.circular(999),
-          ),
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(children: spaced),
-          ),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        decoration: BoxDecoration(
+          color: Colors.white.withOpacity(0.06),
+          border: Border.all(color: Colors.white.withOpacity(0.10)),
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(children: spaced),
+        ),
       ),
     );
   }

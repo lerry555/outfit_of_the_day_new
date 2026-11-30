@@ -33,27 +33,30 @@ class _MainNavigationState extends State<MainNavigation> {
 
   int _currentIndex = 0;
 
-  late final List<Widget> _screens;
+  /// Construct expensive tabs only on first use. They are deliberately not
+  /// retained as offstage [IndexedStack] children: an offstage Home plus an
+  /// offstage Wardrobe still owns their live image streams and decoded camera
+  /// bitmaps. On constrained Android devices that grew native memory until
+  /// input dispatch could time out after repeated tab/detail navigation.
+  late final List<Widget?> _screens;
 
   @override
   void initState() {
     super.initState();
 
-    _screens = [
-      const HomeScreen(),
-      const WardrobeScreen(),
-      const StylistChatScreen(),
-    ];
+    _screens = <Widget?>[const HomeScreen(), null, null];
 
     setWardrobeCardImageLoggingEnabled(false);
 
     AppNotificationRouter.instance.attachStylistTabSink(
       _selectStylistFromNotification,
     );
-    unawaited(FcmService.instance.init());
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ShareIntentService.start(context);
       AppNotificationRouter.instance.flushPending();
+      // Registration may perform platform/network work. Do it after the
+      // first frame, never while the initial route is becoming interactive.
+      unawaited(FcmService.instance.init());
     });
   }
 
@@ -77,13 +80,30 @@ class _MainNavigationState extends State<MainNavigation> {
         ? kStylistIndexedStackIndex
         : index;
     setWardrobeCardImageLoggingEnabled(screenIndex == 1);
+    _ensureScreenCreated(screenIndex);
     setState(() {
       _currentIndex = screenIndex;
     });
   }
 
+  Widget _ensureScreenCreated(int index) {
+    final existing = _screens[index];
+    if (existing != null) return existing;
+    final created = switch (index) {
+      1 => const WardrobeScreen(),
+      kStylistIndexedStackIndex => const StylistChatScreen(),
+      _ => const SizedBox.shrink(),
+    };
+    _screens[index] = created;
+    return created;
+  }
+
   @override
   Widget build(BuildContext context) {
+    // Keep exactly one image-heavy tab mounted. Its Firestore stream resumes
+    // normally when revisited, while inactive tabs release their decoded
+    // images instead of competing for the Android UI process memory.
+    final activeScreen = _ensureScreenCreated(_currentIndex);
     return PopScope(
       canPop: false,
       onPopInvoked: (didPop) {
@@ -98,19 +118,13 @@ class _MainNavigationState extends State<MainNavigation> {
         }
       },
       child: Scaffold(
-        body: IndexedStack(
-          index: _currentIndex,
-          children: _screens,
-        ),
+        body: activeScreen,
         bottomNavigationBar: Container(
           decoration: BoxDecoration(
             gradient: const LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
-              colors: [
-                _goldTop,
-                _goldBottom,
-              ],
+              colors: [_goldTop, _goldBottom],
             ),
             boxShadow: [
               BoxShadow(
@@ -119,12 +133,7 @@ class _MainNavigationState extends State<MainNavigation> {
                 offset: const Offset(0, -4),
               ),
             ],
-            border: Border(
-              top: BorderSide(
-                color: _goldBorder,
-                width: 1,
-              ),
-            ),
+            border: Border(top: BorderSide(color: _goldBorder, width: 1)),
           ),
           child: Theme(
             data: Theme.of(context).copyWith(

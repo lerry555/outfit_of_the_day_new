@@ -32,7 +32,6 @@ class HomeQuickActionOrb extends StatefulWidget {
 
 class _HomeQuickActionOrbState extends State<HomeQuickActionOrb>
     with TickerProviderStateMixin {
-  late final AnimationController _pulse;
   late final AnimationController _radial;
   OverlayEntry? _menuOverlay;
 
@@ -48,11 +47,6 @@ class _HomeQuickActionOrbState extends State<HomeQuickActionOrb>
   @override
   void initState() {
     super.initState();
-    _pulse = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 2600),
-    )..repeat(reverse: true);
-
     _radial = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 420),
@@ -62,7 +56,6 @@ class _HomeQuickActionOrbState extends State<HomeQuickActionOrb>
   @override
   void dispose() {
     _closeMenu(immediate: true);
-    _pulse.dispose();
     _radial.dispose();
     super.dispose();
   }
@@ -92,8 +85,8 @@ class _HomeQuickActionOrbState extends State<HomeQuickActionOrb>
     if (box == null || !box.hasSize) return;
 
     final orbTopLeft = box.localToGlobal(Offset.zero);
-    final orbCenter = orbTopLeft +
-        Offset(box.size.width / 2, box.size.height / 2);
+    final orbCenter =
+        orbTopLeft + Offset(box.size.width / 2, box.size.height / 2);
 
     final overlayState = Overlay.of(context);
 
@@ -220,31 +213,26 @@ class _HomeQuickActionOrbState extends State<HomeQuickActionOrb>
     return Positioned(
       right: widget.rightOffset,
       bottom: widget.bottomOffset + bottomInset,
-      child: AnimatedBuilder(
-        animation: _pulse,
-        builder: (context, child) {
-          final curved = CurvedAnimation(parent: _pulse, curve: Curves.easeInOut);
-          final glow =
-              (0.22 + 0.14 * curved.value).clamp(0.0, 1.0).toDouble();
-          return DecoratedBox(
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              boxShadow: [
-                BoxShadow(
-                  color: HomeLuxuryPalette.accent.withOpacity(glow),
-                  blurRadius: 28 + 12 * curved.value,
-                  spreadRadius: 0,
-                ),
-                BoxShadow(
-                  color: Colors.black.withOpacity(0.5),
-                  blurRadius: 20,
-                  offset: const Offset(0, 12),
-                ),
-              ],
+      // The orb remains mounted for all of Home. A permanently repeating
+      // BoxShadow repainted every frame even while idle, competing with image
+      // decode and touch handling on constrained Android devices. The menu
+      // retains its intentional open/close [_radial] animation.
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          boxShadow: [
+            BoxShadow(
+              color: HomeLuxuryPalette.accent.withOpacity(0.28),
+              blurRadius: 32,
+              spreadRadius: 0,
             ),
-            child: child,
-          );
-        },
+            BoxShadow(
+              color: Colors.black.withOpacity(0.5),
+              blurRadius: 20,
+              offset: const Offset(0, 12),
+            ),
+          ],
+        ),
         child: Material(
           color: Colors.transparent,
           child: InkWell(
@@ -377,26 +365,24 @@ class _OrbEmojiCircle extends StatelessWidget {
         ),
         child: ClipOval(
           child: Container(
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: Colors.white.withOpacity(0.14),
-                ),
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    HomeLuxuryPalette.surfaceSoft.withOpacity(0.88),
-                    HomeLuxuryPalette.bgMid.withOpacity(0.78),
-                  ],
-                ),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(color: Colors.white.withOpacity(0.14)),
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  HomeLuxuryPalette.surfaceSoft.withOpacity(0.88),
+                  HomeLuxuryPalette.bgMid.withOpacity(0.78),
+                ],
               ),
-              alignment: Alignment.center,
-              child: Text(
-                emoji,
-                textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 22, height: 1),
-              ),
+            ),
+            alignment: Alignment.center,
+            child: Text(
+              emoji,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 22, height: 1),
+            ),
           ),
         ),
       ),

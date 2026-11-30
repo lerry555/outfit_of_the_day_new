@@ -51,21 +51,35 @@ class UserLocationService {
     _listeners.remove(listener);
   }
 
-  /// Spustí GPS + reverse geocode (raz). Opakované volania čakajú na ten istý future.
-  Future<void> ensureResolved() {
+  /// Resolves the shared location at most once for the current app session.
+  ///
+  /// Startup callers must not open an Android permission activity over the
+  /// first interactive frame. They pass [requestPermission] as false and use
+  /// the established fallback city until a user-initiated flow requests a
+  /// location permission explicitly.
+  Future<void> ensureResolved({bool requestPermission = true}) {
+    if (_resolveAttempted) return Future<void>.value();
     final inFlight = _resolveInFlight;
     if (inFlight != null) return inFlight;
-    final future = _resolveImpl();
+    final future = _resolveImpl(requestPermission: requestPermission);
     _resolveInFlight = future;
     future.whenComplete(() => _resolveInFlight = null);
     return future;
   }
 
-  Future<void> _resolveImpl() async {
+  Future<void> _resolveImpl({required bool requestPermission}) async {
     final previousCity = _cityLabel;
     try {
       var permission = await Geolocator.checkPermission();
       if (permission == LocationPermission.denied) {
+        if (!requestPermission) {
+          _permissionDenied = true;
+          _resolveAttempted = true;
+          debugPrint(
+            '[USER_LOCATION] permission_deferred fallback=$_cityLabel',
+          );
+          return;
+        }
         permission = await Geolocator.requestPermission();
       }
       if (permission == LocationPermission.denied ||
