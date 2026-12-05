@@ -872,6 +872,7 @@ exports.removeBackgroundOnUpload = functions
     if (!filePath.startsWith("wardrobe/")) return null;
     if (filePath.startsWith("wardrobe_clean/")) return null;
     if (filePath.startsWith("wardrobe_product/")) return null;
+    if(process.env.CATALOG_DIRECT_UPLOADS==="true"&&object.metadata?.catalogUploadMode==="confirmed-catalog-v2")return null;
 
     const parts = filePath.split("/");
     if (parts.length < 3) return null;

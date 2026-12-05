@@ -264,7 +264,7 @@ function createFirebaseStorageCatalogAdapter({bucket}) {
       const [bytes] = await file.download({ifGenerationMatch: generation});
       const [after] = await file.getMetadata();
       if (String(after?.generation || "") !== generation) throw new Error("CATALOG_AI_SOURCE_GENERATION_CHANGED");
-      return {bytes, generation};
+      return {bytes,generation,contentType:before.contentType,catalogUploadMode:before.metadata?.catalogUploadMode};
     }},
     candidateWriter: {async write({job, bytes, contentType, writeKind}) {
       const metadata = await sharp(bytes).metadata();

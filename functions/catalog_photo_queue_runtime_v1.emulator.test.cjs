@@ -42,7 +42,7 @@ async function reset() {
   await db.collection("catalogPhotoBudgets").doc("current").set({pricingVerified: true, expiresAtMs: Date.now() + 600000, maxEstimatedEur: 20, committedEstimatedEur: 0, reservedEstimatedEur: 0});
 }
 function dependencies(configOverride = null, cutoutPorts = {}) {
-  const sourceReader = {async read(path) { const bytes = sources.get(path); if (!bytes) throw new Error("SOURCE_NOT_FOUND"); return {bytes, contentType: "image/jpeg", generation: generations.get(path)}; }};
+  const sourceReader = {async read(path) { const bytes = sources.get(path); if (!bytes) throw new Error("SOURCE_NOT_FOUND"); return {bytes, contentType: "image/jpeg", generation: generations.get(path), catalogUploadMode:"confirmed-catalog-v2"}; }};
   const queueStore = createFirestoreCatalogPhotoQueueStore({db, clock: () => currentNow});
   const configProvider = async () => {
     if (configOverride?.activation?.rolloutId === "v3-runtime") {
@@ -651,4 +651,37 @@ test("failed final transparency check never replaces the Wardrobe item", async()
   assert.equal(x.catalogPhoto,undefined);
   const q=(await db.collection("catalogPhotoQueue").get()).docs[0].data();
   assert.equal(q.reason,"FINAL_CUTOUT_NOT_APPROVED");
+});
+
+test("app-wide route admits all confirmed accounts, blocks pre-confirmation, and preserves one active photo per account",async()=>{
+ const budget={approved:true,pricingVerified:true,expiresAtMs:currentNow+100000,maxEstimatedEur:20,committedEstimatedEur:0,reservedEstimatedEur:0};
+ const activation={mode:"APP_UPLOADS",queueEnabled:true,providerReady:true,dispatchPaused:false,rolloutId:"app-uploads-fixture",
+   openedAtMs:currentNow-100, expiresAtMs:currentNow+100000,allowedQueueIds:[]};
+ await db.doc("catalogPhotoCanaryControl/current").set(activation);
+ await db.doc("catalogPhotoBudgets/current").set(budget);
+ const config={queueEnabled:true,providerReady:true,generationModel:"fake",validationModel:"fake",validationPolicyVersion:"carbon-v3.2",
+   imageSize:"1K",generationThinkingLevel:"minimal",activation,budget};
+ const {issuer,worker,queueStore}=dependencies(config,{requireFinalCatalogCutout:true,
+   finalCatalogCutout:async ({job,candidate})=>({verdict:"PASS",candidate:{id:"png",sha256:"8".repeat(64),cutoutVersion:"contrast-v2",
+     catalogInputSha256:candidate.sha256,storagePath:"wardrobe_ai_candidates/"+job.uid+"/"+job.itemId+"/"+job.queueId+"/final.png",
+     downloadUrl:"https://example.invalid/final.png"}})});
+ function direct(uid,i,confirmed=true){
+  const item=makeItem(uid,i);
+  Object.assign(item,{catalogUploadMode:"confirmed-catalog-v2",catalogUploadConfirmed:confirmed,processing:{catalogAi:"queued"}});
+  generations.set(item.storagePath,"123");
+  return item;
+ }
+ assert.equal((await issue(issuer,direct("user-Z","unconfirmed",false))).kind,"QUEUE_ISSUER_WAITING_FOR_CONFIRMATION");
+ const a=direct("user-A","first"),aa=direct("user-A","second"),b=direct("user-B","first");
+ const first=await issue(issuer,a);currentNow++;const second=await issue(issuer,aa);currentNow++;
+ const other=await issue(issuer,b);
+ assert.equal(first.kind,"ENQUEUED");assert.equal(second.kind,"ENQUEUED");assert.equal(other.kind,"ENQUEUED");
+ assert.equal((await queueStore.claim({queueId:second.queueId,estimateEur:.01})).kind,"QUEUE_ACCOUNT_BUSY_OR_EARLIER_ITEM");
+ const result=await worker.runOnce();
+ assert.equal(result.processed,2,JSON.stringify(result));assert.equal(calls.generation,2);
+ assert.equal((await queueStore.get(first.queueId)).state,"APPROVED");
+ assert.equal((await queueStore.get(other.queueId)).state,"APPROVED");
+ assert.equal((await queueStore.get(second.queueId)).state,"PENDING");
+ await db.doc("catalogPhotoOperations/global").set({killSwitch:true},{merge:true});
+ await worker.runOnce();assert.equal(calls.generation,2);
 });

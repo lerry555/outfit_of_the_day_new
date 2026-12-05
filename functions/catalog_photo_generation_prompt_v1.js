@@ -164,7 +164,12 @@ function hoodDownPresentationPrompt(job = {}) {
 
 function buildCatalogGenerationPrompt(job = {}) {
   const profile = presentationProfileForJob(job);
-  const common = `Create exactly one photorealistic professional e-commerce catalogue photograph of the supplied item only. ${IDENTITY_LOCK} ${CLEAN_PRODUCT_PRESENTATION} ${STUDIO} ${NO_FLAT_LAY} Do not impose breasts, a waist, gendered anatomical contouring, narrower shoulders, or a fitted silhouette unless those construction features are clearly visible in the source. Preserve the source-supported width, length and straight/relaxed versus fitted cut.${analysisPrompt(job.analysisConstraints)}${generationWardrobeTypeContext(job.wardrobeTypeSnapshot)}${repairPrompt(job.repairPlan)}${hoodDownPresentationPrompt(job)}`;
+  const direct = job.inputContract === "confirmed-catalog-v2";
+  const studio = direct
+    ? STUDIO.replace("neutral light-grey studio backdrop", "uniform matte studio backdrop in a colour visibly absent from the source garment, including prints, seams, linings, logos, zippers and trims, and distinguishable from its full outline")
+    : STUDIO;
+  const cleaning = direct ? CLEAN_PRODUCT_PRESENTATION.replace("and the neutral studio background", "and lighting within the garment") : CLEAN_PRODUCT_PRESENTATION;
+  const common = `Create exactly one photorealistic professional e-commerce catalogue photograph of the supplied item only. ${IDENTITY_LOCK} ${cleaning} ${studio} ${NO_FLAT_LAY} Do not impose breasts, a waist, gendered anatomical contouring, narrower shoulders, or a fitted silhouette unless those construction features are clearly visible in the source. Preserve the source-supported width, length and straight/relaxed versus fitted cut.${analysisPrompt(job.analysisConstraints)}${generationWardrobeTypeContext(job.wardrobeTypeSnapshot)}${repairPrompt(job.repairPlan)}${hoodDownPresentationPrompt(job)}`;
   if (profile === PRESENTATION_PROFILES.UPPER_GARMENT_GHOST || profile === PRESENTATION_PROFILES.GHOST_MANNEQUIN_GARMENT) {
     return `${common} REQUIRED PRESENTATION: a straight-on front product view in a three-dimensional ghost-mannequin presentation, as if naturally worn on a completely invisible form. Give the shoulders, sleeves, torso and hems realistic supported volume and natural proportions; keep the complete garment visible in frame. No visible body or mannequin may remain.`;
   }

@@ -1,10 +1,31 @@
-# Final catalogue cutout deployment checklist
+# Catalogue cutouts in the normal app
 
-Status: implementation in a separate local copy, not a live release. The standard Android app is built from the repository's existing main client. It already resolves a verified APPROVED catalogue record to the selected image. Installing that build does not enable server-side catalogue jobs.
+The direct route is for every account. It is not a special account allowlist.
+It accepts a new photo only after the user saves the add-garment form, and uses
+the original upload rather than the old first background-removal step. The
+worker keeps one active photo per account, checks the account's oldest pending
+photo transactionally, and retains global provider capacity and budget gates.
+Existing legacy wardrobe records are not backfilled automatically.
 
-- The active backend's global catalogue kill switch and rollout/budget gates are authoritative. Do not remove the kill switch, raise a budget limit, or grant access as part of a code upload. Current live rollout is paused and the internal reserve policy has no spend available.
-- Deploy the dedicated cutout service only in an authorized environment with Cloud Run IAM authentication required, no public invoker, and only the authorized Functions runtime identity allowed. The application never sends original uploads to this service; it receives generated catalogue rasters only. No secret value is stored in this source.
-- Wire CATALOG_PRIVATE_CUTOUT_ORIGIN to the dedicated service's HTTPS origin. Fail closed if there is no cutout integration. A valid Google-authenticated service response is not enough: local pixel validation, exact source/candidate digests, the original storage generation, and the same lease must all be checked.
-- The worker publishes the stored transparent PNG only after the existing approval path, not the opaque catalogue JPEG. Older automatic reuse is fail-closed in the new mode until its transparent variant can be proven; historical wardrobe records are not modified.
-- Validate one new, confirmed wardrobe upload with an approved owner-scoped dispatch and budget before enabling anything wider. Check the original photo's generation, the selected Carbon candidate, the actual transparency check, the item record and the displayed image. Do not describe a replay of archived photographs or an emulated run as a live upload.
-- The existing client still records the legacy processing state. Review the old preprocessing trigger contract before rollout to avoid running two segmentation engines for the same upload.
+## Enable in the right order
+
+1. Deploy the cutout service privately. Confirm anonymous calls are denied,
+   only the Firebase worker identity can invoke it, and real generated
+   JPEGs pass the independent shape/alpha check.
+2. Deploy the compatible issuer, worker and legacy-upload bypass together
+   with the same direct-route configuration. Never flip the global live
+   flags or extend the budget as a side effect of a build. The current live
+   project was observed paused with no budget headroom. New paid dispatch
+   requires the normal approved, verified budget and a fresh APP_UPLOADS
+   activation window. The queue store repeats these checks at admission.
+3. Run the existing Android Studio project with
+   `flutter run --dart-define=CATALOG_DIRECT_UPLOADS=true` against the
+   compatible live server, then verify a fresh upload appears in Wardrobe.
+   Unconfirmed uploads do not enter the paid generation queue.
+4. Verify the same transparent PNG is visible in Wardrobe, Home and chat once
+   approved. Before then, allow the original only in Wardrobe and do not call
+   an archived replay or emulated provider run a fresh live test.
+
+`CATALOG_PRIVATE_CUTOUT_ORIGIN` is a private Cloud Run service origin, not a
+secret token. Keep the primary account, budget checks and Firestore rules
+intact. Continue to treat paid provider estimates and invoiced usage separately.

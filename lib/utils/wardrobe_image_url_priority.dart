@@ -266,6 +266,13 @@ WardrobeCoverFlowImagePick pickWardrobeCoverFlowImageUrl(
   final verifiedCutout =
       _allowOwnedV2DisplayUrl(item, cutout) && _hasVerifiedCutoutAlpha(item);
 
+  if (catalog != null && isVerifiedCatalogCutout(item)) {
+    return WardrobeCoverFlowImagePick(
+      url: catalog,
+      reason: 'catalog_transparent_approved',
+      isTransparentCutout: true,
+    );
+  }
   // An APPROVED catalog candidate is the identity-validated asset. A generic
   // rembg derivative is useful for Home composition, but cannot silently
   // replace it in the Wardrobe just because it has an alpha channel.
@@ -399,7 +406,24 @@ String? getHomeOutfitImageUrlOrNull(Map<String, dynamic> item) {
   return pickHomeOutfitImageUrl(item).url;
 }
 
+bool isVerifiedCatalogCutout(Map<String, dynamic> item) {
+  final photo = item['catalogPhoto'];
+  return canUseApprovedCatalogPhoto(item) &&
+      photo is Map && photo['cutoutVersion'] == 'contrast-v2' &&
+      RegExp(r'^[a-f0-9]{64}$').hasMatch((photo['catalogInputSha256'] ?? '').toString()) &&
+      (photo['candidateStoragePath'] ?? '').toString().endsWith('.png');
+}
+
 WardrobeImagePick pickHomeOutfitImageUrl(Map<String, dynamic> item) {
+  if (isVerifiedCatalogCutout(item)) {
+    return WardrobeImagePick(
+      url: approvedCatalogPhotoUrl(item),
+      reason: 'catalog_transparent_approved',
+    );
+  }
+  if (item['catalogUploadMode'] == 'confirmed-catalog-v2') {
+    return const WardrobeImagePick(url: null, reason: 'catalog_not_ready');
+  }
   final cutout = _getStr(item, 'cutoutImageUrl');
   if (_allowOwnedV2DisplayUrl(item, cutout)) {
     return WardrobeImagePick(url: cutout, reason: 'cutout');

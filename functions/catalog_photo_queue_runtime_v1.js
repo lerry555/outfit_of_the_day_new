@@ -48,7 +48,13 @@ function createCatalogPhotoQueueIssuer({queueStore, sourceReader, findWardrobeIt
     if (!item?.id || item.uid && item.uid !== uid || item.storagePath !== sourceStoragePath || !isOriginalStoragePath(sourceStoragePath) || !sourceStoragePath.startsWith(`wardrobe/${uid}/`)) {
       return {kind: "QUEUE_ISSUER_IDENTITY_INVALID"};
     }
-    if (!processingReady(item)) return {kind: "QUEUE_ISSUER_WAITING_FOR_PROCESSING"};
+    const direct = config.activation?.mode === "APP_UPLOADS";
+    if (direct) {
+      const ready=decideDispatch({activation:config.activation,budget:config.budget});
+      if(!ready.ok || item.catalogUploadMode!=="confirmed-catalog-v2" ||
+        item.catalogUploadConfirmed!==true || item.processing?.catalogAi!=="queued")
+        return {kind:"QUEUE_ISSUER_WAITING_FOR_CONFIRMATION"};
+    } else if (!processingReady(item)) return {kind: "QUEUE_ISSUER_WAITING_FOR_PROCESSING"};
     let source;
     try {
       source = await sourceReader.read(sourceStoragePath);
@@ -56,6 +62,7 @@ function createCatalogPhotoQueueIssuer({queueStore, sourceReader, findWardrobeIt
       logger.warn?.("catalogPhotoQueue source unavailable", {sourceStoragePath, message: error?.message || String(error)});
       return {kind: "QUEUE_ISSUER_SOURCE_UNAVAILABLE"};
     }
+    if(direct&&(!/^\d+$/.test(String(source.generation))||source.contentType!=="image/jpeg"||source.catalogUploadMode!=="confirmed-catalog-v2"||!Buffer.isBuffer(source.bytes)||source.bytes.length>8*1024*1024)) return {kind:"QUEUE_ISSUER_SOURCE_CONTRACT_INVALID"};
     const sourceSha256 = sha256(source.bytes);
     // Freeze voluntary user context at enqueue. A later profile change must not
     // alter an already-audited job or cause any new work by itself.
@@ -65,6 +72,7 @@ function createCatalogPhotoQueueIssuer({queueStore, sourceReader, findWardrobeIt
     return queueStore.enqueue({
       item: {...item, uid}, sourceSha256, sourceGeneration: source.generation || null, analysisConstraints: catalogAnalysisConstraintsForItem(item), wardrobeTypeSnapshot: wardrobeTypeSnapshot(wardrobeType), manifestRequirement: requirement,
       providerConfig: {
+        ...(direct&&{inputContract:"confirmed-catalog-v2",appUploadRolloutId:config.activation.rolloutId}),
         generationModel: config.generationModel,
         validationModel: config.validationModel,
         validationPolicyVersion: config.validationPolicyVersion || "carbon-v2.9",
@@ -495,6 +503,8 @@ function createCatalogPhotoQueueWorker({db, queueStore, sourceReader, candidateR
           try { final=await outputCandidate(queue,leaseToken,best.candidate); }
           catch (_) { return finalize(queue,leaseToken,"FALLBACK",{reason:"FINAL_CUTOUT_SERVICE_FAILED",usageMetadata:combinedUsage}); }
           if(!final)return finalize(queue,leaseToken,"FALLBACK",{reason:"FINAL_CUTOUT_NOT_APPROVED",usageMetadata:combinedUsage});
+          if(queue.inputContract==="confirmed-catalog-v2")
+            return finalize(queue,leaseToken,"FALLBACK",{reason:"BEST_CUTOUT_AVAILABLE_WITHOUT_CARBON_PASS",usageMetadata:combinedUsage,validationOutcome:best.outcome,validationObservation:best.observation});
           try { patch=catalogBestEffortPatch({job:queue,candidate:final,validation:best.outcome,downloadUrl:final.downloadUrl}); }
           catch (_) { return finalize(queue,leaseToken,"FALLBACK",{reason:"BEST_EFFORT_PUBLICATION_PATCH_INVALID",usageMetadata:combinedUsage,validationDiagnostics:diagnosticsOf(validation),validationOutcome:validation.validationOutcome||null,validationObservation:validation.validationObservation||null}); }
           const approved=await queueStore.approveBestEffort({queueId,leaseToken,itemPatch:patch,usageMetadata:combinedUsage,validationDiagnostics:diagnosticsOf(validation),validationOutcome:best.outcome,validationObservation:best.observation,selectedCandidate:best.candidate});
@@ -542,6 +552,7 @@ function createCatalogPhotoQueueWorker({db, queueStore, sourceReader, candidateR
       if (config?.queueEnabled !== true || config?.providerReady !== true) return {kind: "QUEUE_WORKER_OFF", processed: 0};
       const readiness = decideDispatch({activation: config.activation || {}, budget: config.budget || {}});
       if (!readiness.ok) return {kind: readiness.code, processed: 0};
+      if(readiness.mode==="APP_UPLOADS" && (!requireFinalCatalogCutout || typeof finalCatalogCutout!=="function"))return {kind:"CATALOG_CUTOUT_SERVICE_UNCONFIGURED",processed:0};
       const expired = await queueStore.listExpired({limit: batchSize});
       await Promise.all(expired.map(queue => queueStore.reconcileExpiredLease({queueId: queue.queueId})));
       const [pendingSnap, operationsSnap] = await Promise.all([
@@ -550,8 +561,7 @@ function createCatalogPhotoQueueWorker({db, queueStore, sourceReader, candidateR
         db.collection("catalogPhotoQueue").where("state", "==", "PENDING").get(),
         db.collection("catalogPhotoOperations").doc("global").get(),
       ]);
-      const ordered = fairOrder(pendingSnap.docs.map(doc => doc.data()), operationsSnap.data()?.fairCursorUid || null).slice(0, batchSize)
-        .filter(queue => queueAllowedByScope({readiness, queueId: queue.queueId}));
+      const ordered = fairOrder(pendingSnap.docs.map(doc => doc.data()).filter(queue => queueAllowedByScope({readiness,queueId:queue.queueId,queue})), operationsSnap.data()?.fairCursorUid || null).slice(0,batchSize);
       const claimed = [];
       for (const queue of ordered) {
         const claim = await queueStore.claim({queueId: queue.queueId, estimateEur:reservationEstimateForQueue(queue,{estimateEur,repairEstimateEur,candidateAuditEstimateEur}), leaseMs, fairCursorUid: queue.uid});

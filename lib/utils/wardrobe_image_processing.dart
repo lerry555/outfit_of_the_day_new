@@ -59,6 +59,10 @@ bool wardrobeItemHasActiveProcessing(Map<String, dynamic> data) {
   final String? cleanImage = data['cleanImageUrl'] as String?;
   final String? cutoutImage = data['cutoutImageUrl'] as String?;
 
+  if (data['catalogUploadMode'] == 'confirmed-catalog-v2') {
+    final catalogStatus = statusFromProcessing('catalogAi');
+    return catalogStatus == 'queued' || catalogStatus == 'running';
+  }
   final cutoutStatus = statusFromProcessing('cutout');
   final productStatus = statusFromProcessing('product');
 

@@ -43,6 +43,9 @@ import '../widgets/ootd_luxury_background.dart';
 import 'stylist_chat_screen.dart';
 
 /// Home screen gold accent for Add Clothing labels and highlights.
+const bool _useDirectCatalogUploads = bool.fromEnvironment('CATALOG_DIRECT_UPLOADS');
+const String _catalogUploadMode = 'confirmed-catalog-v2';
+
 const Color _kAddClothingAccent = OotdCtaColors.gold;
 
 /// Photo preflight must not [Navigator.pushReplacement] when the caller needs
@@ -2159,6 +2162,8 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
     });
   }
 
+  String? _directCatalogStoragePath;
+
   Future<String?> _ensureImageUrl() async {
     if (_hasOwnedAnalyzerSource &&
         _uploadedImageUrl != null &&
@@ -2186,7 +2191,11 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
         },
       );
 
-      final metadata = SettableMetadata(contentType: 'image/jpeg');
+      final directCatalog = _useDirectCatalogUploads && !widget.isEditing && !_fromProductLink;
+      final metadata = SettableMetadata(
+        contentType: 'image/jpeg',
+        customMetadata: directCatalog ? {'catalogUploadMode': _catalogUploadMode} : null,
+      );
 
       final task = await ref
           .putData(uploadBytes, metadata)
@@ -2199,6 +2208,7 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
       setState(() {
         _uploadedImageUrl = url;
         _uploadedStoragePath = storagePath;
+        _directCatalogStoragePath = directCatalog ? storagePath : null;
       });
 
       return url;
@@ -3121,7 +3131,13 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
       final data = WardrobeV1Retirement.stripRetiredFields(compatibilityData);
 
       if (!widget.isEditing && hasImage && _uploadedStoragePath != null) {
-        data['processing'] = {'cutout': 'queued', 'product': 'queued'};
+        if (!_fromProductLink && _directCatalogStoragePath == _uploadedStoragePath) {
+          data['catalogUploadMode'] = _catalogUploadMode;
+          data['catalogUploadConfirmed'] = true;
+          data['processing'] = {'catalogAi': 'queued'};
+        } else {
+          data['processing'] = {'cutout': 'queued', 'product': 'queued'};
+        }
       }
 
       final ref = _firestore

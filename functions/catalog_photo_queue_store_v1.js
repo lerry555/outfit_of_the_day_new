@@ -2,6 +2,7 @@
 
 const crypto = require("crypto");
 const {eligibleForQueue, recoveryQueueId, fallbackRetryQueueId, presentationCanaryQueueId, auditedReplayQueueId, candidateReuseResumeQueueId, candidateValidationRecoveryQueueId, candidateAuditRevalidationQueueId, candidateAuditRepairResumeQueueId, freshRegenerationQueueId, budgetDecision, concurrencyDecision, TERMINAL} = require("./catalog_photo_queue_v1");
+const {decideDispatch,queueAllowedByScope}=require("./catalog_photo_live_readiness_v1");
 const {normaliseWardrobeTypeSnapshot, isValidWardrobeTypeSnapshot} = require("./wardrobe_type_context_v1");
 
 const ACTIVE = new Set(["CLAIMED_NOT_DISPATCHED", "DISPATCH_INTENT_RECORDED"]);
@@ -83,7 +84,9 @@ function createFirestoreCatalogPhotoQueueStore({db, clock = () => Date.now()}) {
     },
 
     async enqueue({item, sourceSha256, sourceGeneration = null, analysisConstraints = null, wardrobeTypeSnapshot = null, manifestRequirement = {}, providerConfig = {}}) {
-      const eligible = eligibleForQueue({item, sourceSha256});
+      const direct=providerConfig.inputContract==="confirmed-catalog-v2";
+      if(direct&&(item.catalogUploadMode!==providerConfig.inputContract||item.catalogUploadConfirmed!==true||!providerConfig.appUploadRolloutId))return {kind:"QUEUE_CONFIRMATION_REQUIRED"};
+      const eligible = eligibleForQueue({item:direct?{...item,processing:{}}:item,sourceSha256});
       if (!eligible.ok) return {kind: eligible.code};
       const promptAuditEnabled = providerConfig.promptAuditEnabled === true && Array.isArray(providerConfig.promptAuditAllowedQueueIds) && providerConfig.promptAuditAllowedQueueIds.includes(eligible.queueId);
       return db.runTransaction(async tx => {
@@ -91,6 +94,7 @@ function createFirestoreCatalogPhotoQueueStore({db, clock = () => Date.now()}) {
         if ((await tx.get(ref)).exists) return {kind: "QUEUE_ALREADY_EXISTS", queueId: eligible.queueId};
         tx.create(ref, {
           queueId: eligible.queueId, uid: item.uid, itemId: item.id,
+          ...(direct&&{inputContract:providerConfig.inputContract,appUploadRolloutId:providerConfig.appUploadRolloutId}),
           sourceStoragePath: item.storagePath, sourceSha256,
           // New ingress may retain the immutable Storage generation.  Legacy
           // records intentionally remain readable without inventing one.
@@ -504,7 +508,7 @@ function createFirestoreCatalogPhotoQueueStore({db, clock = () => Date.now()}) {
     async claim({queueId, leaseToken = crypto.randomUUID(), leaseOwner = null, estimateEur, budgetId = "current", leaseMs = 120000, fairCursorUid = null}) {
       return db.runTransaction(async tx => {
         const queueRef = queues.doc(queueId), budgetRef = budgets.doc(budgetId);
-        const [queueSnap, operationSnap, budgetSnap] = await Promise.all([tx.get(queueRef), tx.get(operations), tx.get(budgetRef)]);
+        const [queueSnap, operationSnap, budgetSnap] = await tx.getAll(queueRef, operations, budgetRef);
         if (!queueSnap.exists) return {kind: "QUEUE_NOT_FOUND"};
         const queue = queueSnap.data();
         if (queue.state !== "PENDING") return {kind: "QUEUE_NOT_PENDING", state: queue.state};
@@ -514,6 +518,13 @@ function createFirestoreCatalogPhotoQueueStore({db, clock = () => Date.now()}) {
         if (!budgetCheck.ok) return {kind: budgetCheck.code};
         const concurrency = concurrencyDecision({operations: operation});
         if (!concurrency.ok) return {kind: concurrency.code};
+        if(queue.inputContract==="confirmed-catalog-v2"){
+          const control=await tx.get(db.doc("catalogPhotoCanaryControl/current"));
+          const account=await tx.get(queues.where("uid","==",queue.uid));
+          const readiness=decideDispatch({activation:control.data(),budget,nowMs:now()});
+          if(readiness.mode!=="APP_UPLOADS"||!queueAllowedByScope({readiness,queueId,queue}))return {kind:"QUEUE_APP_UPLOAD_SCOPE_CHANGED"};
+          if(account.docs.some(d=>{const x=d.data();return d.id!==queueId&&(ACTIVE.has(x.state)||(x.state==="PENDING"&&x.appUploadRolloutId===queue.appUploadRolloutId&&(x.enqueuedAtMs<queue.enqueuedAtMs||(x.enqueuedAtMs===queue.enqueuedAtMs&&d.id<queueId))));}))return {kind:"QUEUE_ACCOUNT_BUSY_OR_EARLIER_ITEM"};
+        }
         tx.update(queueRef, {
           state: "CLAIMED_NOT_DISPATCHED", leaseToken, leaseOwner: typeof leaseOwner === "string" && leaseOwner ? leaseOwner : leaseToken, leaseExpiresAtMs: now() + leaseMs,
           estimatedEur: estimateEur, budgetId, audit: audit(queue, "CLAIMED"),
@@ -734,6 +745,11 @@ function createFirestoreCatalogPhotoQueueStore({db, clock = () => Date.now()}) {
         const queue = queueSnap.data();
         if (TERMINAL.has(queue.state)) return {kind: "FINALIZE_IDEMPOTENT", state: queue.state};
         if (!ACTIVE.has(queue.state) || queue.leaseToken !== leaseToken) return {kind: "FINALIZE_BLOCKED", state: queue.state};
+        const itemRef=queue.inputContract==="confirmed-catalog-v2" ? db.collection("users").doc(queue.uid).collection("wardrobe").doc(queue.itemId) : null;
+        const itemSnap=itemRef ? await tx.get(itemRef) : null;
+        if(itemSnap?.exists&&itemSnap.data().storagePath===queue.sourceStoragePath&&
+            state!=="APPROVED"&&itemSnap.data().processing?.catalogAi!=="approved")
+          tx.update(itemRef,{"processing.catalogAi":"error"});
         const hasObservedCharge = Number.isFinite(observedEur);
         const charge = hasObservedCharge ? observedEur : Number(queue.estimatedEur || 0);
         const safeUsage=firestoreValue(usageMetadata),safeResponse=firestoreValue(responseDiagnostics),safeValidationDiagnostics=firestoreValue(validationDiagnostics),safeOutcome=firestoreValue(validationOutcome),safeObservation=firestoreValue(validationObservation);
@@ -814,6 +830,9 @@ function createFirestoreCatalogPhotoQueueStore({db, clock = () => Date.now()}) {
         const itemRef = db.collection("users").doc(queue.uid).collection("wardrobe").doc(queue.itemId);
         const [operationSnap, budgetSnap, itemSnap] = await Promise.all([tx.get(operations), tx.get(budgets.doc(queue.budgetId || "current")), tx.get(itemRef)]);
         if (!itemSnap.exists || itemSnap.data().storagePath !== queue.sourceStoragePath) return {kind: "APPROVE_SOURCE_CHANGED"};
+        if(queue.inputContract==="confirmed-catalog-v2" && (operationSnap.data()?.killSwitch===true ||
+          operationSnap.data()?.enabled!==true || operationSnap.data()?.providerReady!==true ||
+          itemPatch.catalogPhoto?.cutoutVersion!=="contrast-v2"))return {kind:"APPROVE_DIRECT_CUTOUT_BLOCKED"};
         if (queue.freshRegeneration?.kind === "FRESH_REGENERATION_V1") {
           const fresh = queue.freshRegeneration;
           const itemFence = catalogFence(itemSnap.data());

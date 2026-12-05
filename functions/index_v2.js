@@ -58,6 +58,7 @@ const catalogQueueConfig = emulatorCatalogE2e
     // Environment variables and Firestore cannot activate provider dispatch.
     codeCanaryCapability: true,
     codeProviderBinding: true,
+    appUploadReleaseReady: () => process.env.CATALOG_DIRECT_UPLOADS === "true" && !!process.env.CATALOG_PRIVATE_CUTOUT_ORIGIN && Date.now() < Date.parse(catalogPricingManifest.expiresAt),
     // New normal-upload V3.2 jobs persist this bounded repair contract.  It
     // cannot alter historical immutable jobs, and dispatch is still governed
     // independently by the control-plane and budget gates.
@@ -142,7 +143,9 @@ module.exports.catalogPhotoQueueWorker = functions.region("us-central1").runWith
   // The reservation is code-owned and comes from the audited manifest.  It
   // must never silently fall back to a cheaper historical usage estimate. A
   // repair-enabled V3.2 job can consume initial generation plus three repairs.
-  .onRun(() => {
+  .onRun(processCatalogQueueNow);
+
+function processCatalogQueueNow() {
     const deps=createCatalogQueueDependencies();
     const cutout=emulatorCatalogE2e ? undefined : createPrivateCutout({
       endpoint:process.env.CATALOG_PRIVATE_CUTOUT_ORIGIN,
@@ -153,7 +156,16 @@ module.exports.catalogPhotoQueueWorker = functions.region("us-central1").runWith
       configProvider:catalogQueueConfig,estimateEur:catalogPricingManifest.estimate.conservativeEur,
       repairEstimateEur:catalogPricingManifest.estimate.conservativeEur*4,
       candidateAuditEstimateEur:catalogPricingManifest.candidateAuditValidationEstimate?.conservativeEur,logger}).runOnce();
-  });
+  }
+
+// The normal upload wakes the same fenced worker immediately. The schedule
+// stays as recovery and drains pending heads after an account frees a slot.
+module.exports.catalogPhotoOnConfirmedQueueCreate = functions.region("us-central1").runWith({
+  timeoutSeconds:540,memory:"512MB",secrets:[GEMINI_API_KEY_SECRET],
+}).firestore.document("catalogPhotoQueue/{queueId}").onCreate(snapshot=>{
+  if(snapshot.data()?.inputContract!=="confirmed-catalog-v2" || process.env.CATALOG_DIRECT_UPLOADS!=="true") return null;
+  return processCatalogQueueNow();
+});
 
 // The scheduler is ingress only.  It persists one immutable load-batch state
 // in Firestore and adds at most one already-authorized item per minute; it

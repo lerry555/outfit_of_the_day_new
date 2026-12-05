@@ -12,7 +12,7 @@ function offConfig() {
 }
 
 function validControl(data) {
-  if (!data || !["CANARY", "LIMITED_LIVE"].includes(data.mode)) return null;
+  if (!data || !["CANARY", "LIMITED_LIVE", "APP_UPLOADS"].includes(data.mode)) return null;
   const validationPolicyVersion = data.validationPolicyVersion == null ? null : String(data.validationPolicyVersion);
   if (validationPolicyVersion !== null && !SUPPORTED_VALIDATION_POLICIES.has(validationPolicyVersion)) return null;
   return {
@@ -22,6 +22,7 @@ function validControl(data) {
     dispatchPaused: data.dispatchPaused === true,
     rolloutId: typeof data.rolloutId === "string" ? data.rolloutId : null,
     expiresAtMs: Number(data.expiresAtMs),
+    openedAtMs: Number(data.openedAtMs),
     maxApprovedItems: Number(data.maxApprovedItems),
     allowedQueueIds: Array.isArray(data.allowedQueueIds) ? data.allowedQueueIds : [],
     // Prompt text is high-fidelity diagnostic evidence.  It is never enabled
@@ -39,7 +40,7 @@ function validControl(data) {
   };
 }
 
-function createCanaryConfigProvider({db, codeCanaryCapability = false, codeProviderBinding = false, providerConfig = {}, budgetId = "current"}) {
+function createCanaryConfigProvider({db, codeCanaryCapability = false, codeProviderBinding = false, appUploadReleaseReady = false, providerConfig = {}, budgetId = "current"}) {
   if (!db) throw new Error("CANARY_CONFIG_DB_REQUIRED");
   return async () => {
     // Neither an environment value nor a Firestore document can bypass these
@@ -50,7 +51,7 @@ function createCanaryConfigProvider({db, codeCanaryCapability = false, codeProvi
       db.collection("catalogPhotoBudgets").doc(budgetId).get(),
     ]);
     const activation = validControl(controlSnap.exists ? controlSnap.data() : null);
-    if (!activation) return offConfig();
+    if (!activation || (activation.mode === "APP_UPLOADS" && (typeof appUploadReleaseReady === "function" ? appUploadReleaseReady() : appUploadReleaseReady) !== true)) return offConfig();
     const budget = budgetSnap.exists ? budgetSnap.data() : {};
     // Policy selection is captured by the issuer in every new immutable job.
     // It can only choose a version explicitly compiled into this deployment;

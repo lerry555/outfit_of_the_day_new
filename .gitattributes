@@ -1,3 +1,6 @@
 # Qualification fixtures are SHA-bound evidence.  Preserve their exact bytes on
 # every platform; CRLF conversion would invalidate the manifests.
 test/fixtures/** -text
+
+# These runtime artifacts are verified by byte digest.
+functions/artifacts/*.json text eol=lf
