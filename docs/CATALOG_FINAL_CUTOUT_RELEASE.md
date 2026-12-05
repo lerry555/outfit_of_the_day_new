@@ -1,0 +1,10 @@
+# Final catalogue cutout deployment checklist
+
+Status: implementation in a separate local copy, not a live release. The standard Android app is built from the repository's existing main client. It already resolves a verified APPROVED catalogue record to the selected image. Installing that build does not enable server-side catalogue jobs.
+
+- The active backend's global catalogue kill switch and rollout/budget gates are authoritative. Do not remove the kill switch, raise a budget limit, or grant access as part of a code upload. Current live rollout is paused and the internal reserve policy has no spend available.
+- Deploy the dedicated cutout service only in an authorized environment with Cloud Run IAM authentication required, no public invoker, and only the authorized Functions runtime identity allowed. The application never sends original uploads to this service; it receives generated catalogue rasters only. No secret value is stored in this source.
+- Wire CATALOG_PRIVATE_CUTOUT_ORIGIN to the dedicated service's HTTPS origin. Fail closed if there is no cutout integration. A valid Google-authenticated service response is not enough: local pixel validation, exact source/candidate digests, the original storage generation, and the same lease must all be checked.
+- The worker publishes the stored transparent PNG only after the existing approval path, not the opaque catalogue JPEG. Older automatic reuse is fail-closed in the new mode until its transparent variant can be proven; historical wardrobe records are not modified.
+- Validate one new, confirmed wardrobe upload with an approved owner-scoped dispatch and budget before enabling anything wider. Check the original photo's generation, the selected Carbon candidate, the actual transparency check, the item record and the displayed image. Do not describe a replay of archived photographs or an emulated run as a live upload.
+- The existing client still records the legacy processing state. Review the old preprocessing trigger contract before rollout to avoid running two segmentation engines for the same upload.

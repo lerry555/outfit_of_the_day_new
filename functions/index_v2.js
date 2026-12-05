@@ -17,6 +17,7 @@ const {createFirebaseStorageCatalogAdapter, createNoRetryGeminiTransport, create
 const {createV32GeminiTransport} = require("./catalog_photo_v32_gemini_transport");
 const {createFirestoreCatalogPhotoQueueStore} = require("./catalog_photo_queue_store_v1");
 const {createCatalogPhotoQueueIssuer, createCatalogPhotoQueueWorker} = require("./catalog_photo_queue_runtime_v1");
+const {createPrivateCutout,createFinalCatalogCutout}=require("./catalog_final_cutout_v2");
 const {buildCatalogGenerationPrompt} = require("./catalog_photo_generation_prompt_v1");
 const {createCanaryConfigProvider} = require("./catalog_photo_canary_activation_v1");
 const catalogPricingManifest = require("./catalog_photo_pricing_manifest_v1.json");
@@ -141,7 +142,18 @@ module.exports.catalogPhotoQueueWorker = functions.region("us-central1").runWith
   // The reservation is code-owned and comes from the audited manifest.  It
   // must never silently fall back to a cheaper historical usage estimate. A
   // repair-enabled V3.2 job can consume initial generation plus three repairs.
-  .onRun(() => createCatalogPhotoQueueWorker({db, ...createCatalogQueueDependencies(), configProvider: catalogQueueConfig, estimateEur: catalogPricingManifest.estimate.conservativeEur, repairEstimateEur:catalogPricingManifest.estimate.conservativeEur*4, candidateAuditEstimateEur:catalogPricingManifest.candidateAuditValidationEstimate?.conservativeEur, logger}).runOnce());
+  .onRun(() => {
+    const deps=createCatalogQueueDependencies();
+    const cutout=emulatorCatalogE2e ? undefined : createPrivateCutout({
+      endpoint:process.env.CATALOG_PRIVATE_CUTOUT_ORIGIN,
+      getClient:origin=>new (require("google-auth-library").GoogleAuth)().getIdTokenClient(origin),
+    });
+    const finalCatalogCutout=cutout ? createFinalCatalogCutout({...deps,cutout}) : undefined;
+    return createCatalogPhotoQueueWorker({db,...deps,finalCatalogCutout,requireFinalCatalogCutout:!emulatorCatalogE2e,
+      configProvider:catalogQueueConfig,estimateEur:catalogPricingManifest.estimate.conservativeEur,
+      repairEstimateEur:catalogPricingManifest.estimate.conservativeEur*4,
+      candidateAuditEstimateEur:catalogPricingManifest.candidateAuditValidationEstimate?.conservativeEur,logger}).runOnce();
+  });
 
 // The scheduler is ingress only.  It persists one immutable load-batch state
 // in Firestore and adds at most one already-authorized item per minute; it

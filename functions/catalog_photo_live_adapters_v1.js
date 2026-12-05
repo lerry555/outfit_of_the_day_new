@@ -266,7 +266,7 @@ function createFirebaseStorageCatalogAdapter({bucket}) {
       if (String(after?.generation || "") !== generation) throw new Error("CATALOG_AI_SOURCE_GENERATION_CHANGED");
       return {bytes, generation};
     }},
-    candidateWriter: {async write({job, bytes, contentType}) {
+    candidateWriter: {async write({job, bytes, contentType, writeKind}) {
       const metadata = await sharp(bytes).metadata();
       const candidateWidth = Number(metadata.width), candidateHeight = Number(metadata.height);
       if (!Number.isInteger(candidateWidth) || !Number.isInteger(candidateHeight) || candidateWidth < 1 || candidateHeight < 1) {
@@ -275,9 +275,22 @@ function createFirebaseStorageCatalogAdapter({bucket}) {
       const id = crypto.createHash("sha256").update(bytes).digest("hex").slice(0, 24);
       const queueId = String(job.queueId || job.jobId || "");
       if (!queueId) throw new Error("CATALOG_AI_CANDIDATE_QUEUE_ID_MISSING");
-      const path = `wardrobe_ai_candidates/${job.uid}/${job.itemId}/${queueId}/${id}.jpg`;
-      const token = crypto.randomUUID();
-      await bucket.file(path).save(bytes, {contentType, metadata: {metadata: {firebaseStorageDownloadTokens: token, catalogPhotoJobId: queueId, sourceSha256: job.sourceSha256}}});
+      const path = `wardrobe_ai_candidates/${job.uid}/${job.itemId}/${queueId}/${id}.${writeKind==="verifiedCutout"?"png":"jpg"}`;
+      let token = crypto.randomUUID();
+      const file=bucket.file(path);
+      if(writeKind==="verifiedCutout" && (contentType!=="image/png" || metadata.format!=="png" || !metadata.hasAlpha))
+        throw Error("CATALOG_CUTOUT_STORAGE_INVALID");
+      try {
+        await file.save(bytes, {contentType, ...(writeKind==="verifiedCutout"&&{preconditionOpts:{ifGenerationMatch:0}}),
+          metadata: {metadata: {firebaseStorageDownloadTokens: token, catalogPhotoJobId: queueId, sourceSha256: job.sourceSha256}}});
+      } catch(error) {
+        if(writeKind!=="verifiedCutout"||Number(error.code)!==412)throw error;
+        const [existing]=await file.getMetadata();
+        const [stored]=await bucket.file(path,{generation:existing.generation}).download();
+        if(!stored.equals(bytes)||existing.contentType!==contentType||existing.metadata?.sourceSha256!==job.sourceSha256||
+          existing.metadata?.catalogPhotoJobId!==queueId||!existing.metadata?.firebaseStorageDownloadTokens)throw error;
+        token=existing.metadata.firebaseStorageDownloadTokens;
+      }
       const encoded = encodeURIComponent(path);
       return {id, storagePath: path, candidateWidth, candidateHeight, candidateAspectRatio: candidateWidth / candidateHeight, downloadUrl: `https://firebasestorage.googleapis.com/v0/b/${bucket.name}/o/${encoded}?alt=media&token=${token}`};
     }},

@@ -173,11 +173,25 @@ function maxRepairAttempts(queue) {
   return Number.isInteger(configured) && configured >= 0 && configured <= 3 ? configured : 0;
 }
 
-function createCatalogPhotoQueueWorker({db, queueStore, sourceReader, candidateReader = sourceReader, candidateWriter, generator, validator, configProvider, estimateEur, repairEstimateEur = estimateEur, candidateAuditEstimateEur = estimateEur, logger = console, leaseMs = 120000, clock = () => Date.now()}) {
+function createCatalogPhotoQueueWorker({db, queueStore, sourceReader, candidateReader = sourceReader, candidateWriter, generator, validator, configProvider, finalCatalogCutout, requireFinalCatalogCutout = false, estimateEur, repairEstimateEur = estimateEur, candidateAuditEstimateEur = estimateEur, logger = console, leaseMs = 120000, clock = () => Date.now()}) {
   for (const value of [db, queueStore, sourceReader, candidateWriter, generator, validator, configProvider]) if (!value) throw new Error("CATALOG_QUEUE_WORKER_DEPENDENCY_MISSING");
   if (!Number.isFinite(estimateEur) || estimateEur <= 0) throw new Error("CATALOG_QUEUE_ESTIMATE_INVALID");
   const continuationFence=createContinuationRepair2PreDispatchFence({db,now:clock});
   const continuationAwaitManualReview=createContinuationAwaitingManualReview({db,now:clock});
+
+  async function outputCandidate(queue, leaseToken, candidate, bytes) {
+    if (!requireFinalCatalogCutout) return candidate;
+    if (typeof finalCatalogCutout !== "function") return null;
+    const canPersist = async () => {
+      const current = await queueStore.get(queue.queueId);
+      return current?.leaseToken === leaseToken && current.sourceStoragePath === queue.sourceStoragePath;
+    };
+    if (!await canPersist()) return null;
+    const result = await withLeaseHeartbeat({queueId:queue.queueId,leaseToken,phase:"CUTOUT",invoke:()=>
+      finalCatalogCutout({job:queue,candidate,bytes,sourceReader,canPersist})});
+    return result.ok && result.value?.verdict === "PASS" && result.value.candidate?.cutoutVersion
+      ? result.value.candidate : null;
+  }
 
   async function finalize(queue, leaseToken, state, details = {}) {
     return queueStore.finalize({queueId: queue.queueId, leaseToken, state, usageMetadata: details.usageMetadata || null, responseDiagnostics: details.responseDiagnostics || null, validationDiagnostics: details.validationDiagnostics || null, validationOutcome: details.validationOutcome || null, validationObservation: details.validationObservation || null, observedEur: details.observedEur, reason: details.reason || null});
@@ -260,6 +274,7 @@ function createCatalogPhotoQueueWorker({db, queueStore, sourceReader, candidateR
         queue=await queueStore.get(queueId);
         if(isPublishable(replay)) {
           if(queue.publishDisabled===true)return finalize(queue,leaseToken,"APPROVED",{reason:"CANDIDATE_REUSE_PASS_NOT_PUBLISHED",observedEur:0,validationOutcome:replay,validationObservation:queue.candidateReuse.observation});
+          if(requireFinalCatalogCutout)return finalize(queue,leaseToken,"FALLBACK",{reason:"CANDIDATE_REUSE_REQUIRES_CUTOUT",observedEur:0});
           let patch;
           try { patch=catalogPhotoPatch({job:queue,candidate:queue.candidate,validation:replay,downloadUrl:queue.candidate.downloadUrl}); }
           catch (_) { return finalize(queue,leaseToken,"FALLBACK",{reason:"CANDIDATE_REUSE_PUBLICATION_PATCH_INVALID",observedEur:0,validationOutcome:replay,validationObservation:queue.candidateReuse.observation}); }
@@ -476,7 +491,11 @@ function createCatalogPhotoQueueWorker({db, queueStore, sourceReader, candidateR
         if(best) {
           if(queue.publishDisabled===true)return finalize(queue,leaseToken,"APPROVED",{reason:"BEST_EFFORT_PASS_NOT_PUBLISHED",usageMetadata:combinedUsage,validationDiagnostics:diagnosticsOf(validation),validationOutcome:best.outcome,validationObservation:best.observation});
           let patch;
-          try { patch=catalogBestEffortPatch({job:queue,candidate:best.candidate,validation:best.outcome,downloadUrl:best.candidate.downloadUrl}); }
+          let final;
+          try { final=await outputCandidate(queue,leaseToken,best.candidate); }
+          catch (_) { return finalize(queue,leaseToken,"FALLBACK",{reason:"FINAL_CUTOUT_SERVICE_FAILED",usageMetadata:combinedUsage}); }
+          if(!final)return finalize(queue,leaseToken,"FALLBACK",{reason:"FINAL_CUTOUT_NOT_APPROVED",usageMetadata:combinedUsage});
+          try { patch=catalogBestEffortPatch({job:queue,candidate:final,validation:best.outcome,downloadUrl:final.downloadUrl}); }
           catch (_) { return finalize(queue,leaseToken,"FALLBACK",{reason:"BEST_EFFORT_PUBLICATION_PATCH_INVALID",usageMetadata:combinedUsage,validationDiagnostics:diagnosticsOf(validation),validationOutcome:validation.validationOutcome||null,validationObservation:validation.validationObservation||null}); }
           const approved=await queueStore.approveBestEffort({queueId,leaseToken,itemPatch:patch,usageMetadata:combinedUsage,validationDiagnostics:diagnosticsOf(validation),validationOutcome:best.outcome,validationObservation:best.observation,selectedCandidate:best.candidate});
           if(approved.kind==="BEST_EFFORT_APPROVED"||approved.kind==="APPROVE_IDEMPOTENT")return approved;
@@ -500,7 +519,12 @@ function createCatalogPhotoQueueWorker({db, queueStore, sourceReader, candidateR
           return finalize(queue,leaseToken,"REJECTED",{reason:"FRESH_REGENERATION_SOURCE_CHANGED_BEFORE_PUBLISH",usageMetadata:combinedUsage});
         }
       }
-      const patch = catalogPhotoPatch({job: queue, candidate: queue.candidate, validation, downloadUrl: queue.candidate.downloadUrl});
+      let final;
+      try { final=await outputCandidate(queue,leaseToken,queue.candidate,inMemoryCandidate); }
+      catch (_) { return finalize(queue,leaseToken,"FALLBACK",{reason:"FINAL_CUTOUT_SERVICE_FAILED",usageMetadata:combinedUsage}); }
+      if(!final)return finalize(queue,leaseToken,"FALLBACK",{reason:"FINAL_CUTOUT_NOT_APPROVED",usageMetadata:combinedUsage});
+      const patch = catalogPhotoPatch({job: queue, candidate:final, validation, downloadUrl:final.downloadUrl});
+      if(final.cutoutVersion)Object.assign(patch.catalogPhoto,{cutoutVersion:final.cutoutVersion,catalogInputSha256:final.catalogInputSha256});
       return queueStore.approve({queueId, leaseToken, itemPatch: patch, usageMetadata: combinedUsage, validationDiagnostics: diagnosticsOf(validation), validationOutcome: validation.validationOutcome || null, validationObservation: validation.validationObservation || null});
     } catch (error) {
       // Any unknown exception after a claim is fail-safe. If no dispatch intent
@@ -513,6 +537,7 @@ function createCatalogPhotoQueueWorker({db, queueStore, sourceReader, candidateR
 
   return {
     async runOnce({batchSize = 20} = {}) {
+      if(requireFinalCatalogCutout&&typeof finalCatalogCutout!=="function")return {kind:"CATALOG_CUTOUT_SERVICE_UNCONFIGURED",processed:0};
       const config = await configProvider();
       if (config?.queueEnabled !== true || config?.providerReady !== true) return {kind: "QUEUE_WORKER_OFF", processed: 0};
       const readiness = decideDispatch({activation: config.activation || {}, budget: config.budget || {}});

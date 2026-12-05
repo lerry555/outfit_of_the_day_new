@@ -41,10 +41,14 @@ async function reset() {
   await db.collection("catalogPhotoOperations").doc("global").set({enabled: true, providerReady: true, killSwitch: false, activeLeases: 0, maxConcurrentGenerations: 2});
   await db.collection("catalogPhotoBudgets").doc("current").set({pricingVerified: true, expiresAtMs: Date.now() + 600000, maxEstimatedEur: 20, committedEstimatedEur: 0, reservedEstimatedEur: 0});
 }
-function dependencies(configOverride = null) {
+function dependencies(configOverride = null, cutoutPorts = {}) {
   const sourceReader = {async read(path) { const bytes = sources.get(path); if (!bytes) throw new Error("SOURCE_NOT_FOUND"); return {bytes, contentType: "image/jpeg", generation: generations.get(path)}; }};
   const queueStore = createFirestoreCatalogPhotoQueueStore({db, clock: () => currentNow});
   const configProvider = async () => {
+    if (configOverride?.activation?.rolloutId === "v3-runtime") {
+      const pending = await db.collection("catalogPhotoQueue").where("state","==","PENDING").get();
+      return {...configOverride,activation:{...configOverride.activation,allowedQueueIds:pending.docs.map(doc=>doc.id)}};
+    }
     if (configOverride) return configOverride;
     // The production contract deliberately does not dispatch FULL_LIVE.
     // Test fixtures instead use the same bounded allowlist model as a real
@@ -61,7 +65,7 @@ function dependencies(configOverride = null) {
   const candidateWriter = {async write({job, bytes}) { const storagePath = `wardrobe_ai_candidates/${job.uid}/${job.itemId}/${job.queueId}/${require("crypto").createHash("sha256").update(bytes).digest("hex").slice(0,12)}.jpg`; sources.set(storagePath, bytes); return {id: job.queueId.slice(0, 12), storagePath, downloadUrl: `https://example.invalid/${job.queueId}`}; }};
   const generator = {async generate({job, source}) { calls.generation++; const mode = items.get(key(job.uid, job.itemId)).e2eMode; if (mode === "LONG_PROVIDER" || mode === "LARGE_LONG_PROVIDER") await new Promise(resolve => setTimeout(resolve, 1250)); if (mode === "GENERATION_TIMEOUT") throw new Error("GENERATION_TIMEOUT"); if (mode === "SECRET_UNAVAILABLE") throw new Error("gemini_secret_unavailable"); if (mode === "IMAGE_OUTPUT_MISSING") { const error=new Error("CATALOG_AI_IMAGE_OUTPUT_MISSING"); error.diagnostics={httpStatus:200,providerInteractionIdPresent:true,imageBlockCount:0,textBlockCount:1,imageMimeTypePresent:false,imageReferencePresent:false,usageMetadataPresent:false,parserReason:"IMAGE_BLOCK_MISSING"}; throw error; } return {bytes: mode === "LARGE_LONG_PROVIDER" ? Buffer.from(source.bytes) : Buffer.from(`candidate:${job.uid}:${job.itemId}:${job.generationCalls}`), contentType: "image/jpeg", usageMetadata: {inputTokens: 10}}; }};
   const validator = {async validate({job}) { calls.validation++; const mode = items.get(key(job.uid, job.itemId)).e2eMode; const observation=(featureType="TEXT",originalAppearance="NIKE",candidateAppearance="MIKE")=>({differences:[{featureType,differenceType:"TEXT_DISTORTION",evidenceStrength:"CONFIRMED",practicalImpact:"IDENTITY_BREAKING",originalAppearance,candidateAppearance}],unresolvedQuestions:[]}); const repairObservation=observation(); if (mode === "LONG_PROVIDER") await new Promise(resolve => setTimeout(resolve, 1250)); if (mode === "VALIDATION_TIMEOUT") throw new Error("VALIDATION_TIMEOUT"); if (mode === "V3_REVIEW") return {practicalRecognizabilityVerdict:"REVIEW",catalogQualityVerdict:"REVIEW",overallVerdict:"REVIEW",validationObservation:repairObservation,usageMetadata:{outputTokens:4}}; if (mode === "V3_REJECT_REPAIR") return calls.validation === 1 ? {practicalRecognizabilityVerdict:"REJECT",catalogQualityVerdict:"FAIL",overallVerdict:"FAIL",validationObservation:repairObservation,usageMetadata:{outputTokens:4}} : {practicalRecognizabilityVerdict:"ACCEPT",catalogQualityVerdict:"PASS",overallVerdict:"PASS",usageMetadata:{outputTokens:4}}; if (mode === "V32_REPAIR_TWICE") { const n=Number(job.validationCalls||0)+1; return n===1?{practicalRecognizabilityVerdict:"REJECT",catalogQualityVerdict:"FAIL",overallVerdict:"FAIL",validationObservation:observation("PANEL","left side seam","missing seam"),usageMetadata:{outputTokens:4}}:n===2?{practicalRecognizabilityVerdict:"REJECT",catalogQualityVerdict:"FAIL",overallVerdict:"FAIL",validationObservation:observation("BRAND","PRIMARK","PRIMARA"),usageMetadata:{outputTokens:4}}:{practicalRecognizabilityVerdict:"ACCEPT",catalogQualityVerdict:"PASS",overallVerdict:"PASS",usageMetadata:{outputTokens:4}}; } if (mode === "V32_REPAIR_EXHAUSTED") return {practicalRecognizabilityVerdict:"REJECT",catalogQualityVerdict:"FAIL",overallVerdict:"FAIL",validationObservation:repairObservation,usageMetadata:{outputTokens:4}}; if (mode === "REJECT") return {practicalRecognizabilityVerdict: "REJECT", catalogQualityVerdict: "FAIL", overallVerdict: "FAIL", usageMetadata: {outputTokens: 4}}; if (mode === "REJECT_DIAGNOSTIC") return {practicalRecognizabilityVerdict: "REJECT", catalogQualityVerdict: "FAIL", overallVerdict: "FAIL", usageMetadata: {outputTokens: 4}, diagnostics: {httpStatus:200,responseStatus:"completed",responseParserBranch:"MODEL_OUTPUT_TEXT",validationDisposition:"EXPLICIT_REJECT",normalizedVerdict:{practicalRecognizabilityVerdict:"REJECT",catalogQualityVerdict:"FAIL",overallVerdict:"FAIL"},rejectionReasonCodes:["IDENTITY_REJECT"],qualityFlags:{background:"PASS"},usageMetadataPresent:true}, validationOutcome:{practicalRecognizabilityVerdict:"REJECT",catalogQualityVerdict:"FAIL",overallVerdict:"FAIL",disposition:"EXPLICIT_REJECT",rejectionReasonCodes:["IDENTITY_REJECT"]}}; if (mode === "INVALID") throw new Error("VALIDATION_RESPONSE_INVALID"); return {practicalRecognizabilityVerdict: "ACCEPT", catalogQualityVerdict: "PASS",overallVerdict:"PASS",usageMetadata:{outputTokens:4}}; }};
-  const worker = createCatalogPhotoQueueWorker({db, queueStore, sourceReader, candidateWriter, generator, validator, configProvider, estimateEur: .01, leaseMs: 1000, clock: () => currentNow, logger: {error() {}}});
+  const worker = createCatalogPhotoQueueWorker({db, queueStore, sourceReader, candidateWriter, generator, validator, configProvider, ...cutoutPorts, estimateEur: .01, leaseMs: 1000, clock: () => currentNow, logger: {error() {}}});
   return {queueStore, issuer, worker};
 }
 async function persistItem(item) { await db.collection("users").doc(item.uid).collection("wardrobe").doc(item.id).set(item); }
@@ -484,7 +488,7 @@ function v3LiveConfig(validationPolicyVersion = "carbon-v3.0") {
     // Match normal production V3.2 ingress: only a concrete repair plan may
     // spend either bounded repair attempt.
     repairEnabled: true, maxRepairAttempts: validationPolicyVersion === "carbon-v3.2" ? 2 : 1,
-    activation: {mode: "FULL_LIVE", queueEnabled: true, providerReady: true, dispatchPaused: false, rolloutId: "v3-runtime", expiresAtMs: currentNow + 100000},
+    activation: {mode: "LIMITED_LIVE", maxApprovedItems:100, queueEnabled: true, providerReady: true, dispatchPaused: false, rolloutId: "v3-runtime", expiresAtMs: currentNow + 100000},
     budget: {approved: true, pricingVerified: true, expiresAtMs: currentNow + 100000, maxEstimatedEur: 100},
   };
 }
@@ -617,4 +621,34 @@ test("unknown immutable validation policy fails before any provider dispatch", a
   assert.equal(queue.reason, "QUEUE_PROVIDER_CONFIG_INVALID");
   assert.equal(calls.generation, 0);
   assert.equal(calls.validation, 0);
+});
+
+test("normal upload publishes the cutout URL, never the JPEG", async()=>{
+  let checked=0;
+  const {issuer,worker} = dependencies(null,{requireFinalCatalogCutout:true,
+    finalCatalogCutout:async ({job,candidate,bytes,canPersist})=>{
+      assert.equal(sha256(bytes),candidate.sha256);
+      assert.equal(await canPersist(),true);
+      checked++;
+      const png=Buffer.from("fixture of verified PNG");
+      return {verdict:"PASS",candidate:{id:"final-png",sha256:sha256(png),cutoutVersion:"contrast-v2",catalogInputSha256:candidate.sha256,
+        storagePath:"wardrobe_ai_candidates/"+job.uid+"/"+job.itemId+"/"+job.queueId+"/final.png",
+        downloadUrl:"https://example.invalid/final.png"}};
+    }});
+  const item=makeItem("cutout-owner","confirmed-item");
+  await issue(issuer,item);
+  await drain(worker);
+  const x=(await db.collection("users").doc(item.uid).collection("wardrobe").doc(item.id).get()).data();
+  assert.equal(checked,1);assert.equal(x.catalogPhoto.state,"APPROVED");
+  assert.equal(x.catalogPhoto.cutoutVersion,"contrast-v2");assert.equal(x.catalogPhoto.candidateImageUrl,"https://example.invalid/final.png");
+});
+test("failed final transparency check never replaces the Wardrobe item", async()=>{
+  const {issuer,worker} = dependencies(null,{requireFinalCatalogCutout:true,
+    finalCatalogCutout:async()=>({verdict:"BACKGROUND_RETAINED"})});
+  const item=makeItem("cutout-owner","item-with-background");
+  await issue(issuer,item);await drain(worker);
+  const x=(await db.collection("users").doc(item.uid).collection("wardrobe").doc(item.id).get()).data();
+  assert.equal(x.catalogPhoto,undefined);
+  const q=(await db.collection("catalogPhotoQueue").get()).docs[0].data();
+  assert.equal(q.reason,"FINAL_CUTOUT_NOT_APPROVED");
 });
