@@ -151,36 +151,6 @@ class WardrobeAppearance {
       isLight ? Colors.white.withValues(alpha: .60) : Colors.black26;
 }
 
-/// An inexpensive, non-interactive light behind a verified transparent photo.
-/// It never samples its alpha or modifies the garment image.
-class WardrobeGarmentSpotlight extends StatelessWidget {
-  const WardrobeGarmentSpotlight({super.key, required this.strength});
-
-  final double strength;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = WardrobeAppearance.of(context);
-    final intensity =
-        strength.clamp(0.0, 1.0).toDouble() * (theme.isLight ? .24 : .34);
-    return IgnorePointer(
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: RadialGradient(
-            radius: .68,
-            colors: [
-              theme.spotlight.withValues(alpha: intensity),
-              theme.spotlight.withValues(alpha: intensity * .45),
-              theme.spotlight.withValues(alpha: 0),
-            ],
-            stops: const [0, .51, 1],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class AppAppearancePicker extends StatefulWidget {
   const AppAppearancePicker({super.key});
 

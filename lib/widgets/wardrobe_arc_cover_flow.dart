@@ -489,15 +489,10 @@ class _WardrobeArcCoverFlowState extends State<WardrobeArcCoverFlow>
                                     child: Stack(
                                       fit: StackFit.expand,
                                       children: [
-                                        if (item.usesTransparentCutout &&
-                                            item.imageUrl?.trim().isNotEmpty ==
-                                                true)
-                                          WardrobeGarmentSpotlight(
-                                            strength: (1 - distance * .84)
-                                                .clamp(.15, 1.0)
-                                                .toDouble(),
-                                          ),
                                         _CoverFlowGarmentImage(
+                                          glowStrength: (1 - distance * .84)
+                                              .clamp(.15, 1.0)
+                                              .toDouble(),
                                           imageUrl: item.imageUrl,
                                           usesTransparentCutout:
                                               item.usesTransparentCutout,
@@ -627,12 +622,14 @@ class _CoverFlowGarmentImage extends StatelessWidget {
   final bool usesTransparentCutout;
   final double windStrength;
   final double windPhase;
+  final double glowStrength;
 
   const _CoverFlowGarmentImage({
     required this.imageUrl,
     required this.usesTransparentCutout,
     required this.windStrength,
     required this.windPhase,
+    required this.glowStrength,
   });
 
   @override
@@ -653,6 +650,7 @@ class _CoverFlowGarmentImage extends StatelessWidget {
         provider: provider,
         windStrength: windStrength,
         windPhase: windPhase,
+        glowStrength: glowStrength,
       );
     }
 
@@ -679,11 +677,13 @@ class _WindMeshImage extends StatefulWidget {
   final ImageProvider provider;
   final double windStrength;
   final double windPhase;
+  final double glowStrength;
 
   const _WindMeshImage({
     required this.provider,
     required this.windStrength,
     required this.windPhase,
+    required this.glowStrength,
   });
 
   @override
@@ -693,7 +693,8 @@ class _WindMeshImage extends StatefulWidget {
 class _WindMeshImageState extends State<_WindMeshImage> {
   ImageStream? _stream;
   ImageStreamListener? _listener;
-  ui.Image? _image;
+  ImageInfo? _info;
+  Rect? _alphaBounds;
 
   @override
   void initState() {
@@ -718,11 +719,67 @@ class _WindMeshImageState extends State<_WindMeshImage> {
   void _resolve() {
     final previousListener = _listener;
     if (previousListener != null) _removeListener(previousListener);
+    _info?.dispose();
+    _info = null;
+    _alphaBounds = null;
     _stream = widget.provider.resolve(createLocalImageConfiguration(context));
     _listener = ImageStreamListener((info, _) {
-      if (mounted) setState(() => _image = info.image);
+      if (!mounted) {
+        info.dispose();
+        return;
+      }
+      final previous = _info;
+      setState(() {
+        _info = info;
+        _alphaBounds = null;
+      });
+      previous?.dispose();
+      _measureSilhouette(info);
     });
     _stream!.addListener(_listener!);
+  }
+
+  Future<void> _measureSilhouette(ImageInfo info) async {
+    final image = info.image.clone();
+    try {
+      final rgba = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+      if (!mounted || !identical(info, _info) || rgba == null) return;
+      var left = image.width;
+      var top = image.height;
+      var right = -1;
+      var bottom = -1;
+      // Only scan once per decoded asset, never on a scroll or wind tick.
+      for (var y = 0; y < image.height; y += 2) {
+        for (var x = 0; x < image.width; x += 2) {
+          if (rgba.getUint8((y * image.width + x) * 4 + 3) < 128) continue;
+          if (x < left) left = x;
+          if (x > right) right = x;
+          if (y < top) top = y;
+          if (y > bottom) bottom = y;
+        }
+      }
+      // A fully opaque/empty image must not produce a glowing rectangle.
+      if (right <= left ||
+          bottom <= top ||
+          (left <= 1 &&
+              top <= 1 &&
+              right >= image.width - 2 &&
+              bottom >= image.height - 2)) {
+        return;
+      }
+      setState(() {
+        _alphaBounds = Rect.fromLTRB(
+          left / image.width,
+          top / image.height,
+          (right + 1) / image.width,
+          (bottom + 1) / image.height,
+        );
+      });
+    } catch (_) {
+      // Draw the garment normally if the platform cannot read its alpha.
+    } finally {
+      image.dispose();
+    }
   }
 
   void _removeListener(ImageStreamListener listener) {
@@ -733,12 +790,13 @@ class _WindMeshImageState extends State<_WindMeshImage> {
   void dispose() {
     final listener = _listener;
     if (listener != null) _removeListener(listener);
+    _info?.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final image = _image;
+    final image = _info?.image;
     if (image == null) {
       return Image(
         image: widget.provider,
@@ -753,18 +811,37 @@ class _WindMeshImageState extends State<_WindMeshImage> {
       );
     }
     return CustomPaint(
-      painter: _WindMeshPainter(image, widget.windStrength, widget.windPhase),
+      painter: WardrobeWindMeshPainter(
+        image,
+        widget.windStrength,
+        widget.windPhase,
+        WardrobeAppearance.of(context).spotlight,
+        widget.glowStrength,
+        _alphaBounds,
+      ),
       child: const SizedBox.expand(),
     );
   }
 }
 
-class _WindMeshPainter extends CustomPainter {
+@visibleForTesting
+class WardrobeWindMeshPainter extends CustomPainter {
   final ui.Image image;
   final double strength;
   final double phase;
 
-  const _WindMeshPainter(this.image, this.strength, this.phase);
+  final Color glowColor;
+  final double glowStrength;
+  final Rect? alphaBounds;
+
+  const WardrobeWindMeshPainter(
+    this.image,
+    this.strength,
+    this.phase,
+    this.glowColor,
+    this.glowStrength,
+    this.alphaBounds,
+  );
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -774,7 +851,9 @@ class _WindMeshPainter extends CustomPainter {
         .min(size.width / source.width, size.height / source.height)
         .toDouble();
     final destination = Rect.fromCenter(
-      center: size.center(Offset.zero),
+      center: size.center(
+        alphaBounds == null ? Offset.zero : const Offset(0, -8),
+      ),
       width: source.width * scale,
       height: source.height * scale,
     );
@@ -842,13 +921,70 @@ class _WindMeshPainter extends CustomPainter {
       TileMode.clamp,
       Matrix4.identity().storage,
     );
+    final bounds = alphaBounds;
+    if (bounds != null && glowStrength > 0) {
+      final silhouette = Rect.fromLTRB(
+        destination.left + bounds.left * destination.width,
+        destination.top + bounds.top * destination.height,
+        destination.left + bounds.right * destination.width,
+        destination.top + bounds.bottom * destination.height,
+      );
+      _paintFloorRing(canvas, silhouette);
+      // The exact same mesh and alpha as the photo; it follows the garment
+      // even when the wind bends it. No rectangle or second image download.
+      canvas.saveLayer(
+        destination.inflate(26),
+        Paint()..imageFilter = ui.ImageFilter.blur(sigmaX: 5.2, sigmaY: 5.2),
+      );
+      canvas.drawVertices(
+        vertices,
+        BlendMode.srcOver,
+        Paint()
+          ..shader = shader
+          ..colorFilter = ColorFilter.mode(
+            glowColor.withValues(alpha: .93 * glowStrength),
+            BlendMode.srcIn,
+          ),
+      );
+      canvas.restore();
+    }
     canvas.drawVertices(vertices, BlendMode.srcOver, Paint()..shader = shader);
   }
 
+  void _paintFloorRing(Canvas canvas, Rect silhouette) {
+    final width = (silhouette.width * 1.03).clamp(24.0, 164.0).toDouble();
+    final height = (width * .20).clamp(11.0, 22.0).toDouble();
+    final oval = Rect.fromCenter(
+      center: Offset(silhouette.center.dx, silhouette.bottom + height * .21),
+      width: width,
+      height: height,
+    );
+    final bloom = oval.inflate(5);
+    canvas.drawOval(
+      bloom,
+      Paint()
+        ..color = glowColor.withValues(alpha: .42 * glowStrength)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 5
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6),
+    );
+    canvas.drawOval(
+      oval,
+      Paint()
+        ..color = glowColor.withValues(alpha: .76 * glowStrength)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.8
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.7),
+    );
+  }
+
   @override
-  bool shouldRepaint(covariant _WindMeshPainter oldDelegate) {
+  bool shouldRepaint(covariant WardrobeWindMeshPainter oldDelegate) {
     return oldDelegate.image != image ||
         oldDelegate.strength != strength ||
-        oldDelegate.phase != phase;
+        oldDelegate.phase != phase ||
+        oldDelegate.glowColor != glowColor ||
+        oldDelegate.glowStrength != glowStrength ||
+        oldDelegate.alphaBounds != alphaBounds;
   }
 }

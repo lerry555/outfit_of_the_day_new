@@ -114,10 +114,7 @@ void main() {
         child: const MaterialApp(
           home: Scaffold(
             body: Stack(
-              children: [
-                Positioned.fill(child: WardrobeThemeBackdrop()),
-                Positioned.fill(child: WardrobeGarmentSpotlight(strength: 1)),
-              ],
+              children: [Positioned.fill(child: WardrobeThemeBackdrop())],
             ),
           ),
         ),
@@ -131,17 +128,7 @@ void main() {
       await controller.select(mode);
       await tester.pumpAndSettle();
       expect(_background(tester).last, palette.bottom);
-      final light = tester.widget<DecoratedBox>(
-        find.descendant(
-          of: find.byType(WardrobeGarmentSpotlight),
-          matching: find.byType(DecoratedBox),
-        ),
-      );
-      final colors =
-          ((light.decoration as BoxDecoration).gradient as RadialGradient)
-              .colors;
-      expect(colors.first.withValues(alpha: 1), palette.spotlight);
-      expect(colors.last.a, 0);
+      expect(controller.mode, mode);
       expect(
         preferences.getString(AppAppearanceController.preferenceKey),
         mode.name,
