@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import '../app/app_appearance.dart';
 
 import '../utils/wardrobe_disk_image.dart';
 import 'wardrobe_processing_spinner.dart';
@@ -400,10 +401,10 @@ class _WardrobeArcCoverFlowState extends State<WardrobeArcCoverFlow>
   @override
   Widget build(BuildContext context) {
     if (_itemCount == 0) {
-      return const Center(
+      return Center(
         child: Text(
           'V tejto kategórii zatiaľ nič nemáš.',
-          style: TextStyle(color: Colors.white70),
+          style: TextStyle(color: WardrobeAppearance.of(context).muted),
         ),
       );
     }
@@ -541,8 +542,8 @@ class _WardrobeArcCoverFlowState extends State<WardrobeArcCoverFlow>
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            color: Colors.white,
+                          style: TextStyle(
+                            color: WardrobeAppearance.of(context).text,
                             fontWeight: FontWeight.w800,
                             fontSize: 15,
                           ),
@@ -553,8 +554,8 @@ class _WardrobeArcCoverFlowState extends State<WardrobeArcCoverFlow>
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              color: Colors.white60,
+                            style: TextStyle(
+                              color: WardrobeAppearance.of(context).muted,
                               fontWeight: FontWeight.w600,
                               fontSize: 12,
                             ),
@@ -630,8 +631,11 @@ class _CoverFlowGarmentImage extends StatelessWidget {
   Widget build(BuildContext context) {
     final url = imageUrl?.trim() ?? '';
     if (url.isEmpty) {
-      return const Center(
-        child: Icon(Icons.image_not_supported_outlined, color: Colors.white38),
+      return Center(
+        child: Icon(
+          Icons.image_not_supported_outlined,
+          color: WardrobeAppearance.of(context).faint,
+        ),
       );
     }
 
@@ -650,8 +654,11 @@ class _CoverFlowGarmentImage extends StatelessWidget {
       image: provider,
       fit: BoxFit.contain,
       filterQuality: FilterQuality.high,
-      errorBuilder: (context, error, stackTrace) => const Center(
-        child: Icon(Icons.broken_image_outlined, color: Colors.white38),
+      errorBuilder: (context, error, stackTrace) => Center(
+        child: Icon(
+          Icons.broken_image_outlined,
+          color: WardrobeAppearance.of(context).faint,
+        ),
       ),
     );
   }
@@ -729,8 +736,11 @@ class _WindMeshImageState extends State<_WindMeshImage> {
         image: widget.provider,
         fit: BoxFit.contain,
         filterQuality: FilterQuality.high,
-        errorBuilder: (context, error, stackTrace) => const Center(
-          child: Icon(Icons.broken_image_outlined, color: Colors.white38),
+        errorBuilder: (context, error, stackTrace) => Center(
+          child: Icon(
+            Icons.broken_image_outlined,
+            color: WardrobeAppearance.of(context).faint,
+          ),
         ),
       );
     }

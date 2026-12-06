@@ -4,6 +4,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import '../Services/auth_session.dart';
+import '../app/app_appearance.dart';
 import 'premium_screen.dart';
 import 'style_preferences_screen.dart';
 
@@ -65,10 +66,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
           title: const Text(
             'Odhlásiť sa?',
-            style: TextStyle(
-              color: _textPrimary,
-              fontWeight: FontWeight.w700,
-            ),
+            style: TextStyle(color: _textPrimary, fontWeight: FontWeight.w700),
           ),
           content: const Text(
             'Naozaj sa chceš odhlásiť z tohto účtu?',
@@ -105,7 +103,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
-      builder: (context) {
+      builder: (sheetContext) {
         return SafeArea(
           top: false,
           child: Container(
@@ -113,39 +111,42 @@ class _ProfileScreenState extends State<ProfileScreen> {
             decoration: const BoxDecoration(
               color: Color(0xFF111113),
               borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-              border: Border(
-                top: BorderSide(color: _border),
-              ),
+              border: Border(top: BorderSide(color: _border)),
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
-              children: const [
-                _SettingsSheetHandle(),
-                SizedBox(height: 12),
-                _SettingsItem(
+              children: [
+                const _SettingsSheetHandle(),
+                const SizedBox(height: 12),
+                const _SettingsItem(
                   icon: Icons.notifications_none,
                   label: 'Notifikácie',
                 ),
-                SizedBox(height: 8),
-                _SettingsItem(
+                const SizedBox(height: 8),
+                const _SettingsItem(
                   icon: Icons.lock_outline,
                   label: 'Súkromie a dáta',
                 ),
-                SizedBox(height: 8),
-                _SettingsItem(
+                const SizedBox(height: 8),
+                const _SettingsItem(
                   icon: Icons.language,
                   label: 'Jazyk aplikácie',
                 ),
-                SizedBox(height: 8),
+                const SizedBox(height: 8),
                 _SettingsItem(
                   icon: Icons.palette_outlined,
                   label: 'Vzhľad aplikácie',
+                  onTap: () {
+                    Navigator.of(sheetContext).pop();
+                    showModalBottomSheet<void>(
+                      context: context,
+                      backgroundColor: Colors.transparent,
+                      builder: (_) => const AppAppearancePicker(),
+                    );
+                  },
                 ),
-                SizedBox(height: 8),
-                _SettingsItem(
-                  icon: Icons.person_outline,
-                  label: 'Účet',
-                ),
+                const SizedBox(height: 8),
+                const _SettingsItem(icon: Icons.person_outline, label: 'Účet'),
               ],
             ),
           ),
@@ -160,7 +161,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final displayName = (user?.displayName?.trim().isNotEmpty ?? false)
         ? user!.displayName!.trim()
         : 'Používateľ';
-    final email = (user?.email?.trim().isNotEmpty ?? false) ? user!.email! : null;
+    final email = (user?.email?.trim().isNotEmpty ?? false)
+        ? user!.email!
+        : null;
 
     return Scaffold(
       body: Container(
@@ -175,10 +178,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
             children: [
-              _ProfileHeader(
-                displayName: displayName,
-                email: email,
-              ),
+              _ProfileHeader(displayName: displayName, email: email),
               const SizedBox(height: 18),
               _SectionCard(
                 icon: Icons.style_outlined,
@@ -244,10 +244,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 }
 
 class _ProfileHeader extends StatelessWidget {
-  const _ProfileHeader({
-    required this.displayName,
-    required this.email,
-  });
+  const _ProfileHeader({required this.displayName, required this.email});
 
   final String displayName;
   final String? email;
@@ -385,9 +382,7 @@ class _SectionCard extends StatelessWidget {
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(12),
                       color: const Color(0x26C8A36A),
-                      border: Border.all(
-                        color: const Color(0x44C8A36A),
-                      ),
+                      border: Border.all(color: const Color(0x44C8A36A)),
                     ),
                     alignment: Alignment.center,
                     child: Icon(
@@ -452,13 +447,11 @@ class _SettingsSheetHandle extends StatelessWidget {
 }
 
 class _SettingsItem extends StatelessWidget {
-  const _SettingsItem({
-    required this.icon,
-    required this.label,
-  });
+  const _SettingsItem({required this.icon, required this.label, this.onTap});
 
   final IconData icon;
   final String label;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -469,10 +462,7 @@ class _SettingsItem extends StatelessWidget {
         border: Border.all(color: _ProfileScreenState._border),
       ),
       child: ListTile(
-        leading: Icon(
-          icon,
-          color: _ProfileScreenState._accent,
-        ),
+        leading: Icon(icon, color: _ProfileScreenState._accent),
         title: Text(
           label,
           style: const TextStyle(
@@ -484,12 +474,14 @@ class _SettingsItem extends StatelessWidget {
           Icons.chevron_right_rounded,
           color: _ProfileScreenState._textSecondary,
         ),
-        onTap: () {
-          Navigator.of(context).pop();
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('$label pripravujeme.')),
-          );
-        },
+        onTap:
+            onTap ??
+            () {
+              Navigator.of(context).pop();
+              ScaffoldMessenger.of(
+                context,
+              ).showSnackBar(SnackBar(content: Text('$label pripravujeme.')));
+            },
       ),
     );
   }

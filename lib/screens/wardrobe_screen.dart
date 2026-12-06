@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../app/app_appearance.dart';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -41,15 +42,6 @@ bool _wardrobeV2MatchesSearch(
   } catch (_) {
     return false;
   }
-}
-
-class _WardrobeLuxuryPalette {
-  static const Color bgTop = Color(0xFF111111);
-  static const Color bgMid = Color(0xFF0C0C0D);
-  static const Color bgBottom = Color(0xFF080809);
-
-  static const Color accent = Color(0xFFC8A36A);
-  static const Color accentGlow = Color(0x66C8A36A);
 }
 
 bool _wardrobeItemBelongsToMainGroup(
@@ -515,57 +507,10 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
     return DefaultTabController(
       length: mainGroupKeys.length,
       child: Scaffold(
-        backgroundColor: _WardrobeLuxuryPalette.bgBottom,
+        backgroundColor: WardrobeAppearance.of(context).bottom,
         body: Stack(
           children: [
-            const Positioned.fill(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [
-                      _WardrobeLuxuryPalette.bgTop,
-                      _WardrobeLuxuryPalette.bgMid,
-                      _WardrobeLuxuryPalette.bgBottom,
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            Positioned.fill(
-              child: IgnorePointer(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: RadialGradient(
-                      center: const Alignment(-0.1, -0.9),
-                      radius: 1.08,
-                      colors: [
-                        _WardrobeLuxuryPalette.accentGlow.withOpacity(0.22),
-                        _WardrobeLuxuryPalette.accentGlow.withOpacity(0.10),
-                        Colors.transparent,
-                      ],
-                      stops: const [0.0, 0.28, 1.0],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            Positioned.fill(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      const Color(0xFF0B0B0D).withOpacity(0.32),
-                      Colors.transparent,
-                      const Color(0xFF09090A).withOpacity(0.24),
-                    ],
-                  ),
-                ),
-              ),
-            ),
+            const Positioned.fill(child: WardrobeThemeBackdrop()),
             SafeArea(
               child: Column(
                 children: [
@@ -603,10 +548,12 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
                           );
                         }
                         if (snapshot.hasError) {
-                          return const Center(
+                          return Center(
                             child: Text(
                               'Nastala chyba pri načítaní šatníka.',
-                              style: TextStyle(color: Colors.white70),
+                              style: TextStyle(
+                                color: WardrobeAppearance.of(context).muted,
+                              ),
                             ),
                           );
                         }
@@ -721,7 +668,7 @@ class _WardrobeTabBodyState extends State<_WardrobeTabBody> {
         : (data['subCategoryLabel'] as String?) ?? 'Tento kúsok';
     await showModalBottomSheet<void>(
       context: context,
-      backgroundColor: _WardrobeLuxuryPalette.bgMid,
+      backgroundColor: WardrobeAppearance.of(context).middle,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -735,18 +682,21 @@ class _WardrobeTabBodyState extends State<_WardrobeTabBody> {
                 name,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: Colors.white,
+                style: TextStyle(
+                  color: WardrobeAppearance.of(context).text,
                   fontWeight: FontWeight.w800,
                   fontSize: 17,
                 ),
               ),
             ),
             ListTile(
-              leading: const Icon(Icons.open_in_new, color: Colors.white),
-              title: const Text(
+              leading: Icon(
+                Icons.open_in_new,
+                color: WardrobeAppearance.of(context).text,
+              ),
+              title: Text(
                 'Otvoriť detail',
-                style: TextStyle(color: Colors.white),
+                style: TextStyle(color: WardrobeAppearance.of(context).text),
               ),
               onTap: () {
                 Navigator.pop(sheetContext);
@@ -777,7 +727,7 @@ class _WardrobeTabBodyState extends State<_WardrobeTabBody> {
   void _openTools() {
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: const Color(0xFF121212),
+      backgroundColor: WardrobeAppearance.of(context).surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
@@ -987,21 +937,21 @@ class _WardrobeCategoryRail extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
                 decoration: BoxDecoration(
                   color: selected
-                      ? _WardrobeLuxuryPalette.accent.withOpacity(0.20)
-                      : Colors.white.withOpacity(0.045),
+                      ? WardrobeAppearance.of(context).accent.withOpacity(0.20)
+                      : WardrobeAppearance.of(context).ink.withOpacity(0.045),
                   borderRadius: BorderRadius.circular(22),
                   border: Border.all(
                     color: selected
-                        ? _WardrobeLuxuryPalette.accent
-                        : Colors.white.withOpacity(0.10),
+                        ? WardrobeAppearance.of(context).accent
+                        : WardrobeAppearance.of(context).ink.withOpacity(0.10),
                     width: selected ? 1.5 : 1,
                   ),
                   boxShadow: selected
                       ? [
                           BoxShadow(
-                            color: _WardrobeLuxuryPalette.accent.withOpacity(
-                              0.22,
-                            ),
+                            color: WardrobeAppearance.of(
+                              context,
+                            ).accent.withOpacity(0.22),
                             blurRadius: 18,
                           ),
                         ]
@@ -1013,8 +963,8 @@ class _WardrobeCategoryRail extends StatelessWidget {
                     Icon(
                       _iconFor(categoryKey),
                       color: selected
-                          ? _WardrobeLuxuryPalette.accent
-                          : Colors.white70,
+                          ? WardrobeAppearance.of(context).accent
+                          : WardrobeAppearance.of(context).muted,
                       size: 28,
                     ),
                     const SizedBox(height: 6),
@@ -1024,7 +974,9 @@ class _WardrobeCategoryRail extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       textAlign: TextAlign.center,
                       style: TextStyle(
-                        color: selected ? Colors.white : Colors.white70,
+                        color: selected
+                            ? WardrobeAppearance.of(context).text
+                            : WardrobeAppearance.of(context).muted,
                         fontSize: 11.5,
                         height: 1.1,
                         fontWeight: FontWeight.w700,
@@ -1072,19 +1024,21 @@ class _WardrobeSubtypeBar extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 10),
           decoration: BoxDecoration(
             color: selected
-                ? _WardrobeLuxuryPalette.accent
-                : Colors.white.withOpacity(0.055),
+                ? WardrobeAppearance.of(context).fillAccent
+                : WardrobeAppearance.of(context).ink.withOpacity(0.055),
             borderRadius: BorderRadius.circular(999),
             border: Border.all(
               color: selected
-                  ? _WardrobeLuxuryPalette.accent
-                  : Colors.white.withOpacity(0.12),
+                  ? WardrobeAppearance.of(context).fillAccent
+                  : WardrobeAppearance.of(context).ink.withOpacity(0.12),
             ),
           ),
           child: Text(
             label,
             style: TextStyle(
-              color: selected ? Colors.black : Colors.white70,
+              color: selected
+                  ? Colors.black
+                  : WardrobeAppearance.of(context).muted,
               fontWeight: FontWeight.w800,
               fontSize: 12.5,
             ),
@@ -1121,13 +1075,16 @@ class _WardrobeSubtypeBar extends StatelessWidget {
               IconButton(
                 tooltip: 'Hľadať a triediť',
                 onPressed: onOpenTools,
-                icon: const Icon(Icons.tune_rounded, color: Colors.white70),
+                icon: Icon(
+                  Icons.tune_rounded,
+                  color: WardrobeAppearance.of(context).muted,
+                ),
               ),
               const Spacer(),
               Text(
                 '$count ${count == 1 ? 'ks' : 'ks'}',
-                style: const TextStyle(
-                  color: Colors.white,
+                style: TextStyle(
+                  color: WardrobeAppearance.of(context).text,
                   fontWeight: FontWeight.w800,
                   fontSize: 16,
                 ),
@@ -1138,7 +1095,7 @@ class _WardrobeSubtypeBar extends StatelessWidget {
                 onPressed: onToggleGrid,
                 icon: Icon(
                   showGrid ? Icons.view_carousel_outlined : Icons.grid_view,
-                  color: _WardrobeLuxuryPalette.accent,
+                  color: WardrobeAppearance.of(context).accent,
                 ),
               ),
             ],
@@ -1163,10 +1120,10 @@ class _WardrobeCategoryGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (items.isEmpty) {
-      return const Center(
+      return Center(
         child: Text(
           'V tejto kategórii zatiaľ nič nemáš.',
-          style: TextStyle(color: Colors.white70),
+          style: TextStyle(color: WardrobeAppearance.of(context).muted),
         ),
       );
     }
@@ -1239,8 +1196,8 @@ class _GlassAppBar extends StatelessWidget {
               children: [
                 Text(
                   subtitle,
-                  style: const TextStyle(
-                    color: _WardrobeLuxuryPalette.accent,
+                  style: TextStyle(
+                    color: WardrobeAppearance.of(context).accent,
                     letterSpacing: 3.5,
                     fontSize: 11,
                     fontWeight: FontWeight.w800,
@@ -1250,16 +1207,16 @@ class _GlassAppBar extends StatelessWidget {
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.checkroom_rounded,
-                      color: _WardrobeLuxuryPalette.accent,
+                      color: WardrobeAppearance.of(context).accent,
                       size: 28,
                     ),
                     const SizedBox(width: 8),
                     Text(
                       title,
-                      style: const TextStyle(
-                        color: Colors.white,
+                      style: TextStyle(
+                        color: WardrobeAppearance.of(context).text,
                         fontSize: 29,
                         fontWeight: FontWeight.w800,
                       ),
@@ -1291,11 +1248,13 @@ class _HeaderRoundIcon extends StatelessWidget {
         width: 48,
         height: 48,
         decoration: BoxDecoration(
-          color: Colors.white.withOpacity(0.055),
+          color: WardrobeAppearance.of(context).ink.withOpacity(0.055),
           shape: BoxShape.circle,
-          border: Border.all(color: Colors.white.withOpacity(0.15)),
+          border: Border.all(
+            color: WardrobeAppearance.of(context).ink.withOpacity(0.15),
+          ),
         ),
-        child: Icon(icon, color: Colors.white, size: 24),
+        child: Icon(icon, color: WardrobeAppearance.of(context).text, size: 24),
       ),
     );
   }
@@ -1322,19 +1281,21 @@ class _GlassTabs extends StatelessWidget {
       borderRadius: BorderRadius.circular(999),
       child: Container(
         decoration: BoxDecoration(
-          color: Colors.black.withOpacity(0.25),
+          color: WardrobeAppearance.of(context).panel,
           borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: Colors.white.withOpacity(0.10)),
+          border: Border.all(
+            color: WardrobeAppearance.of(context).ink.withOpacity(0.10),
+          ),
         ),
         child: TabBar(
           isScrollable: false,
           indicator: BoxDecoration(
-            color: _WardrobeLuxuryPalette.accent.withOpacity(0.18),
+            color: WardrobeAppearance.of(context).accent.withOpacity(0.18),
             borderRadius: BorderRadius.circular(999),
-            border: Border.all(color: _WardrobeLuxuryPalette.accent),
+            border: Border.all(color: WardrobeAppearance.of(context).accent),
           ),
-          labelColor: _WardrobeLuxuryPalette.accent,
-          unselectedLabelColor: Colors.white70,
+          labelColor: WardrobeAppearance.of(context).accent,
+          unselectedLabelColor: WardrobeAppearance.of(context).muted,
           labelStyle: const TextStyle(
             fontWeight: FontWeight.w800,
             fontSize: 12,
@@ -1391,22 +1352,29 @@ class _GlassSearchAndSort extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
         decoration: BoxDecoration(
-          color: Colors.white.withOpacity(0.06),
+          color: WardrobeAppearance.of(context).ink.withOpacity(0.06),
           borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: Colors.white.withOpacity(0.10)),
+          border: Border.all(
+            color: WardrobeAppearance.of(context).ink.withOpacity(0.10),
+          ),
         ),
         child: Column(
           children: [
             TextField(
               controller: controller,
-              style: const TextStyle(color: Colors.white),
-              cursorColor: Colors.white70,
+              style: TextStyle(color: WardrobeAppearance.of(context).text),
+              cursorColor: WardrobeAppearance.of(context).muted,
               decoration: InputDecoration(
-                prefixIcon: const Icon(Icons.search, color: Colors.white70),
+                prefixIcon: Icon(
+                  Icons.search,
+                  color: WardrobeAppearance.of(context).muted,
+                ),
                 hintText: hint,
-                hintStyle: const TextStyle(color: Colors.white54),
+                hintStyle: TextStyle(
+                  color: WardrobeAppearance.of(context).faint,
+                ),
                 filled: true,
-                fillColor: Colors.black.withOpacity(0.28),
+                fillColor: WardrobeAppearance.of(context).panel,
                 contentPadding: const EdgeInsets.symmetric(
                   horizontal: 14,
                   vertical: 12,
@@ -1421,12 +1389,16 @@ class _GlassSearchAndSort extends StatelessWidget {
             const SizedBox(height: 10),
             Row(
               children: [
-                const Icon(Icons.sort, color: Colors.white60, size: 18),
+                Icon(
+                  Icons.sort,
+                  color: WardrobeAppearance.of(context).muted,
+                  size: 18,
+                ),
                 const SizedBox(width: 8),
-                const Text(
+                Text(
                   'Triediť:',
                   style: TextStyle(
-                    color: Colors.white70,
+                    color: WardrobeAppearance.of(context).muted,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -1462,16 +1434,18 @@ class _GlassDropdown extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       decoration: BoxDecoration(
         color: Colors.transparent,
-        border: Border.all(color: Colors.white.withOpacity(0.10)),
+        border: Border.all(
+          color: WardrobeAppearance.of(context).ink.withOpacity(0.10),
+        ),
         borderRadius: BorderRadius.circular(999),
       ),
       child: DropdownButtonHideUnderline(
         child: DropdownButton<String>(
           value: value,
-          dropdownColor: const Color(0xFF1A1A1A),
-          iconEnabledColor: Colors.white70,
-          style: const TextStyle(
-            color: Colors.white,
+          dropdownColor: WardrobeAppearance.of(context).surface,
+          iconEnabledColor: WardrobeAppearance.of(context).muted,
+          style: TextStyle(
+            color: WardrobeAppearance.of(context).text,
             fontWeight: FontWeight.w700,
           ),
           items: items.map((opt) {
@@ -1533,13 +1507,13 @@ class _CategorySectionGlass extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(22),
-            border: Border.all(color: Colors.white10),
+            border: Border.all(color: WardrobeAppearance.of(context).border),
             gradient: LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
               colors: [
-                Colors.white.withOpacity(0.07),
-                Colors.white.withOpacity(0.03),
+                WardrobeAppearance.of(context).ink.withOpacity(0.07),
+                WardrobeAppearance.of(context).ink.withOpacity(0.03),
               ],
             ),
             boxShadow: [
@@ -1559,8 +1533,8 @@ class _CategorySectionGlass extends StatelessWidget {
                   Expanded(
                     child: Text(
                       title,
-                      style: const TextStyle(
-                        color: _WardrobeLuxuryPalette.accent,
+                      style: TextStyle(
+                        color: WardrobeAppearance.of(context).accent,
                         fontSize: 15.5,
                         fontWeight: FontWeight.w800,
                       ),
@@ -1571,7 +1545,9 @@ class _CategorySectionGlass extends StatelessWidget {
                     child: Text(
                       'Zobraziť všetko (${items.length})',
                       style: TextStyle(
-                        color: _WardrobeLuxuryPalette.accent.withOpacity(0.88),
+                        color: WardrobeAppearance.of(
+                          context,
+                        ).accent.withOpacity(0.88),
                         fontWeight: FontWeight.w700,
                       ),
                     ),
@@ -1769,13 +1745,13 @@ class _WardrobeTileGlass extends StatelessWidget {
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
               colors: [
-                Colors.white.withOpacity(0.12),
-                Colors.white.withOpacity(0.04),
+                WardrobeAppearance.of(context).ink.withOpacity(0.12),
+                WardrobeAppearance.of(context).ink.withOpacity(0.04),
               ],
             ),
             borderRadius: BorderRadius.circular(18),
             border: Border.all(
-              color: setColor ?? Colors.white10,
+              color: setColor ?? WardrobeAppearance.of(context).border,
               width: setColor == null ? 1 : 3,
             ),
           ),
@@ -1868,8 +1844,8 @@ class _WardrobeTileGlass extends StatelessWidget {
                   title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Colors.white,
+                  style: TextStyle(
+                    color: WardrobeAppearance.of(context).text,
                     fontWeight: FontWeight.w800,
                     fontSize: 12.5,
                   ),
@@ -1882,8 +1858,8 @@ class _WardrobeTileGlass extends StatelessWidget {
                     subtitle,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Colors.white60,
+                    style: TextStyle(
+                      color: WardrobeAppearance.of(context).muted,
                       fontSize: 11,
                       fontWeight: FontWeight.w600,
                     ),
@@ -2076,7 +2052,7 @@ class _WardrobeCategoryScreenState extends State<WardrobeCategoryScreen> {
 
     await showModalBottomSheet<void>(
       context: context,
-      backgroundColor: _WardrobeLuxuryPalette.bgMid,
+      backgroundColor: WardrobeAppearance.of(context).middle,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -2092,18 +2068,21 @@ class _WardrobeCategoryScreenState extends State<WardrobeCategoryScreen> {
                   name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Colors.white,
+                  style: TextStyle(
+                    color: WardrobeAppearance.of(context).text,
                     fontSize: 17,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
               ),
               ListTile(
-                leading: const Icon(Icons.open_in_new, color: Colors.white),
-                title: const Text(
+                leading: Icon(
+                  Icons.open_in_new,
+                  color: WardrobeAppearance.of(context).text,
+                ),
+                title: Text(
                   'Otvoriť detail',
-                  style: TextStyle(color: Colors.white),
+                  style: TextStyle(color: WardrobeAppearance.of(context).text),
                 ),
                 onTap: () {
                   Navigator.pop(sheetContext);
@@ -2166,57 +2145,10 @@ class _WardrobeCategoryScreenState extends State<WardrobeCategoryScreen> {
     }
 
     return Scaffold(
-      backgroundColor: _WardrobeLuxuryPalette.bgBottom,
+      backgroundColor: WardrobeAppearance.of(context).bottom,
       body: Stack(
         children: [
-          const Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    _WardrobeLuxuryPalette.bgTop,
-                    _WardrobeLuxuryPalette.bgMid,
-                    _WardrobeLuxuryPalette.bgBottom,
-                  ],
-                ),
-              ),
-            ),
-          ),
-          Positioned.fill(
-            child: IgnorePointer(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: RadialGradient(
-                    center: const Alignment(-0.1, -0.9),
-                    radius: 1.08,
-                    colors: [
-                      _WardrobeLuxuryPalette.accentGlow.withOpacity(0.22),
-                      _WardrobeLuxuryPalette.accentGlow.withOpacity(0.10),
-                      Colors.transparent,
-                    ],
-                    stops: const [0.0, 0.28, 1.0],
-                  ),
-                ),
-              ),
-            ),
-          ),
-          Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    Color(0x520B0B0D),
-                    Colors.transparent,
-                    Color(0x3D09090A),
-                  ],
-                ),
-              ),
-            ),
-          ),
+          const Positioned.fill(child: WardrobeThemeBackdrop()),
           SafeArea(
             child: Column(
               children: [
@@ -2226,14 +2158,17 @@ class _WardrobeCategoryScreenState extends State<WardrobeCategoryScreen> {
                     children: [
                       IconButton(
                         onPressed: () => Navigator.pop(context),
-                        icon: const Icon(Icons.arrow_back, color: Colors.white),
+                        icon: Icon(
+                          Icons.arrow_back,
+                          color: WardrobeAppearance.of(context).text,
+                        ),
                       ),
                       const SizedBox(width: 4),
                       Expanded(
                         child: Text(
                           title,
-                          style: const TextStyle(
-                            color: Colors.white,
+                          style: TextStyle(
+                            color: WardrobeAppearance.of(context).text,
                             fontSize: 18,
                             fontWeight: FontWeight.w800,
                           ),
@@ -2293,10 +2228,12 @@ class _WardrobeCategoryScreenState extends State<WardrobeCategoryScreen> {
                         );
                       }
                       if (snapshot.hasError) {
-                        return const Center(
+                        return Center(
                           child: Text(
                             'Chyba pri načítaní položiek.',
-                            style: TextStyle(color: Colors.white70),
+                            style: TextStyle(
+                              color: WardrobeAppearance.of(context).muted,
+                            ),
                           ),
                         );
                       }
@@ -2351,10 +2288,12 @@ class _WardrobeCategoryScreenState extends State<WardrobeCategoryScreen> {
                       items.sort((a, b) => _compareDocs(a, b));
 
                       if (items.isEmpty) {
-                        return const Center(
+                        return Center(
                           child: Text(
                             'V tejto kategórii zatiaľ nič nemáš.',
-                            style: TextStyle(color: Colors.white70),
+                            style: TextStyle(
+                              color: WardrobeAppearance.of(context).muted,
+                            ),
                           ),
                         );
                       }
@@ -2558,8 +2497,10 @@ class _GlassChipsRow extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
         decoration: BoxDecoration(
-          color: Colors.white.withOpacity(0.06),
-          border: Border.all(color: Colors.white.withOpacity(0.10)),
+          color: WardrobeAppearance.of(context).ink.withOpacity(0.06),
+          border: Border.all(
+            color: WardrobeAppearance.of(context).ink.withOpacity(0.10),
+          ),
           borderRadius: BorderRadius.circular(999),
         ),
         child: SingleChildScrollView(
@@ -2593,14 +2534,20 @@ class _GlassChoiceChip extends StatelessWidget {
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(999),
           color: selected
-              ? Colors.white.withOpacity(0.92)
-              : Colors.white.withOpacity(0.06),
-          border: Border.all(color: selected ? Colors.white24 : Colors.white10),
+              ? WardrobeAppearance.of(context).fillAccent
+              : WardrobeAppearance.of(context).ink.withOpacity(0.06),
+          border: Border.all(
+            color: selected
+                ? WardrobeAppearance.of(context).border
+                : WardrobeAppearance.of(context).border,
+          ),
         ),
         child: Text(
           label,
           style: TextStyle(
-            color: selected ? Colors.black : Colors.white70,
+            color: selected
+                ? Colors.black
+                : WardrobeAppearance.of(context).muted,
             fontSize: 12,
             fontWeight: FontWeight.w800,
           ),
@@ -2635,7 +2582,7 @@ class _WardrobeCompactControls extends StatelessWidget {
 
     showModalBottomSheet(
       context: context,
-      backgroundColor: const Color(0xFF121212),
+      backgroundColor: WardrobeAppearance.of(context).surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
@@ -2655,7 +2602,7 @@ class _WardrobeCompactControls extends StatelessWidget {
                 width: 44,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: Colors.white24,
+                  color: WardrobeAppearance.of(context).border,
                   borderRadius: BorderRadius.circular(999),
                 ),
               ),
@@ -2663,14 +2610,21 @@ class _WardrobeCompactControls extends StatelessWidget {
               TextField(
                 controller: searchController,
                 autofocus: true,
-                style: const TextStyle(color: Colors.white),
-                cursorColor: _WardrobeLuxuryPalette.accent,
+                style: TextStyle(color: WardrobeAppearance.of(context).text),
+                cursorColor: WardrobeAppearance.of(context).accent,
                 decoration: InputDecoration(
                   hintText: 'Hľadať v šatníku...',
-                  hintStyle: const TextStyle(color: Colors.white54),
-                  prefixIcon: const Icon(Icons.search, color: Colors.white70),
+                  hintStyle: TextStyle(
+                    color: WardrobeAppearance.of(context).faint,
+                  ),
+                  prefixIcon: Icon(
+                    Icons.search,
+                    color: WardrobeAppearance.of(context).muted,
+                  ),
                   filled: true,
-                  fillColor: Colors.white.withOpacity(0.06),
+                  fillColor: WardrobeAppearance.of(
+                    context,
+                  ).ink.withOpacity(0.06),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(16),
                     borderSide: BorderSide.none,
@@ -2689,7 +2643,7 @@ class _WardrobeCompactControls extends StatelessWidget {
   void _openSortSheet(BuildContext context) {
     showModalBottomSheet(
       context: context,
-      backgroundColor: const Color(0xFF121212),
+      backgroundColor: WardrobeAppearance.of(context).surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
@@ -2704,7 +2658,7 @@ class _WardrobeCompactControls extends StatelessWidget {
                   width: 44,
                   height: 4,
                   decoration: BoxDecoration(
-                    color: Colors.white24,
+                    color: WardrobeAppearance.of(context).border,
                     borderRadius: BorderRadius.circular(999),
                   ),
                 ),
@@ -2715,14 +2669,16 @@ class _WardrobeCompactControls extends StatelessWidget {
                       borderRadius: BorderRadius.circular(14),
                     ),
                     tileColor: option == sortValue
-                        ? _WardrobeLuxuryPalette.accent.withOpacity(0.12)
+                        ? WardrobeAppearance.of(
+                            context,
+                          ).accent.withOpacity(0.12)
                         : Colors.transparent,
                     title: Text(
                       option,
                       style: TextStyle(
                         color: option == sortValue
-                            ? _WardrobeLuxuryPalette.accent
-                            : Colors.white,
+                            ? WardrobeAppearance.of(context).accent
+                            : WardrobeAppearance.of(context).text,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
@@ -2756,13 +2712,19 @@ class _WardrobeCompactControls extends StatelessWidget {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
               decoration: BoxDecoration(
-                color: Colors.black.withOpacity(0.24),
+                color: WardrobeAppearance.of(context).panel,
                 borderRadius: BorderRadius.circular(999),
-                border: Border.all(color: Colors.white.withOpacity(0.10)),
+                border: Border.all(
+                  color: WardrobeAppearance.of(context).ink.withOpacity(0.10),
+                ),
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.search, color: Colors.white70, size: 18),
+                  Icon(
+                    Icons.search,
+                    color: WardrobeAppearance.of(context).muted,
+                    size: 18,
+                  ),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
@@ -2771,8 +2733,8 @@ class _WardrobeCompactControls extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: searchQuery.trim().isEmpty
-                            ? Colors.white54
-                            : Colors.white,
+                            ? WardrobeAppearance.of(context).faint
+                            : WardrobeAppearance.of(context).text,
                         fontSize: 13,
                       ),
                     ),
@@ -2789,22 +2751,28 @@ class _WardrobeCompactControls extends StatelessWidget {
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             decoration: BoxDecoration(
-              color: Colors.black.withOpacity(0.24),
+              color: WardrobeAppearance.of(context).panel,
               borderRadius: BorderRadius.circular(999),
-              border: Border.all(color: Colors.white.withOpacity(0.10)),
+              border: Border.all(
+                color: WardrobeAppearance.of(context).ink.withOpacity(0.10),
+              ),
             ),
             child: Row(
               children: [
                 Text(
                   sortValue,
-                  style: const TextStyle(
-                    color: Colors.white,
+                  style: TextStyle(
+                    color: WardrobeAppearance.of(context).text,
                     fontWeight: FontWeight.w700,
                     fontSize: 13,
                   ),
                 ),
                 const SizedBox(width: 8),
-                const Icon(Icons.expand_more, color: Colors.white70, size: 18),
+                Icon(
+                  Icons.expand_more,
+                  color: WardrobeAppearance.of(context).muted,
+                  size: 18,
+                ),
               ],
             ),
           ),

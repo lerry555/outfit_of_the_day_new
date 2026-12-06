@@ -4,12 +4,14 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest.dart' as tz_data;
 
 import 'Services/color_naming_service.dart';
 import 'Services/fcm_service.dart';
 import 'Services/firebase_app_check_bootstrap.dart';
 import 'app/app_router.dart';
+import 'app/app_appearance.dart';
 import 'debug/capture_auth_handoff.dart';
 import 'debug/controlled_shadow_smoke.dart';
 import 'debug/stylist_qa_runtime.dart';
@@ -40,7 +42,10 @@ Future<void> main() async {
   FirebaseMessaging.onBackgroundMessage(stylistFcmBackgroundHandler);
   await initializeDateFormatting('sk_SK', null);
   tz_data.initializeTimeZones();
-  runApp(const MyApp());
+  final appearance = AppAppearanceController(
+    await SharedPreferences.getInstance(),
+  );
+  runApp(AppAppearance(controller: appearance, child: const MyApp()));
   if (smokeScheduled) {
     debugPrint('WARDROBE_AUTHORITY_DISABLED_SMOKE waiting_for_google_sign_in');
   }
@@ -49,8 +54,21 @@ Future<void> main() async {
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
 
-  ThemeData _buildTheme() {
-    final base = ThemeData.light(useMaterial3: true);
+  ThemeData _buildTheme({bool dark = false}) {
+    final base = dark
+        ? ThemeData.dark(useMaterial3: true)
+        : ThemeData.light(useMaterial3: true);
+    if (dark) {
+      final colors = WardrobeAppearance.dark;
+      return base.copyWith(
+        scaffoldBackgroundColor: colors.bottom,
+        colorScheme: base.colorScheme.copyWith(
+          primary: colors.accent,
+          surface: colors.surface,
+          onSurface: colors.text,
+        ),
+      );
+    }
     const primaryBackground = Color(0xFFF5F4F2);
     const cardBackground = Color(0xFFFFFFFF);
     const primaryText = Color(0xFF2F3136);
@@ -140,11 +158,19 @@ class MyApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final appearance =
+        AppAppearance.maybeOf(context)?.mode ?? AppAppearanceMode.dark;
     return MaterialApp(
       navigatorKey: rootNavigatorKey,
       title: 'Outfit Of The Day',
       debugShowCheckedModeBanner: false,
       theme: _buildTheme(),
+      darkTheme: _buildTheme(dark: true),
+      themeMode: switch (appearance) {
+        AppAppearanceMode.dark => ThemeMode.dark,
+        AppAppearanceMode.light => ThemeMode.light,
+        AppAppearanceMode.system => ThemeMode.system,
+      },
       locale: const Locale('sk', 'SK'),
       supportedLocales: const [Locale('sk', 'SK'), Locale('en', 'US')],
       localizationsDelegates: const [
