@@ -906,6 +906,7 @@ class _WardrobeTabBodyState extends State<_WardrobeTabBody> {
                                 data,
                               ),
                           imageUrl: image.url,
+                          catalogFailed: wardrobeItemCatalogPhotoFailed(data),
                           preparingCatalog: wardrobeItemHasActiveProcessing(
                             data,
                           ),
@@ -2400,6 +2401,10 @@ class _WardrobeCategoryScreenState extends State<WardrobeCategoryScreen> {
                                                   data,
                                                 ),
                                             imageUrl: image.url,
+                                            catalogFailed:
+                                                wardrobeItemCatalogPhotoFailed(
+                                                  data,
+                                                ),
                                             preparingCatalog:
                                                 wardrobeItemHasActiveProcessing(
                                                   data,

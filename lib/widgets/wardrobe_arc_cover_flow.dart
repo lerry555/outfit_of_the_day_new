@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 
 import '../utils/wardrobe_disk_image.dart';
+import 'wardrobe_processing_spinner.dart';
 
 /// One real wardrobe item rendered by [WardrobeArcCoverFlow].
 ///
@@ -17,6 +18,7 @@ class WardrobeArcCoverFlowItem {
   final String? imageUrl;
   final bool usesTransparentCutout;
   final bool preparingCatalog;
+  final bool catalogFailed;
   final VoidCallback onOpen;
   final VoidCallback onLongPress;
 
@@ -27,6 +29,7 @@ class WardrobeArcCoverFlowItem {
     required this.imageUrl,
     required this.usesTransparentCutout,
     this.preparingCatalog = false,
+    this.catalogFailed = false,
     required this.onOpen,
     required this.onLongPress,
   });
@@ -496,10 +499,14 @@ class _WardrobeArcCoverFlowState extends State<WardrobeArcCoverFlow>
                                               ? visibleWindPhase
                                               : 0,
                                         ),
-                                        if (isCentered && item.preparingCatalog)
-                                          const Align(
+                                        if (isCentered &&
+                                            (item.preparingCatalog ||
+                                                item.catalogFailed))
+                                          Align(
                                             alignment: Alignment.topCenter,
-                                            child: _CatalogPreparingLabel(),
+                                            child: _CatalogStatusLabel(
+                                              preparing: item.preparingCatalog,
+                                            ),
                                           ),
                                       ],
                                     ),
@@ -565,21 +572,35 @@ class _WardrobeArcCoverFlowState extends State<WardrobeArcCoverFlow>
   }
 }
 
-class _CatalogPreparingLabel extends StatelessWidget {
-  const _CatalogPreparingLabel();
+class _CatalogStatusLabel extends StatelessWidget {
+  const _CatalogStatusLabel({required this.preparing});
+  final bool preparing;
 
   @override
-  Widget build(BuildContext context) => const DecoratedBox(
-    decoration: BoxDecoration(
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: const BoxDecoration(
       color: Color(0xE6221D15),
       borderRadius: BorderRadius.all(Radius.circular(12)),
     ),
     child: Padding(
-      padding: EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-      child: Text(
-        'Prebieha vytváranie katalógovej fotky',
-        textAlign: TextAlign.center,
-        style: TextStyle(color: Colors.white, fontSize: 11),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (preparing) ...[
+            const WardrobeProcessingSpinner(),
+            const SizedBox(width: 6),
+          ],
+          Flexible(
+            child: Text(
+              preparing
+                  ? 'Prebieha vytváranie katalógovej fotky'
+                  : 'Katalógovú fotku sa nepodarilo vytvoriť',
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Colors.white, fontSize: 11),
+            ),
+          ),
+        ],
       ),
     ),
   );

@@ -8,6 +8,7 @@ WardrobeArcCoverFlowItem _item({
   required VoidCallback onOpen,
   required VoidCallback onLongPress,
   bool preparingCatalog = false,
+  bool catalogFailed = false,
 }) => WardrobeArcCoverFlowItem(
   id: id,
   title: title,
@@ -15,6 +16,7 @@ WardrobeArcCoverFlowItem _item({
   imageUrl: null,
   usesTransparentCutout: false,
   preparingCatalog: preparingCatalog,
+  catalogFailed: catalogFailed,
   onOpen: onOpen,
   onLongPress: onLongPress,
 );
@@ -47,6 +49,29 @@ Widget _hostWithResetKey({
 }
 
 void main() {
+  testWidgets('failed catalogue photo shows a message without a spinner', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _host(
+        items: [
+          _item(
+            id: 'failed',
+            title: 'Tepláky',
+            onOpen: () {},
+            onLongPress: () {},
+            catalogFailed: true,
+          ),
+        ],
+      ),
+    );
+    expect(
+      find.text('Katalógovú fotku sa nepodarilo vytvoriť'),
+      findsOneWidget,
+    );
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+  });
+
   testWidgets('catalog status belongs only to the centered pending garment', (
     tester,
   ) async {
@@ -63,11 +88,13 @@ void main() {
     await tester.pumpWidget(_hostWithResetKey(items: items, resetKey: 'one'));
     final label = find.text('Prebieha vytváranie katalógovej fotky');
     expect(label, findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
     await tester.pumpWidget(
       _hostWithResetKey(items: items.reversed.toList(), resetKey: 'two'),
     );
     await tester.pumpAndSettle();
     expect(label, findsNothing);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
   });
 
   test('arc physics bounds a fling to three garments', () {

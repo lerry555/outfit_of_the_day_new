@@ -27,7 +27,8 @@ const EdgeInsets wardrobeTileImagePadding = EdgeInsets.zero;
 const EdgeInsets wardrobeDetailImagePadding = EdgeInsets.zero;
 
 bool wardrobeItemShowsImageProcessingBadge(Map<String, dynamic> raw) {
-  final s = (raw['imageProcessingStatus'] ?? kImageProcessingStatusNone).toString();
+  final s = (raw['imageProcessingStatus'] ?? kImageProcessingStatusNone)
+      .toString();
   return s == kImageProcessingStatusProcessing;
 }
 
@@ -36,7 +37,19 @@ String wardrobeTileDisplayImageUrl(Map<String, dynamic> data) {
   return getBestWardrobeImageUrl(data);
 }
 
-/// True when cutout/product pipeline is still running (banner + tile spinner).
+/// Whether a confirmed catalogue upload ended without an approved photo.
+bool wardrobeItemCatalogPhotoFailed(Map<String, dynamic> data) {
+  if (data['catalogUploadMode'] != 'confirmed-catalog-v2' ||
+      isVerifiedCatalogCutout(data))
+    return false;
+  final processing = data['processing'];
+  final status = processing is Map
+      ? processing['catalogAi'] ?? data['processing.catalogAi']
+      : data['processing.catalogAi'];
+  return status == 'error';
+}
+
+/// True while this item still has active image processing.
 bool wardrobeItemHasActiveProcessing(Map<String, dynamic> data) {
   String statusFromProcessing(String key) {
     final p = data['processing'];
@@ -70,15 +83,20 @@ bool wardrobeItemHasActiveProcessing(Map<String, dynamic> data) {
   final hasProduct = isUrlFilled(productImage);
 
   final cutoutInProgress =
-      !hasCutoutOrClean && (cutoutStatus == 'queued' || cutoutStatus == 'running');
-  final productInProgress = hasCutoutOrClean &&
+      !hasCutoutOrClean &&
+      (cutoutStatus == 'queued' || cutoutStatus == 'running');
+  final productInProgress =
+      hasCutoutOrClean &&
       !hasProduct &&
       (productStatus == 'queued' || productStatus == 'running');
 
   return cutoutInProgress || productInProgress;
 }
 
-String? wardrobeTileImageFallbackUrl(Map<String, dynamic> data, String failedUrl) {
+String? wardrobeTileImageFallbackUrl(
+  Map<String, dynamic> data,
+  String failedUrl,
+) {
   final failed = failedUrl.trim();
   for (final u in wardrobeImageUrlCandidates(data)) {
     if (u != failed) return u;
@@ -162,8 +180,5 @@ Widget wardrobeItemImage({
         : Padding(padding: padding, child: image);
   }
 
-  return ColoredBox(
-    color: backgroundColor,
-    child: child,
-  );
+  return ColoredBox(color: backgroundColor, child: child);
 }
