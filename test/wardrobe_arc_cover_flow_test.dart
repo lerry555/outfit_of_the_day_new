@@ -7,12 +7,14 @@ WardrobeArcCoverFlowItem _item({
   required String title,
   required VoidCallback onOpen,
   required VoidCallback onLongPress,
+  bool preparingCatalog = false,
 }) => WardrobeArcCoverFlowItem(
   id: id,
   title: title,
   subtitle: 'Mikina',
   imageUrl: null,
   usesTransparentCutout: false,
+  preparingCatalog: preparingCatalog,
   onOpen: onOpen,
   onLongPress: onLongPress,
 );
@@ -45,6 +47,29 @@ Widget _hostWithResetKey({
 }
 
 void main() {
+  testWidgets('catalog status belongs only to the centered pending garment', (
+    tester,
+  ) async {
+    final items = [
+      _item(
+        id: 'pending',
+        title: 'Tepláky',
+        onOpen: () {},
+        onLongPress: () {},
+        preparingCatalog: true,
+      ),
+      _item(id: 'done', title: 'Mikina', onOpen: () {}, onLongPress: () {}),
+    ];
+    await tester.pumpWidget(_hostWithResetKey(items: items, resetKey: 'one'));
+    final label = find.text('Prebieha vytváranie katalógovej fotky');
+    expect(label, findsOneWidget);
+    await tester.pumpWidget(
+      _hostWithResetKey(items: items.reversed.toList(), resetKey: 'two'),
+    );
+    await tester.pumpAndSettle();
+    expect(label, findsNothing);
+  });
+
   test('arc physics bounds a fling to three garments', () {
     expect(WardrobeArcCoverFlowPhysics.maxFlingItems, 3);
   });
@@ -94,28 +119,31 @@ void main() {
     expect(WardrobeArcCoverFlowPhysics.cyclicItemIndex(9999, 3), 0);
   });
 
-  test('preload keeps a small cyclic neighborhood and looks ahead by direction', () {
-    expect(
-      wardrobeCoverFlowPreloadIndexes(itemCount: 8, centerIndex: 0),
-      unorderedEquals([0, 7, 1]),
-    );
-    expect(
-      wardrobeCoverFlowPreloadIndexes(
-        itemCount: 8,
-        centerIndex: 4,
-        direction: 1,
-      ),
-      unorderedEquals([4, 3, 5, 6]),
-    );
-    expect(
-      wardrobeCoverFlowPreloadIndexes(
-        itemCount: 8,
-        centerIndex: 0,
-        direction: -1,
-      ),
-      unorderedEquals([0, 7, 1, 6]),
-    );
-  });
+  test(
+    'preload keeps a small cyclic neighborhood and looks ahead by direction',
+    () {
+      expect(
+        wardrobeCoverFlowPreloadIndexes(itemCount: 8, centerIndex: 0),
+        unorderedEquals([0, 7, 1]),
+      );
+      expect(
+        wardrobeCoverFlowPreloadIndexes(
+          itemCount: 8,
+          centerIndex: 4,
+          direction: 1,
+        ),
+        unorderedEquals([4, 3, 5, 6]),
+      );
+      expect(
+        wardrobeCoverFlowPreloadIndexes(
+          itemCount: 8,
+          centerIndex: 0,
+          direction: -1,
+        ),
+        unorderedEquals([0, 7, 1, 6]),
+      );
+    },
+  );
 
   test('preload never expands to the entire wardrobe', () {
     final preload = wardrobeCoverFlowPreloadIndexes(
@@ -130,7 +158,10 @@ void main() {
   test('wind impulse is visible for ordinary flicks and bounded to 35%', () {
     expect(wardrobeCoverFlowWindStrengthForScrollDelta(0), 0);
     expect(wardrobeCoverFlowWindStrengthForScrollDelta(3), greaterThan(0));
-    expect(wardrobeCoverFlowWindStrengthForScrollDelta(16), closeTo(0.35, 0.001));
+    expect(
+      wardrobeCoverFlowWindStrengthForScrollDelta(16),
+      closeTo(0.35, 0.001),
+    );
     expect(wardrobeCoverFlowWindStrengthForScrollDelta(200), 0.35);
   });
 

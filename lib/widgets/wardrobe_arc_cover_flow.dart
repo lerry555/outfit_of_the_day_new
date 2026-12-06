@@ -3,6 +3,8 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
+import '../utils/wardrobe_disk_image.dart';
+
 /// One real wardrobe item rendered by [WardrobeArcCoverFlow].
 ///
 /// The caller owns navigation and destructive actions. This keeps the visual
@@ -14,6 +16,7 @@ class WardrobeArcCoverFlowItem {
   final String subtitle;
   final String? imageUrl;
   final bool usesTransparentCutout;
+  final bool preparingCatalog;
   final VoidCallback onOpen;
   final VoidCallback onLongPress;
 
@@ -23,6 +26,7 @@ class WardrobeArcCoverFlowItem {
     required this.subtitle,
     required this.imageUrl,
     required this.usesTransparentCutout,
+    this.preparingCatalog = false,
     required this.onOpen,
     required this.onLongPress,
   });
@@ -149,11 +153,7 @@ List<int> wardrobeCoverFlowPreloadIndexes({
 ImageProvider<Object> wardrobeCoverFlowImageProvider(String url) {
   // This exact provider is shared by Image and precacheImage. ResizeImage has
   // stable equality, so rebuilds reuse Flutter's in-memory decoded image.
-  return ResizeImage(
-    NetworkImage(url),
-    width: 720,
-    allowUpscaling: false,
-  );
+  return ResizeImage(wardrobeDiskImage(url), width: 720, allowUpscaling: false);
 }
 
 /// Converts an actual page-scroll delta into the approved, bounded 35% fabric
@@ -323,8 +323,8 @@ class _WardrobeArcCoverFlowState extends State<WardrobeArcCoverFlow>
     final velocityStart = previous ?? start;
     final duration = end.timeStamp - velocityStart.timeStamp;
     final durationSeconds = math.max(duration.inMicroseconds / 1000000, 0.001);
-    final velocity = (end.position.dx - velocityStart.position.dx) /
-        durationSeconds;
+    final velocity =
+        (end.position.dx - velocityStart.position.dx) / durationSeconds;
     final dragDistance = end.position.dx - start.position.dx;
     if (dragDistance.abs() < 12 && velocity.abs() < 40) return;
 
@@ -336,7 +336,8 @@ class _WardrobeArcCoverFlowState extends State<WardrobeArcCoverFlow>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _manualSettleScheduled = false;
       if (!mounted || !_controller.hasClients || reducedMotion) return;
-      final currentPage = _controller.page ?? _controller.initialPage.toDouble();
+      final currentPage =
+          _controller.page ?? _controller.initialPage.toDouble();
       final target = WardrobeArcCoverFlowPhysics.targetPageForDragEnd(
         currentPage: currentPage,
         details: DragEndDetails(
@@ -408,8 +409,8 @@ class _WardrobeArcCoverFlowState extends State<WardrobeArcCoverFlow>
     final visibleWind = reducedMotion
         ? 0.0
         : _windStrength * (1 - Curves.easeOut.transform(_windDecay.value));
-    final visibleWindPhase = _windPhase +
-        _windDirection * _windDecay.value * math.pi * 1.4;
+    final visibleWindPhase =
+        _windPhase + _windDirection * _windDecay.value * math.pi * 1.4;
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -434,69 +435,82 @@ class _WardrobeArcCoverFlowState extends State<WardrobeArcCoverFlow>
                   itemCount: _itemCount == 1 ? 1 : 20000,
                   onPageChanged: _onPageChanged,
                   itemBuilder: (context, pageIndex) {
-                  final item = widget.items[_itemIndexForPage(pageIndex)];
-                  return AnimatedBuilder(
-                    animation: _controller,
-                    builder: (context, _) {
-                      final currentPage = _controller.hasClients
-                          ? (_controller.page ??
-                                _controller.initialPage.toDouble())
-                          : _controller.initialPage.toDouble();
-                      final rawOffset = pageIndex - currentPage;
-                      final offset = rawOffset.clamp(-1.25, 1.25).toDouble();
-                      final distance = rawOffset.abs();
-                      if (distance > 1.25) return const SizedBox.expand();
+                    final item = widget.items[_itemIndexForPage(pageIndex)];
+                    return AnimatedBuilder(
+                      animation: _controller,
+                      builder: (context, _) {
+                        final currentPage = _controller.hasClients
+                            ? (_controller.page ??
+                                  _controller.initialPage.toDouble())
+                            : _controller.initialPage.toDouble();
+                        final rawOffset = pageIndex - currentPage;
+                        final offset = rawOffset.clamp(-1.25, 1.25).toDouble();
+                        final distance = rawOffset.abs();
+                        if (distance > 1.25) return const SizedBox.expand();
 
-                      final scale = (1 - distance * 0.30)
-                          .clamp(0.64, 1.0)
-                          .toDouble();
-                      final opacity = (1 - distance * 0.22)
-                          .clamp(0.52, 1.0)
-                          .toDouble();
-                      // PageView's viewportFraction positions the neighboring
-                      // pages along the arc. This tiny nudge keeps their edges
-                      // separated without pushing them out of the viewport.
-                      final x = offset * sceneWidth * 0.024;
-                      final y = distance * distance * sceneHeight * 0.035;
-                      final isCentered = distance < 0.28;
-                      final matrix = Matrix4.identity()
-                        ..setEntry(3, 2, reducedMotion ? 0 : 0.00125)
-                        ..translate(x, reducedMotion ? 0.0 : y)
-                        ..rotateY(reducedMotion ? 0.0 : -offset * 0.34)
-                        ..scale(scale);
+                        final scale = (1 - distance * 0.30)
+                            .clamp(0.64, 1.0)
+                            .toDouble();
+                        final opacity = (1 - distance * 0.22)
+                            .clamp(0.52, 1.0)
+                            .toDouble();
+                        // PageView's viewportFraction positions the neighboring
+                        // pages along the arc. This tiny nudge keeps their edges
+                        // separated without pushing them out of the viewport.
+                        final x = offset * sceneWidth * 0.024;
+                        final y = distance * distance * sceneHeight * 0.035;
+                        final isCentered = distance < 0.28;
+                        final matrix = Matrix4.identity()
+                          ..setEntry(3, 2, reducedMotion ? 0 : 0.00125)
+                          ..translate(x, reducedMotion ? 0.0 : y)
+                          ..rotateY(reducedMotion ? 0.0 : -offset * 0.34)
+                          ..scale(scale);
 
-                      return Center(
-                        child: Opacity(
-                          opacity: opacity,
-                          child: Transform(
-                            alignment: Alignment.center,
-                            transform: matrix,
-                            child: SizedBox(
-                              width: sceneWidth * 0.55,
-                              height: sceneHeight * 0.78,
-                              child: GestureDetector(
-                                behavior: HitTestBehavior.translucent,
-                                onTap: () => isCentered
-                                    ? item.onOpen()
-                                    : _selectPage(pageIndex, reducedMotion),
-                                onLongPress: item.onLongPress,
-                                child: RepaintBoundary(
-                                  child: _CoverFlowGarmentImage(
-                                    imageUrl: item.imageUrl,
-                                    usesTransparentCutout:
-                                        item.usesTransparentCutout,
-                                    windStrength: isCentered ? visibleWind : 0,
-                                    windPhase:
-                                        isCentered ? visibleWindPhase : 0,
+                        return Center(
+                          child: Opacity(
+                            opacity: opacity,
+                            child: Transform(
+                              alignment: Alignment.center,
+                              transform: matrix,
+                              child: SizedBox(
+                                width: sceneWidth * 0.55,
+                                height: sceneHeight * 0.78,
+                                child: GestureDetector(
+                                  behavior: HitTestBehavior.translucent,
+                                  onTap: () => isCentered
+                                      ? item.onOpen()
+                                      : _selectPage(pageIndex, reducedMotion),
+                                  onLongPress: item.onLongPress,
+                                  child: RepaintBoundary(
+                                    child: Stack(
+                                      fit: StackFit.expand,
+                                      children: [
+                                        _CoverFlowGarmentImage(
+                                          imageUrl: item.imageUrl,
+                                          usesTransparentCutout:
+                                              item.usesTransparentCutout,
+                                          windStrength: isCentered
+                                              ? visibleWind
+                                              : 0,
+                                          windPhase: isCentered
+                                              ? visibleWindPhase
+                                              : 0,
+                                        ),
+                                        if (isCentered && item.preparingCatalog)
+                                          const Align(
+                                            alignment: Alignment.topCenter,
+                                            child: _CatalogPreparingLabel(),
+                                          ),
+                                      ],
+                                    ),
                                   ),
                                 ),
                               ),
                             ),
                           ),
-                        ),
-                      );
-                    },
-                  );
+                        );
+                      },
+                    );
                   },
                 ),
               ),
@@ -549,6 +563,26 @@ class _WardrobeArcCoverFlowState extends State<WardrobeArcCoverFlow>
       },
     );
   }
+}
+
+class _CatalogPreparingLabel extends StatelessWidget {
+  const _CatalogPreparingLabel();
+
+  @override
+  Widget build(BuildContext context) => const DecoratedBox(
+    decoration: BoxDecoration(
+      color: Color(0xE6221D15),
+      borderRadius: BorderRadius.all(Radius.circular(12)),
+    ),
+    child: Padding(
+      padding: EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      child: Text(
+        'Prebieha vytváranie katalógovej fotky',
+        textAlign: TextAlign.center,
+        style: TextStyle(color: Colors.white, fontSize: 11),
+      ),
+    ),
+  );
 }
 
 class _ArcDragSample {
@@ -680,11 +714,7 @@ class _WindMeshImageState extends State<_WindMeshImage> {
       );
     }
     return CustomPaint(
-      painter: _WindMeshPainter(
-        image,
-        widget.windStrength,
-        widget.windPhase,
-      ),
+      painter: _WindMeshPainter(image, widget.windStrength, widget.windPhase),
       child: const SizedBox.expand(),
     );
   }

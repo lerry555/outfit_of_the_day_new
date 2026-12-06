@@ -35,6 +35,9 @@ function buildGeminiWardrobeAnalyzerV2Schema() {
         },
       },
       identityConfidence: {type: "number"},
+      brandName: {type: "string"},
+      brandEvidence: {type: "string", enum: ["READABLE_LABEL", "DISTINCTIVE_LOGO", "NONE"]},
+      brandConfidence: {type: "number", minimum: 0, maximum: 1},
       primaryColor: color,
       secondaryColor: color,
       accentColors: {type: "array", items: color},
@@ -71,7 +74,7 @@ function buildGeminiWardrobeAnalyzerV2Schema() {
     },
     required: [
       "contractVersion", "canonicalType", "candidateTypes",
-      "identityConfidence", "primaryColor", "secondaryColor", "accentColors",
+      "identityConfidence", "brandName", "brandEvidence", "brandConfidence", "primaryColor", "secondaryColor", "accentColors",
       "metalTone", "hardwareTone", "patterns", "materialAppearance", "fit",
       "visualScale", "formality", "warmth", "styles", "occasionFit",
       "attributes", "visibleRegions", "fieldConfidence",
@@ -137,7 +140,17 @@ function normalizeGeminiWardrobeAnalyzerV2Transport(raw, provenance = {}) {
   };
 }
 
+function observedBrand(raw) {
+  const brand = typeof raw?.brandName === "string" ? raw.brandName.trim() : "";
+  if (!brand || brand.length > 64 || !/^[\p{L}\p{N}][\p{L}\p{N} .&’'_-]*$/u.test(brand) ||
+      /^(unknown|unbranded|none|n\/?a|no brand|bez značky)$/i.test(brand) ||
+      !["READABLE_LABEL", "DISTINCTIVE_LOGO"].includes(raw.brandEvidence) ||
+      typeof raw.brandConfidence !== "number" || !(raw.brandConfidence >= 0.9 && raw.brandConfidence <= 1)) return "";
+  return brand;
+}
+
 module.exports = {
+  observedBrand,
   FIELD_CONFIDENCE_KEYS,
   buildGeminiWardrobeAnalyzerV2Schema,
   normalizeGeminiWardrobeAnalyzerV2Transport,

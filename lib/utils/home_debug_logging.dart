@@ -52,7 +52,9 @@ void verifyWardrobeV2ProductionFlags() {
     '[WARDROBE_V2_BUILD_FLAGS] production=$kOotdProductionBuild '
     'home=$kUseResolvedWardrobeProfilesInHome '
     'stylist=$kUseResolvedWardrobeProfilesInChat '
-    'set016=on shadow=$kHomeWardrobeProfileShadowEnabled',
+    'set016=on shadow=$kHomeWardrobeProfileShadowEnabled '
+    'catalogDirect=${const bool.fromEnvironment("CATALOG_DIRECT_UPLOADS")} '
+    'build=${const String.fromEnvironment("OOTD_BUILD_ID", defaultValue: "local")}',
   );
 }
 

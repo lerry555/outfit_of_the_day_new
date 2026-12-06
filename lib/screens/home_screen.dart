@@ -4398,6 +4398,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     String? dateKey,
     bool allowPick = true,
   }) {
+    // Current, verified catalog data wins over frozen legacy URLs.
+    if (isVerifiedCatalogCutout(raw) || raw['catalogUploadMode'] == 'confirmed-catalog-v2') {
+      return getHomeOutfitImageUrlOrNull(raw);
+    }
     final id = OutfitGenerationService.wardrobeItemId(raw);
     if (dateKey != null && id.isNotEmpty) {
       final dayCached = _cachedHomeImageUrlForItem(dateKey, id);

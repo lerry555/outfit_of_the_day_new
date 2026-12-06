@@ -71,3 +71,13 @@ test("strict server validator rejects family-disallowed attributes", () => {
   }));
   assert.equal(validateAnalyzerV2(domain).ok, false);
 });
+
+test("recognizes a confidently attributed logo without inventing unknown brands", () => {
+  const {observedBrand} = require("./gemini_wardrobe_analyzer_v2_transport");
+  const nike = {brandName: "Nike", brandEvidence: "DISTINCTIVE_LOGO", brandConfidence: 0.96};
+  assert.equal(observedBrand(nike), "Nike");
+  assert.equal(observedBrand({...nike, brandEvidence: "NONE"}), "");
+  assert.equal(observedBrand({...nike, brandConfidence: 0.6}), "");
+  assert.equal(observedBrand({...nike, brandName: "unknown"}), "");
+  assert.equal(observedBrand({brandName: "New Balance", brandEvidence: "READABLE_LABEL", brandConfidence: 0.93}), "New Balance");
+});

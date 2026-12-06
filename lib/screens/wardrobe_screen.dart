@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -12,8 +13,8 @@ import 'package:outfitofTheDay/screens/clothing_detail_screen.dart';
 import 'package:outfitofTheDay/data/clothing_knowledge_base.dart';
 import 'package:outfitofTheDay/utils/wardrobe_image_processing.dart';
 import 'package:outfitofTheDay/utils/wardrobe_image_url_priority.dart';
+import '../utils/wardrobe_disk_image.dart';
 import 'package:outfitofTheDay/utils/wardrobe_list_utils.dart';
-import 'package:outfitofTheDay/widgets/wardrobe_processing_banner.dart';
 import 'package:outfitofTheDay/widgets/wardrobe_processing_spinner.dart';
 import 'package:outfitofTheDay/widgets/wardrobe_arc_cover_flow.dart';
 
@@ -628,8 +629,7 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
                               normalizeKeysForDisplay: normalizeKeysForDisplay,
                               matchesSearch: _matchesSearch,
                               compareDocs: _compareDocs,
-                              hasActiveProcessing:
-                                  wardrobeItemHasActiveProcessing,
+
                               onDeleteItem: (item) =>
                                   _confirmAndDelete(context, item),
                             );
@@ -669,7 +669,6 @@ class _WardrobeTabBody extends StatefulWidget {
   final bool Function(Map<String, dynamic> data, String query) matchesSearch;
   final int Function(Map<String, dynamic> a, Map<String, dynamic> b)
   compareDocs;
-  final bool Function(Map<String, dynamic> item) hasActiveProcessing;
 
   final void Function(Map<String, dynamic> item) onDeleteItem;
 
@@ -685,7 +684,6 @@ class _WardrobeTabBody extends StatefulWidget {
     required this.normalizeKeysForDisplay,
     required this.matchesSearch,
     required this.compareDocs,
-    required this.hasActiveProcessing,
     required this.onDeleteItem,
   });
 
@@ -799,6 +797,37 @@ class _WardrobeTabBodyState extends State<_WardrobeTabBody> {
     );
   }
 
+  String _photoWarmupKey = '';
+
+  void _warmWardrobePhotos(List<Map<String, dynamic>> items) {
+    final urls = items
+        .map((item) => pickWardrobeCoverFlowImageUrl(item).url?.trim())
+        .whereType<String>()
+        .where((url) => url.isNotEmpty)
+        .toSet()
+        .toList();
+    final key = urls.join('|');
+    if (key == _photoWarmupKey) return;
+    _photoWarmupKey = key;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      var index = 0;
+      Future<void> worker() async {
+        while (mounted && key == _photoWarmupKey && index < urls.length) {
+          final url = urls[index++];
+          try {
+            await prefetchWardrobeDiskImage(url);
+          } catch (_) {
+            /* retry when shown */
+          }
+        }
+      }
+
+      for (var i = 0; i < 3; i++) {
+        unawaited(worker());
+      }
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final normalized = <Map<String, dynamic>>[];
@@ -819,7 +848,6 @@ class _WardrobeTabBodyState extends State<_WardrobeTabBody> {
     }
 
     normalized.sort((a, b) => widget.compareDocs(a, b));
-    final hasAnyProcessing = normalized.any(widget.hasActiveProcessing);
 
     final categoryKeys = categoryTree[widget.mainGroupKey] ?? const [];
     final selectedCategory = categoryKeys.contains(_selectedCategoryKey)
@@ -835,6 +863,7 @@ class _WardrobeTabBodyState extends State<_WardrobeTabBody> {
       subtypeKey: selectedSubtype,
       compare: widget.compareDocs,
     );
+    _warmWardrobePhotos([...filteredItems, ...normalized]);
     final resetKey = [
       widget.mainGroupKey,
       selectedCategory,
@@ -851,11 +880,6 @@ class _WardrobeTabBodyState extends State<_WardrobeTabBody> {
           selectedCategoryKey: selectedCategory,
           onSelected: _selectCategory,
         ),
-        if (hasAnyProcessing)
-          const Padding(
-            padding: EdgeInsets.fromLTRB(12, 4, 12, 0),
-            child: WardrobeProcessingBanner(),
-          ),
         Expanded(
           child: _showGrid
               ? _WardrobeCategoryGrid(
@@ -882,6 +906,9 @@ class _WardrobeTabBodyState extends State<_WardrobeTabBody> {
                                 data,
                               ),
                           imageUrl: image.url,
+                          preparingCatalog: wardrobeItemHasActiveProcessing(
+                            data,
+                          ),
                           usesTransparentCutout: image.isTransparentCutout,
                           onOpen: () => _openDetail(data),
                           onLongPress: () => _showItemActions(data),
@@ -1161,6 +1188,7 @@ class _WardrobeCategoryGrid extends StatelessWidget {
             ? (processing['product'] ?? '').toString()
             : '';
         final inProgress =
+            wardrobeItemHasActiveProcessing(data) ||
             cutoutStatus == 'queued' ||
             cutoutStatus == 'running' ||
             productStatus == 'queued' ||
@@ -2289,10 +2317,6 @@ class _WardrobeCategoryScreenState extends State<WardrobeCategoryScreen> {
                           )
                           .toList();
 
-                      final hasAnyProcessing = wardrobeListHasActiveProcessing(
-                        allItems,
-                      );
-
                       var items = allItems
                           .where(
                             (m) =>
@@ -2343,12 +2367,6 @@ class _WardrobeCategoryScreenState extends State<WardrobeCategoryScreen> {
                       return Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          if (hasAnyProcessing) ...[
-                            const Padding(
-                              padding: EdgeInsets.fromLTRB(12, 0, 12, 12),
-                              child: WardrobeProcessingBanner(),
-                            ),
-                          ],
                           Expanded(
                             child: useCoverFlow
                                 ? WardrobeArcCoverFlow(
@@ -2382,6 +2400,10 @@ class _WardrobeCategoryScreenState extends State<WardrobeCategoryScreen> {
                                                   data,
                                                 ),
                                             imageUrl: image.url,
+                                            preparingCatalog:
+                                                wardrobeItemHasActiveProcessing(
+                                                  data,
+                                                ),
                                             usesTransparentCutout:
                                                 image.isTransparentCutout,
                                             onOpen: () => _openDetail(data),

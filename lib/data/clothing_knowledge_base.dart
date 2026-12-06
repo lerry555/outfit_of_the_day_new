@@ -1091,7 +1091,7 @@ abstract final class ClothingKnowledgeBase {
 
   static const ClothingKbItem _track_pants = ClothingKbItem(
     canonicalType: 'track_pants',
-    skName: 'Teplákové tepláky',
+    skName: 'Tepláky',
     mainCategory: mainOblecenie,
     category: 'sport_oblecenie',
     subcategory: 'sport_suprava',

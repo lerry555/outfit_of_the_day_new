@@ -2627,6 +2627,7 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
         k == 'zabky' ||
         k == 'espadrilky' ||
         l.contains('nohavice') ||
+        l.contains('tepláky') ||
         l.contains('rifle') ||
         l.contains('šortky') ||
         l.contains('legíny') ||

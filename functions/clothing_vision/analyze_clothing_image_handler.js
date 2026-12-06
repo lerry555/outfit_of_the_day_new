@@ -26,7 +26,7 @@ const {
   adaptToProductionClientResponse,
 } = require("./production_response_adapter");
 const {validateAnalyzerV2} = require("../wardrobe_analyzer_v2_contract");
-const {normalizeGeminiWardrobeAnalyzerV2Transport} = require("./gemini_wardrobe_analyzer_v2_transport");
+const {normalizeGeminiWardrobeAnalyzerV2Transport, observedBrand} = require("./gemini_wardrobe_analyzer_v2_transport");
 const {adaptAnalyzerV2ToClientResponse} = require("./production_response_adapter_v2");
 const {normaliseWardrobeType} = require("../wardrobe_type_context_v1");
 const {
@@ -319,7 +319,7 @@ function createAnalyzeClothingImageHandler(deps) {
         success: true,
       });
 
-      return res.status(200).send(adapted);
+      return res.status(200).send(useV2 ? {...adapted, brand: observedBrand(geminiResult.parsed)} : adapted);
     } catch (error) {
       const status = error.httpStatus || 500;
       if (status >= 500) {
