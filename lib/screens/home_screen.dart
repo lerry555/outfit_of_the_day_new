@@ -4399,7 +4399,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     bool allowPick = true,
   }) {
     // Current, verified catalog data wins over frozen legacy URLs.
-    if (isVerifiedCatalogCutout(raw) || raw['catalogUploadMode'] == 'confirmed-catalog-v2') {
+    if (isVerifiedCatalogCutout(raw) ||
+        raw['catalogUploadMode'] == 'confirmed-catalog-v2') {
       return getHomeOutfitImageUrlOrNull(raw);
     }
     final id = OutfitGenerationService.wardrobeItemId(raw);
@@ -5720,7 +5721,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }) {
     if (!snap.hasData || snap.data == null) return;
     final docs = snap.data!.docs;
-    final streamSig = '${docs.length}:${docs.map((d) => d.id).join(",")}';
+    // Do not discard catalog approval updates just because the item IDs match.
+    final streamSig = docs
+        .map((doc) {
+          final item = {...doc.data(), 'id': doc.id};
+          final approved = approvedOutfitCatalogImageUrl(item);
+          return (doc.id, approved).hashCode;
+        })
+        .join(',');
     if (streamSig == _lastWardrobeStreamSig) return;
     final hadWardrobe = _lastWardrobeForCache.isNotEmpty;
     _lastWardrobeStreamSig = streamSig;
@@ -7794,6 +7802,25 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
   }
 
+  List<_HeroOutfitItem> _outfitItemsForCatalogDisplay(
+    List<_HeroOutfitItem> items,
+    List<Map<String, dynamic>> wardrobe,
+  ) {
+    final byId = {
+      for (final item in wardrobe)
+        OutfitGenerationService.wardrobeItemId(item): item,
+    };
+    return items
+        .map((item) {
+          final current = byId[item.wardrobeItemId];
+          return _heroItemWithDisplayImageUrl(
+            item,
+            current == null ? null : approvedOutfitCatalogImageUrl(current),
+          );
+        })
+        .toList(growable: false);
+  }
+
   Widget _buildHeroDayPanel({
     required int panelDayIndex,
     required String heroPanelId,
@@ -7822,7 +7849,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       vm: vm,
       weather: w,
       isTomorrow: cardIsTomorrow,
-      displayItems: resolved.displayItems,
+      displayItems: _outfitItemsForCatalogDisplay(
+        resolved.displayItems,
+        wardrobe,
+      ),
       loadingMode:
           resolved.renderHeroSource == 'loading' &&
           resolved.displayItems.isEmpty,
@@ -8002,7 +8032,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           vm: vm,
           weather: w,
           isTomorrow: cardIsTomorrow,
-          outfitItems: resolved.displayItems,
+          outfitItems: _outfitItemsForCatalogDisplay(
+            resolved.displayItems,
+            _lastWardrobeForCache,
+          ),
           loadingMode:
               resolved.renderHeroSource == 'loading' &&
               resolved.displayItems.isEmpty,
@@ -8990,7 +9023,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   _homeSectionsAfterHero(
                     context: context,
                     vm: vm,
-                    outfitItems: activeHero.outfitItems,
+                    outfitItems: _outfitItemsForCatalogDisplay(
+                      activeHero.outfitItems,
+                      wardrobe,
+                    ),
                     weather: _weatherForDate(
                       _dayIndex == 0 ? todayDate : tomorrowDate,
                     ),

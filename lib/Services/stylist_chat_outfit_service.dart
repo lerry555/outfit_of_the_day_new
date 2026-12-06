@@ -2263,9 +2263,7 @@ class StylistChatOutfitService {
     String fallbackLabel,
   ) {
     final name = (item['name'] ?? '').toString().trim();
-    final url = item['catalogUploadMode'] == 'confirmed-catalog-v2'
-        ? getHomeOutfitImageUrlOrNull(item)?.trim()
-        : resolveWardrobeImageUrl(item)?.trim();
+    final url = approvedOutfitCatalogImageUrl(item)?.trim();
     return OutfitPreviewItem(
       type: type,
       item: item,

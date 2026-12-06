@@ -155,6 +155,7 @@ class WardrobeImagePick {
 /// opaque image has had its background removed in the UI.
 class WardrobeCoverFlowImagePick extends WardrobeImagePick {
   final bool isTransparentCutout;
+
   /// True when an APPROVED catalog image is available, but the document does
   /// not contain a separately alpha-verified catalog/cutout derivative. This
   /// is diagnostic state only; Cover Flow must never invent transparency.
@@ -203,7 +204,8 @@ Map<String, dynamic>? _approvedTransparentCatalogVariant(
   final value = variant.cast<String, dynamic>();
   final owner = _pathOwner(_getStr(item, 'storagePath'));
   final itemId = _itemId(item);
-  if (owner == null || itemId == null ||
+  if (owner == null ||
+      itemId == null ||
       value['schemaVersion'] != 'catalog-photo-transparent-variant-v1' ||
       value['state'] != 'APPROVED' ||
       value['displayEligible'] != true ||
@@ -219,8 +221,9 @@ Map<String, dynamic>? _approvedTransparentCatalogVariant(
           catalog['sourceStoragePath']?.toString().trim() ||
       value['parentSourceSha256']?.toString().trim() !=
           catalog['sourceSha256']?.toString().trim() ||
-      !RegExp(r'^[a-f0-9]{64}$')
-          .hasMatch(value['sha256']?.toString().trim() ?? '') ||
+      !RegExp(
+        r'^[a-f0-9]{64}$',
+      ).hasMatch(value['sha256']?.toString().trim() ?? '') ||
       (value['generation']?.toString().trim() ?? '').isEmpty ||
       !_isHttpUrl(value['imageUrl']?.toString()) ||
       !(value['storagePath']?.toString().trim() ?? '').startsWith(
@@ -409,15 +412,25 @@ String? getHomeOutfitImageUrlOrNull(Map<String, dynamic> item) {
 bool isVerifiedCatalogCutout(Map<String, dynamic> item) {
   final photo = item['catalogPhoto'];
   return canUseApprovedCatalogPhoto(item) &&
-      photo is Map && photo['cutoutVersion'] == 'contrast-v2' &&
-      RegExp(r'^[a-f0-9]{64}$').hasMatch((photo['catalogInputSha256'] ?? '').toString()) &&
+      photo is Map &&
+      photo['cutoutVersion'] == 'contrast-v2' &&
+      RegExp(
+        r'^[a-f0-9]{64}$',
+      ).hasMatch((photo['catalogInputSha256'] ?? '').toString()) &&
       (photo['candidateStoragePath'] ?? '').toString().endsWith('.png');
 }
 
+/// Visible outfit images must use this strict resolver, never saved snapshot URLs.
+String? approvedOutfitCatalogImageUrl(Map<String, dynamic> item) {
+  if (isVerifiedCatalogCutout(item)) return approvedCatalogPhotoUrl(item);
+  return _approvedTransparentCatalogVariant(item)?['imageUrl']?.toString();
+}
+
 WardrobeImagePick pickHomeOutfitImageUrl(Map<String, dynamic> item) {
-  if (isVerifiedCatalogCutout(item)) {
+  final approved = approvedOutfitCatalogImageUrl(item);
+  if (approved != null) {
     return WardrobeImagePick(
-      url: approvedCatalogPhotoUrl(item),
+      url: approved,
       reason: 'catalog_transparent_approved',
     );
   }
