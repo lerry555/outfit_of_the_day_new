@@ -3,6 +3,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 enum AppAppearanceMode {
   dark('Tmavá', Icons.dark_mode_outlined),
+  forest('Zeleno-zlatá', Icons.park_outlined),
+  crimson('Červená', Icons.local_florist_outlined),
+  winter('Zimná', Icons.ac_unit_outlined),
   light('Svetlá', Icons.light_mode_outlined),
   system('Podľa zariadenia', Icons.brightness_auto_outlined);
 
@@ -47,44 +50,123 @@ class AppAppearance extends InheritedNotifier<AppAppearanceController> {
 /// Visual tokens for transparent garments and their surrounding controls.
 /// The selected appearance does not alter image bytes or choose another URL.
 class WardrobeAppearance {
-  const WardrobeAppearance._(this.isLight);
+  const WardrobeAppearance._({
+    required this.top,
+    required this.middle,
+    required this.bottom,
+    required this.surface,
+    required this.accent,
+    required this.fillAccent,
+    required this.spotlight,
+    this.isLight = false,
+  });
+
+  final Color top, middle, bottom, surface, accent, fillAccent, spotlight;
   final bool isLight;
-  static const dark = WardrobeAppearance._(false);
-  static const light = WardrobeAppearance._(true);
+  static const dark = WardrobeAppearance._(
+    top: Color(0xFF111111),
+    middle: Color(0xFF0C0C0D),
+    bottom: Color(0xFF080809),
+    surface: Color(0xFF121212),
+    accent: Color(0xFFC8A36A),
+    fillAccent: Color(0xFFC8A36A),
+    spotlight: Color(0xFFB88D58),
+  );
+  static const light = WardrobeAppearance._(
+    top: Color(0xFFFAF7F1),
+    middle: Color(0xFFF3ECE1),
+    bottom: Color(0xFFEDE4D8),
+    surface: Color(0xFFFFFBF4),
+    accent: Color(0xFF785724),
+    fillAccent: Color(0xFFC8A36A),
+    spotlight: Color(0xFFC69B55),
+    isLight: true,
+  );
+  static const forest = WardrobeAppearance._(
+    top: Color(0xFF102E1D),
+    middle: Color(0xFF071F13),
+    bottom: Color(0xFF05170F),
+    surface: Color(0xFF102D1D),
+    accent: Color(0xFFFAD573),
+    fillAccent: Color(0xFFFAD573),
+    spotlight: Color(0xFFFFDC73),
+  );
+  static const crimson = WardrobeAppearance._(
+    top: Color(0xFF381B24),
+    middle: Color(0xFF260F19),
+    bottom: Color(0xFF1A0A13),
+    surface: Color(0xFF3B2029),
+    accent: Color(0xFFF1B1A0),
+    fillAccent: Color(0xFFF1B1A0),
+    spotlight: Color(0xFFE59B89),
+  );
+  static const winter = WardrobeAppearance._(
+    top: Color(0xFF20344A),
+    middle: Color(0xFF142436),
+    bottom: Color(0xFF0D1928),
+    surface: Color(0xFF24384E),
+    accent: Color(0xFFBADEFE),
+    fillAccent: Color(0xFFBADEFE),
+    spotlight: Color(0xFFB2E2FC),
+  );
 
-  static WardrobeAppearance of(BuildContext context) {
-    final mode = AppAppearance.maybeOf(context)?.mode ?? AppAppearanceMode.dark;
-    return switch (mode) {
-      AppAppearanceMode.dark => dark,
-      AppAppearanceMode.light => light,
-      AppAppearanceMode.system =>
-        MediaQuery.platformBrightnessOf(context) == Brightness.light
-            ? light
-            : dark,
-    };
-  }
+  static WardrobeAppearance resolve(
+    AppAppearanceMode mode,
+    Brightness brightness,
+  ) => switch (mode) {
+    AppAppearanceMode.dark => dark,
+    AppAppearanceMode.light => light,
+    AppAppearanceMode.forest => forest,
+    AppAppearanceMode.crimson => crimson,
+    AppAppearanceMode.winter => winter,
+    AppAppearanceMode.system => brightness == Brightness.light ? light : dark,
+  };
 
-  Color get top => isLight ? const Color(0xFFFAF7F1) : const Color(0xFF111111);
-  Color get middle =>
-      isLight ? const Color(0xFFF3ECE1) : const Color(0xFF0C0C0D);
-  Color get bottom =>
-      isLight ? const Color(0xFFEDE4D8) : const Color(0xFF080809);
-  Color get surface =>
-      isLight ? const Color(0xFFFFFBF4) : const Color(0xFF121212);
+  static WardrobeAppearance of(BuildContext context) => resolve(
+    AppAppearance.maybeOf(context)?.mode ?? AppAppearanceMode.dark,
+    MediaQuery.platformBrightnessOf(context),
+  );
+
   Color get text => isLight ? const Color(0xFF26221E) : Colors.white;
   Color get muted => isLight ? const Color(0xFF554B42) : Colors.white70;
   Color get faint => isLight ? const Color(0xFF685A50) : Colors.white54;
   Color get ink => isLight ? const Color(0xFF433A31) : Colors.white;
   Color get border => isLight ? const Color(0x31665A4B) : Colors.white10;
-  Color get accent =>
-      isLight ? const Color(0xFF785724) : const Color(0xFFC8A36A);
-  Color get fillAccent => const Color(0xFFC8A36A);
-  Color get glow => isLight ? const Color(0x1AC8A36A) : const Color(0x66C8A36A);
   Color get shade => isLight ? Colors.transparent : const Color(0x520B0B0D);
   Color get shadeBottom =>
       isLight ? Colors.transparent : const Color(0x3D09090A);
   Color get panel =>
       isLight ? Colors.white.withValues(alpha: .60) : Colors.black26;
+}
+
+/// An inexpensive, non-interactive light behind a verified transparent photo.
+/// It never samples its alpha or modifies the garment image.
+class WardrobeGarmentSpotlight extends StatelessWidget {
+  const WardrobeGarmentSpotlight({super.key, required this.strength});
+
+  final double strength;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = WardrobeAppearance.of(context);
+    final intensity =
+        strength.clamp(0.0, 1.0).toDouble() * (theme.isLight ? .24 : .34);
+    return IgnorePointer(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: RadialGradient(
+            radius: .68,
+            colors: [
+              theme.spotlight.withValues(alpha: intensity),
+              theme.spotlight.withValues(alpha: intensity * .45),
+              theme.spotlight.withValues(alpha: 0),
+            ],
+            stops: const [0, .51, 1],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class AppAppearancePicker extends StatefulWidget {
@@ -124,36 +206,44 @@ class _AppAppearancePickerState extends State<AppAppearancePicker> {
       borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
       child: SafeArea(
         top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 14, 12, 12),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                'Vzhľad aplikácie',
-                style: TextStyle(
-                  color: palette.text,
-                  fontSize: 18,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 8),
-              for (final mode in AppAppearanceMode.values)
-                ListTile(
-                  leading: Icon(mode.icon, color: palette.accent),
-                  title: Text(
-                    mode.label,
-                    style: TextStyle(color: palette.text),
+        child: SingleChildScrollView(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 14, 12, 12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'Vzhľad aplikácie',
+                  style: TextStyle(
+                    color: palette.text,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
                   ),
-                  selected: controller?.mode == mode,
-                  trailing: controller?.mode == mode
-                      ? Icon(Icons.check_rounded, color: palette.accent)
-                      : null,
-                  onTap: _saving || controller == null
-                      ? null
-                      : () => _select(controller, mode),
                 ),
-            ],
+                const SizedBox(height: 8),
+                for (final mode in AppAppearanceMode.values)
+                  ListTile(
+                    leading: Icon(
+                      mode.icon,
+                      color: WardrobeAppearance.resolve(
+                        mode,
+                        MediaQuery.platformBrightnessOf(context),
+                      ).spotlight,
+                    ),
+                    title: Text(
+                      mode.label,
+                      style: TextStyle(color: palette.text),
+                    ),
+                    selected: controller?.mode == mode,
+                    trailing: controller?.mode == mode
+                        ? Icon(Icons.check_rounded, color: palette.accent)
+                        : null,
+                    onTap: _saving || controller == null
+                        ? null
+                        : () => _select(controller, mode),
+                  ),
+              ],
+            ),
           ),
         ),
       ),
@@ -183,9 +273,9 @@ class WardrobeThemeBackdrop extends StatelessWidget {
               center: const Alignment(-0.1, -0.9),
               radius: 1.08,
               colors: [
-                colors.glow.withValues(alpha: .22 * colors.glow.a / .4),
-                colors.glow.withValues(alpha: .10 * colors.glow.a / .4),
-                Colors.transparent,
+                colors.spotlight.withValues(alpha: colors.isLight ? .07 : .16),
+                colors.spotlight.withValues(alpha: colors.isLight ? .03 : .075),
+                colors.spotlight.withValues(alpha: 0),
               ],
               stops: const [0, .28, 1],
             ),

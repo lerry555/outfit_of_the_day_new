@@ -1765,6 +1765,11 @@ class _WardrobeTileGlass extends StatelessWidget {
                   ),
                   child: Stack(
                     children: [
+                      if (imageUrl.trim().isNotEmpty &&
+                          approvedOutfitCatalogImageUrl(data) == imageUrl)
+                        const Positioned.fill(
+                          child: WardrobeGarmentSpotlight(strength: .48),
+                        ),
                       Positioned.fill(
                         child: wardrobeItemImage(
                           data: data,

@@ -489,6 +489,14 @@ class _WardrobeArcCoverFlowState extends State<WardrobeArcCoverFlow>
                                     child: Stack(
                                       fit: StackFit.expand,
                                       children: [
+                                        if (item.usesTransparentCutout &&
+                                            item.imageUrl?.trim().isNotEmpty ==
+                                                true)
+                                          WardrobeGarmentSpotlight(
+                                            strength: (1 - distance * .84)
+                                                .clamp(.15, 1.0)
+                                                .toDouble(),
+                                          ),
                                         _CoverFlowGarmentImage(
                                           imageUrl: item.imageUrl,
                                           usesTransparentCutout:

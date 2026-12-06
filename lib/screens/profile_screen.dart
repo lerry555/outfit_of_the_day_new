@@ -141,6 +141,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     showModalBottomSheet<void>(
                       context: context,
                       backgroundColor: Colors.transparent,
+                      isScrollControlled: true,
                       builder: (_) => const AppAppearancePicker(),
                     );
                   },

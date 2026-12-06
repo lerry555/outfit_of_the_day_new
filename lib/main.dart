@@ -54,12 +54,15 @@ Future<void> main() async {
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
 
-  ThemeData _buildTheme({bool dark = false}) {
+  ThemeData _buildTheme({
+    bool dark = false,
+    AppAppearanceMode appearance = AppAppearanceMode.dark,
+  }) {
     final base = dark
         ? ThemeData.dark(useMaterial3: true)
         : ThemeData.light(useMaterial3: true);
     if (dark) {
-      final colors = WardrobeAppearance.dark;
+      final colors = WardrobeAppearance.resolve(appearance, Brightness.dark);
       return base.copyWith(
         scaffoldBackgroundColor: colors.bottom,
         colorScheme: base.colorScheme.copyWith(
@@ -165,9 +168,12 @@ class MyApp extends StatelessWidget {
       title: 'Outfit Of The Day',
       debugShowCheckedModeBanner: false,
       theme: _buildTheme(),
-      darkTheme: _buildTheme(dark: true),
+      darkTheme: _buildTheme(dark: true, appearance: appearance),
       themeMode: switch (appearance) {
-        AppAppearanceMode.dark => ThemeMode.dark,
+        AppAppearanceMode.dark ||
+        AppAppearanceMode.forest ||
+        AppAppearanceMode.crimson ||
+        AppAppearanceMode.winter => ThemeMode.dark,
         AppAppearanceMode.light => ThemeMode.light,
         AppAppearanceMode.system => ThemeMode.system,
       },

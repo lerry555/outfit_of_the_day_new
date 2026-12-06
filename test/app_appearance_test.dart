@@ -98,4 +98,52 @@ void main() {
     await tester.pumpAndSettle();
     expect(_background(tester).last, WardrobeAppearance.light.bottom);
   });
+  testWidgets('colour themes change both the wardrobe and the garment light', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({
+      AppAppearanceController.preferenceKey: 'forest',
+    });
+    final preferences = await SharedPreferences.getInstance();
+    final controller = AppAppearanceController(preferences);
+    await tester.pumpWidget(
+      AppAppearance(
+        controller: controller,
+        child: const MaterialApp(
+          home: Scaffold(
+            body: Stack(
+              children: [
+                Positioned.fill(child: WardrobeThemeBackdrop()),
+                Positioned.fill(child: WardrobeGarmentSpotlight(strength: 1)),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    for (final (mode, palette) in [
+      (AppAppearanceMode.forest, WardrobeAppearance.forest),
+      (AppAppearanceMode.crimson, WardrobeAppearance.crimson),
+      (AppAppearanceMode.winter, WardrobeAppearance.winter),
+    ]) {
+      await controller.select(mode);
+      await tester.pumpAndSettle();
+      expect(_background(tester).last, palette.bottom);
+      final light = tester.widget<DecoratedBox>(
+        find.descendant(
+          of: find.byType(WardrobeGarmentSpotlight),
+          matching: find.byType(DecoratedBox),
+        ),
+      );
+      final colors =
+          ((light.decoration as BoxDecoration).gradient as RadialGradient)
+              .colors;
+      expect(colors.first.withValues(alpha: 1), palette.spotlight);
+      expect(colors.last.a, 0);
+      expect(
+        preferences.getString(AppAppearanceController.preferenceKey),
+        mode.name,
+      );
+    }
+  });
 }
