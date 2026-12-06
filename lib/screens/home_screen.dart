@@ -1,3 +1,4 @@
+import '../app/app_appearance.dart';
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
@@ -8862,7 +8863,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    const wardrobeBg = HomeLuxuryPalette.bgBottom;
+    final chosenAppearance = WardrobeAppearance.of(context);
+    // Home still uses pale editorial text; apply all original dark palettes
+    // without forcing a light background behind those labels.
+    final homeAppearance = chosenAppearance.isLight
+        ? WardrobeAppearance.dark
+        : chosenAppearance;
+    final wardrobeBg = homeAppearance.bottom;
     final user = _auth.currentUser;
     final greetingName = _getGreetingName(user);
 
@@ -9049,16 +9056,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         body: Stack(
           clipBehavior: Clip.none,
           children: [
-            const Positioned.fill(
+            Positioned.fill(
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                     colors: [
-                      HomeLuxuryPalette.bgTop,
-                      HomeLuxuryPalette.bgMid,
-                      HomeLuxuryPalette.bgBottom,
+                      homeAppearance.top,
+                      homeAppearance.middle,
+                      homeAppearance.bottom,
                     ],
                   ),
                 ),
@@ -9072,8 +9079,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       center: const Alignment(-0.1, -0.9),
                       radius: 1.05,
                       colors: [
-                        HomeLuxuryPalette.accentGlow.withOpacity(0.22),
-                        HomeLuxuryPalette.accentGlow.withOpacity(0.10),
+                        homeAppearance.spotlight.withOpacity(0.22),
+                        homeAppearance.spotlight.withOpacity(0.10),
                         Colors.transparent,
                       ],
                       stops: const [0.0, 0.28, 1.0],

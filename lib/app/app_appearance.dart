@@ -1,27 +1,57 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'restored_color_palettes.dart';
+
 enum AppAppearanceMode {
-  dark('Tmavá', Icons.dark_mode_outlined),
-  forest('Zeleno-zlatá', Icons.park_outlined),
-  crimson('Červená', Icons.local_florist_outlined),
-  winter('Zimná', Icons.ac_unit_outlined),
+  dark('Obsidian Gold', Icons.dark_mode_outlined, AppThemes.obsidianGold),
+  forest('Emerald Luxe', Icons.park_outlined, AppThemes.emeraldLuxe),
+  midnight('Midnight Blue', Icons.nights_stay_outlined, AppThemes.midnightBlue),
+  crimson('Rosé Noir', Icons.local_florist_outlined, AppThemes.roseNoir),
+  violet('Velvet Violet', Icons.brush_outlined, AppThemes.velvetViolet),
+  copper(
+    'Graphite Copper',
+    Icons.auto_awesome_outlined,
+    AppThemes.graphiteCopper,
+  ),
+  petrol('Petrol Coral', Icons.waves_outlined, AppThemes.petrolCoral),
+  mint('Forest Mint', Icons.eco_outlined, AppThemes.forestMint),
+  winter('Ice Aurora', Icons.ac_unit_outlined, AppThemes.iceAurora),
+  autumn(
+    'Autumn Ember',
+    Icons.local_fire_department_outlined,
+    AppThemes.autumnEmber,
+  ),
   light('Svetlá', Icons.light_mode_outlined),
   system('Podľa zariadenia', Icons.brightness_auto_outlined);
 
-  const AppAppearanceMode(this.label, this.icon);
+  const AppAppearanceMode(this.label, this.icon, [this.originalTheme]);
   final String label;
   final IconData icon;
+  final AppColorTheme? originalTheme;
 }
 
 class AppAppearanceController extends ChangeNotifier {
   AppAppearanceController(this._preferences)
-    : _mode = AppAppearanceMode.values.firstWhere(
-        (mode) => mode.name == _preferences.getString(preferenceKey),
-        orElse: () => AppAppearanceMode.dark,
-      );
+    : _mode = _initialMode(_preferences);
 
   static const preferenceKey = 'appAppearanceMode';
+  static const originalPreferenceKey = 'selected_color_theme_v1';
+
+  static AppAppearanceMode _initialMode(SharedPreferences preferences) {
+    final current = preferences.getString(preferenceKey);
+    for (final mode in AppAppearanceMode.values) {
+      if (mode.name == current) return mode;
+    }
+    final original = preferences.getString(originalPreferenceKey);
+    if (original != null) {
+      for (final mode in AppAppearanceMode.values) {
+        if (mode.originalTheme?.id == original) return mode;
+      }
+    }
+    return AppAppearanceMode.dark;
+  }
+
   final SharedPreferences _preferences;
   AppAppearanceMode _mode;
   AppAppearanceMode get mode => _mode;
@@ -59,19 +89,26 @@ class WardrobeAppearance {
     required this.fillAccent,
     required this.spotlight,
     this.isLight = false,
+    this.originalTheme,
   });
 
   final Color top, middle, bottom, surface, accent, fillAccent, spotlight;
   final bool isLight;
-  static const dark = WardrobeAppearance._(
-    top: Color(0xFF111111),
-    middle: Color(0xFF0C0C0D),
-    bottom: Color(0xFF080809),
-    surface: Color(0xFF121212),
-    accent: Color(0xFFC8A36A),
-    fillAccent: Color(0xFFC8A36A),
-    spotlight: Color(0xFFB88D58),
-  );
+  final AppColorTheme? originalTheme;
+
+  factory WardrobeAppearance.fromOriginal(AppColorTheme source) =>
+      WardrobeAppearance._(
+        top: source.bgTop,
+        middle: source.bgMid,
+        bottom: source.bgBottom,
+        surface: source.surface,
+        accent: source.accent,
+        fillAccent: source.accent,
+        spotlight: source.accent,
+        originalTheme: source,
+      );
+
+  static final dark = WardrobeAppearance.fromOriginal(AppThemes.obsidianGold);
   static const light = WardrobeAppearance._(
     top: Color(0xFFFAF7F1),
     middle: Color(0xFFF3ECE1),
@@ -82,56 +119,31 @@ class WardrobeAppearance {
     spotlight: Color(0xFFC69B55),
     isLight: true,
   );
-  static const forest = WardrobeAppearance._(
-    top: Color(0xFF102E1D),
-    middle: Color(0xFF071F13),
-    bottom: Color(0xFF05170F),
-    surface: Color(0xFF102D1D),
-    accent: Color(0xFFFAD573),
-    fillAccent: Color(0xFFFAD573),
-    spotlight: Color(0xFFFFDC73),
-  );
-  static const crimson = WardrobeAppearance._(
-    top: Color(0xFF381B24),
-    middle: Color(0xFF260F19),
-    bottom: Color(0xFF1A0A13),
-    surface: Color(0xFF3B2029),
-    accent: Color(0xFFF1B1A0),
-    fillAccent: Color(0xFFF1B1A0),
-    spotlight: Color(0xFFE59B89),
-  );
-  static const winter = WardrobeAppearance._(
-    top: Color(0xFF20344A),
-    middle: Color(0xFF142436),
-    bottom: Color(0xFF0D1928),
-    surface: Color(0xFF24384E),
-    accent: Color(0xFFBADEFE),
-    fillAccent: Color(0xFFBADEFE),
-    spotlight: Color(0xFFB2E2FC),
-  );
+  static final forest = WardrobeAppearance.fromOriginal(AppThemes.emeraldLuxe);
+  static final crimson = WardrobeAppearance.fromOriginal(AppThemes.roseNoir);
+  static final winter = WardrobeAppearance.fromOriginal(AppThemes.iceAurora);
 
   static WardrobeAppearance resolve(
     AppAppearanceMode mode,
     Brightness brightness,
-  ) => switch (mode) {
-    AppAppearanceMode.dark => dark,
-    AppAppearanceMode.light => light,
-    AppAppearanceMode.forest => forest,
-    AppAppearanceMode.crimson => crimson,
-    AppAppearanceMode.winter => winter,
-    AppAppearanceMode.system => brightness == Brightness.light ? light : dark,
-  };
+  ) {
+    final original = mode.originalTheme;
+    if (original != null) return WardrobeAppearance.fromOriginal(original);
+    return mode == AppAppearanceMode.light || brightness == Brightness.light
+        ? light
+        : dark;
+  }
 
   static WardrobeAppearance of(BuildContext context) => resolve(
     AppAppearance.maybeOf(context)?.mode ?? AppAppearanceMode.dark,
     MediaQuery.platformBrightnessOf(context),
   );
 
-  Color get text => isLight ? const Color(0xFF26221E) : Colors.white;
-  Color get muted => isLight ? const Color(0xFF554B42) : Colors.white70;
+  Color get text => originalTheme?.textPrimary ?? const Color(0xFF26221E);
+  Color get muted => originalTheme?.textSecondary ?? const Color(0xFF554B42);
   Color get faint => isLight ? const Color(0xFF685A50) : Colors.white54;
   Color get ink => isLight ? const Color(0xFF433A31) : Colors.white;
-  Color get border => isLight ? const Color(0x31665A4B) : Colors.white10;
+  Color get border => originalTheme?.border ?? const Color(0x31665A4B);
   Color get shade => isLight ? Colors.transparent : const Color(0x520B0B0D);
   Color get shadeBottom =>
       isLight ? Colors.transparent : const Color(0x3D09090A);
@@ -234,6 +246,12 @@ class _AppAppearancePickerState extends State<AppAppearancePicker> {
                       mode.label,
                       style: TextStyle(color: palette.text),
                     ),
+                    subtitle: mode.originalTheme == null
+                        ? null
+                        : Text(
+                            mode.originalTheme!.description,
+                            style: TextStyle(color: palette.muted),
+                          ),
                     selected: controller?.mode == mode,
                     trailing: controller?.mode == mode
                         ? Icon(Icons.check_rounded, color: palette.accent)

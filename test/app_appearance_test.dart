@@ -49,6 +49,8 @@ void main() {
     expect(_background(tester).last, WardrobeAppearance.dark.bottom);
     await tester.tap(find.text('Open picker'));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Svetlá'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Svetlá'));
     await tester.pumpAndSettle();
     expect(prefs.getString(AppAppearanceController.preferenceKey), 'light');
@@ -146,4 +148,39 @@ void main() {
       );
     }
   });
+  test(
+    'restores all original theme IDs and the previously saved selection',
+    () async {
+      const ids = [
+        'obsidian_gold',
+        'emerald_luxe',
+        'midnight_blue',
+        'rose_noir',
+        'velvet_violet',
+        'graphite_copper',
+        'petrol_coral',
+        'forest_mint',
+        'ice_aurora',
+        'autumn_ember',
+      ];
+      expect(
+        AppAppearanceMode.values
+            .map((mode) => mode.originalTheme?.id)
+            .whereType<String>(),
+        ids,
+      );
+      SharedPreferences.setMockInitialValues({
+        AppAppearanceController.originalPreferenceKey: 'ice_aurora',
+      });
+      final preferences = await SharedPreferences.getInstance();
+      final controller = AppAppearanceController(preferences);
+      expect(controller.mode, AppAppearanceMode.winter);
+      expect(WardrobeAppearance.winter.bottom, const Color(0xFF020B1A));
+      await controller.select(AppAppearanceMode.crimson);
+      expect(
+        AppAppearanceController(preferences).mode,
+        AppAppearanceMode.crimson,
+      );
+    },
+  );
 }

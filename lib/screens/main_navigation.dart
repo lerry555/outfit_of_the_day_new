@@ -1,3 +1,4 @@
+import '../app/app_appearance.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -26,10 +27,6 @@ class MainNavigation extends StatefulWidget {
 }
 
 class _MainNavigationState extends State<MainNavigation> {
-  static const Color _goldTop = Color(0xFFC8A36A);
-  static const Color _goldBottom = Color(0xFF9D7C4C);
-  static const Color _goldBorder = Color(0x73C8A36A);
-  static const Color _darkText = Color(0xFF191512);
 
   int _currentIndex = 0;
 
@@ -104,6 +101,12 @@ class _MainNavigationState extends State<MainNavigation> {
     // normally when revisited, while inactive tabs release their decoded
     // images instead of competing for the Android UI process memory.
     final activeScreen = _ensureScreenCreated(_currentIndex);
+    final appearance = WardrobeAppearance.of(context);
+    final original = appearance.originalTheme;
+    final navTop = appearance.fillAccent;
+    final navBottom = original?.accentSoft ?? const Color(0xFF9D7C4C);
+    final navText = original?.navigationText ?? const Color(0xFF191512);
+
     return PopScope(
       canPop: false,
       onPopInvoked: (didPop) {
@@ -121,19 +124,19 @@ class _MainNavigationState extends State<MainNavigation> {
         body: activeScreen,
         bottomNavigationBar: Container(
           decoration: BoxDecoration(
-            gradient: const LinearGradient(
+            gradient: LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
-              colors: [_goldTop, _goldBottom],
+              colors: [navTop, navBottom],
             ),
             boxShadow: [
               BoxShadow(
-                color: _goldTop.withOpacity(0.26),
+                color: navTop.withOpacity(0.26),
                 blurRadius: 16,
                 offset: const Offset(0, -4),
               ),
             ],
-            border: Border(top: BorderSide(color: _goldBorder, width: 1)),
+            border: Border(top: BorderSide(color: navTop.withOpacity(0.45), width: 1)),
           ),
           child: Theme(
             data: Theme.of(context).copyWith(
@@ -147,8 +150,8 @@ class _MainNavigationState extends State<MainNavigation> {
               type: BottomNavigationBarType.fixed,
               backgroundColor: Colors.transparent,
               elevation: 0,
-              selectedItemColor: _darkText,
-              unselectedItemColor: _darkText.withOpacity(0.65),
+              selectedItemColor: navText,
+              unselectedItemColor: navText.withOpacity(0.65),
               selectedFontSize: 12,
               unselectedFontSize: 12,
               showUnselectedLabels: true,

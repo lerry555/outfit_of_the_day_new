@@ -170,12 +170,9 @@ class MyApp extends StatelessWidget {
       theme: _buildTheme(),
       darkTheme: _buildTheme(dark: true, appearance: appearance),
       themeMode: switch (appearance) {
-        AppAppearanceMode.dark ||
-        AppAppearanceMode.forest ||
-        AppAppearanceMode.crimson ||
-        AppAppearanceMode.winter => ThemeMode.dark,
         AppAppearanceMode.light => ThemeMode.light,
         AppAppearanceMode.system => ThemeMode.system,
+        _ => ThemeMode.dark,
       },
       locale: const Locale('sk', 'SK'),
       supportedLocales: const [Locale('sk', 'SK'), Locale('en', 'US')],
