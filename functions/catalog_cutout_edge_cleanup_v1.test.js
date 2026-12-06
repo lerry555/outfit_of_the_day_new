@@ -60,3 +60,55 @@ test("if a softer alpha would remove fabric, retry with silhouette unchanged",as
   for(let i=3;i<bytes.length;i+=4)assert.equal(bytes[i],f.rgba[i]);
   assert.deepEqual([...bytes.subarray(at(26,61),at(26,61)+3)],f.fabric);
 });
+
+test("uses a stable local backdrop where the JPEG edge differs from the frame colour",async()=>{
+  const f=await fixture({shadow:true});
+  const reference=await sharp(f.rgb).raw().toBuffer(), mask=Buffer.from(f.rgba);
+  for(let y=42;y<=90;y++){
+    for(let x=23;x<26;x++){
+      reference.set([221,220,220,255],at(x,y));
+      mask.set([221,220,220,0],at(x,y));
+    }
+    reference.set([157,158,159,255],at(26,y));
+    mask.set([157,158,159,255],at(26,y));
+  }
+  for(let y=60;y<=76;y++){
+    reference.set([248,248,248,255],at(108,y));
+    mask.set([248,248,248,255],at(108,y));
+  }
+  const r=await cleanCatalogContour(await enc(reference),await enc(mask),f.backdrop);
+  assert(!r.reject);
+  assert(r.changed>=40);
+  const a=await sharp(r.png).raw().toBuffer();
+  const pixel=(x,y)=>[...a.subarray(at(x,y),at(x,y)+4)];
+  assert.deepEqual(pixel(26,65).slice(0,3),f.fabric);
+  assert(a[at(26,65)+3]<120);
+  assert.deepEqual(pixel(108,65),[248,248,248,255]);
+  assert.deepEqual(pixel(48,50),[255,255,255,255]);
+});
+
+test("recognizes a broken diagonal-style fringe without deleting an isolated pale pixel",async()=>{
+  const f=await fixture({shadow:true});
+  const reference=await sharp(f.rgb).raw().toBuffer(), mask=Buffer.from(f.rgba);
+  for(let y=35;y<=90;y++){
+    for(let x=23;x<26;x++){
+      reference.set([221,220,220,255],at(x,y));
+      mask.set([221,220,220,0],at(x,y));
+    }
+    if(y%3===0){
+      reference.set([157,158,159,255],at(26,y));
+      mask.set([157,158,159,255],at(26,y));
+    }
+  }
+  for(let y=93;y<=111;y++)for(let x=23;x<26;x++){
+    reference.set([221,220,220,255],at(x,y));
+    mask.set([221,220,220,0],at(x,y));
+  }
+  reference.set([157,158,159,255],at(26,102));
+  mask.set([157,158,159,255],at(26,102));
+  const result=await cleanCatalogContour(await enc(reference),await enc(mask),f.backdrop);
+  assert(!result.reject);
+  const a=await sharp(result.png).raw().toBuffer();
+  assert(a[at(26,60)+3]<120);
+  assert.deepEqual([...a.subarray(at(26,102),at(26,102)+4)],[157,158,159,255]);
+});

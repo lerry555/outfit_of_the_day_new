@@ -49,12 +49,72 @@ function edgeEvidence(rgb, mask, width, height, background, outerSteps) {
   return {match,inward,alpha};
 }
 
+// GrabCut supplies the shape, but a hard edge can still retain grey/white
+// mixed pixels. Use stable local samples beyond the JPEG transition. This
+// recovery is deliberately limited to light spill over dark, opaque fabric.
+function recoverLightFringe(src, mask, width, height, background) {
+  const size=width*height, match=new Uint8Array(size);
+  const inward=new Int32Array(size), alpha=new Uint8Array(size);
+  const at=p=>[src[p*4],src[p*4+1],src[p*4+2]];
+  const luma=c=>(c[0]+c[1]+c[2])/3;
+  const inside=(x,y)=>x>=0&&y>=0&&x<width&&y<height;
+  const opaque=p=>mask[p*4+3]>=245;
+  if(luma(background)<150)return {match,inward,alpha};
+  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+    const p=y*width+x;
+    if(!opaque(p))continue;
+    const light=(src[p*4]+src[p*4+1]+src[p*4+2])/3;
+    if(light<105)continue;
+    const c=at(p);
+    let best=-Infinity;
+    for(const [dx,dy] of directions) {
+      if(!inside(x-5*dx,y-5*dy)||!inside(x+5*dx,y+5*dy))continue;
+      const along=s=>(y+s*dy)*width+x+s*dx;
+      const e=mask[4*along(1)+3]<=16?1:mask[4*along(2)+3]<=16?2:0;
+      if(!e)continue;
+      const o=along(e+1), o2=along(e+2);
+      if([o,o2].some(a=>mask[4*a+3]>16))continue;
+      const b=at(o), b2=at(o2);
+      if(distanceSq(b,background)>3600||distanceSq(b,b2)>360)continue;
+      const i=along(-3), i2=along(-4), i3=along(-5);
+      if(![i,i2,i3].every(opaque))continue;
+      const f=at(i), f2=at(i2), f3=at(i3);
+      if([f,f3].some(v=>luma(v)>110)||distanceSq(f,f3)>9600)continue;
+      if(light-luma(f)<43||luma(b)-luma(f)<87)continue;
+      const before=at(along(-1));
+      if(e===2&&distanceSq(at(along(1)),b)>distanceSq(c,b)+625)continue;
+      if(light<luma(before)-10)continue;
+      const norm=distanceSq(f,b);
+      const coverage=f.reduce((sum,v,k)=>sum+(c[k]-b[k])*(v-b[k]),0)/norm;
+      if(coverage<0||coverage>.72)continue;
+      const error=distanceSq(c,f.map((v,k)=>b[k]+coverage*(v-b[k])));
+      if(error>580)continue;
+      const score=-(error+distanceSq(f,f2)/4+distanceSq(f,f3)/4+e*20);
+      if(score<=best)continue;
+      best=score;match[p]=1;inward[p]=i;alpha[p]=Math.round(coverage*255);
+    }
+  }
+  return {match,inward,alpha};
+}
+
 function isSupported(mark,p,w,h){
   const x=p%w,y=Math.floor(p/w);let neighbors=0;
   for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){
     if((dx||dy)&&x+dx>=0&&x+dx<w&&y+dy>=0&&y+dy<h&&mark[p+dx+dy*w])neighbors++;
   }
   return neighbors>=3;
+}
+
+// A JPEG fringe can alternate by a pixel along a diagonal contour. Require
+// corroboration on both sides or three nearby matches, not an isolated fleck.
+function hasContourRun(mark,p,w,h){
+  const x=p%w,y=Math.floor(p/w),seen=[];
+  for(let dy=-3;dy<=3;dy++)for(let dx=-3;dx<=3;dx++){
+    if((!dx&&!dy)||x+dx<0||x+dx>=w||y+dy<0||y+dy>=h||!mark[p+dx+dy*w])continue;
+    if(seen.length>=2||seen.some(([a,b])=>a*dx+b*dy<=0))return true;
+    seen.push([dx,dy]);
+  }
+  return false;
 }
 
 async function cleanCatalogContour(candidate,png,background){
@@ -86,6 +146,14 @@ async function cleanCatalogContour(candidate,png,background){
   let residual=residualRun(out);
   if(residual>=visibleLimit){({out,changed}=edit(3));residual=residualRun(out);}
   if(residual>=visibleLimit)return {png,changed,residual,reject:true};
+  const recovery=recoverLightFringe(src,out,width,height,background);
+  const support=Uint8Array.from(recovery.match);
+  for(let p=0;p<support.length;p++)if(original[p*4+3]>=245&&out[p*4+3]<245)support[p]=1;
+  for(let p=0;p<recovery.match.length;p++){
+    if(!recovery.match[p]||!hasContourRun(support,p,width,height))continue;
+    src.copy(out,4*p,4*recovery.inward[p],4*recovery.inward[p]+3);
+    out[4*p+3]=recovery.alpha[p];changed++;
+  }
   if(!changed)return {png,changed:0,residual};
   const encode=bytes=>sharp(bytes,{raw:{width,height,channels:4}}).png().toBuffer();
   const cleaned=await encode(out);
