@@ -40,6 +40,7 @@ import '../widgets/clothing_image_preview.dart';
 import '../widgets/home/home_luxury_palette.dart';
 import '../widgets/ootd_cta_system.dart';
 import '../widgets/ootd_luxury_background.dart';
+import '../widgets/wardrobe_questionnaire_save_button.dart';
 import 'stylist_chat_screen.dart';
 
 /// Home screen gold accent for Add Clothing labels and highlights.
@@ -1192,6 +1193,7 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
   final _auth = FirebaseAuth.instance;
   final _firestore = FirebaseFirestore.instance;
   final _storage = FirebaseStorage.instance;
+  bool _isSavingQuestionnaire = false;
 
   final TextEditingController _nameController = TextEditingController();
   final TextEditingController _brandController = TextEditingController();
@@ -2900,6 +2902,7 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
 
     try {
       final imageUrl = await _ensureImageUrl();
+      if (!mounted) return;
       final src = canonicalProductLinkUrl((_sourceUrl ?? '').trim());
       if (src.isNotEmpty) _sourceUrl = src;
 
@@ -2990,6 +2993,7 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
 
       final brand = _brandController.text.trim();
       await _saveBrandSuggestion(brand);
+      if (!mounted) return;
 
       final hiddenAi = _hiddenAiFieldsForSave();
       var wardrobeV2PatchRaw = hiddenAi.remove('wardrobeV2');
@@ -3933,13 +3937,11 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
         const SizedBox(height: 12),
         _buildClothingTypeField(),
         const SizedBox(height: 12),
-        OotdPrimaryButton(
-          text: 'Uložiť do šatníka',
-          onPressed: _save,
-          showTrailingArrow: false,
-          height: 52,
-          borderRadius: 18,
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        WardrobeQuestionnaireSaveButton(
+          onSave: _save,
+          onSavingChanged: (saving) {
+            setState(() => _isSavingQuestionnaire = saving);
+          },
         ),
         const SizedBox(height: 10),
         if (_uploadedImageUrl != null && _uploadedImageUrl!.isNotEmpty)
@@ -4253,7 +4255,7 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
       );
     }
 
-    return Theme(
+    final screen = Theme(
       data: _addClothingFormTheme(context),
       child: Scaffold(
         backgroundColor: HomeLuxuryPalette.bgBottom,
@@ -4280,7 +4282,13 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
                         ),
                         child: Row(
                           children: [
-                            OotdBackButton(onTap: () => Navigator.pop(context)),
+                            OotdBackButton(
+                              onTap: () {
+                                if (!_isSavingQuestionnaire) {
+                                  Navigator.pop(context);
+                                }
+                              },
+                            ),
                             const SizedBox(width: 12),
                             Expanded(
                               child: Column(
@@ -4330,7 +4338,16 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
                     const SizedBox(height: 14),
                     _buildAiError(),
                   ],
-                  if (showForm) ...[const SizedBox(height: 14), _buildForm()],
+                  if (showForm) ...[
+                    const SizedBox(height: 14),
+                    ExcludeFocus(
+                      excluding: _isSavingQuestionnaire,
+                      child: AbsorbPointer(
+                        absorbing: _isSavingQuestionnaire,
+                        child: _buildForm(),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -4338,6 +4355,7 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
         ),
       ),
     );
+    return PopScope(canPop: !_isSavingQuestionnaire, child: screen);
   }
 }
 
