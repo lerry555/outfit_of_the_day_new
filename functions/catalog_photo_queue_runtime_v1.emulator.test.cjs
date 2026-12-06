@@ -8,6 +8,7 @@ const {createCatalogPhotoQueueIssuer, createCatalogPhotoQueueWorker} = require("
 const {sha256} = require("./catalog_photo_runtime_v1");
 const {candidateReuseResumeQueueId} = require("./catalog_photo_queue_v1");
 
+if(!/^127\.0\.0\.1:\d+$/.test(process.env.FIRESTORE_EMULATOR_HOST||"")) throw Error("LOCAL_FIRESTORE_EMULATOR_REQUIRED");
 const projectId = process.env.GCLOUD_PROJECT || "demo-catalog-queue-runtime";
 if (!admin.apps.length) admin.initializeApp({projectId});
 const db = admin.firestore();
@@ -684,4 +685,46 @@ test("app-wide route admits all confirmed accounts, blocks pre-confirmation, and
  assert.equal((await queueStore.get(second.queueId)).state,"PENDING");
  await db.doc("catalogPhotoOperations/global").set({killSwitch:true},{merge:true});
  await worker.runOnce();assert.equal(calls.generation,2);
+});
+
+for (const passOnSecond of [true,false]) test("direct catalogue retries REVIEW before selecting the cutout: " + (passOnSecond?"second passes":"best of four"),async()=>{
+  const budget={approved:true,pricingVerified:true,expiresAtMs:currentNow+100000,maxEstimatedEur:20,committedEstimatedEur:0,reservedEstimatedEur:0};
+  const activation={mode:"APP_UPLOADS",queueEnabled:true,providerReady:true,dispatchPaused:false,rolloutId:"app-uploads-fixture",
+    openedAtMs:currentNow-100,expiresAtMs:currentNow+100000,allowedQueueIds:[]};
+  await db.doc("catalogPhotoCanaryControl/current").set(activation);
+  await db.doc("catalogPhotoBudgets/current").set(budget);
+  const config={queueEnabled:true,providerReady:true,generationModel:"fake",validationModel:"fake",validationPolicyVersion:"carbon-v3.2",
+    imageSize:"1K",generationThinkingLevel:"minimal",repairEnabled:true,maxRepairAttempts:3,bestEffortEnabled:true,activation,budget};
+  const validated=[],cutout=[];
+  const {issuer,worker,queueStore}=dependencies(config,{requireFinalCatalogCutout:true,
+    validator:{async validate({candidate}) {
+      validated.push(candidate.sha256);
+      const n=validated.length, observation=v32Observation();
+      observation.identityAnchors.confidence=n===1?.72:.69;
+      if(!passOnSecond||n===1)observation.differences.push({featureType:"ZIP",evidenceStrength:"PROBABLE",practicalImpact:"MINOR"});
+      const verdict=passOnSecond&&n===2
+        ?{practicalRecognizabilityVerdict:"ACCEPT",catalogQualityVerdict:"PASS",overallVerdict:"PASS"}
+        :{practicalRecognizabilityVerdict:"REVIEW",catalogQualityVerdict:"REVIEW",overallVerdict:"REVIEW"};
+      return {...verdict,validationOutcome:verdict,validationObservation:observation,usageMetadata:{outputTokens:4}};
+    }},
+    finalCatalogCutout:async ({job,candidate})=>{
+      cutout.push(candidate.sha256);
+      return {verdict:"PASS",candidate:{id:"png",sha256:"8".repeat(64),cutoutVersion:"contrast-v2",
+         catalogInputSha256:candidate.sha256,storagePath:"wardrobe_ai_candidates/"+job.uid+"/"+job.itemId+"/"+job.queueId+"/final.png",
+         downloadUrl:"https://example.invalid/final.png"}};
+    }});
+  const item=makeItem("fixture-owner","pants");
+  Object.assign(item,{canonicalFamily:"bottom",catalogUploadMode:"confirmed-catalog-v2",catalogUploadConfirmed:true,processing:{catalogAi:"queued"}});
+  generations.set(item.storagePath,"123");
+  const issued=await issue(issuer,item);
+  assert.equal(issued.kind,"ENQUEUED");
+  await drain(worker);
+  const job=await queueStore.get(issued.queueId);
+  assert.equal(job.generationCalls,passOnSecond?2:4);
+  assert.equal(job.validationCalls,passOnSecond?2:4);
+  assert.deepEqual(cutout,[validated[passOnSecond?1:0]]);
+  const stored=(await db.doc("users/"+item.uid+"/wardrobe/"+item.id).get()).data();
+  assert.equal(job.state,passOnSecond?"APPROVED":"FALLBACK");
+  if(passOnSecond)assert.equal(stored.catalogPhoto?.state,"APPROVED");
+  else {assert.equal(job.reason,"BEST_CUTOUT_AVAILABLE_WITHOUT_CARBON_PASS");assert.equal(stored.catalogPhoto,undefined);}
 });

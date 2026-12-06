@@ -62,4 +62,16 @@ function selectBestCandidate(entries) {
   return eligible[0] || null;
 }
 
-module.exports = {hasCriticalIdentityDifference, confirmedPracticalMatch, minimallyCatalogSafe, selectBestCandidate};
+// Internal cutout only. A candidate selected here is not a publication decision.
+function selectBestForDiagnosticCutout(entries) {
+  return selectBestCandidate(entries) || (Array.isArray(entries)?entries:[])
+    .filter(e=>e?.candidate?.storagePath && /^[a-f0-9]{64}$/.test(e.candidate.sha256||"") &&
+      ["REVIEW","FAIL"].includes(e.outcome?.overallVerdict) && Array.isArray(e.observation?.differences))
+    .sort((a,b)=>diagnosticScore(b)-diagnosticScore(a)||Number(a.attempt)-Number(b.attempt))[0] || null;
+}
+function diagnosticScore(entry) {
+  return score(entry) + (hasCriticalIdentityDifference(entry.observation)?-10000:0) +
+    ({ACCEPT:2000,REVIEW:1000,REJECT:0}[entry.outcome?.practicalRecognizabilityVerdict]||0);
+}
+
+module.exports = {selectBestForDiagnosticCutout,hasCriticalIdentityDifference, confirmedPracticalMatch, minimallyCatalogSafe, selectBestCandidate};

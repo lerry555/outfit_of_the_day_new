@@ -5,9 +5,9 @@ const {sha256, catalogPhotoPatch, catalogBestEffortPatch, isPublishable} = requi
 const {decideDispatch, queueAllowedByScope} = require("./catalog_photo_live_readiness_v1");
 const {PRESENTATION_PROFILES, isGhostPresentationProfile, presentationProfileForItem, catalogAnalysisConstraintsForItem} = require("./catalog_photo_generation_prompt_v1");
 const {wardrobeTypeSnapshot, normaliseWardrobeTypeSnapshot, isValidWardrobeTypeSnapshot} = require("./wardrobe_type_context_v1");
-const {repairPlan} = require("./catalog_photo_repair_v1");
+const {repairPlan, nextCatalogRepair} = require("./catalog_photo_repair_v1");
 const {contractForJob} = require("./catalog_photo_validation_contract_v1");
-const {selectBestCandidate} = require("./catalog_photo_best_candidate_v1");
+const {selectBestCandidate, selectBestForDiagnosticCutout} = require("./catalog_photo_best_candidate_v1");
 const {KIND: CANDIDATE_AUDIT_REPAIR_CONTINUATION_KIND, createContinuationRepair2PreDispatchFence, createContinuationAwaitingManualReview} = require("./catalog_photo_candidate_audit_repair_continuation_v1");
 
 // Stored on Candidate Reuse jobs and checked before routing. A partial or
@@ -479,23 +479,13 @@ function createCatalogPhotoQueueWorker({db, queueStore, sourceReader, candidateR
         // stale, and using it would suppress a legitimate first repair.
         queue = await queueStore.get(queueId);
         if (!queue || queue.leaseToken !== leaseToken) return {kind: "WORKER_LEASE_LOST_AFTER_VALIDATION"};
-        // V3 REVIEW is never a repair instruction: we do not spend another
-        // generation trying to guess at an uncertain identity detail.  It
-        // may, however, be considered by the bounded best-effort selector
-        // below, which accepts only a fully evaluated, materially safe
-        // candidate.  This keeps REVIEW fail-closed while allowing a prior
-        // stronger candidate to win after later repairs regress it.
-        const validationPolicyVersion = queue.validationPolicyVersion == null || queue.validationPolicyVersion === "" ? "carbon-v2.9" : queue.validationPolicyVersion;
-        const reviewWithoutRepair = ["carbon-v3.0", "carbon-v3.1", "carbon-v3.2"].includes(validationPolicyVersion) && validation?.overallVerdict === "REVIEW";
-        // REVIEW is never a repair instruction. A V3.2 REJECT may use the
-        // explicitly persisted bounded repair contract; all repair feedback is
-        // derived from the latest full Carbon observation, not stale prose.
+        const validationPolicyVersion = queue.validationPolicyVersion || "carbon-v2.9";
+        const direct=queue.inputContract==="confirmed-catalog-v2";
+        const reviewWithoutRepair = !direct && ["carbon-v3.0","carbon-v3.1","carbon-v3.2"].includes(validationPolicyVersion) && validation?.overallVerdict==="REVIEW";
         const repairsAllowed=maxRepairAttempts(queue);
-        const repairsUsed=Math.max(0,Number(queue.generationCalls||0)-1);
-        const plan=!reviewWithoutRepair&&queue.repairEnabled===true&&validation?.practicalRecognizabilityVerdict!=="REVIEW"&&repairsUsed<repairsAllowed
-          ?repairPlan(validation.validationObservation,{priorPlans:queue.repairHistory||[],attempt:repairsUsed+1,requirement:queue.manifestRequirement||null}):null;
+        const plan=reviewWithoutRepair?null:nextCatalogRepair(queue,validation,repairsAllowed);
         if(plan){const prepared=await queueStore.prepareRepair({queueId,leaseToken,repairPlan:plan,maxRepairAttempts:repairsAllowed,validationOutcome:validation.validationOutcome||null,validationObservation:validation.validationObservation||null,validationDiagnostics:diagnosticsOf(validation),usageMetadata:usageOf(validation)});if(prepared.kind==="REPAIR_PREPARED")return processClaim(queueId,leaseToken);}
-        const best=queue.bestEffortEnabled===true?selectBestCandidate([...(queue.bestCandidateHistory||[]),{attempt:Number(queue.validationCalls||0),candidate:queue.candidate,outcome:validation.validationOutcome||validation,observation:validation.validationObservation||null}]):null;
+        const best=queue.bestEffortEnabled===true?(direct?selectBestForDiagnosticCutout:selectBestCandidate)([...(queue.bestCandidateHistory||[]),{attempt:Number(queue.validationCalls||0),candidate:queue.candidate,outcome:validation.validationOutcome||validation,observation:validation.validationObservation||null}]):null;
         if(best) {
           if(queue.publishDisabled===true)return finalize(queue,leaseToken,"APPROVED",{reason:"BEST_EFFORT_PASS_NOT_PUBLISHED",usageMetadata:combinedUsage,validationDiagnostics:diagnosticsOf(validation),validationOutcome:best.outcome,validationObservation:best.observation});
           let patch;
@@ -503,7 +493,7 @@ function createCatalogPhotoQueueWorker({db, queueStore, sourceReader, candidateR
           try { final=await outputCandidate(queue,leaseToken,best.candidate); }
           catch (_) { return finalize(queue,leaseToken,"FALLBACK",{reason:"FINAL_CUTOUT_SERVICE_FAILED",usageMetadata:combinedUsage}); }
           if(!final)return finalize(queue,leaseToken,"FALLBACK",{reason:"FINAL_CUTOUT_NOT_APPROVED",usageMetadata:combinedUsage});
-          if(queue.inputContract==="confirmed-catalog-v2")
+          if(direct)
             return finalize(queue,leaseToken,"FALLBACK",{reason:"BEST_CUTOUT_AVAILABLE_WITHOUT_CARBON_PASS",usageMetadata:combinedUsage,validationOutcome:best.outcome,validationObservation:best.observation});
           try { patch=catalogBestEffortPatch({job:queue,candidate:final,validation:best.outcome,downloadUrl:final.downloadUrl}); }
           catch (_) { return finalize(queue,leaseToken,"FALLBACK",{reason:"BEST_EFFORT_PUBLICATION_PATCH_INVALID",usageMetadata:combinedUsage,validationDiagnostics:diagnosticsOf(validation),validationOutcome:validation.validationOutcome||null,validationObservation:validation.validationObservation||null}); }
