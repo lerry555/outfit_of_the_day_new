@@ -141,6 +141,19 @@ abstract final class OutfitSuitabilityPolicyV2 {
 
     if (tempC == null) return false;
 
+    // The usual lightweight sneaker/running-shoe construction is not a
+    // freezing-day option. Do not ban the entire sneaker family: models with
+    // real thermal evidence remain valid (including winter sneakers).
+    final isLightSportShoe =
+        type.contains('running') ||
+        type.contains('training') ||
+        type.contains('athletic');
+    if (tempC <= 2 &&
+        ((isSneakerFootwear(type) && item.warmth <= 3) ||
+            (isLightSportShoe && item.warmth <= 4))) {
+      return true;
+    }
+
     // Calendar season is deliberately not an eligibility gate. A cold March,
     // April or November day can require winter-capable footwear, while a warm
     // January day must not select it merely because the date says winter.

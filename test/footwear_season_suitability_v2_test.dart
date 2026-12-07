@@ -139,6 +139,59 @@ List<ResolvedWardrobeItemV2> _lateSummerRestaurantWardrobe() => [
 ];
 
 void main() {
+  test('Home candidates never include lightweight sneakers near freezing', () {
+    for (final (temp, season) in [
+      (-2, 'winter'),
+      (0, 'spring'),
+      (2, 'autumn'),
+    ]) {
+      final matrix = V2FlexibleCandidateMatrix.generate(
+        wardrobe: _wardrobe(),
+        context: V2CandidateMatrixContext(tempC: temp, seasonKey: season),
+      );
+      expect(matrix, isNotEmpty);
+      for (final candidate in matrix) {
+        final ids = candidate.outfit.items.map((item) => item.itemId);
+        expect(ids, contains('winter-boots'));
+        expect(ids, isNot(contains('sneakers')));
+      }
+    }
+  });
+
+  test('no safe footwear is not silently resolved using cold sneakers', () {
+    final matrix = V2FlexibleCandidateMatrix.generate(
+      wardrobe: _wardrobe().where((item) => item.itemId != 'winter-boots'),
+      context: const V2CandidateMatrixContext(tempC: -2),
+    );
+    expect(matrix, isEmpty);
+  });
+
+  test('sneakers are not banned on warm days or with genuine insulation', () {
+    expect(
+      OutfitSuitabilityPolicyV2.isFootwearPhysicallyUnsuitableForConditions(
+        _sneakers,
+        tempC: 15,
+        seasonKey: 'winter',
+      ),
+      isFalse,
+    );
+    final insulated = _item(
+      type: 'sneakers',
+      family: 'footwear',
+      slots: const ['feet'],
+      warmth: 5,
+      formality: 4,
+      seasons: const ['winter'],
+    );
+    expect(
+      OutfitSuitabilityPolicyV2.isFootwearPhysicallyUnsuitableForConditions(
+        insulated,
+        tempC: -2,
+      ),
+      isFalse,
+    );
+  });
+
   test(
     'warm rain excludes winter-only high-warmth boots before candidates',
     () {
