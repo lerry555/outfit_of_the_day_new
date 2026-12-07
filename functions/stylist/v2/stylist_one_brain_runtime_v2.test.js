@@ -528,6 +528,56 @@ test("One Brain: 'nechaj tak' can never be consumed as a pending destination", a
   assert.equal(stored.state.context.destination, null);
 });
 
+test("One Brain: theatre weather question explains rather than outfit-generating, until explicitly skipped", async () => {
+  const repository = createMemoryStylistSessionRepositoryV2({now: () => NOW});
+  const calls = {brainInputs: []};
+  const pending = pendingDestinationClarifyEnvelope();
+  pending.statePatch.context.activity = {id: "theatre", label: "divadlo", source: "user"};
+  pending.statePatch.context.groundingRequirements.weatherLocationField = "eventLocation";
+  const question = "V ktorom meste je divadlo a o koľkej sa začína?";
+  pending.result.assistantText = question;
+  pending.result.clarification = {
+    field: "eventLocation", question, actionId: "clarify_event_location", resumeAction: "generate_outfit",
+  };
+  const scripts = [pending, wardrobeToolRequestEnvelope("none"), simpleOutfitEnvelope()];
+  const ports = fakePorts({
+    calls,
+    brain: {async brainTurn(input) { calls.brainInputs.push(input); return scripts.shift(); }},
+  });
+  const engine = createStylistOneBrainEngineV2({sessionRepository: repository, ...ports, clock: () => NOW});
+  const uid = "u_theatre_context";
+  const chatId = "theatre_context";
+  await engine.resolveTurn({
+    uid,
+    request: request({chatId, turnId: "t1", revision: 0, message: "Čo si mám dať do divadla?"}),
+    bootstrapInput: {currentOutfitItemIds: [], persistedSelectionReasonsByItemId: {}, knownExplicitDurableChoices: {}},
+  });
+
+  for (const [index, message] of ["či to nie je jedno", "A nie je to jedno?", "Prečo potrebuješ vedieť mesto?"].entries()) {
+    const revision = index + 1;
+    const result = await engine.resolveTurn({
+      uid,
+      request: request({chatId, turnId: `t${revision + 1}`, revision, message}),
+    });
+    assert.equal(result.action, "chat", message);
+    assert.match(result.assistantText, /Mesto a čas.*bund[ua] a obuv/);
+    assert.deepEqual(result.display.itemIds, []);
+    assert.equal(calls.brainInputs.length, 1, "explanation spends no model usage");
+    const stored = await repository.get({uid, chatId});
+    assert.equal(stored.state.conversationMemory.pendingQuestion.field, "eventLocation");
+    assert.equal(stored.state.conversationMemory.answeredClarificationFields.eventLocation, undefined);
+  }
+  const result = await engine.resolveTurn({
+    uid,
+    request: request({chatId, turnId: "t5", revision: 4, message: "Pokračuj bez počasia."}),
+  });
+  assert.equal(result.action, "generate_outfit");
+  assert.equal(calls.location || 0, 0);
+  assert.equal(calls.weather || 0, 0);
+  const stored = await repository.get({uid, chatId});
+  assert.equal(stored.state.conversationMemory.pendingQuestion, null);
+});
+
 test("One Brain: a meta question preserves the pending destination and never geocodes the meta text", async () => {
   const repository = createMemoryStylistSessionRepositoryV2({now: () => NOW});
   const calls = {brainInputs: []};

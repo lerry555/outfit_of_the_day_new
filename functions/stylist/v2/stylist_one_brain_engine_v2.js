@@ -61,6 +61,32 @@ function userExplicitlyRequestsBestEffortV2(value) {
   return EXPLICIT_BEST_EFFORT_RE.test(normalizeConversationTextV2(value));
 }
 
+function explainPendingWeatherQuestionV2(value, pending, state) {
+  const field = pending?.field;
+  const weatherField = state?.context?.groundingRequirements?.weatherLocationField;
+  const isPlace = ["eventLocation", "destination", "currentLocationObservation"].includes(field);
+  const isTime = ["date", "timeWindow"].includes(field);
+  if (!isPlace && (!isTime || !state?.context?.groundingRequirements?.weatherRequired)) return null;
+
+  const normalized = normalizeConversationTextV2(value);
+  // An actual instruction to proceed wins. A question about whether it
+  // matters is not the same as the declaration "je mi to jedno".
+  if (userRequestsBestEffortV2(value)) return null;
+  const optionalLead = "(?:(?:a|ale) )?(?:(?:ci|ved) )?";
+  const asksWhetherNeeded = new RegExp(
+    `^${optionalLead}(?:to |ti to )?(?:nie je (?:to )?jedno|je (?:to )?jedno|na tom nezalezi|naozaj na tom zalezi|na tom zalezi|je (?:to )?dolezite)(?: (?:ci|vsak|ale|nie))?$`,
+  ).test(normalized) || /^(?:(?:a|ale) )?(?:naco|na co|preco|aky je dovod)(?: (?:ti|to|sa|na|pytas|potrebujes|vediet|chces|mesto|cas|miesto|datum|hodinu|je|dolezite))+$/.test(normalized);
+  if (!asksWhetherNeeded && !/^(?:a )?(?:preco|naco|na co)$/.test(normalized)) return null;
+
+  const isEvent = field === "eventLocation" || weatherField === "eventLocation";
+  const assistantText = isEvent
+    ? "Kvôli ceste na podujatie a späť. Mesto a čas mi pomôžu zistiť, či bude vonku chladno alebo mokro, a podľa toho vybrať bundu a obuv. Ak chceš, môžem pokračovať aj bez počasia."
+    : isTime
+      ? "Pýtam sa kvôli počasiu v čase, keď budeš outfit nosiť. Podľa toho viem odporučiť vhodné vrstvy a obuv. Ak chceš, môžem pokračovať aj bez počasia."
+      : "Pýtam sa kvôli počasiu tam, kde budeš outfit nosiť. Podľa teploty a dažďa viem odporučiť vhodné vrstvy a obuv. Ak chceš, môžem pokračovať aj bez počasia.";
+  return {action: "chat", assistantText, display: {kind: "none", itemIds: []}};
+}
+
 function pendingLocationQueryV2(value) {
   return String(value || "")
     .trim()
@@ -722,7 +748,19 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
       );
       workingState = applyDayDefaultV2(workingState);
 
-      const hadPendingQuestion = Boolean(workingState.conversationMemory.pendingQuestion);
+      const pendingQuestion = workingState.conversationMemory.pendingQuestion;
+      const clarificationExplanation = explainPendingWeatherQuestionV2(
+        request.latestUserInput, pendingQuestion, workingState,
+      );
+      if (clarificationExplanation) {
+        return commitResultV2({
+          durableRepository, uid, request, originalState, workingState,
+          decision: clarificationExplanation, wardrobeItems: [], authorizedEditScope: null,
+          preservePendingQuestion: true,
+        });
+      }
+
+      const hadPendingQuestion = Boolean(pendingQuestion);
       const pendingSkipDirective = hadPendingQuestion && userRequestsBestEffortV2(request.latestUserInput);
       const bestEffortDirective = pendingSkipDirective ||
         (!hadPendingQuestion && userExplicitlyRequestsBestEffortV2(request.latestUserInput));
