@@ -359,6 +359,14 @@ class WardrobeScreen extends StatefulWidget {
 class _WardrobeScreenState extends State<WardrobeScreen> {
   final _firestore = FirebaseFirestore.instance;
   final _authUser = FirebaseAuth.instance.currentUser;
+  // Keep the subscription for this signed-in screen. Recreating it on a
+  // local search update puts the builder back into waiting and unmounts the
+  // selected category and its grid/cover-flow state.
+  late final _wardrobeSnapshots = _firestore
+      .collection('users')
+      .doc(_authUser!.uid)
+      .collection('wardrobe')
+      .snapshots();
 
   String _searchQuery = '';
   bool _searchOpen = false;
@@ -531,14 +539,11 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
 
                   Expanded(
                     child: StreamBuilder<QuerySnapshot>(
-                      stream: _firestore
-                          .collection('users')
-                          .doc(_authUser.uid)
-                          .collection('wardrobe')
-                          .snapshots(),
+                      stream: _wardrobeSnapshots,
                       builder: (context, snapshot) {
-                        if (snapshot.connectionState ==
-                            ConnectionState.waiting) {
+                        if (!snapshot.hasData &&
+                            snapshot.connectionState ==
+                                ConnectionState.waiting) {
                           return const Center(
                             child: SizedBox(
                               width: 22,
