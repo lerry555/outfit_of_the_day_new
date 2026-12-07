@@ -561,45 +561,6 @@ class _WardrobeArcCoverFlowState extends State<WardrobeArcCoverFlow>
                 ),
               ),
             ),
-            if (widget.extendGlassToFooter && _itemCount > 1)
-              Align(
-                alignment: const Alignment(0, .20),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      for (final direction in [-1, 1])
-                        IconButton(
-                          tooltip: direction < 0
-                              ? 'Predchádzajúci kúsok'
-                              : 'Nasledujúci kúsok',
-                          onPressed: () {
-                            if (!_controller.hasClients) return;
-                            final page =
-                                _controller.page?.round() ??
-                                _controller.initialPage;
-                            _selectPage(page + direction, reducedMotion);
-                          },
-                          style: IconButton.styleFrom(
-                            foregroundColor: palette.text,
-                            backgroundColor: palette.surface.withValues(
-                              alpha: .85,
-                            ),
-                            side: BorderSide(color: palette.accent, width: .8),
-                            minimumSize: const Size.square(44),
-                          ),
-                          icon: Icon(
-                            direction < 0
-                                ? Icons.chevron_left
-                                : Icons.chevron_right,
-                            size: 19,
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
             if (widget.showCaption)
               IgnorePointer(
                 child: Align(

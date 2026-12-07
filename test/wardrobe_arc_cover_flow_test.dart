@@ -82,11 +82,11 @@ void main() {
     expect(find.bySemanticsLabel('Čierne tričko'), findsOneWidget);
     await tester.tap(find.byType(PageView));
     expect(opened, isTrue);
-      semantics.dispose();
+    semantics.dispose();
   });
 
   testWidgets(
-    'showroom arrows turn opaque cover-flow pages in both directions',
+    'showroom has no side arrows and can still swipe in both directions',
     (tester) async {
       await tester.pumpWidget(
         _host(
@@ -104,10 +104,23 @@ void main() {
         find.descendant(of: carousel, matching: find.byType(Opacity)),
         findsNothing,
       );
-      await tester.tap(find.byTooltip('Nasledujúci kúsok'));
+      expect(find.byTooltip('Nasledujúci kúsok'), findsNothing);
+      expect(find.byTooltip('Predchádzajúci kúsok'), findsNothing);
+      expect(find.byIcon(Icons.chevron_left), findsNothing);
+      expect(find.byIcon(Icons.chevron_right), findsNothing);
+      final pageView = find.byType(PageView);
+      await tester.timedDrag(
+        pageView,
+        const Offset(-75, 0),
+        const Duration(milliseconds: 650),
+      );
       await tester.pumpAndSettle();
       expect(find.text('Druhý'), findsOneWidget);
-      await tester.tap(find.byTooltip('Predchádzajúci kúsok'));
+      await tester.timedDrag(
+        pageView,
+        const Offset(75, 0),
+        const Duration(milliseconds: 650),
+      );
       await tester.pumpAndSettle();
       expect(find.text('Prvý'), findsOneWidget);
     },
