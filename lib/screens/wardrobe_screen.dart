@@ -796,13 +796,17 @@ class _WardrobeTabBodyState extends State<_WardrobeTabBody> {
           child: Row(
             children: [
               if (widget.searchQuery.trim().isNotEmpty)
-                Flexible(
-                  child: WardrobeSearchChip(
-                    query: widget.searchQuery,
-                    onClear: widget.onClearSearch,
+                Expanded(
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: WardrobeSearchChip(
+                      query: widget.searchQuery,
+                      onClear: widget.onClearSearch,
+                    ),
                   ),
-                ),
-              const Spacer(),
+                )
+              else
+                const Spacer(),
               Text(
                 '${filteredItems.length} ks',
                 key: const ValueKey('wardrobe-showroom-count'),
