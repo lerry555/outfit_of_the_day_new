@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:collection';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -281,13 +283,15 @@ class _WardrobeArcCoverFlowState extends State<WardrobeArcCoverFlow>
       if (!mounted || epoch != _preloadEpoch) return;
       for (final index in indexes) {
         if (!mounted || epoch != _preloadEpoch) return;
-        final url = widget.items[index].imageUrl?.trim() ?? '';
+        final item = widget.items[index];
+        final url = item.imageUrl?.trim() ?? '';
         if (url.isEmpty) continue;
-        await precacheImage(
-          wardrobeCoverFlowImageProvider(url),
-          context,
-          onError: (_, stackTrace) {},
-        );
+        final provider = wardrobeCoverFlowImageProvider(url);
+        if (item.usesTransparentCutout) {
+          await _preloadGarmentLighting(provider, context);
+        } else {
+          await precacheImage(provider, context, onError: (_, _) {});
+        }
       }
     });
   }
@@ -646,7 +650,7 @@ class _CoverFlowGarmentImage extends StatelessWidget {
 
     final provider = wardrobeCoverFlowImageProvider(url);
     if (usesTransparentCutout) {
-      return _WindMeshImage(
+      return WardrobeWindMeshImage(
         provider: provider,
         windStrength: windStrength,
         windPhase: windPhase,
@@ -673,13 +677,18 @@ class _CoverFlowGarmentImage extends StatelessWidget {
 /// Local mesh fallback for a transparent garment: the upper area stays pinned;
 /// the lower rows receive a small phase-shifted displacement. This avoids a
 /// whole-image horizontal stretch and keeps logos near the chest stable.
-class _WindMeshImage extends StatefulWidget {
+@visibleForTesting
+class WardrobeWindMeshImage extends StatefulWidget {
   final ImageProvider provider;
   final double windStrength;
   final double windPhase;
   final double glowStrength;
 
-  const _WindMeshImage({
+  final WardrobeLightingCache? lightingCache;
+
+  const WardrobeWindMeshImage({
+    super.key,
+    this.lightingCache,
     required this.provider,
     required this.windStrength,
     required this.windPhase,
@@ -687,129 +696,202 @@ class _WindMeshImage extends StatefulWidget {
   });
 
   @override
-  State<_WindMeshImage> createState() => _WindMeshImageState();
+  State<WardrobeWindMeshImage> createState() => _WardrobeWindMeshImageState();
 }
 
-class _WindMeshImageState extends State<_WindMeshImage> {
+final _wardrobeLighting = WardrobeLightingCache();
+
+/// Retain just the computed bounds, never decoded image handles or pixels.
+/// Both the preloader and the renderer share any in-flight measurement.
+@visibleForTesting
+class WardrobeLightingCache {
+  final _entries = LinkedHashMap<Object, Future<Rect?>>();
+  final _ready = <Object, Rect?>{};
+
+  bool isReady(Object key) => _ready.containsKey(key);
+  Rect? boundsFor(Object key) => _ready[key];
+
+  Future<Rect?> prepare(Object key, Future<Rect?> Function() measure) {
+    final existing = _entries.remove(key);
+    if (existing != null) {
+      _entries[key] = existing;
+      return existing;
+    }
+    late final Future<Rect?> entry;
+    entry = Future<Rect?>.sync(measure).then(
+      (bounds) {
+        if (identical(_entries[key], entry)) _ready[key] = bounds;
+        return bounds;
+      },
+      onError: (Object error, StackTrace stack) {
+        // A transient readback error should not poison the cache.
+        if (identical(_entries[key], entry)) _entries.remove(key);
+        return null;
+      },
+    );
+    _entries[key] = entry;
+    while (_entries.length > 128) {
+      final oldest = _entries.keys.first;
+      _entries.remove(oldest);
+      _ready.remove(oldest);
+    }
+    return entry;
+  }
+}
+
+Future<void> _preloadGarmentLighting(
+  ImageProvider<Object> provider,
+  BuildContext context,
+) async {
+  if (_wardrobeLighting.isReady(provider)) {
+    await precacheImage(provider, context, onError: (_, _) {});
+    return;
+  }
+  final stream = provider.resolve(createLocalImageConfiguration(context));
+  final done = Completer<void>();
+  late final ImageStreamListener listener;
+  listener = ImageStreamListener(
+    (info, _) {
+      stream.removeListener(listener);
+      final prepared = _wardrobeLighting.prepare(
+        provider,
+        () => _measureSilhouette(info.image),
+      );
+      info.dispose();
+      prepared.then((_) => done.complete());
+    },
+    onError: (_, _) {
+      stream.removeListener(listener);
+      done.complete();
+    },
+  );
+  stream.addListener(listener);
+  await done.future;
+}
+
+Future<Rect?> _measureSilhouette(ui.Image source) async {
+  final image = source.clone();
+  try {
+    final rgba = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+    if (rgba == null) return null;
+    var left = image.width;
+    var top = image.height;
+    var right = -1;
+    var bottom = -1;
+    for (var y = 0; y < image.height; y += 2) {
+      for (var x = 0; x < image.width; x += 2) {
+        if (rgba.getUint8((y * image.width + x) * 4 + 3) < 128) continue;
+        if (x < left) left = x;
+        if (x > right) right = x;
+        if (y < top) top = y;
+        if (y > bottom) bottom = y;
+      }
+    }
+    if (right <= left ||
+        bottom <= top ||
+        (left <= 1 &&
+            top <= 1 &&
+            right >= image.width - 2 &&
+            bottom >= image.height - 2)) {
+      return null;
+    }
+    return Rect.fromLTRB(
+      left / image.width,
+      top / image.height,
+      (right + 1) / image.width,
+      (bottom + 1) / image.height,
+    );
+  } finally {
+    image.dispose();
+  }
+}
+
+class _WardrobeWindMeshImageState extends State<WardrobeWindMeshImage> {
   ImageStream? _stream;
   ImageStreamListener? _listener;
   ImageInfo? _info;
   Rect? _alphaBounds;
-
-  @override
-  void initState() {
-    super.initState();
-  }
+  bool _ready = false;
+  bool _failed = false;
+  int _revision = 0;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    // Resolving an ImageProvider derives local image configuration from the
-    // inherited widget tree. Doing it here rather than initState prevents the
-    // MediaQuery dependency exception during the first Wardrobe frame.
     _resolve();
   }
 
   @override
-  void didUpdateWidget(covariant _WindMeshImage oldWidget) {
+  void didUpdateWidget(covariant WardrobeWindMeshImage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.provider != widget.provider) _resolve();
   }
 
   void _resolve() {
-    final previousListener = _listener;
-    if (previousListener != null) _removeListener(previousListener);
+    final provider = widget.provider;
+    final next = provider.resolve(createLocalImageConfiguration(context));
+    if (_stream?.key == next.key) return;
+    if (_listener case final listener?) _stream?.removeListener(listener);
+    final revision = ++_revision;
     _info?.dispose();
     _info = null;
     _alphaBounds = null;
-    _stream = widget.provider.resolve(createLocalImageConfiguration(context));
-    _listener = ImageStreamListener((info, _) {
-      if (!mounted) {
-        info.dispose();
-        return;
-      }
-      final previous = _info;
-      setState(() {
+    _ready = false;
+    _failed = false;
+    _stream = next;
+    _listener = ImageStreamListener(
+      (info, _) {
+        final frameRevision = ++_revision;
+        _info?.dispose();
         _info = info;
-        _alphaBounds = null;
-      });
-      previous?.dispose();
-      _measureSilhouette(info);
-    });
-    _stream!.addListener(_listener!);
-  }
-
-  Future<void> _measureSilhouette(ImageInfo info) async {
-    final image = info.image.clone();
-    try {
-      final rgba = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
-      if (!mounted || !identical(info, _info) || rgba == null) return;
-      var left = image.width;
-      var top = image.height;
-      var right = -1;
-      var bottom = -1;
-      // Only scan once per decoded asset, never on a scroll or wind tick.
-      for (var y = 0; y < image.height; y += 2) {
-        for (var x = 0; x < image.width; x += 2) {
-          if (rgba.getUint8((y * image.width + x) * 4 + 3) < 128) continue;
-          if (x < left) left = x;
-          if (x > right) right = x;
-          if (y < top) top = y;
-          if (y > bottom) bottom = y;
+        final lighting = widget.lightingCache ?? _wardrobeLighting;
+        if (lighting.isReady(provider)) {
+          setState(() {
+            _alphaBounds = lighting.boundsFor(provider);
+            _ready = true;
+          });
+        } else {
+          lighting.prepare(provider, () => _measureSilhouette(info.image)).then(
+            (bounds) {
+              if (!mounted || frameRevision != _revision || _stream != next)
+                return;
+              setState(() {
+                _alphaBounds = bounds;
+                _ready = true;
+              });
+            },
+          );
         }
-      }
-      // A fully opaque/empty image must not produce a glowing rectangle.
-      if (right <= left ||
-          bottom <= top ||
-          (left <= 1 &&
-              top <= 1 &&
-              right >= image.width - 2 &&
-              bottom >= image.height - 2)) {
-        return;
-      }
-      setState(() {
-        _alphaBounds = Rect.fromLTRB(
-          left / image.width,
-          top / image.height,
-          (right + 1) / image.width,
-          (bottom + 1) / image.height,
-        );
-      });
-    } catch (_) {
-      // Draw the garment normally if the platform cannot read its alpha.
-    } finally {
-      image.dispose();
-    }
-  }
-
-  void _removeListener(ImageStreamListener listener) {
-    _stream?.removeListener(listener);
+      },
+      onError: (_, _) {
+        if (!mounted || _stream != next || _revision != revision) return;
+        setState(() => _failed = true);
+      },
+    );
+    next.addListener(_listener!);
   }
 
   @override
   void dispose() {
-    final listener = _listener;
-    if (listener != null) _removeListener(listener);
+    if (_listener case final listener?) _stream?.removeListener(listener);
     _info?.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final image = _info?.image;
-    if (image == null) {
-      return Image(
-        image: widget.provider,
-        fit: BoxFit.contain,
-        filterQuality: FilterQuality.high,
-        errorBuilder: (context, error, stackTrace) => Center(
-          child: Icon(
-            Icons.broken_image_outlined,
-            color: WardrobeAppearance.of(context).faint,
-          ),
+    if (_failed) {
+      return Center(
+        child: Icon(
+          Icons.broken_image_outlined,
+          color: WardrobeAppearance.of(context).faint,
         ),
       );
     }
+    final image = _info?.image;
+    // Do not paint the cutout (or shift its position) before its lighting is
+    // ready. A warm item has everything on its first visible frame.
+    if (!_ready || image == null) return const SizedBox.expand();
     return CustomPaint(
       painter: WardrobeWindMeshPainter(
         image,

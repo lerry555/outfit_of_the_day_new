@@ -1,10 +1,92 @@
+import 'dart:async';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import '../lib/widgets/wardrobe_arc_cover_flow.dart';
 
+class _DecodedGarment extends ImageProvider<_DecodedGarment> {
+  const _DecodedGarment(this.image);
+
+  final ui.Image image;
+
+  @override
+  Future<_DecodedGarment> obtainKey(ImageConfiguration configuration) =>
+      SynchronousFuture(this);
+
+  @override
+  ImageStreamCompleter loadImage(
+    _DecodedGarment key,
+    ImageDecoderCallback decode,
+  ) => OneFrameImageStreamCompleter(
+    SynchronousFuture(ImageInfo(image: image.clone())),
+  );
+}
+
 void main() {
+  testWidgets('a decoded cutout and its lighting become visible in one frame', (
+    tester,
+  ) async {
+    final image = await tester.runAsync(() async {
+      final recorder = ui.PictureRecorder();
+      Canvas(recorder).drawRect(
+        const Rect.fromLTRB(2, 2, 6, 6),
+        Paint()..color = Colors.black,
+      );
+      final picture = recorder.endRecording();
+      try {
+        return await picture.toImage(8, 8);
+      } finally {
+        picture.dispose();
+      }
+    });
+    final provider = _DecodedGarment(image!);
+    addTearDown(image.dispose);
+
+    final gate = Completer<Rect?>();
+    final cache = WardrobeLightingCache();
+    final pending = cache.prepare(provider, () => gate.future);
+    expect(
+      cache.prepare(provider, () => throw StateError('duplicate read')),
+      same(pending),
+    );
+    final mesh = find.byWidgetPredicate(
+      (w) => w is CustomPaint && w.painter is WardrobeWindMeshPainter,
+    );
+    Widget scene(Key key) => MaterialApp(
+      home: WardrobeWindMeshImage(
+        key: key,
+        provider: provider,
+        lightingCache: cache,
+        windPhase: 0,
+        windStrength: 0,
+        glowStrength: 1,
+      ),
+    );
+    await tester.pumpWidget(scene(const ValueKey(1)));
+    await tester.pump();
+    expect(mesh, findsNothing);
+    expect(find.byType(Image), findsNothing, reason: 'no unlit fallback frame');
+    const bounds = Rect.fromLTRB(.25, .25, .75, .75);
+    gate.complete(bounds);
+    await pending;
+    await tester.idle();
+    await tester.pump();
+    expect(
+      (tester.widget<CustomPaint>(mesh).painter as WardrobeWindMeshPainter)
+          .alphaBounds,
+      bounds,
+    );
+
+    await tester.pumpWidget(scene(const ValueKey(2)));
+    expect(
+      (tester.widget<CustomPaint>(mesh).painter as WardrobeWindMeshPainter)
+          .alphaBounds,
+      bounds,
+      reason: 'returning to a prewarmed item does not wait a frame',
+    );
+  });
   test(
     'carousel paints themed silhouette and floor, not the image rectangle',
     () async {
