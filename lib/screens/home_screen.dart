@@ -17,13 +17,16 @@ import '../widgets/home/home_glass_surface.dart';
 import '../widgets/home/home_greeting_header.dart';
 import '../widgets/home/home_inspiration_carousel.dart';
 import '../widgets/home/home_luxury_palette.dart';
+import '../widgets/home/home_outfit_composition.dart';
 import '../widgets/home/home_quick_action_orb.dart';
+import '../widgets/wardrobe_arc_cover_flow.dart' show WardrobeWindMeshImage;
 
 import 'friends_screen.dart';
 import 'messages_screen.dart';
 import 'premium_screen.dart';
 import 'profile_screen.dart';
 import 'calendar_outfit_screen.dart';
+import 'clothing_detail_screen.dart';
 import 'trip_packing_screen.dart';
 import 'style_preferences_screen.dart';
 import 'wardrobe_analysis_screen.dart';
@@ -7822,6 +7825,24 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         .toList(growable: false);
   }
 
+  void _openHomeWardrobeItem(
+    _HeroOutfitItem item,
+    List<Map<String, dynamic>> wardrobe,
+  ) {
+    final id = item.wardrobeItemId?.trim();
+    if (id == null || id.isEmpty) return;
+    for (final data in wardrobe) {
+      if (OutfitGenerationService.wardrobeItemId(data) != id) continue;
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) =>
+              ClothingDetailScreen(clothingItemId: id, clothingItemData: data),
+        ),
+      );
+      return;
+    }
+  }
+
   Widget _buildHeroDayPanel({
     required int panelDayIndex,
     required String heroPanelId,
@@ -7850,6 +7871,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       vm: vm,
       weather: w,
       isTomorrow: cardIsTomorrow,
+      onItemTap: (item) => _openHomeWardrobeItem(item, wardrobe),
       displayItems: _outfitItemsForCatalogDisplay(
         resolved.displayItems,
         wardrobe,
@@ -8044,7 +8066,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               resolved.displayItems.isEmpty,
           editMode: false,
           focusedType: null,
-          onItemTap: null,
+          onItemTap: (item) =>
+              _openHomeWardrobeItem(item, _lastWardrobeForCache),
           onRemoveTap: null,
           outfitSpotlightTargetKey: _editSpotlightTargetKey,
           outfitSpotlightLink: _editSpotlightLink,
@@ -10143,10 +10166,10 @@ class _UnifiedHeroBriefingGlassPanel extends StatelessWidget {
   }
 }
 
-/// Shared outfit / briefing body: bounded height — kept moderate so tiles stay elegant, not oversized.
+/// Bounded canvas shared by the outfit and the weather column.
 double _heroSharedBodyHeight(BuildContext context) {
   final h = MediaQuery.sizeOf(context).height;
-  return (h * 0.198).clamp(226.0, 286.0);
+  return (h * .33).clamp(238.0, 310.0);
 }
 
 /// =======================
@@ -10164,6 +10187,7 @@ class _HomeHeroDayPanel extends StatelessWidget {
     required this.isTomorrow,
     required this.displayItems,
     required this.loadingMode,
+    required this.onItemTap,
     this.outfitSpotlightTargetKey,
     this.outfitSpotlightLink,
     this.optionalItemHints = const {},
@@ -10178,6 +10202,7 @@ class _HomeHeroDayPanel extends StatelessWidget {
   final bool isTomorrow;
   final List<_HeroOutfitItem> displayItems;
   final bool loadingMode;
+  final ValueChanged<_HeroOutfitItem> onItemTap;
   final GlobalKey? outfitSpotlightTargetKey;
   final LayerLink? outfitSpotlightLink;
   final Map<_HeroWearType, String> optionalItemHints;
@@ -10195,7 +10220,7 @@ class _HomeHeroDayPanel extends StatelessWidget {
       loadingMode: loadingMode,
       editMode: false,
       focusedType: null,
-      onItemTap: null,
+      onItemTap: onItemTap,
       onRemoveTap: null,
       outfitSpotlightTargetKey: outfitSpotlightTargetKey,
       outfitSpotlightLink: outfitSpotlightLink,
@@ -10249,11 +10274,10 @@ class _UnifiedHeroSurface extends StatelessWidget {
 
     final Widget outfitBody;
     if (hasOutfitTiles) {
-      outfitBody = _HeroOutfitTilesGrid(
+      outfitBody = _HeroEditorialComposition(
         key: ValueKey('home_hero_grid_$heroDayKey'),
-        heroDayKey: heroDayKey,
+        dayKey: heroDayKey,
         items: outfitItems,
-        compact: compact,
         editMode: editMode,
         focusedType: focusedType,
         onItemTap: onItemTap,
@@ -10299,7 +10323,7 @@ class _UnifiedHeroSurface extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Expanded(
-          flex: 11,
+          flex: 15,
           child: Padding(
             padding: const EdgeInsets.only(right: 10),
             child: Column(
@@ -10337,37 +10361,20 @@ class _UnifiedHeroSurface extends StatelessWidget {
           ),
         ),
         Expanded(
-          flex: 9,
+          flex: 7,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
             children: [
               SizedBox(height: rightColumnTopInset),
-              _UnifiedHeroBriefingGlassPanel(
-                gapBeforeGrid: _kHeroGapBeforeGrid,
-                sectionTitle: editMode ? null : 'Prehľad dňa',
-                briefing: editMode
-                    ? const _EditHelperPanel()
-                    : HomeDailyBriefingRow(
-                        key: ValueKey<String>(
-                          'prehlad_${weather.tempC}_${weather.briefingMorningC}_${weather.briefingAfternoonC}_${weather.briefingEveningC}_${weather.briefingMorningCondition}_${weather.briefingAfternoonCondition}_${weather.briefingEveningCondition}_$isTomorrow',
-                        ),
-                        unifiedEmbedded: true,
-                        unifiedSharedBodyHeight: sharedBodyH,
-                        baseTempC: weather.tempC,
-                        briefingMorningCondition:
-                            weather.briefingMorningCondition,
-                        briefingAfternoonCondition:
-                            weather.briefingAfternoonCondition,
-                        briefingEveningCondition:
-                            weather.briefingEveningCondition,
-                        sideColumn: true,
-                        compact: true,
-                        briefingMorningTempC: weather.briefingMorningC,
-                        briefingAfternoonTempC: weather.briefingAfternoonC,
-                        briefingEveningTempC: weather.briefingEveningC,
-                      ),
-              ),
+              if (editMode)
+                const _UnifiedHeroBriefingGlassPanel(
+                  gapBeforeGrid: _kHeroGapBeforeGrid,
+                  sectionTitle: null,
+                  briefing: _EditHelperPanel(),
+                )
+              else
+                _HomeEditorialWeather(weather: weather),
             ],
           ),
         ),
@@ -10378,15 +10385,20 @@ class _UnifiedHeroSurface extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 16, 14, 14),
       decoration: BoxDecoration(
         borderRadius: radius,
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            AppSurfacePalette.of(context).surfaceSoft.withOpacity(0.34),
-            AppSurfacePalette.of(context).surface.withOpacity(0.22),
-            AppSurfacePalette.of(context).bgMid.withOpacity(0.28),
-          ],
-        ),
+        // The edit panel is drawn over the same read-only surface. An opaque
+        // background prevents the old weather text showing behind edit help.
+        color: editMode ? AppSurfacePalette.of(context).bgMid : null,
+        gradient: editMode
+            ? null
+            : LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  AppSurfacePalette.of(context).surfaceSoft.withOpacity(0.34),
+                  AppSurfacePalette.of(context).surface.withOpacity(0.22),
+                  AppSurfacePalette.of(context).bgMid.withOpacity(0.28),
+                ],
+              ),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(
@@ -10405,6 +10417,89 @@ class _UnifiedHeroSurface extends StatelessWidget {
     return CompositedTransformTarget(
       link: outfitSpotlightLink ?? LayerLink(),
       child: KeyedSubtree(key: outfitSpotlightTargetKey, child: heroShell),
+    );
+  }
+}
+
+class _HomeEditorialWeather extends StatelessWidget {
+  const _HomeEditorialWeather({required this.weather});
+
+  final _LocalWeather weather;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AppSurfacePalette.of(context);
+    final hasHourly =
+        weather.briefingMorningC != null &&
+        weather.briefingAfternoonC != null &&
+        weather.briefingEveningC != null;
+    final dayparts = [
+      (
+        'Ráno',
+        hasHourly ? weather.briefingMorningC! : weather.tempC - 1,
+        weather.briefingMorningCondition,
+      ),
+      (
+        'Poobedie',
+        hasHourly ? weather.briefingAfternoonC! : weather.tempC + 1,
+        weather.briefingAfternoonCondition,
+      ),
+      (
+        'Večer',
+        hasHourly ? weather.briefingEveningC! : weather.tempC - 2,
+        weather.briefingEveningCondition,
+      ),
+    ];
+    return Padding(
+      padding: const EdgeInsets.only(top: 8, left: 3),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Prehľad dňa', style: homeUnifiedHeroPrehladTitleStyle(context)),
+          const SizedBox(height: 8),
+          for (final (label, temp, condition) in dayparts) ...[
+            Divider(color: palette.border, height: 14),
+            Text(
+              label,
+              style: TextStyle(
+                color: palette.accent,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 5),
+            Wrap(
+              spacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  LuxuryWeatherEmoji.forConditionSk(condition),
+                  style: const TextStyle(fontSize: 15),
+                ),
+                Text(
+                  '$temp °C',
+                  style: TextStyle(
+                    color: palette.textPrimary,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+            Text(
+              condition,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: palette.textSecondary,
+                fontSize: 10,
+                height: 1.15,
+              ),
+            ),
+            const SizedBox(height: 8),
+          ],
+        ],
+      ),
     );
   }
 }

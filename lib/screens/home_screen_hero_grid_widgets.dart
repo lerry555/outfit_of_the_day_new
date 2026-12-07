@@ -57,6 +57,114 @@ String _heroOutfitVisualSlotKey(String dayPrefix, _HeroWearType type) {
   }
 }
 
+class _HeroEditorialComposition extends StatelessWidget {
+  const _HeroEditorialComposition({
+    super.key,
+    required this.dayKey,
+    required this.items,
+    required this.editMode,
+    required this.focusedType,
+    required this.onItemTap,
+    required this.onRemoveTap,
+    required this.optionalItemHints,
+  });
+
+  final String dayKey;
+  final List<_HeroOutfitItem> items;
+  final bool editMode;
+  final _HeroWearType? focusedType;
+  final ValueChanged<_HeroOutfitItem>? onItemTap;
+  final ValueChanged<_HeroOutfitItem>? onRemoveTap;
+  final Map<_HeroWearType, String> optionalItemHints;
+
+  @override
+  Widget build(BuildContext context) {
+    final actual = _orderedHeroOutfitItems(
+      items,
+    ).where((item) => !_isEmptyHeroEditSlot(item)).toList();
+    final available = editMode
+        ? actual
+        : actual.where((item) => item.imageUrl?.trim().isNotEmpty ?? false);
+    final composition = HomeOutfitComposition(
+      pieces: {
+        for (final item in available)
+          switch (item.type) {
+            _HeroWearType.top => HomeOutfitPiece.top,
+            _HeroWearType.bottom => HomeOutfitPiece.bottom,
+            _HeroWearType.shoes => HomeOutfitPiece.shoes,
+            _HeroWearType.outerwear => HomeOutfitPiece.outerwear,
+          }: _HeroOutfitTileCard(
+            heroDayKey: dayKey,
+            visualSlotKey: _heroOutfitVisualSlotKey(dayKey, item.type),
+            item: item,
+            compact: true,
+            expandCell: true,
+            editorial: true,
+            editMode: editMode,
+            selected: focusedType == null || focusedType == item.type,
+            onTap: onItemTap == null ? null : () => onItemTap!(item),
+            onRemoveTap: onRemoveTap == null ? null : () => onRemoveTap!(item),
+            optionalInfoHint: optionalItemHints[item.type],
+          ),
+      },
+    );
+    final palette = AppSurfacePalette.of(context);
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        if (!palette.isLight)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: RadialGradient(
+                    center: const Alignment(-.18, -.12),
+                    radius: .76,
+                    colors: [
+                      Color.lerp(
+                        palette.surfaceElevated,
+                        palette.textPrimary,
+                        .14,
+                      )!.withValues(alpha: .90),
+                      palette.surfaceElevated.withValues(alpha: .42),
+                      Colors.transparent,
+                    ],
+                    stops: const [0, .56, 1],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        composition,
+        if (editMode &&
+            !actual.any((item) => item.type == _HeroWearType.outerwear))
+          PositionedDirectional(
+            top: 0,
+            end: 0,
+            child: Semantics(
+              identifier: 'ootd_edit_empty_outerwear',
+              child: IconButton(
+                tooltip: 'Pridať vrstvu',
+                style: IconButton.styleFrom(
+                  backgroundColor: palette.surface,
+                  foregroundColor: palette.accent,
+                ),
+                onPressed: () => onItemTap?.call(
+                  const _HeroOutfitItem(
+                    type: _HeroWearType.outerwear,
+                    icon: Icons.add,
+                    label: 'Pridať vrstvu',
+                  ),
+                ),
+                icon: const Icon(Icons.add, size: 18),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
 class _HeroOutfitTilesGrid extends StatelessWidget {
   final String heroDayKey;
   final List<_HeroOutfitItem> items;
@@ -106,8 +214,8 @@ class _HeroOutfitTilesGrid extends StatelessWidget {
     final baseGap = narrow ? 8.0 : (compact ? 10.0 : 14.0);
     final hGap = (baseGap * spacingMultiplier * horizontalSpacingMultiplier)
         .clamp(6.0, 16.0);
-    final vGap =
-        (baseGap * spacingMultiplier * verticalSpacingMultiplier).clamp(4.0, 16.0);
+    final vGap = (baseGap * spacingMultiplier * verticalSpacingMultiplier)
+        .clamp(4.0, 16.0);
 
     if (n <= 3) {
       return Column(
@@ -158,10 +266,7 @@ class _HeroOutfitTilesGrid extends StatelessWidget {
             alignment: Alignment.center,
             child: FractionallySizedBox(
               widthFactor: 0.5,
-              child: AspectRatio(
-                aspectRatio: 1,
-                child: tile(4),
-              ),
+              child: AspectRatio(aspectRatio: 1, child: tile(4)),
             ),
           ),
         ],
@@ -193,12 +298,10 @@ class _HeroOutfitTilesGrid extends StatelessWidget {
         final maxW = constraints.maxWidth;
         final narrow = maxW < 168;
         final baseGap = narrow ? 8.0 : (compact ? 10.0 : 14.0);
-        final hGap =
-            (baseGap * spacingMultiplier * horizontalSpacingMultiplier)
-                .clamp(6.0, 16.0);
-        final vGap =
-            (baseGap * spacingMultiplier * verticalSpacingMultiplier)
-                .clamp(4.0, 16.0);
+        final hGap = (baseGap * spacingMultiplier * horizontalSpacingMultiplier)
+            .clamp(6.0, 16.0);
+        final vGap = (baseGap * spacingMultiplier * verticalSpacingMultiplier)
+            .clamp(4.0, 16.0);
         final maxH = constraints.maxHeight;
         final heightBounded =
             maxH.isFinite && maxH < double.infinity && maxH > 1;

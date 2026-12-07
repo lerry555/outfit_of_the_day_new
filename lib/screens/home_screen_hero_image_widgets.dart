@@ -164,6 +164,7 @@ class _HeroOutfitTileCard extends StatelessWidget {
     this.imageScaleMultiplier = 1.0,
     this.recreatedShoeScaleBoost = 1.0,
     this.expandCell = false,
+    this.editorial = false,
     this.editMode = false,
     this.selected = true,
     this.onTap,
@@ -180,6 +181,7 @@ class _HeroOutfitTileCard extends StatelessWidget {
 
   /// Fill a flex cell in the 2×2 shared-height grid (non-square cell).
   final bool expandCell;
+  final bool editorial;
   final bool editMode;
   final bool selected;
   final VoidCallback? onTap;
@@ -193,6 +195,16 @@ class _HeroOutfitTileCard extends StatelessWidget {
     final pad = compact ? 5.0 : 5.0;
 
     Widget heroTileImage() {
+      final url = item.imageUrl?.trim();
+      if (editorial && url != null && url.isNotEmpty) {
+        return WardrobeWindMeshImage.thumbnail(
+          provider: ResizeImage.resizeIfNeeded(
+            kHomeHeroImageCacheWidth,
+            null,
+            NetworkImage(url),
+          ),
+        );
+      }
       return _HeroOutfitImageView(
         heroDayKey: heroDayKey,
         imageUrl: item.imageUrl,
@@ -245,7 +257,9 @@ class _HeroOutfitTileCard extends StatelessWidget {
       ),
     );
 
-    final core = editMode
+    final core = editorial && !editMode
+        ? heroTileImage()
+        : editMode
         ? AnimatedContainer(
             duration: const Duration(milliseconds: 220),
             curve: Curves.easeOutCubic,
@@ -356,7 +370,17 @@ class _HeroOutfitTileCard extends StatelessWidget {
           )
         : core;
 
-    final labeled = editMode && _isEmptyHeroEditSlot(item)
+    final labeled = editorial && !editMode
+        ? Semantics(
+            button: onTap != null,
+            label: item.label,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onTap,
+              child: body,
+            ),
+          )
+        : editMode && _isEmptyHeroEditSlot(item)
         ? Semantics(
             identifier: 'ootd_edit_empty_outerwear',
             button: true,
