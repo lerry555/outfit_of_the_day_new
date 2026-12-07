@@ -125,8 +125,13 @@ void main() {
       int index(int x, int y) => (y * 140 + x) * 4;
       int alpha(int x, int y) => goldData.getUint8(index(x, y) + 3);
       expect(alpha(40, 65), greaterThan(20), reason: 'near the silhouette');
+      expect(
+        alpha(70, 112),
+        greaterThan(alpha(97, 112)),
+        reason: 'floor light fades toward the sides',
+      );
       expect(alpha(8, 24), 0, reason: 'empty image corner stays empty');
-      expect(alpha(70, 112), greaterThan(20), reason: 'bright ring below hem');
+      expect(alpha(70, 112), greaterThan(20), reason: 'soft light below hem');
       expect(
         goldData.getUint8(index(70, 65)),
         32,

@@ -1011,20 +1011,21 @@ class WardrobeWindMeshPainter extends CustomPainter {
         destination.left + bounds.right * destination.width,
         destination.top + bounds.bottom * destination.height,
       );
-      _paintFloorRing(canvas, silhouette);
+      _paintFloorLight(canvas, silhouette);
       // The exact same mesh and alpha as the photo; it follows the garment
       // even when the wind bends it. No rectangle or second image download.
       canvas.saveLayer(
-        destination.inflate(26),
-        Paint()..imageFilter = ui.ImageFilter.blur(sigmaX: 5.2, sigmaY: 5.2),
+        destination.inflate(31),
+        Paint()..imageFilter = ui.ImageFilter.blur(sigmaX: 8, sigmaY: 8),
       );
+      canvas.translate(-1.5, -2.0);
       canvas.drawVertices(
         vertices,
         BlendMode.srcOver,
         Paint()
           ..shader = shader
           ..colorFilter = ColorFilter.mode(
-            glowColor.withValues(alpha: .93 * glowStrength),
+            glowColor.withValues(alpha: .58 * glowStrength),
             BlendMode.srcIn,
           ),
       );
@@ -1033,31 +1034,30 @@ class WardrobeWindMeshPainter extends CustomPainter {
     canvas.drawVertices(vertices, BlendMode.srcOver, Paint()..shader = shader);
   }
 
-  void _paintFloorRing(Canvas canvas, Rect silhouette) {
-    final width = (silhouette.width * 1.03).clamp(24.0, 164.0).toDouble();
-    final height = (width * .20).clamp(11.0, 22.0).toDouble();
-    final oval = Rect.fromCenter(
-      center: Offset(silhouette.center.dx, silhouette.bottom + height * .21),
-      width: width,
-      height: height,
-    );
-    final bloom = oval.inflate(5);
-    canvas.drawOval(
-      bloom,
+  void _paintFloorLight(Canvas canvas, Rect silhouette) {
+    final width = (silhouette.width * 1.12).clamp(28.0, 174.0).toDouble();
+    final height = (width * .22).clamp(14.0, 27.0).toDouble();
+    // In perspective the light is a flat, soft reflection, not an outlined
+    // ring. Its centre sits just below the hem; the sides fade to nothing.
+    canvas.save();
+    canvas.translate(silhouette.center.dx, silhouette.bottom + height * .21);
+    canvas.scale(1, height / width);
+    canvas.drawCircle(
+      Offset.zero,
+      width / 2,
       Paint()
-        ..color = glowColor.withValues(alpha: .42 * glowStrength)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 5
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6),
+        ..shader = ui.Gradient.radial(
+          Offset.zero,
+          width / 2,
+          [
+            glowColor.withValues(alpha: .45 * glowStrength),
+            glowColor.withValues(alpha: .15 * glowStrength),
+            glowColor.withValues(alpha: 0),
+          ],
+          const [0, .52, 1],
+        ),
     );
-    canvas.drawOval(
-      oval,
-      Paint()
-        ..color = glowColor.withValues(alpha: .76 * glowStrength)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.8
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.7),
-    );
+    canvas.restore();
   }
 
   @override
