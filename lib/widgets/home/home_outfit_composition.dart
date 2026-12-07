@@ -2,7 +2,8 @@ import 'package:flutter/material.dart';
 
 enum HomeOutfitPiece { top, bottom, shoes, outerwear }
 
-/// Two balanced rows on an open canvas: upper layers above trousers and shoes.
+/// One open canvas. The trousers balance the top and shoes; an extra layer
+/// sits above the top in the left column without covering its tap target.
 class HomeOutfitComposition extends StatelessWidget {
   const HomeOutfitComposition({super.key, required this.pieces});
 
@@ -27,31 +28,25 @@ class HomeOutfitComposition extends StatelessWidget {
             pieces.containsKey(HomeOutfitPiece.outerwear) &&
             pieces.containsKey(HomeOutfitPiece.top);
         final hasBottom = pieces.containsKey(HomeOutfitPiece.bottom);
-        final hasShoes = pieces.containsKey(HomeOutfitPiece.shoes);
-        final hasUpper =
-            pieces.containsKey(HomeOutfitPiece.outerwear) ||
-            pieces.containsKey(HomeOutfitPiece.top);
-        final upperRowBottom = hasBottom || hasShoes ? .49 : .94;
-        const lowerRowTop = .52;
-        final upperCenter = Rect.fromLTRB(.18, .04, .82, upperRowBottom);
         final frames = <HomeOutfitPiece, Rect>{
-          HomeOutfitPiece.outerwear: layered
-              ? Rect.fromLTRB(.015, .04, .49, upperRowBottom)
-              : upperCenter,
-          HomeOutfitPiece.top: layered
-              ? Rect.fromLTRB(.525, .07, .985, upperRowBottom)
-              : upperCenter,
-          HomeOutfitPiece.bottom: Rect.fromLTRB(
-            hasShoes ? .07 : .27,
-            hasUpper ? lowerRowTop : .20,
-            hasShoes ? .47 : .73,
-            .98,
+          HomeOutfitPiece.outerwear: Rect.fromLTRB(
+            .015,
+            layered ? .015 : .075,
+            hasBottom ? .55 : .78,
+            layered ? .39 : .56,
           ),
+          HomeOutfitPiece.top: Rect.fromLTRB(
+            .015,
+            layered ? .40 : .075,
+            hasBottom ? .55 : .78,
+            layered ? .755 : .56,
+          ),
+          HomeOutfitPiece.bottom: const Rect.fromLTRB(.555, .045, .99, .955),
           HomeOutfitPiece.shoes: Rect.fromLTRB(
-            hasBottom ? .525 : .20,
-            hasUpper ? .66 : .42,
-            hasBottom ? .985 : .80,
-            .98,
+            .025,
+            layered ? .765 : .61,
+            hasBottom ? .53 : .76,
+            .985,
           ),
         };
         return Stack(
