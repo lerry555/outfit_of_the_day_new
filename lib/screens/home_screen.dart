@@ -8902,8 +8902,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    final homeAppearance = WardrobeAppearance.of(context);
-    final wardrobeBg = homeAppearance.bottom;
+    final themeBackground = WardrobeAppearance.of(context).bottom;
     final user = _auth.currentUser;
     final greetingName = _getGreetingName(user);
 
@@ -9085,60 +9084,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     return WillPopScope(
       onWillPop: () async => true,
       child: Scaffold(
-        backgroundColor: wardrobeBg,
+        backgroundColor: themeBackground,
         drawer: _buildDrawer(context),
         body: Stack(
           clipBehavior: Clip.none,
           children: [
-            Positioned.fill(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [
-                      homeAppearance.top,
-                      homeAppearance.middle,
-                      homeAppearance.bottom,
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            Positioned.fill(
-              child: IgnorePointer(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: RadialGradient(
-                      center: const Alignment(-0.1, -0.9),
-                      radius: 1.05,
-                      colors: [
-                        homeAppearance.spotlight.withOpacity(0.22),
-                        homeAppearance.spotlight.withOpacity(0.10),
-                        Colors.transparent,
-                      ],
-                      stops: const [0.0, 0.28, 1.0],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            if (!homeAppearance.isLight)
-              Positioned.fill(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        const Color(0xFF0B0B0D).withOpacity(0.32),
-                        Colors.transparent,
-                        const Color(0xFF09090A).withOpacity(0.24),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
+            const Positioned.fill(child: WardrobeThemeBackdrop(showroom: true)),
             SafeArea(
               child: Stack(
                 clipBehavior: Clip.none,

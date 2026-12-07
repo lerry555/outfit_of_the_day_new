@@ -15,6 +15,62 @@ List<Color> _background(WidgetTester tester) {
 }
 
 void main() {
+  testWidgets('the glossy wall follows the theme without blocking taps', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final controller = AppAppearanceController(
+      await SharedPreferences.getInstance(),
+    );
+    var pressed = false;
+    await tester.pumpWidget(
+      AppAppearance(
+        controller: controller,
+        child: MaterialApp(
+          home: Scaffold(
+            body: Stack(
+              children: [
+                const Positioned.fill(
+                  child: WardrobeThemeBackdrop(showroom: true),
+                ),
+                Center(
+                  child: TextButton(
+                    onPressed: () => pressed = true,
+                    child: const Text('Akcia'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    LinearGradient gloss() {
+      final wall = find.byKey(const ValueKey('wardrobe-theme-backdrop'));
+      final layers = find.descendant(
+        of: wall,
+        matching: find.byType(DecoratedBox),
+      );
+      return tester
+          .widgetList<DecoratedBox>(layers)
+          .map((layer) => (layer.decoration as BoxDecoration).gradient)
+          .whereType<LinearGradient>()
+          .singleWhere((gradient) => gradient.colors.length == 7);
+    }
+
+    final darkHighlight = gloss().colors[3].a;
+    await controller.select(AppAppearanceMode.iceAtelier);
+    await tester.pumpAndSettle();
+    expect(
+      _background(tester).last,
+      AppAppearanceMode.iceAtelier.originalTheme!.bgBottom,
+    );
+    expect(gloss().colors[3].a, greaterThan(darkHighlight));
+    await tester.tap(find.text('Akcia'));
+    expect(pressed, isTrue);
+  });
+
   testWidgets(
     'shared screen backdrop and action change with the selected theme',
     (tester) async {
