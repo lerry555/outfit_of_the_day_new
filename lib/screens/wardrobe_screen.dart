@@ -1545,8 +1545,11 @@ class _WardrobeTileGlass extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    debugLogWardrobeCardImage(data);
-    final imageUrl = getBestWardrobeImageUrl(data);
+    final appearance = WardrobeAppearance.of(context);
+    final image = pickWardrobeCoverFlowImageUrl(data);
+    // Both views use the same verified cutout. Do not retry with a legacy
+    // opaque thumbnail if that cutout fails to load.
+    final imageUrl = image.url;
     final membership = data['setMembership'];
     final setId = membership is Map
         ? (membership['setId'] ?? '').toString()
@@ -1563,14 +1566,7 @@ class _WardrobeTileGlass extends StatelessWidget {
         borderRadius: BorderRadius.circular(18),
         child: Container(
           decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [
-                WardrobeAppearance.of(context).ink.withOpacity(0.12),
-                WardrobeAppearance.of(context).ink.withOpacity(0.04),
-              ],
-            ),
+            color: appearance.surface,
             borderRadius: BorderRadius.circular(18),
             border: Border.all(
               color: setColor ?? WardrobeAppearance.of(context).border,
@@ -1588,11 +1584,30 @@ class _WardrobeTileGlass extends StatelessWidget {
                   child: Stack(
                     children: [
                       Positioned.fill(
-                        child: wardrobeItemImage(
-                          data: data,
-                          imageUrl: imageUrl,
-                          showSpinner: showSpinner,
-                          cacheWidth: kWardrobeTileImageCacheWidth,
+                        child: ColoredBox(
+                          color: WardrobeGlassStagePainter.floorFrontColor(
+                            appearance,
+                          ),
+                          child: imageUrl == null
+                              ? const SizedBox.expand()
+                              : Padding(
+                                  padding: const EdgeInsets.all(8),
+                                  child: Image(
+                                    image: ResizeImage.resizeIfNeeded(
+                                      kWardrobeTileImageCacheWidth,
+                                      null,
+                                      wardrobeDiskImage(imageUrl),
+                                    ),
+                                    fit: BoxFit.contain,
+                                    errorBuilder: (_, _, _) => Center(
+                                      child: Icon(
+                                        Icons.image_not_supported_outlined,
+                                        color:
+                                            WardrobeGlassStagePainter.mutedInk,
+                                      ),
+                                    ),
+                                  ),
+                                ),
                         ),
                       ),
                       if (showSpinner) _topLeftSpinner(),
@@ -1636,26 +1651,6 @@ class _WardrobeTileGlass extends StatelessWidget {
                             color: Colors.redAccent,
                           ),
                         ),
-                      Positioned(
-                        left: 0,
-                        right: 0,
-                        bottom: 0,
-                        height: 60,
-                        child: IgnorePointer(
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                begin: Alignment.topCenter,
-                                end: Alignment.bottomCenter,
-                                colors: [
-                                  Colors.transparent,
-                                  Colors.black.withOpacity(0.55),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
                     ],
                   ),
                 ),
