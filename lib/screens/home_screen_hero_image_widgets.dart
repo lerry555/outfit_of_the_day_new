@@ -171,7 +171,6 @@ class _HeroOutfitTileCard extends StatelessWidget {
     this.selected = true,
     this.onTap,
     this.onRemoveTap,
-    this.optionalInfoHint,
   });
 
   final String heroDayKey;
@@ -188,7 +187,6 @@ class _HeroOutfitTileCard extends StatelessWidget {
   final bool selected;
   final VoidCallback? onTap;
   final VoidCallback? onRemoveTap;
-  final String? optionalInfoHint;
 
   @override
   Widget build(BuildContext context) {
@@ -281,62 +279,6 @@ class _HeroOutfitTileCard extends StatelessWidget {
             ),
           );
 
-    final showOptionalInfo =
-        !editMode && (optionalInfoHint?.trim().isNotEmpty ?? false);
-
-    Widget optionalInfoOverlay() {
-      final hint = optionalInfoHint!.trim();
-      final label = item.label.trim().isNotEmpty
-          ? item.label.trim()
-          : 'Položka';
-      return Positioned(
-        left: 6,
-        right: 6,
-        bottom: 6,
-        child: Material(
-          color: Colors.transparent,
-          child: HomeGlassSurface(
-            borderRadius: 10,
-            blurSigma: 10,
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: AppSurfacePalette.of(
-                        context,
-                      ).textPrimary.withOpacity(0.94),
-                      fontSize: compact ? 10.5 : 11.5,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: -0.1,
-                    ),
-                  ),
-                ),
-                GestureDetector(
-                  onTap: () {
-                    HomeOutfitItemInfoSheet.show(
-                      context,
-                      title: label,
-                      body: hint,
-                    );
-                  },
-                  behavior: HitTestBehavior.opaque,
-                  child: const Padding(
-                    padding: EdgeInsets.only(left: 4),
-                    child: Text('ℹ️', style: TextStyle(fontSize: 13)),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
-
     final body = editMode
         ? Stack(
             clipBehavior: Clip.none,
@@ -364,11 +306,6 @@ class _HeroOutfitTileCard extends StatelessWidget {
                   child: _HeroRemoveChip(onTap: onRemoveTap),
                 ),
             ],
-          )
-        : showOptionalInfo
-        ? Stack(
-            clipBehavior: Clip.none,
-            children: [core, optionalInfoOverlay()],
           )
         : core;
 

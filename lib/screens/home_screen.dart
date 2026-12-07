@@ -11,7 +11,6 @@ import 'package:image/image.dart' as img;
 import 'package:image_picker/image_picker.dart';
 
 import '../widgets/home/home_ai_explanation_card.dart';
-import '../widgets/home/home_outfit_item_info_sheet.dart';
 import '../widgets/home/home_daily_briefing_row.dart';
 import '../widgets/home/home_glass_surface.dart';
 import '../widgets/home/home_greeting_header.dart';
@@ -1517,30 +1516,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       ),
       dayOpener: dayOpener,
     );
-  }
-
-  Map<_HeroWearType, String> _optionalHintsForHero({
-    required List<_HeroOutfitItem> items,
-    required _LocalWeather weather,
-    required List<Map<String, dynamic>> wardrobe,
-    String dayOpener = 'Dnes',
-  }) {
-    if (items.isEmpty) return const {};
-    final explanations = _buildOutfitExplanations(
-      items: items,
-      weather: weather,
-      wardrobe: wardrobe,
-      dayOpener: dayOpener,
-    );
-    final hints = <_HeroWearType, String>{};
-    for (final hint in explanations.optionalTileHints) {
-      if (hint.wearTypeKey == 'outerwear') {
-        hints[_HeroWearType.outerwear] = hint.hint;
-      } else if (hint.wearTypeKey == 'midLayer') {
-        hints[_HeroWearType.midLayer] = hint.hint;
-      }
-    }
-    return hints;
   }
 
   ComfortWeatherInput _comfortWeatherInputFor(_LocalWeather weather) {
@@ -7934,12 +7909,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       outfitSpotlightLink: panelDayIndex == _dayIndex
           ? _editSpotlightLink
           : null,
-      optionalItemHints: _optionalHintsForHero(
-        items: catalogItems,
-        weather: w,
-        wardrobe: wardrobe,
-        dayOpener: cardIsTomorrow ? 'Zajtra' : 'Dnes',
-      ),
     );
   }
 
@@ -10229,7 +10198,6 @@ class _HomeHeroDayPanel extends StatelessWidget {
     required this.onItemTap,
     this.outfitSpotlightTargetKey,
     this.outfitSpotlightLink,
-    this.optionalItemHints = const {},
   });
 
   final int panelDayIndex;
@@ -10244,7 +10212,6 @@ class _HomeHeroDayPanel extends StatelessWidget {
   final ValueChanged<_HeroOutfitItem> onItemTap;
   final GlobalKey? outfitSpotlightTargetKey;
   final LayerLink? outfitSpotlightLink;
-  final Map<_HeroWearType, String> optionalItemHints;
 
   @override
   Widget build(BuildContext context) {
@@ -10263,7 +10230,6 @@ class _HomeHeroDayPanel extends StatelessWidget {
       onRemoveTap: null,
       outfitSpotlightTargetKey: outfitSpotlightTargetKey,
       outfitSpotlightLink: outfitSpotlightLink,
-      optionalItemHints: optionalItemHints,
     );
   }
 }
@@ -10284,7 +10250,6 @@ class _UnifiedHeroSurface extends StatelessWidget {
     this.onRemoveTap,
     this.outfitSpotlightTargetKey,
     this.outfitSpotlightLink,
-    this.optionalItemHints = const {},
   });
 
   final int dayIndex;
@@ -10301,7 +10266,6 @@ class _UnifiedHeroSurface extends StatelessWidget {
   final ValueChanged<_HeroOutfitItem>? onRemoveTap;
   final GlobalKey? outfitSpotlightTargetKey;
   final LayerLink? outfitSpotlightLink;
-  final Map<_HeroWearType, String> optionalItemHints;
 
   @override
   Widget build(BuildContext context) {
@@ -10321,7 +10285,6 @@ class _UnifiedHeroSurface extends StatelessWidget {
         focusedType: focusedType,
         onItemTap: onItemTap,
         onRemoveTap: onRemoveTap,
-        optionalItemHints: optionalItemHints,
       );
     } else if (loadingMode) {
       outfitBody = const SizedBox.expand();

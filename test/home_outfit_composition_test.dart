@@ -135,13 +135,24 @@ void main() {
       for (final role in roles) {
         final target = find.byKey(ValueKey(role));
         final rect = tester.getRect(target);
-        if (role != HomeOutfitPiece.bottom) {
+        if (role != HomeOutfitPiece.bottom && role != HomeOutfitPiece.shoes) {
           expect(rect.top, greaterThan(earlierBottom));
           earlierBottom = rect.bottom;
         }
         await tester.tap(target);
         expect(tapped, role);
       }
+      final shoe = tester.getRect(
+        find.byKey(const ValueKey(HomeOutfitPiece.shoes)),
+      );
+      final pants = tester.getRect(
+        find.byKey(const ValueKey(HomeOutfitPiece.bottom)),
+      );
+      final tee = tester.getRect(
+        find.byKey(const ValueKey(HomeOutfitPiece.top)),
+      );
+      expect(shoe.top, greaterThan(pants.bottom));
+      expect(shoe.left, greaterThan(tee.right));
     },
   );
 }

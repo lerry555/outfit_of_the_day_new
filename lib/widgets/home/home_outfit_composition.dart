@@ -45,24 +45,41 @@ class HomeOutfitComposition extends StatelessWidget {
         final slotHeight = layered
             ? (.755 - left - gap * (uppers.length - 1)) / uppers.length
             : .485;
-        final frames = <HomeOutfitPiece, Rect>{
-          for (var i = 0; i < uppers.length; i++)
-            uppers[i]: Rect.fromLTWH(
-              left,
-              uppers.length == 2 && i == 1
-                  ? .40
-                  : (layered ? left + i * (slotHeight + gap) : .075),
-              leftRight - left,
-              uppers.length == 2 ? (i == 0 ? .375 : .355) : slotHeight,
-            ),
-          HomeOutfitPiece.bottom: const Rect.fromLTRB(.555, .045, .99, .955),
-          HomeOutfitPiece.shoes: Rect.fromLTRB(
-            .025,
-            layered ? .765 : .61,
-            hasBottom ? .53 : .76,
-            .985,
-          ),
-        };
+        final fivePiece =
+            uppers.length == 3 &&
+            hasBottom &&
+            pieces.containsKey(HomeOutfitPiece.shoes);
+        final frames = fivePiece
+            ? const <HomeOutfitPiece, Rect>{
+                HomeOutfitPiece.outerwear: Rect.fromLTRB(.015, .015, .55, .39),
+                HomeOutfitPiece.midLayer: Rect.fromLTRB(.045, .40, .54, .695),
+                HomeOutfitPiece.top: Rect.fromLTRB(.015, .705, .52, .97),
+                HomeOutfitPiece.bottom: Rect.fromLTRB(.555, .045, .955, .76),
+                HomeOutfitPiece.shoes: Rect.fromLTRB(.56, .775, .99, .985),
+              }
+            : <HomeOutfitPiece, Rect>{
+                for (var i = 0; i < uppers.length; i++)
+                  uppers[i]: Rect.fromLTWH(
+                    left,
+                    uppers.length == 2 && i == 1
+                        ? .40
+                        : (layered ? left + i * (slotHeight + gap) : .075),
+                    leftRight - left,
+                    uppers.length == 2 ? (i == 0 ? .375 : .355) : slotHeight,
+                  ),
+                HomeOutfitPiece.bottom: const Rect.fromLTRB(
+                  .555,
+                  .045,
+                  .99,
+                  .955,
+                ),
+                HomeOutfitPiece.shoes: Rect.fromLTRB(
+                  .025,
+                  layered ? .765 : .61,
+                  hasBottom ? .53 : .76,
+                  .985,
+                ),
+              };
         return Stack(
           fit: StackFit.expand,
           children: [

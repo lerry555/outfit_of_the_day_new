@@ -77,7 +77,6 @@ class _HeroEditorialComposition extends StatelessWidget {
     required this.focusedType,
     required this.onItemTap,
     required this.onRemoveTap,
-    required this.optionalItemHints,
   });
 
   final String dayKey;
@@ -86,7 +85,6 @@ class _HeroEditorialComposition extends StatelessWidget {
   final _HeroWearType? focusedType;
   final ValueChanged<_HeroOutfitItem>? onItemTap;
   final ValueChanged<_HeroOutfitItem>? onRemoveTap;
-  final Map<_HeroWearType, String> optionalItemHints;
 
   @override
   Widget build(BuildContext context) {
@@ -116,7 +114,6 @@ class _HeroEditorialComposition extends StatelessWidget {
             selected: focusedType == null || focusedType == item.type,
             onTap: onItemTap == null ? null : () => onItemTap!(item),
             onRemoveTap: onRemoveTap == null ? null : () => onRemoveTap!(item),
-            optionalInfoHint: optionalItemHints[item.type],
           ),
       },
     );
@@ -199,7 +196,6 @@ class _HeroOutfitTilesGrid extends StatelessWidget {
   final _HeroWearType? focusedType;
   final ValueChanged<_HeroOutfitItem>? onItemTap;
   final ValueChanged<_HeroOutfitItem>? onRemoveTap;
-  final Map<_HeroWearType, String> optionalItemHints;
 
   const _HeroOutfitTilesGrid({
     super.key,
@@ -217,7 +213,6 @@ class _HeroOutfitTilesGrid extends StatelessWidget {
     this.focusedType,
     this.onItemTap,
     this.onRemoveTap,
-    this.optionalItemHints = const {},
   });
 
   /// Same layouts as before, without a bounded parent — used inside [SingleChildScrollView].
@@ -339,7 +334,6 @@ class _HeroOutfitTilesGrid extends StatelessWidget {
             selected: focusedType == null || focusedType == display[i].type,
             onTap: onItemTap == null ? null : () => onItemTap!(display[i]),
             onRemoveTap: onRemoveTap == null ? null : () => onRemoveTap!(item),
-            optionalInfoHint: optionalItemHints[item.type],
           );
         }
 
@@ -358,7 +352,6 @@ class _HeroOutfitTilesGrid extends StatelessWidget {
             selected: focusedType == null || focusedType == display[i].type,
             onTap: onItemTap == null ? null : () => onItemTap!(display[i]),
             onRemoveTap: onRemoveTap == null ? null : () => onRemoveTap!(item),
-            optionalInfoHint: optionalItemHints[item.type],
           );
         }
 
