@@ -49,18 +49,27 @@ void main() {
     expect(_background(tester).last, WardrobeAppearance.dark.bottom);
     await tester.tap(find.text('Open picker'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Svetlá'));
+    for (final mode in AppAppearanceMode.featured) {
+      expect(find.text(mode.label), findsOneWidget);
+    }
+    expect(find.text('Rosé Noir'), findsNothing);
+    await tester.tap(find.text('Svetlý butik'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Svetlá'));
-    await tester.pumpAndSettle();
-    expect(prefs.getString(AppAppearanceController.preferenceKey), 'light');
-    expect(_background(tester).last, WardrobeAppearance.light.bottom);
+    expect(
+      prefs.getString(AppAppearanceController.preferenceKey),
+      'ivoryAtelier',
+    );
+    final ivory = WardrobeAppearance.resolve(
+      AppAppearanceMode.ivoryAtelier,
+      Brightness.dark,
+    );
+    expect(_background(tester).last, ivory.bottom);
     expect(
       tester
           .widget<Text>(find.text('V tejto kategórii zatiaľ nič nemáš.'))
           .style!
           .color,
-      WardrobeAppearance.light.muted,
+      ivory.muted,
     );
     await tester.tapAt(const Offset(15, 25));
     await tester.pumpAndSettle();
@@ -70,7 +79,7 @@ void main() {
         child: wardrobe,
       ),
     );
-    expect(_background(tester).last, WardrobeAppearance.light.bottom);
+    expect(_background(tester).last, ivory.bottom);
     expect(tester.takeException(), isNull);
   });
 
@@ -149,6 +158,9 @@ void main() {
         'forest_mint',
         'ice_aurora',
         'autumn_ember',
+        'ivory_atelier',
+        'emerald_atelier',
+        'ice_atelier',
       ];
       expect(
         AppAppearanceMode.values
@@ -170,4 +182,28 @@ void main() {
       );
     },
   );
+
+  test('showroom palettes preserve contrast and distinct glass tints', () {
+    final glassColors = <Color>{};
+    double contrast(Color a, Color b) {
+      final values = [a.computeLuminance(), b.computeLuminance()]..sort();
+      return (values.last + .05) / (values.first + .05);
+    }
+
+    for (final mode in AppAppearanceMode.featured) {
+      final theme = mode.originalTheme!;
+      final palette = WardrobeAppearance.resolve(mode, Brightness.dark);
+      expect(contrast(palette.text, palette.middle), greaterThan(4.5));
+      expect(
+        contrast(
+          theme.navigationText,
+          theme.navigationBottom ?? theme.accentSoft,
+        ),
+        greaterThan(4.5),
+      );
+      expect(palette.isLight, mode.themeMode == ThemeMode.light);
+      glassColors.add(WardrobeGlassStagePainter.floorFrontColor(palette));
+    }
+    expect(glassColors, hasLength(4));
+  });
 }

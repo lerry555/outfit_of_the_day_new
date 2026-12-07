@@ -61,6 +61,26 @@ class MyApp extends StatelessWidget {
     final base = dark
         ? ThemeData.dark(useMaterial3: true)
         : ThemeData.light(useMaterial3: true);
+    final selectedTheme = appearance.originalTheme;
+    if (!dark && selectedTheme?.isLight == true) {
+      final colors = selectedTheme!;
+      return base.copyWith(
+        scaffoldBackgroundColor: colors.bgBottom,
+        cardColor: colors.surface,
+        colorScheme: base.colorScheme.copyWith(
+          primary: colors.accent,
+          onPrimary: Colors.white,
+          surface: colors.surface,
+          onSurface: colors.textPrimary,
+          onSurfaceVariant: colors.textSecondary,
+          outline: colors.accentSoft,
+        ),
+        appBarTheme: AppBarTheme(
+          backgroundColor: colors.bgTop,
+          foregroundColor: colors.textPrimary,
+        ),
+      );
+    }
     if (dark) {
       final colors = WardrobeAppearance.resolve(appearance, Brightness.dark);
       return base.copyWith(
@@ -167,13 +187,9 @@ class MyApp extends StatelessWidget {
       navigatorKey: rootNavigatorKey,
       title: 'Outfit Of The Day',
       debugShowCheckedModeBanner: false,
-      theme: _buildTheme(),
+      theme: _buildTheme(appearance: appearance),
       darkTheme: _buildTheme(dark: true, appearance: appearance),
-      themeMode: switch (appearance) {
-        AppAppearanceMode.light => ThemeMode.light,
-        AppAppearanceMode.system => ThemeMode.system,
-        _ => ThemeMode.dark,
-      },
+      themeMode: appearance.themeMode,
       locale: const Locale('sk', 'SK'),
       supportedLocales: const [Locale('sk', 'SK'), Locale('en', 'US')],
       localizationsDelegates: const [

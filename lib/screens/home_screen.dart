@@ -8866,9 +8866,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final chosenAppearance = WardrobeAppearance.of(context);
     // Home still uses pale editorial text; apply all original dark palettes
     // without forcing a light background behind those labels.
-    final homeAppearance = chosenAppearance.isLight
-        ? WardrobeAppearance.dark
-        : chosenAppearance;
+    final homeAppearance = switch (chosenAppearance.originalTheme?.id) {
+      'ice_atelier' => WardrobeAppearance.winter,
+      'ivory_atelier' => WardrobeAppearance.dark,
+      _ =>
+        chosenAppearance.isLight ? WardrobeAppearance.dark : chosenAppearance,
+    };
     final wardrobeBg = homeAppearance.bottom;
     final user = _auth.currentUser;
     final greetingName = _getGreetingName(user);

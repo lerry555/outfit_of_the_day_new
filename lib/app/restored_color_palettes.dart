@@ -23,6 +23,10 @@ class AppColorTheme {
     required this.accentGlow,
     required this.border,
     required this.navigationText,
+    this.isLight = false,
+    this.navigationTop,
+    this.navigationBottom,
+    this.glassTint,
   });
 
   final String id;
@@ -41,11 +45,79 @@ class AppColorTheme {
   final Color accentGlow;
   final Color border;
   final Color navigationText;
+  final bool isLight;
+  final Color? navigationTop, navigationBottom, glassTint;
 
   List<Color> get previewColors => [bgTop, bgMid, accent];
 }
 
 abstract final class AppThemes {
+  static const ivoryAtelier = AppColorTheme(
+    id: 'ivory_atelier',
+    name: 'Svetlý butik',
+    description: 'Slonová kosť, šampanské sklo a jemné zlaté detaily.',
+    bgTop: Color(0xFFFAF1E5),
+    bgMid: Color(0xFFEBDCC8),
+    bgBottom: Color(0xFFF5EADC),
+    surface: Color(0xFFFFF8EE),
+    surfaceSoft: Color(0xFFF5E8D8),
+    surfaceElevated: Color(0xFFFFFCF7),
+    textPrimary: Color(0xFF332316),
+    textSecondary: Color(0xFF5F4B37),
+    accent: Color(0xFF805824),
+    accentSoft: Color(0xFFAB7B43),
+    accentGlow: Color(0x338F6738),
+    border: Color(0x48835F35),
+    navigationText: Color(0xFF3B2A19),
+    navigationTop: Color(0xFFF5E8D8),
+    navigationBottom: Color(0xFFE9D9C3),
+    glassTint: Color(0xFFCAB28C),
+    isLight: true,
+  );
+  static const emeraldAtelier = AppColorTheme(
+    id: 'emerald_atelier',
+    name: 'Smaragdový salón',
+    description: 'Smaragdová stena, mätové sklo a šampanské detaily.',
+    bgTop: Color(0xFF0F3328),
+    bgMid: Color(0xFF174237),
+    bgBottom: Color(0xFF0C2C24),
+    surface: Color(0xFF173B30),
+    surfaceSoft: Color(0xFF1D4B3D),
+    surfaceElevated: Color(0xFF27594A),
+    textPrimary: Color(0xFFFFF3DC),
+    textSecondary: Color(0xFFC2D6C9),
+    accent: Color(0xFFE5C991),
+    accentSoft: Color(0xFFB09865),
+    accentGlow: Color(0x55CDB485),
+    border: Color(0x5898BDA9),
+    navigationText: Color(0xFFF4E4C6),
+    navigationTop: Color(0xFF1A4437),
+    navigationBottom: Color(0xFF10342B),
+    glassTint: Color(0xFF69A98E),
+  );
+  static const iceAtelier = AppColorTheme(
+    id: 'ice_atelier',
+    name: 'Ľadové sklo',
+    description: 'Svetlá ľadovomodrá, striebro a matné sklo.',
+    bgTop: Color(0xFFEAF2F9),
+    bgMid: Color(0xFFC7D9E7),
+    bgBottom: Color(0xFFE0EDF5),
+    surface: Color(0xFFF2F7FC),
+    surfaceSoft: Color(0xFFDCE9F3),
+    surfaceElevated: Color(0xFFF9FCFF),
+    textPrimary: Color(0xFF19354B),
+    textSecondary: Color(0xFF3D586C),
+    accent: Color(0xFF396581),
+    accentSoft: Color(0xFF658BA4),
+    accentGlow: Color(0x33497F9E),
+    border: Color(0x4F537893),
+    navigationText: Color(0xFF203D53),
+    navigationTop: Color(0xFFE5EFF6),
+    navigationBottom: Color(0xFFC4D7E6),
+    glassTint: Color(0xFF8DAFC7),
+    isLight: true,
+  );
+
   static const obsidianGold = AppColorTheme(
     id: 'obsidian_gold',
     name: 'Obsidian Gold',
@@ -238,6 +310,9 @@ abstract final class AppThemes {
     forestMint,
     iceAurora,
     autumnEmber,
+    ivoryAtelier,
+    emeraldAtelier,
+    iceAtelier,
   ];
   static AppColorTheme byId(String? id) {
     for (final theme in all) {

@@ -27,7 +27,6 @@ class MainNavigation extends StatefulWidget {
 }
 
 class _MainNavigationState extends State<MainNavigation> {
-
   int _currentIndex = 0;
 
   /// Construct expensive tabs only on first use. They are deliberately not
@@ -103,8 +102,11 @@ class _MainNavigationState extends State<MainNavigation> {
     final activeScreen = _ensureScreenCreated(_currentIndex);
     final appearance = WardrobeAppearance.of(context);
     final original = appearance.originalTheme;
-    final navTop = appearance.fillAccent;
-    final navBottom = original?.accentSoft ?? const Color(0xFF9D7C4C);
+    final navTop = original?.navigationTop ?? appearance.fillAccent;
+    final navBottom =
+        original?.navigationBottom ??
+        original?.accentSoft ??
+        const Color(0xFF9D7C4C);
     final navText = original?.navigationText ?? const Color(0xFF191512);
 
     return PopScope(
@@ -136,7 +138,9 @@ class _MainNavigationState extends State<MainNavigation> {
                 offset: const Offset(0, -4),
               ),
             ],
-            border: Border(top: BorderSide(color: navTop.withOpacity(0.45), width: 1)),
+            border: Border(
+              top: BorderSide(color: navTop.withOpacity(0.45), width: 1),
+            ),
           ),
           child: Theme(
             data: Theme.of(context).copyWith(

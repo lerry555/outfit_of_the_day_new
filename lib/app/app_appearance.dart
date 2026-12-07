@@ -23,12 +23,29 @@ enum AppAppearanceMode {
     AppThemes.autumnEmber,
   ),
   light('Svetlá', Icons.light_mode_outlined),
-  system('Podľa zariadenia', Icons.brightness_auto_outlined);
+  system('Podľa zariadenia', Icons.brightness_auto_outlined),
+  ivoryAtelier('Svetlý butik', Icons.wb_sunny_outlined, AppThemes.ivoryAtelier),
+  emeraldAtelier(
+    'Smaragdový salón',
+    Icons.park_outlined,
+    AppThemes.emeraldAtelier,
+  ),
+  iceAtelier('Ľadové sklo', Icons.ac_unit_outlined, AppThemes.iceAtelier);
 
   const AppAppearanceMode(this.label, this.icon, [this.originalTheme]);
   final String label;
   final IconData icon;
   final AppColorTheme? originalTheme;
+
+  static const featured = [dark, ivoryAtelier, emeraldAtelier, iceAtelier];
+
+  ThemeMode get themeMode {
+    if (this == system) return ThemeMode.system;
+    if (this == light || originalTheme?.isLight == true) {
+      return ThemeMode.light;
+    }
+    return ThemeMode.dark;
+  }
 }
 
 class AppAppearanceController extends ChangeNotifier {
@@ -104,7 +121,8 @@ class WardrobeAppearance {
         surface: source.surface,
         accent: source.accent,
         fillAccent: source.accent,
-        spotlight: source.accent,
+        spotlight: source.glassTint ?? source.accent,
+        isLight: source.isLight,
         originalTheme: source,
       );
 
@@ -183,6 +201,48 @@ class _AppAppearancePickerState extends State<AppAppearancePicker> {
   Widget build(BuildContext context) {
     final controller = AppAppearance.maybeOf(context);
     final palette = WardrobeAppearance.of(context);
+    final otherModes = AppAppearanceMode.values.where(
+      (mode) => !AppAppearanceMode.featured.contains(mode),
+    );
+    Widget option(AppAppearanceMode mode) {
+      final preview = WardrobeAppearance.resolve(
+        mode,
+        MediaQuery.platformBrightnessOf(context),
+      );
+      final selected = controller?.mode == mode;
+      return ListTile(
+        leading: Container(
+          width: 40,
+          height: 40,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: preview.accent.withValues(alpha: .5)),
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [preview.top, preview.bottom, preview.spotlight],
+              stops: const [0, .64, .65],
+            ),
+          ),
+          child: Icon(mode.icon, size: 18, color: preview.text),
+        ),
+        title: Text(mode.label, style: TextStyle(color: palette.text)),
+        subtitle: mode.originalTheme == null
+            ? null
+            : Text(
+                mode.originalTheme!.description,
+                style: TextStyle(color: palette.muted),
+              ),
+        selected: selected,
+        trailing: selected
+            ? Icon(Icons.check_rounded, color: palette.accent)
+            : null,
+        onTap: _saving || controller == null
+            ? null
+            : () => _select(controller, mode),
+      );
+    }
+
     return Material(
       color: palette.surface,
       borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
@@ -203,33 +263,16 @@ class _AppAppearancePickerState extends State<AppAppearancePicker> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                for (final mode in AppAppearanceMode.values)
-                  ListTile(
-                    leading: Icon(
-                      mode.icon,
-                      color: WardrobeAppearance.resolve(
-                        mode,
-                        MediaQuery.platformBrightnessOf(context),
-                      ).spotlight,
-                    ),
-                    title: Text(
-                      mode.label,
-                      style: TextStyle(color: palette.text),
-                    ),
-                    subtitle: mode.originalTheme == null
-                        ? null
-                        : Text(
-                            mode.originalTheme!.description,
-                            style: TextStyle(color: palette.muted),
-                          ),
-                    selected: controller?.mode == mode,
-                    trailing: controller?.mode == mode
-                        ? Icon(Icons.check_rounded, color: palette.accent)
-                        : null,
-                    onTap: _saving || controller == null
-                        ? null
-                        : () => _select(controller, mode),
+                for (final mode in AppAppearanceMode.featured) option(mode),
+                ExpansionTile(
+                  title: Text(
+                    'Ďalšie témy',
+                    style: TextStyle(color: palette.text),
                   ),
+                  iconColor: palette.accent,
+                  collapsedIconColor: palette.muted,
+                  children: otherModes.map(option).toList(growable: false),
+                ),
               ],
             ),
           ),

@@ -698,6 +698,25 @@ class WardrobeGlassStagePainter extends CustomPainter {
           ],
         ).createShader(wall),
     );
+    if (appearance.originalTheme?.glassTint != null) {
+      final light = appearance.isLight ? .38 : .16;
+      canvas.drawRect(
+        wall,
+        Paint()
+          ..shader = LinearGradient(
+            begin: const Alignment(-.6, -.55),
+            end: const Alignment(.86, .8),
+            colors: [
+              Colors.transparent,
+              Colors.white.withValues(alpha: light * .56),
+              Colors.transparent,
+              Colors.white.withValues(alpha: light),
+              Colors.transparent,
+            ],
+            stops: const [0, .34, .58, .77, 1],
+          ).createShader(wall),
+      );
+    }
     canvas.drawRect(
       floor,
       Paint()
@@ -760,6 +779,8 @@ class WardrobeGlassStagePainter extends CustomPainter {
   bool shouldRepaint(covariant WardrobeGlassStagePainter oldDelegate) =>
       oldDelegate.frontFraction != frontFraction ||
       oldDelegate.extendsToFooter != extendsToFooter ||
+      oldDelegate.appearance.originalTheme?.glassTint !=
+          appearance.originalTheme?.glassTint ||
       _glassTint(oldDelegate.appearance) != _glassTint(appearance) ||
       oldDelegate.appearance.middle != appearance.middle ||
       oldDelegate.appearance.isLight != appearance.isLight;
