@@ -9,6 +9,7 @@ import 'package:outfitofTheDay/utils/wardrobe_image_url_priority.dart';
 import 'package:outfitofTheDay/utils/wardrobe_image_processing.dart';
 
 import '../constants/app_constants.dart';
+import '../widgets/clothing_detail_photo_card.dart';
 import 'add_clothing_screen.dart';
 import 'wardrobe_set_screens.dart';
 import '../domain/wardrobe_v2/wardrobe_set_v2.dart';
@@ -67,37 +68,12 @@ class ClothingDetailScreen extends StatelessWidget {
     return (cat ?? '').trim();
   }
 
-  Widget _buildImage(Map<String, dynamic> d) {
-    final url = _bestImageUrl(d);
-
-    if (url == null) {
-      return Container(
-        height: 320,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(16),
-          color: wardrobeItemImageBackground,
-        ),
-        child: const Center(child: Icon(Icons.image_outlined, size: 48)),
-      );
-    }
-
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(16),
-      child: SizedBox(
-        height: 320,
-        width: double.infinity,
-        child: wardrobeItemImage(
-          data: d,
-          imageUrl: url,
-          showSpinner: false,
-          padding: wardrobeDetailImagePadding,
-          cacheWidth: kWardrobeDetailImageCacheWidth,
-        ),
-      ),
-    );
-  }
-
-  Widget _buildContent(BuildContext context, Map<String, dynamic> d) {
+  Widget _buildContent(
+    BuildContext context,
+    Map<String, dynamic> d,
+    String ownerId,
+  ) {
+    final colorsScheme = Theme.of(context).colorScheme;
     final String name = d['name'] as String? ?? 'Neznámy kúsok';
 
     // kategórie / fallbacky
@@ -139,7 +115,13 @@ class ClothingDetailScreen extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _buildImage(d),
+        ClothingDetailPhotoCard(
+          key: ValueKey(clothingItemId),
+          photos: clothingDetailPhotos(d, ownerId: ownerId),
+          resolveOriginal: (path) =>
+              FirebaseStorage.instance.ref(path).getDownloadURL(),
+          isProcessing: wardrobeItemShowsImageProcessingBadge(d),
+        ),
         if (shouldShowOwnerOnlyRepair2Preview(
           clothingItemId: clothingItemId,
           currentUid: FirebaseAuth.instance.currentUser?.uid,
@@ -239,9 +221,9 @@ class ClothingDetailScreen extends StatelessWidget {
         if (brand.trim().isNotEmpty)
           Text(
             brand,
-            style: Theme.of(
-              context,
-            ).textTheme.titleMedium?.copyWith(color: Colors.grey.shade800),
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+              color: colorsScheme.onSurfaceVariant,
+            ),
           ),
 
         if (categoryLine.isNotEmpty) ...[
@@ -251,15 +233,15 @@ class ClothingDetailScreen extends StatelessWidget {
               Icon(
                 Icons.category_outlined,
                 size: 18,
-                color: Colors.grey.shade700,
+                color: colorsScheme.onSurfaceVariant,
               ),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
                   categoryLine,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodyMedium?.copyWith(color: Colors.grey.shade800),
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: colorsScheme.onSurfaceVariant,
+                  ),
                 ),
               ),
             ],
@@ -270,14 +252,18 @@ class ClothingDetailScreen extends StatelessWidget {
           const SizedBox(height: 8),
           Row(
             children: [
-              Icon(Icons.style_outlined, size: 18, color: Colors.grey.shade700),
+              Icon(
+                Icons.style_outlined,
+                size: 18,
+                color: colorsScheme.onSurfaceVariant,
+              ),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
                   stylePatternLine,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodyMedium?.copyWith(color: Colors.grey.shade800),
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: colorsScheme.onSurfaceVariant,
+                  ),
                 ),
               ),
             ],
@@ -349,7 +335,7 @@ class ClothingDetailScreen extends StatelessWidget {
                 Icon(
                   Icons.repeat_rounded,
                   size: 18,
-                  color: Colors.grey.shade700,
+                  color: colorsScheme.onSurfaceVariant,
                 ),
                 const SizedBox(width: 8),
                 Text('Nosené: $wearCount×'),
@@ -362,7 +348,7 @@ class ClothingDetailScreen extends StatelessWidget {
                 Icon(
                   Icons.calendar_today_outlined,
                   size: 18,
-                  color: Colors.grey.shade700,
+                  color: colorsScheme.onSurfaceVariant,
                 ),
                 const SizedBox(width: 8),
                 Text(
@@ -471,7 +457,7 @@ class ClothingDetailScreen extends StatelessWidget {
 
                 return SingleChildScrollView(
                   padding: const EdgeInsets.all(16),
-                  child: _buildContent(context, data),
+                  child: _buildContent(context, data, user.uid),
                 );
               },
             ),
@@ -578,16 +564,17 @@ class _InfoChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        color: Colors.grey.shade100,
+        color: colors.surfaceContainer,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.black.withOpacity(0.06)),
+        border: Border.all(color: colors.outlineVariant),
       ),
       child: Row(
         children: [
-          Icon(icon, size: 18, color: Colors.grey.shade700),
+          Icon(icon, size: 18, color: colors.onSurfaceVariant),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
@@ -609,12 +596,13 @@ class _TagChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: colors.surfaceContainer,
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: Colors.black.withOpacity(0.08)),
+        border: Border.all(color: colors.outlineVariant),
       ),
       child: Text(text),
     );
