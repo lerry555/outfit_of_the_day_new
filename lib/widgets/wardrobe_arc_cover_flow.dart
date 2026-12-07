@@ -184,6 +184,7 @@ class WardrobeArcCoverFlow extends StatefulWidget {
   final String resetKey;
   final int initialItemIndex;
   final bool extendGlassToFooter;
+  final bool showCaption;
 
   const WardrobeArcCoverFlow({
     super.key,
@@ -191,6 +192,7 @@ class WardrobeArcCoverFlow extends StatefulWidget {
     required this.resetKey,
     this.initialItemIndex = 0,
     this.extendGlassToFooter = false,
+    this.showCaption = true,
   });
 
   @override
@@ -427,7 +429,11 @@ class _WardrobeArcCoverFlowState extends State<WardrobeArcCoverFlow>
         final sceneWidth = constraints.maxWidth;
         final sceneHeight = constraints.maxHeight;
         final captionSpace = MediaQuery.textScalerOf(context).scale(33) + 10;
-        final glassFront = sceneHeight > 0
+        // With the full surface visible, keep the clothes above the foreground
+        // instead of letting the taller viewport push them against navigation.
+        final glassFront = !widget.showCaption && widget.extendGlassToFooter
+            ? .66
+            : sceneHeight > 0
             ? (1 - captionSpace / sceneHeight).clamp(.53, .855).toDouble()
             : .855;
         final lowerOffset = widget.extendGlassToFooter ? .047 : 0.0;
@@ -505,41 +511,44 @@ class _WardrobeArcCoverFlowState extends State<WardrobeArcCoverFlow>
                               maxWidth: garmentWidth,
                               minHeight: sceneHeight * .78,
                               maxHeight: sceneHeight * .78,
-                              child: GestureDetector(
-                                behavior: HitTestBehavior.translucent,
-                                onTap: () => isCentered
-                                    ? item.onOpen()
-                                    : _selectPage(pageIndex, reducedMotion),
-                                onLongPress: item.onLongPress,
-                                child: RepaintBoundary(
-                                  child: Stack(
-                                    fit: StackFit.expand,
-                                    children: [
-                                      _CoverFlowGarmentImage(
-                                        glowStrength: (1 - distance * .84)
-                                            .clamp(.15, 1.0)
-                                            .toDouble(),
-                                        imageUrl: item.imageUrl,
-                                        usesTransparentCutout:
-                                            item.usesTransparentCutout,
-                                        windStrength: isCentered
-                                            ? visibleWind
-                                            : 0,
-                                        windPhase: isCentered
-                                            ? visibleWindPhase
-                                            : 0,
-                                        glassHemFraction: hemOnCard,
-                                      ),
-                                      if (isCentered &&
-                                          (item.preparingCatalog ||
-                                              item.catalogFailed))
-                                        Align(
-                                          alignment: Alignment.topCenter,
-                                          child: _CatalogStatusLabel(
-                                            preparing: item.preparingCatalog,
-                                          ),
+                              child: Semantics(
+                                label: widget.showCaption ? null : item.title,
+                                child: GestureDetector(
+                                  behavior: HitTestBehavior.translucent,
+                                  onTap: () => isCentered
+                                      ? item.onOpen()
+                                      : _selectPage(pageIndex, reducedMotion),
+                                  onLongPress: item.onLongPress,
+                                  child: RepaintBoundary(
+                                    child: Stack(
+                                      fit: StackFit.expand,
+                                      children: [
+                                        _CoverFlowGarmentImage(
+                                          glowStrength: (1 - distance * .84)
+                                              .clamp(.15, 1.0)
+                                              .toDouble(),
+                                          imageUrl: item.imageUrl,
+                                          usesTransparentCutout:
+                                              item.usesTransparentCutout,
+                                          windStrength: isCentered
+                                              ? visibleWind
+                                              : 0,
+                                          windPhase: isCentered
+                                              ? visibleWindPhase
+                                              : 0,
+                                          glassHemFraction: hemOnCard,
                                         ),
-                                    ],
+                                        if (isCentered &&
+                                            (item.preparingCatalog ||
+                                                item.catalogFailed))
+                                          Align(
+                                            alignment: Alignment.topCenter,
+                                            child: _CatalogStatusLabel(
+                                              preparing: item.preparingCatalog,
+                                            ),
+                                          ),
+                                      ],
+                                    ),
                                   ),
                                 ),
                               ),
@@ -591,57 +600,59 @@ class _WardrobeArcCoverFlowState extends State<WardrobeArcCoverFlow>
                   ),
                 ),
               ),
-            IgnorePointer(
-              child: Align(
-                alignment: const Alignment(0, 0.97),
-                child: AnimatedBuilder(
-                  animation: _controller,
-                  builder: (context, _) {
-                    final page = _controller.hasClients
-                        ? (_controller.page ??
-                              _controller.initialPage.toDouble())
-                        : _controller.initialPage.toDouble();
-                    final item = widget.items[_itemIndexForPage(page.round())];
-                    return Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          item.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: widget.extendGlassToFooter
-                                ? WardrobeGlassStagePainter.ink
-                                : palette.text,
-                            fontFamily: widget.extendGlassToFooter
-                                ? 'serif'
-                                : null,
-                            fontWeight: FontWeight.w700,
-                            fontSize: widget.extendGlassToFooter ? 19 : 15,
-                          ),
-                        ),
-                        if (!widget.extendGlassToFooter &&
-                            item.subtitle.trim().isNotEmpty)
+            if (widget.showCaption)
+              IgnorePointer(
+                child: Align(
+                  alignment: const Alignment(0, 0.97),
+                  child: AnimatedBuilder(
+                    animation: _controller,
+                    builder: (context, _) {
+                      final page = _controller.hasClients
+                          ? (_controller.page ??
+                                _controller.initialPage.toDouble())
+                          : _controller.initialPage.toDouble();
+                      final item =
+                          widget.items[_itemIndexForPage(page.round())];
+                      return Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
                           Text(
-                            item.subtitle,
+                            item.title,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             textAlign: TextAlign.center,
                             style: TextStyle(
                               color: widget.extendGlassToFooter
-                                  ? WardrobeGlassStagePainter.mutedInk
-                                  : palette.muted,
-                              fontWeight: FontWeight.w600,
-                              fontSize: 12,
+                                  ? WardrobeGlassStagePainter.ink
+                                  : palette.text,
+                              fontFamily: widget.extendGlassToFooter
+                                  ? 'serif'
+                                  : null,
+                              fontWeight: FontWeight.w700,
+                              fontSize: widget.extendGlassToFooter ? 19 : 15,
                             ),
                           ),
-                      ],
-                    );
-                  },
+                          if (!widget.extendGlassToFooter &&
+                              item.subtitle.trim().isNotEmpty)
+                            Text(
+                              item.subtitle,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: widget.extendGlassToFooter
+                                    ? WardrobeGlassStagePainter.mutedInk
+                                    : palette.muted,
+                                fontWeight: FontWeight.w600,
+                                fontSize: 12,
+                              ),
+                            ),
+                        ],
+                      );
+                    },
+                  ),
                 ),
               ),
-            ),
           ],
         );
       },

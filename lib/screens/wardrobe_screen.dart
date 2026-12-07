@@ -363,15 +363,6 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
   String _searchQuery = '';
   bool _searchOpen = false;
 
-  String _sortOption = 'Najnovšie';
-  final List<String> _sortOptions = const [
-    'Najnovšie',
-    'Najstaršie',
-    'Značka',
-    'Farba',
-    'Najčastejšie nosené',
-  ];
-
   // ---------------------------------------------------------------------------
   // ✅ DELETE helpers
   // ---------------------------------------------------------------------------
@@ -477,7 +468,7 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
   // Helpers – triedenie
   // -----------------------------
   int _compareDocs(Map<String, dynamic> a, Map<String, dynamic> b) {
-    return wardrobeCompareItems(a, b, sortOption: _sortOption);
+    return wardrobeCompareItems(a, b, sortOption: 'Najnovšie');
   }
 
   Future<void> _openShowroomSearch() async {
@@ -574,13 +565,9 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
                             return _WardrobeTabBody(
                               docs: docs,
                               mainGroupKey: mainGroupKey,
-                              sortOption: _sortOption,
-                              sortOptions: _sortOptions,
                               searchQuery: _searchQuery,
                               onClearSearch: () =>
                                   setState(() => _searchQuery = ''),
-                              onSortChanged: (v) =>
-                                  setState(() => _sortOption = v),
                               normalizeKeysForDisplay: normalizeKeysForDisplay,
                               matchesSearch: _matchesSearch,
                               compareDocs: _compareDocs,
@@ -610,13 +597,9 @@ class _WardrobeTabBody extends StatefulWidget {
   final List<QueryDocumentSnapshot> docs;
   final String mainGroupKey;
 
-  final String sortOption;
-  final List<String> sortOptions;
-
   final String searchQuery;
 
   final VoidCallback onClearSearch;
-  final ValueChanged<String> onSortChanged;
 
   final Map<String, dynamic> Function(Map<String, dynamic> raw)
   normalizeKeysForDisplay;
@@ -629,11 +612,8 @@ class _WardrobeTabBody extends StatefulWidget {
   const _WardrobeTabBody({
     required this.docs,
     required this.mainGroupKey,
-    required this.sortOption,
-    required this.sortOptions,
     required this.searchQuery,
     required this.onClearSearch,
-    required this.onSortChanged,
     required this.normalizeKeysForDisplay,
     required this.matchesSearch,
     required this.compareDocs,
@@ -646,13 +626,11 @@ class _WardrobeTabBody extends StatefulWidget {
 
 class _WardrobeTabBodyState extends State<_WardrobeTabBody> {
   String _selectedCategoryKey = '';
-  String? _selectedSubCategoryKey;
   bool _showGrid = false;
 
   void _selectCategory(String categoryKey) {
     setState(() {
       _selectedCategoryKey = categoryKey;
-      _selectedSubCategoryKey = null;
     });
   }
 
@@ -730,15 +708,6 @@ class _WardrobeTabBodyState extends State<_WardrobeTabBody> {
     );
   }
 
-  void _openTools() {
-    _openWardrobeSortSheet(
-      context,
-      sortValue: widget.sortOption,
-      sortOptions: widget.sortOptions,
-      onSortChanged: widget.onSortChanged,
-    );
-  }
-
   String _photoWarmupKey = '';
 
   void _warmWardrobePhotos(List<Map<String, dynamic>> items) {
@@ -795,23 +764,17 @@ class _WardrobeTabBodyState extends State<_WardrobeTabBody> {
     final selectedCategory = categoryKeys.contains(_selectedCategoryKey)
         ? _selectedCategoryKey
         : (categoryKeys.isEmpty ? '' : categoryKeys.first);
-    final subtypeKeys = subCategoryTree[selectedCategory] ?? const [];
-    final selectedSubtype = subtypeKeys.contains(_selectedSubCategoryKey)
-        ? _selectedSubCategoryKey
-        : null;
     final filteredItems = wardrobeMainCoverFlowItems(
       items: normalized,
       categoryKey: selectedCategory,
-      subtypeKey: selectedSubtype,
+      subtypeKey: null,
       compare: widget.compareDocs,
     );
     _warmWardrobePhotos([...filteredItems, ...normalized]);
     final resetKey = [
       widget.mainGroupKey,
       selectedCategory,
-      selectedSubtype ?? 'all',
       widget.searchQuery,
-      widget.sortOption,
       filteredItems.map((item) => item['__id']).join(','),
     ].join('|');
 
@@ -823,17 +786,42 @@ class _WardrobeTabBodyState extends State<_WardrobeTabBody> {
           selectedCategoryKey: selectedCategory,
           onSelected: _selectCategory,
         ),
-        if (widget.searchQuery.trim().isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: WardrobeSearchChip(
-                query: widget.searchQuery,
-                onClear: widget.onClearSearch,
+        Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(14, 0, 10, 0),
+          child: Row(
+            children: [
+              if (widget.searchQuery.trim().isNotEmpty)
+                Flexible(
+                  child: WardrobeSearchChip(
+                    query: widget.searchQuery,
+                    onClear: widget.onClearSearch,
+                  ),
+                ),
+              const Spacer(),
+              Text(
+                '${filteredItems.length} ks',
+                key: const ValueKey('wardrobe-showroom-count'),
+                style: TextStyle(
+                  color: WardrobeAppearance.of(context).text,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 13,
+                ),
               ),
-            ),
+              IconButton(
+                key: const ValueKey('wardrobe-showroom-view-toggle'),
+                tooltip: _showGrid ? 'Zobraziť Cover Flow' : 'Zobraziť mriežku',
+                onPressed: () => setState(() => _showGrid = !_showGrid),
+                icon: Icon(
+                  _showGrid
+                      ? Icons.view_carousel_outlined
+                      : Icons.grid_view_outlined,
+                  color: WardrobeAppearance.of(context).text,
+                  size: 20,
+                ),
+              ),
+            ],
           ),
+        ),
         Expanded(
           child: _showGrid
               ? _WardrobeCategoryGrid(
@@ -845,6 +833,7 @@ class _WardrobeTabBodyState extends State<_WardrobeTabBody> {
                   key: ValueKey('main-wardrobe-cover-flow-$resetKey'),
                   resetKey: resetKey,
                   extendGlassToFooter: glassFooter,
+                  showCaption: false,
                   items: filteredItems
                       .map((data) {
                         final image = pickWardrobeCoverFlowImageUrl(data);
@@ -872,18 +861,6 @@ class _WardrobeTabBodyState extends State<_WardrobeTabBody> {
                       })
                       .toList(growable: false),
                 ),
-        ),
-        _WardrobeSubtypeBar(
-          subtypeKeys: subtypeKeys,
-          selectedSubtypeKey: selectedSubtype,
-          count: filteredItems.length,
-          showGrid: _showGrid,
-          onGlass: glassFooter,
-          onSubtypeSelected: (subtype) {
-            setState(() => _selectedSubCategoryKey = subtype);
-          },
-          onToggleGrid: () => setState(() => _showGrid = !_showGrid),
-          onOpenTools: _openTools,
         ),
       ],
     );
@@ -1010,151 +987,6 @@ class _WardrobeCategoryRail extends StatelessWidget {
           );
         },
       ),
-    );
-  }
-}
-
-class _WardrobeSubtypeBar extends StatelessWidget {
-  final List<String> subtypeKeys;
-  final String? selectedSubtypeKey;
-  final int count;
-  final bool showGrid;
-  final bool onGlass;
-  final ValueChanged<String?> onSubtypeSelected;
-  final VoidCallback onToggleGrid;
-  final VoidCallback onOpenTools;
-
-  const _WardrobeSubtypeBar({
-    required this.subtypeKeys,
-    required this.selectedSubtypeKey,
-    required this.count,
-    required this.showGrid,
-    required this.onGlass,
-    required this.onSubtypeSelected,
-    required this.onToggleGrid,
-    required this.onOpenTools,
-  });
-
-  Widget _chip(BuildContext context, String label, String? subtypeKey) {
-    final selected = selectedSubtypeKey == subtypeKey;
-    final appearance = WardrobeAppearance.of(context);
-    final ink = onGlass ? WardrobeGlassStagePainter.ink : appearance.ink;
-    return Padding(
-      padding: const EdgeInsets.only(right: 8),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(999),
-        onTap: () => onSubtypeSelected(subtypeKey),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 160),
-          padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 10),
-          decoration: BoxDecoration(
-            color: selected
-                ? (onGlass
-                      ? Color.lerp(
-                          WardrobeGlassStagePainter.floorFrontColor(appearance),
-                          appearance.spotlight,
-                          .33,
-                        )
-                      : appearance.fillAccent)
-                : (onGlass ? Colors.white38 : ink.withOpacity(0.055)),
-            borderRadius: BorderRadius.circular(999),
-            border: Border.all(
-              color: selected
-                  ? (onGlass
-                        ? appearance.accent.withValues(alpha: .64)
-                        : appearance.fillAccent)
-                  : ink.withOpacity(0.12),
-            ),
-          ),
-          child: Text(
-            label,
-            style: TextStyle(
-              color: selected
-                  ? (onGlass ? ink : Colors.black)
-                  : (onGlass ? ink : appearance.muted),
-              fontWeight: FontWeight.w800,
-              fontSize: 12.5,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final appearance = WardrobeAppearance.of(context);
-    final ink = onGlass ? WardrobeGlassStagePainter.ink : appearance.text;
-    final muted = onGlass
-        ? WardrobeGlassStagePainter.mutedInk
-        : appearance.muted;
-    final controls = Padding(
-      padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
-      child: Column(
-        children: [
-          SizedBox(
-            height: 44,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              children: [
-                _chip(context, 'Všetko', null),
-                for (final subtypeKey in subtypeKeys)
-                  _chip(
-                    context,
-                    subCategoryLabels[subtypeKey] ?? subtypeKey,
-                    subtypeKey,
-                  ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 4),
-          Row(
-            children: [
-              IconButton(
-                tooltip: 'Hľadať a triediť',
-                onPressed: onOpenTools,
-                icon: ShowroomIcon(ShowroomGlyph.filters, color: muted),
-              ),
-              const Spacer(),
-              Text(
-                '$count ${count == 1 ? 'ks' : 'ks'}',
-                style: TextStyle(
-                  color: ink,
-                  fontWeight: FontWeight.w800,
-                  fontSize: 16,
-                ),
-              ),
-              const SizedBox(width: 12),
-              IconButton(
-                tooltip: showGrid ? 'Zobraziť Cover Flow' : 'Zobraziť mriežku',
-                onPressed: onToggleGrid,
-                icon: Icon(
-                  showGrid ? Icons.view_carousel_outlined : Icons.grid_view,
-                  color: onGlass ? ink : appearance.accent,
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-    if (!onGlass) return controls;
-    final glass = WardrobeGlassStagePainter.floorFrontColor(appearance);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [glass, Color.lerp(glass, appearance.spotlight, .18)!],
-        ),
-        border: Border(
-          bottom: BorderSide(
-            color: Colors.white.withValues(alpha: .75),
-            width: 1.5,
-          ),
-        ),
-      ),
-      child: controls,
     );
   }
 }
@@ -2605,48 +2437,4 @@ class _GlassChoiceChip extends StatelessWidget {
       ),
     );
   }
-}
-
-void _openWardrobeSortSheet(
-  BuildContext context, {
-  required String sortValue,
-  required List<String> sortOptions,
-  required ValueChanged<String> onSortChanged,
-}) {
-  final palette = WardrobeAppearance.of(context);
-  showModalBottomSheet<void>(
-    context: context,
-    backgroundColor: palette.surface,
-    showDragHandle: true,
-    builder: (sheetContext) => SafeArea(
-      child: ListView(
-        shrinkWrap: true,
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-        children: [
-          for (final option in sortOptions)
-            ListTile(
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-              ),
-              selected: option == sortValue,
-              selectedTileColor: palette.accent.withValues(alpha: .12),
-              title: Text(
-                option,
-                style: TextStyle(
-                  color: option == sortValue ? palette.accent : palette.text,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              trailing: option == sortValue
-                  ? Icon(Icons.check, color: palette.accent)
-                  : null,
-              onTap: () {
-                onSortChanged(option);
-                Navigator.pop(sheetContext);
-              },
-            ),
-        ],
-      ),
-    ),
-  );
 }

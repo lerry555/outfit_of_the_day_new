@@ -24,6 +24,7 @@ WardrobeArcCoverFlowItem _item({
 Widget _host({
   required List<WardrobeArcCoverFlowItem> items,
   bool showroom = false,
+  bool showCaption = true,
 }) {
   return MaterialApp(
     home: Scaffold(
@@ -34,6 +35,7 @@ Widget _host({
           items: items,
           resetKey: 'hoodies',
           extendGlassToFooter: showroom,
+          showCaption: showCaption,
         ),
       ),
     ),
@@ -56,6 +58,33 @@ Widget _hostWithResetKey({
 }
 
 void main() {
+  testWidgets('clean showroom hides the caption without losing item access', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    var opened = false;
+    await tester.pumpWidget(
+      _host(
+        showroom: true,
+        showCaption: false,
+        items: [
+          _item(
+            id: 'shirt',
+            title: 'Čierne tričko',
+            onOpen: () => opened = true,
+            onLongPress: () {},
+          ),
+        ],
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Čierne tričko'), findsNothing);
+    expect(find.bySemanticsLabel('Čierne tričko'), findsOneWidget);
+    await tester.tap(find.byType(PageView));
+    expect(opened, isTrue);
+      semantics.dispose();
+  });
+
   testWidgets(
     'showroom arrows turn opaque cover-flow pages in both directions',
     (tester) async {
