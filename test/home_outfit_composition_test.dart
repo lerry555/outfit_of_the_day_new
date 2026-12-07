@@ -47,13 +47,16 @@ void main() {
         await tester.tap(target);
         expect(tapped, role);
       }
-      expect(boxes[1].height, greaterThan(200));
-      expect(boxes[1].left, greaterThan(boxes[0].left));
-      expect(boxes[2].top, greaterThan(boxes[0].bottom));
+      final [top, bottom, shoes, ...layers] = boxes;
+      expect(bottom.height, lessThan(canvas.height / 2));
+      expect(bottom.top, greaterThan(top.bottom));
+      expect(shoes.top, greaterThan(top.bottom));
+      expect(bottom.right, lessThan(shoes.left));
       if (layered) {
-        expect(boxes[3].bottom, lessThan(boxes[0].top));
+        expect(layers.single.right, lessThan(top.left));
+        expect(layers.single.bottom, closeTo(top.bottom, .001));
       } else {
-        expect(boxes[0].top, closeTo(canvas.top + canvas.height * .075, .001));
+        expect(top.center.dx, closeTo(canvas.center.dx, .001));
       }
       expect(find.byType(Card), findsNothing);
       expect(tester.takeException(), isNull);
@@ -81,7 +84,8 @@ void main() {
     final jacket = tester.getRect(
       find.byKey(const ValueKey(HomeOutfitPiece.outerwear)),
     );
-    expect(jacket.top, closeTo(canvas.top + canvas.height * .075, .001));
+    expect(jacket.top, closeTo(canvas.top + canvas.height * .04, .001));
+    expect(jacket.center.dx, closeTo(canvas.center.dx, .001));
     expect(find.byKey(const ValueKey(HomeOutfitPiece.top)), findsNothing);
   });
 }
