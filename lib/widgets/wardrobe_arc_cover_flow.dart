@@ -226,7 +226,7 @@ class _WardrobeArcCoverFlowState extends State<WardrobeArcCoverFlow>
     _lastResetKey = widget.resetKey;
     _controller = PageController(
       initialPage: _pageForItem(widget.initialItemIndex),
-      viewportFraction: 0.58,
+      viewportFraction: 0.51,
     );
     _lastObservedPage = _controller.initialPage;
     _windDecay =
@@ -422,11 +422,28 @@ class _WardrobeArcCoverFlowState extends State<WardrobeArcCoverFlow>
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final sceneWidth = MediaQuery.sizeOf(context).width;
+        final sceneWidth = constraints.maxWidth;
         final sceneHeight = constraints.maxHeight;
+        final captionSpace = MediaQuery.textScalerOf(context).scale(33) + 10;
+        final glassFront = sceneHeight > 0
+            ? (1 - captionSpace / sceneHeight).clamp(.53, .855).toDouble()
+            : .855;
+        final hemOnCard = (glassFront - .20) / .78;
         return Stack(
           alignment: Alignment.center,
           children: [
+            Positioned.fill(
+              child: IgnorePointer(
+                child: RepaintBoundary(
+                  child: CustomPaint(
+                    painter: WardrobeGlassStagePainter(
+                      WardrobeAppearance.of(context),
+                      frontFraction: glassFront,
+                    ),
+                  ),
+                ),
+              ),
+            ),
             NotificationListener<ScrollNotification>(
               onNotification: (notification) =>
                   _onScrollNotification(notification, reducedMotion),
@@ -465,7 +482,7 @@ class _WardrobeArcCoverFlowState extends State<WardrobeArcCoverFlow>
                         // PageView's viewportFraction positions the neighboring
                         // pages along the arc. This tiny nudge keeps their edges
                         // separated without pushing them out of the viewport.
-                        final x = offset * sceneWidth * 0.024;
+                        final x = offset * sceneWidth * 0.012;
                         final y = distance * distance * sceneHeight * 0.035;
                         final isCentered = distance < 0.28;
                         final matrix = Matrix4.identity()
@@ -506,6 +523,7 @@ class _WardrobeArcCoverFlowState extends State<WardrobeArcCoverFlow>
                                           windPhase: isCentered
                                               ? visibleWindPhase
                                               : 0,
+                                          glassHemFraction: hemOnCard,
                                         ),
                                         if (isCentered &&
                                             (item.preparingCatalog ||
@@ -532,7 +550,7 @@ class _WardrobeArcCoverFlowState extends State<WardrobeArcCoverFlow>
             ),
             IgnorePointer(
               child: Align(
-                alignment: const Alignment(0, 0.89),
+                alignment: const Alignment(0, 0.97),
                 child: AnimatedBuilder(
                   animation: _controller,
                   builder: (context, _) {
@@ -621,12 +639,103 @@ class _ArcDragSample {
   const _ArcDragSample(this.position, this.timeStamp);
 }
 
+/// A single showroom surface, independent of the scrolling garment pages.
+/// The caption remains on the existing theme backdrop below the glass edge.
+@visibleForTesting
+class WardrobeGlassStagePainter extends CustomPainter {
+  const WardrobeGlassStagePainter(this.appearance, {this.frontFraction = .855});
+
+  final WardrobeAppearance appearance;
+  final double frontFraction;
+
+  Color get _glassTint => switch (appearance.originalTheme?.id) {
+    'emerald_luxe' => const Color(0xFF70BC9F),
+    'petrol_coral' => const Color(0xFF69B7BF),
+    _ => appearance.spotlight,
+  };
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    final accent = _glassTint;
+    Color glass(double tint) =>
+        Color.lerp(const Color(0xFFF9F8F3), accent, tint)!;
+    final horizon = size.height * (frontFraction - .19);
+    final front = size.height * frontFraction;
+    final floor = Rect.fromLTRB(0, horizon, size.width, front);
+    final wall = Rect.fromLTWH(0, 0, size.width, horizon);
+    // Broad light on the wall, not a halo attached to a moving garment.
+    canvas.drawRect(
+      wall,
+      Paint()
+        ..shader = RadialGradient(
+          center: const Alignment(.12, .45),
+          radius: .86,
+          colors: [
+            accent.withValues(alpha: appearance.isLight ? .13 : .21),
+            accent.withValues(alpha: 0),
+          ],
+        ).createShader(wall),
+    );
+    canvas.drawRect(
+      floor,
+      Paint()
+        ..shader = ui.Gradient.linear(
+          floor.topCenter,
+          floor.bottomCenter,
+          [glass(.62), glass(.27), glass(.48)],
+          const [0, .59, 1],
+        ),
+    );
+    // A soft off-centre sheen gives the coloured sheet depth without adding
+    // an outline or a bright rectangle around any individual item.
+    canvas.drawRect(
+      floor,
+      Paint()
+        ..shader = ui.Gradient.linear(
+          floor.topLeft,
+          floor.bottomRight,
+          [
+            Colors.white.withValues(alpha: .23),
+            Colors.white.withValues(alpha: 0),
+            Colors.white.withValues(alpha: .39),
+            Colors.white.withValues(alpha: .06),
+          ],
+          const [0, .32, .78, 1],
+        ),
+    );
+    canvas.drawRect(
+      Rect.fromLTRB(0, horizon, size.width, horizon + .65),
+      Paint()..color = glass(.12).withValues(alpha: .75),
+    );
+    final edge = Rect.fromLTWH(0, front, size.width, 3.2);
+    canvas.drawRect(
+      edge,
+      Paint()
+        ..shader = ui.Gradient.linear(
+          edge.topCenter,
+          edge.bottomCenter,
+          [glass(.06), glass(.54), Color.lerp(appearance.middle, accent, .5)!],
+          const [0, .36, 1],
+        ),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant WardrobeGlassStagePainter oldDelegate) =>
+      oldDelegate.frontFraction != frontFraction ||
+      oldDelegate._glassTint != _glassTint ||
+      oldDelegate.appearance.middle != appearance.middle ||
+      oldDelegate.appearance.isLight != appearance.isLight;
+}
+
 class _CoverFlowGarmentImage extends StatelessWidget {
   final String? imageUrl;
   final bool usesTransparentCutout;
   final double windStrength;
   final double windPhase;
   final double glowStrength;
+  final double glassHemFraction;
 
   const _CoverFlowGarmentImage({
     required this.imageUrl,
@@ -634,6 +743,7 @@ class _CoverFlowGarmentImage extends StatelessWidget {
     required this.windStrength,
     required this.windPhase,
     required this.glowStrength,
+    required this.glassHemFraction,
   });
 
   @override
@@ -655,6 +765,7 @@ class _CoverFlowGarmentImage extends StatelessWidget {
         windStrength: windStrength,
         windPhase: windPhase,
         glowStrength: glowStrength,
+        glassHemFraction: glassHemFraction,
       );
     }
 
@@ -683,6 +794,7 @@ class WardrobeWindMeshImage extends StatefulWidget {
   final double windStrength;
   final double windPhase;
   final double glowStrength;
+  final double? glassHemFraction;
 
   final WardrobeLightingCache? lightingCache;
 
@@ -693,6 +805,7 @@ class WardrobeWindMeshImage extends StatefulWidget {
     required this.windStrength,
     required this.windPhase,
     required this.glowStrength,
+    this.glassHemFraction,
   });
 
   @override
@@ -900,6 +1013,7 @@ class _WardrobeWindMeshImageState extends State<WardrobeWindMeshImage> {
         WardrobeAppearance.of(context).spotlight,
         widget.glowStrength,
         _alphaBounds,
+        glassHemFraction: widget.glassHemFraction,
       ),
       child: const SizedBox.expand(),
     );
@@ -915,6 +1029,9 @@ class WardrobeWindMeshPainter extends CustomPainter {
   final Color glowColor;
   final double glowStrength;
   final Rect? alphaBounds;
+  final double? glassHemFraction;
+
+  bool get onGlassStage => glassHemFraction != null;
 
   const WardrobeWindMeshPainter(
     this.image,
@@ -922,23 +1039,39 @@ class WardrobeWindMeshPainter extends CustomPainter {
     this.phase,
     this.glowColor,
     this.glowStrength,
-    this.alphaBounds,
-  );
+    this.alphaBounds, {
+    this.glassHemFraction,
+  });
 
   @override
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
     final source = Size(image.width.toDouble(), image.height.toDouble());
+    final stageBounds = onGlassStage ? alphaBounds : null;
     final scale = math
-        .min(size.width / source.width, size.height / source.height)
+        .min(
+          size.width / source.width,
+          size.height *
+              (stageBounds == null ? 1 : glassHemFraction! + .10) /
+              source.height,
+        )
         .toDouble();
-    final destination = Rect.fromCenter(
+    final centered = Rect.fromCenter(
       center: size.center(
         alphaBounds == null ? Offset.zero : const Offset(0, -14),
       ),
       width: source.width * scale,
       height: source.height * scale,
     );
+    final destination = stageBounds == null
+        ? centered
+        : centered.shift(
+            Offset(
+              0,
+              size.height * glassHemFraction! -
+                  (centered.top + centered.height * stageBounds.bottom),
+            ),
+          );
 
     const columns = 6;
     const rows = 7;
@@ -1011,8 +1144,10 @@ class WardrobeWindMeshPainter extends CustomPainter {
         destination.left + bounds.right * destination.width,
         destination.top + bounds.bottom * destination.height,
       );
-      _paintFloorLight(canvas, silhouette);
+      if (!onGlassStage) _paintFloorLight(canvas, silhouette);
       _paintGlassReflection(canvas, destination, silhouette, vertices, shader);
+    }
+    if (bounds != null && glowStrength > 0 && !onGlassStage) {
       // The exact same mesh and alpha as the photo; it follows the garment
       // even when the wind bends it. No rectangle or second image download.
       canvas.saveLayer(
@@ -1042,7 +1177,9 @@ class WardrobeWindMeshPainter extends CustomPainter {
     ui.Vertices vertices,
     ui.Shader shader,
   ) {
-    final depth = (silhouette.height * .18).clamp(12.0, 25.0).toDouble();
+    final depth = onGlassStage
+        ? math.min(silhouette.height * .36, destination.height * .115)
+        : (silhouette.height * .18).clamp(12.0, 25.0).toDouble();
     final surface = silhouette.bottom + 1.5;
     final area = Rect.fromLTRB(
       destination.left - 10,
@@ -1070,7 +1207,9 @@ class WardrobeWindMeshPainter extends CustomPainter {
           Offset(0, area.top),
           Offset(0, area.bottom),
           [
-            Colors.white.withValues(alpha: .44 * glowStrength),
+            Colors.white.withValues(
+              alpha: (onGlassStage ? .39 : .44) * glowStrength,
+            ),
             Colors.white.withValues(alpha: .15 * glowStrength),
             Colors.transparent,
           ],
@@ -1114,6 +1253,7 @@ class WardrobeWindMeshPainter extends CustomPainter {
         oldDelegate.phase != phase ||
         oldDelegate.glowColor != glowColor ||
         oldDelegate.glowStrength != glowStrength ||
+        oldDelegate.glassHemFraction != glassHemFraction ||
         oldDelegate.alphaBounds != alphaBounds;
   }
 }

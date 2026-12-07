@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import '../lib/app/app_appearance.dart';
 import '../lib/widgets/wardrobe_arc_cover_flow.dart';
 
 class _DecodedGarment extends ImageProvider<_DecodedGarment> {
@@ -62,6 +64,7 @@ void main() {
         windPhase: 0,
         windStrength: 0,
         glowStrength: 1,
+        glassHemFraction: .84,
       ),
     );
     await tester.pumpWidget(scene(const ValueKey(1)));
@@ -77,6 +80,11 @@ void main() {
       (tester.widget<CustomPaint>(mesh).painter as WardrobeWindMeshPainter)
           .alphaBounds,
       bounds,
+    );
+    expect(
+      (tester.widget<CustomPaint>(mesh).painter as WardrobeWindMeshPainter)
+          .glassHemFraction,
+      .84,
     );
 
     await tester.pumpWidget(scene(const ValueKey(2)));
@@ -197,4 +205,87 @@ void main() {
     picture.dispose();
     garment.dispose();
   });
+  test(
+    'one bright glass plane spans the carousel and follows its theme',
+    () async {
+      Future<ByteData> render(WardrobeAppearance appearance) async {
+        final recorder = ui.PictureRecorder();
+        WardrobeGlassStagePainter(
+          appearance,
+        ).paint(Canvas(recorder), const Size(300, 240));
+        final picture = recorder.endRecording();
+        final result = await picture.toImage(300, 240);
+        final pixels = (await result.toByteData())!;
+        result.dispose();
+        picture.dispose();
+        return pixels;
+      }
+
+      int channel(ByteData data, int x, int y, int c) =>
+          data.getUint8((y * 300 + x) * 4 + c);
+      final gold = await render(WardrobeAppearance.dark);
+      final mint = await render(WardrobeAppearance.forest);
+      final ice = await render(WardrobeAppearance.winter);
+      for (final data in [gold, mint, ice]) {
+        for (final x in [0, 149, 299]) {
+          expect(channel(data, x, 181, 3), 255);
+          expect(channel(data, x, 181, 1), greaterThan(175));
+          expect(
+            channel(data, x, 225, 3),
+            0,
+            reason: 'control and caption area stays off the glass',
+          );
+        }
+      }
+      expect(
+        channel(gold, 149, 181, 0),
+        greaterThan(channel(mint, 149, 181, 0)),
+      );
+      expect(
+        channel(ice, 149, 181, 2),
+        greaterThan(channel(gold, 149, 181, 2)),
+      );
+    },
+  );
+
+  test(
+    'short and tall catalog cutouts share the same reflection line',
+    () async {
+      for (final top in [10.0, 60.0]) {
+        final garmentRecorder = ui.PictureRecorder();
+        Canvas(garmentRecorder).drawRect(
+          Rect.fromLTRB(30, top, 70, 90),
+          Paint()..color = const Color(0xFF202020),
+        );
+        final source = garmentRecorder.endRecording();
+        final garment = await source.toImage(100, 100);
+        source.dispose();
+        final result = ui.PictureRecorder();
+        WardrobeWindMeshPainter(
+          garment,
+          0,
+          0,
+          Colors.white,
+          1,
+          Rect.fromLTRB(.30, top / 100, .70, .90),
+          glassHemFraction: .84,
+        ).paint(Canvas(result), const Size(140, 140));
+        final picture = result.endRecording();
+        final output = await picture.toImage(140, 140);
+        final pixels = (await output.toByteData())!;
+        int alpha(int x, int y) => pixels.getUint8((y * 140 + x) * 4 + 3);
+        expect(alpha(70, 114), 255);
+        expect(alpha(70, 121), inInclusiveRange(20, 120));
+        expect(alpha(41, 114), 0, reason: 'no rim light on the shared stage');
+        expect(
+          alpha(70, 137),
+          0,
+          reason: 'reflection fades before the caption',
+        );
+        output.dispose();
+        picture.dispose();
+        garment.dispose();
+      }
+    },
+  );
 }
