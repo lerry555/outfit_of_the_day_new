@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 enum HomeOutfitPiece { top, bottom, shoes, outerwear }
 
 /// One open canvas. The trousers balance the top and shoes; an extra layer
-/// uses the left column without covering any other piece or its tap target.
+/// sits above the top in the left column without covering its tap target.
 class HomeOutfitComposition extends StatelessWidget {
   const HomeOutfitComposition({super.key, required this.pieces});
 
@@ -24,14 +24,22 @@ class HomeOutfitComposition extends StatelessWidget {
             ),
           );
         }
-        final layered = pieces.containsKey(HomeOutfitPiece.outerwear);
+        final layered =
+            pieces.containsKey(HomeOutfitPiece.outerwear) &&
+            pieces.containsKey(HomeOutfitPiece.top);
         final hasBottom = pieces.containsKey(HomeOutfitPiece.bottom);
         final frames = <HomeOutfitPiece, Rect>{
-          HomeOutfitPiece.top: Rect.fromLTRB(
+          HomeOutfitPiece.outerwear: Rect.fromLTRB(
             .015,
             layered ? .015 : .075,
             hasBottom ? .55 : .78,
-            layered ? .37 : .56,
+            layered ? .39 : .56,
+          ),
+          HomeOutfitPiece.top: Rect.fromLTRB(
+            .015,
+            layered ? .40 : .075,
+            hasBottom ? .55 : .78,
+            layered ? .755 : .56,
           ),
           HomeOutfitPiece.bottom: const Rect.fromLTRB(.555, .045, .99, .955),
           HomeOutfitPiece.shoes: Rect.fromLTRB(
@@ -39,12 +47,6 @@ class HomeOutfitComposition extends StatelessWidget {
             layered ? .765 : .61,
             hasBottom ? .53 : .76,
             .985,
-          ),
-          HomeOutfitPiece.outerwear: Rect.fromLTRB(
-            .015,
-            .38,
-            hasBottom ? .55 : .78,
-            .755,
           ),
         };
         return Stack(

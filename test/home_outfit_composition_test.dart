@@ -50,8 +50,38 @@ void main() {
       expect(boxes[1].height, greaterThan(200));
       expect(boxes[1].left, greaterThan(boxes[0].left));
       expect(boxes[2].top, greaterThan(boxes[0].bottom));
+      if (layered) {
+        expect(boxes[3].bottom, lessThan(boxes[0].top));
+      } else {
+        expect(boxes[0].top, closeTo(canvas.top + canvas.height * .075, .001));
+      }
       expect(find.byType(Card), findsNothing);
       expect(tester.takeException(), isNull);
     }
+  });
+
+  testWidgets('a jacket without a shirt occupies the first row', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: SizedBox(
+          key: ValueKey('canvas'),
+          child: HomeOutfitComposition(
+            pieces: {
+              HomeOutfitPiece.outerwear: SizedBox.expand(),
+              HomeOutfitPiece.bottom: SizedBox.expand(),
+              HomeOutfitPiece.shoes: SizedBox.expand(),
+            },
+          ),
+        ),
+      ),
+    );
+    final canvas = tester.getRect(find.byKey(const ValueKey('canvas')));
+    final jacket = tester.getRect(
+      find.byKey(const ValueKey(HomeOutfitPiece.outerwear)),
+    );
+    expect(jacket.top, closeTo(canvas.top + canvas.height * .075, .001));
+    expect(find.byKey(const ValueKey(HomeOutfitPiece.top)), findsNothing);
   });
 }
