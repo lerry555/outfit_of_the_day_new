@@ -10,6 +10,8 @@ const {createMemoryStylistSessionRepositoryV2} = require("./stylist_session_repo
 const {RepairableStructuralTurnError} = require("./stylist_turn_validator_v2");
 const {createOpenAiOneBrainModelPortV2} = require("./openai_one_brain_model_port_v2");
 const {finalEnvelope} = require("./openai_stylist_model_port_v2");
+const {createGroundedStylistChatV2Handler} = require("./stylist_production_grounding_guard_v2");
+const {parseCountryScopedLocationQueryV2} = require("./guarded_location_resolver_v2");
 const {
   createStylistChatV2Handler,
 } = require("./stylist_production_bridge_one_brain_v2");
@@ -501,6 +503,89 @@ function simpleOutfitEnvelope() {
     },
   };
 }
+
+test("production bridge: Andorra followed by do Álp asks for clarification instead of generating", async () => {
+  const sessionRepository = createMemoryStylistSessionRepositoryV2({now: () => NOW});
+  const seenQueries = [];
+  let forecastCalls = 0;
+  let wardrobeReads = 0;
+  const handler = createGroundedStylistChatV2Handler({
+    sessionRepository,
+    clock: () => NOW,
+    db: {},
+    admin: {},
+    logger: {},
+    resolveOpenAISecret: () => { throw new Error("model provider must stay mocked"); },
+    brainFactory: ({turnId}) => ({
+      async brainTurn({stage}) {
+        if (turnId === "a1") return pendingDestinationClarifyEnvelope();
+        if (stage === "answer") return simpleOutfitEnvelope();
+        return {
+          ...wardrobeToolRequestEnvelope("answer"),
+          requests: [
+            {tool: "location", query: turnId === "a2" ? "Alpy" : "Comapedrosa", targetField: "destination"},
+            {tool: "wardrobe", scope: "full_relevant", category: null, editScope: null},
+          ],
+        };
+      },
+    }),
+    wardrobeToolFactory: () => ({
+      async retrieve() { wardrobeReads += 1; return wardrobeItems(); },
+      async materialize(ids) { return ids.map((id) => ({id})); },
+    }),
+    locationResolver: {
+      async resolve(raw) {
+        const query = parseCountryScopedLocationQueryV2(raw);
+        seenQueries.push(query);
+        if (query.countryCode === "AD" && query.query === "Comapedrosa") {
+          return {
+            providerId: "test:comapedrosa", label: "Comapedrosa, Andorra", countryCode: "AD",
+            lat: 42.59, lng: 1.44, source: "fixture", granularity: "region",
+          };
+        }
+        return query.countryCode === "AD" ? null : {
+          providerId: "test:alps", label: "Alpy, Rakúsko", countryCode: "AT",
+          lat: 47.2, lng: 12.2, source: "fixture", granularity: "region",
+        };
+      },
+    },
+    weatherTool: {async getForecast({location, date, timeWindow}) {
+      forecastCalls += 1;
+      assert.equal(location.providerId, "test:comapedrosa");
+      return {
+        locationProviderId: location.providerId, dateKey: date.dateKey, timeWindowKey: timeWindow.key,
+        fetchedAt: new Date(NOW).toISOString(), source: "fake-weather",
+        snapshot: {representativeTempC: 14, willRain: false, willSnow: false},
+      };
+    }},
+    shoppingToolFactory: () => ({async search() { throw new Error("shopping must not run"); }}),
+  });
+  const auth = {auth: {uid: "andorra_user"}};
+  const data = {v2SessionId: "andorra_chat", clientContext: {}, history: []};
+  const first = await handler({
+    ...data, turnId: "a1", message: "O dva dni ideme do Andorry na turistiku, čo si mám obliecť?",
+  }, auth);
+  assert.equal(first.action, "clarify");
+  assert.match(first.reply, /Andorra/);
+  const second = await handler({...data, turnId: "a2", message: "do Álp"}, auth);
+  assert.equal(second.action, "clarify");
+  assert.match(second.reply, /Andorra/);
+  assert.match(second.reply, /cieľ/);
+  assert.deepEqual(second.displayItemIds, []);
+  assert.deepEqual(seenQueries, [{query: "Alpy", countryCode: "AD"}]);
+  assert.equal(forecastCalls, 0);
+  assert.equal(wardrobeReads, 0);
+  const stored = await sessionRepository.get({uid: "andorra_user", chatId: "andorra_chat"});
+  assert.equal(stored.state.context.destination.countryCode, "AD");
+  assert.equal(stored.state.conversationMemory.pendingQuestion.resumeAction, "generate_outfit");
+  const third = await handler({
+    ...data, turnId: "a3", message: "Comapedrosa",
+  }, auth);
+  assert.equal(third.action, "generate_outfit");
+  assert.equal(third.resolvedContext.weatherAvailable, true);
+  assert.equal(forecastCalls, 1);
+  assert.deepEqual(seenQueries[1], {query: "Comapedrosa", countryCode: "AD"});
+});
 
 test("One Brain: 'nechaj tak' can never be consumed as a pending destination", async () => {
   const repository = createMemoryStylistSessionRepositoryV2({now: () => NOW});

@@ -533,7 +533,7 @@ function broadLocationClarificationDecisionV2(locationRequest, toolResults, resu
 }
 
 async function executeRequestedToolsV2({envelope, state, wardrobeTool, locationResolver, weatherTool,
-  knownWardrobeItems = null, trustedExplicitLocation = null}) {
+  knownWardrobeItems = null, trustedExplicitLocation = null, pendingLocationParent = null}) {
   let workingState = applyBrainStatePatchV2(state, envelope.statePatch);
   workingState = restoreTrustedExplicitLocationV2(workingState, trustedExplicitLocation);
   const preloadedWardrobe = Array.isArray(knownWardrobeItems) ? clone(knownWardrobeItems) : null;
@@ -554,6 +554,20 @@ async function executeRequestedToolsV2({envelope, state, wardrobeTool, locationR
       resolved = await locationResolver.resolve(locationRequest.query);
     } catch (_) {
       resolved = null;
+    }
+    if (pendingLocationParent?.field === locationRequest.targetField &&
+        (!resolved || (
+          resolved.countryCode && resolved.countryCode !== pendingLocationParent.location.countryCode &&
+          resolved.countryCode !== pendingLocationParent.explicitCountryCode
+        ))) {
+      // The reply did not resolve within the country already named by the
+      // user. Do not treat it as a semantic location and silently resume
+      // outfit selection without the required destination/weather.
+      const {field, location} = pendingLocationParent;
+      workingState.context[field] = clone(location);
+      workingState.conversationMemory.answeredClarificationFields[field] = clone(location);
+      toolResults.locationStatus = "pending_country_unresolved";
+      return {workingState, toolResults, wardrobeItems};
     }
     if (resolved) {
       workingState.context[locationRequest.targetField] = clone(resolved);
@@ -1028,6 +1042,17 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
       });
     }
 
+      const parentField = pendingQuestionAtBrain?.field;
+      const parentLocation = originalState.context[parentField];
+      const pendingLocationParent =
+        pendingDisposition === "answer" && ["eventLocation", "destination"].includes(parentField) &&
+        locationIsTooBroadForWeatherV2(parentLocation) && /^[A-Z]{2}$/.test(parentLocation?.countryCode || "")
+          ? {
+            field: parentField,
+            location: parentLocation,
+            explicitCountryCode: localCountryLocationHintV2(request.latestUserInput)?.countryCode || null,
+          }
+          : null;
       const executed = await executeRequestedToolsV2({
         envelope: effectiveToolEnvelope,
         state: workingState,
@@ -1036,8 +1061,24 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
         weatherTool,
         knownWardrobeItems,
         trustedExplicitLocation,
+        pendingLocationParent,
       });
       workingState = executed.workingState;
+      if (executed.toolResults.locationStatus === "pending_country_unresolved") {
+        const {field, location} = pendingLocationParent;
+        const question = `Toto miesto sa mi nepodarilo priradiť ku krajine, ktorú si uviedol: ${location.label}. Myslíš miesto v tejto krajine, alebo chceš zmeniť cieľ? Ak meníš cieľ, napíš aj krajinu.`;
+        return commitResultV2({
+          durableRepository, uid, request, originalState, workingState,
+          decision: {
+            action: "clarify",
+            assistantText: question,
+            clarification: {field, question, actionId: pendingQuestionAtBrain.actionId, resumeAction: pendingQuestionAtBrain.resumeAction},
+            display: {kind: "none", itemIds: []},
+          },
+          wardrobeItems: executed.wardrobeItems,
+          authorizedEditScope: null,
+        });
+      }
       if (trustedExplicitLocation && workingState.context.weather) {
         trustedExplicitLocation = {
           ...trustedExplicitLocation,
