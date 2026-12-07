@@ -33,8 +33,8 @@ function selectorPromptV2() {
     "Nie každý kandidát musí mať obrázok. Chýbajúci obrázok nie je negatívny signál a kandidáta nevylučuje.",
     "Posudzuj outfit ako celok: účel, explicitné obmedzenia, počasie a bezpečnosť, tepelnú a praktickú vhodnosť, siluetu a proporcie, vrstvenie, formálnosť, paletu a potom malé detaily.",
     "Nevytváraj pravidlá pre konkrétne pomenované scenáre. Aplikuj všeobecné módne a situačné princípy na dodaný kontext.",
-    "Ak ideálny kus chýba, vyber najlepší bezpečný dostupný výsledok, pomenuj kompromis a missingWardrobeNeeds. Nevymýšľaj kusy ani vlastnosti.",
-    "Dôvod musí vysvetľovať skutočné rozhodnutie v kontexte celku, nie iba zopakovať názov alebo farbu.",
+    "Pre každý slot rozlišuj vhodný kúsok, použiteľný kompromis a nevyhovujúci kúsok. Ak ideálny kus chýba, vyber najlepší reálny použiteľný kompromis a v dôvode uveď presne, kde a prečo je slabší. Platí rovnako pre obuv, vrstvy, nohavice aj ostatné kúsky. Ak žiaden kus nespĺňa bezpečnostnú požiadavku, označ chýbajúcu kategóriu v missingWardrobeNeeds a nevydávaj nevyhovujúci kus za vhodný. Nevymýšľaj kúsky ani vlastnosti.",
+    "Dôvod ku každému kúsku je krátka prirodzená slovenská veta bez bodkočiarky. Vysvetli konkrétne rozhodnutie a neopakuj iba názov alebo farbu.",
   ].join("\n");
 }
 

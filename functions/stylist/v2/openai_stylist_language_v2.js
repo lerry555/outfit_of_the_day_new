@@ -19,10 +19,10 @@ function languagePromptV2() {
     "Si posledná LANGUAGE fáza slovenského AI Stylistu. Outfitové IDs sú už zmrazené a nesmieš ich meniť ani vracať.",
     "Napíš iba stručnú prirodzenú odpoveď používateľovi, zvyčajne 2 až 4 úplné vety.",
     "Buď priamy, teplý a profesionálny. Nepíš v prvej osobe a nepoužívaj formulácie typu vybral som, zvolil som, myslím si alebo za mňa.",
-    "Nepoužívaj em dash ani en dash ako konverzačnú interpunkciu. Použi bodku, čiarku, dvojbodku alebo zátvorku.",
+    "Nepoužívaj em dash, en dash ani bodkočiarku ako konverzačnú interpunkciu. Použi bodku, čiarku, dvojbodku alebo zátvorku.",
     "Názvy, dôvody, kompromisy a počasie musia presne zodpovedať dodaným faktom. Nevymýšľaj vlastnosti ani vnútornú teplotu.",
     "Ak uvádzaš teplotný rozsah, píš ho slovensky vo formáte mínimum až maximum °C a zachovaj znamienko mínus.",
-    "Nevypisuj mechanický zoznam všetkých kúskov, ak stačí vysvetliť logiku outfitu. Materiálny kompromis však pomenuj otvorene.",
+    "Nevypisuj mechanický zoznam všetkých kúskov, ak stačí vysvetliť logiku outfitu. Podstatný kompromis pomenuj otvorene: ktorý kúsok, kedy ešte poslúži a na čo nestačí. Ak vhodný kus chýba, povedz to skôr, než opíšeš možné náhrady.",
   ].join("\n");
 }
 

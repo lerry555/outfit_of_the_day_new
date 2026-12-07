@@ -587,63 +587,70 @@ async function executeRequestedToolsV2({envelope, state, wardrobeTool, locationR
     }
   }
 
-  const wardrobeRequest = envelope.requests.find((entry) => entry.tool === "wardrobe");
-  if (wardrobeRequest) {
-    wardrobeItems = preloadedWardrobe ?
-      selectKnownWardrobeV2(preloadedWardrobe, wardrobeRequest, workingState.currentOutfit.itemIds) :
-      await wardrobeTool.retrieve({
-        scope: wardrobeRequest.scope,
-        itemIds: workingState.currentOutfit.itemIds,
-        category: wardrobeRequest.category || null,
-      });
-    toolResults.wardrobeItems = clone(wardrobeItems);
-    toolResults.authorizedEditScope = clone(wardrobeRequest.editScope || null);
-  }
-
-  workingState = applyDayDefaultV2(workingState);
-  const specificWeatherField = ["eventLocation", "destination"].find((field) => {
-    const location = workingState.context[field];
-    return location && !locationIsTooBroadForWeatherV2(location) &&
-      Number.isFinite(Number(location.lat)) && Number.isFinite(Number(location.lng));
-  }) || null;
-  if (workingState.context.date && workingState.context.timeWindow && specificWeatherField) {
-    workingState.context.groundingRequirements = {
-      ...(workingState.context.groundingRequirements || {}),
-      weatherRequired: true,
-      weatherLocationField: specificWeatherField,
-      terrainRequiredFields: [],
-    };
-  }
-  const grounding = workingState.context.groundingRequirements || {};
-  if (grounding.weatherRequired) {
-    const location = grounding.weatherLocationField ? workingState.context[grounding.weatherLocationField] : null;
-    const usableLocation = location && !locationIsTooBroadForWeatherV2(location) &&
-      Number.isFinite(Number(location.lat)) && Number.isFinite(Number(location.lng));
-    if (usableLocation && workingState.context.date && workingState.context.timeWindow) {
-      const cached = workingState.context.weather;
-      if (cached && cached.locationProviderId === location.providerId &&
-          cached.dateKey === workingState.context.date.dateKey &&
-          cached.timeWindowKey === workingState.context.timeWindow.key) {
-        toolResults.weather = clone(cached);
-        toolResults.weatherStatus = "cached";
-      } else try {
-        const forecast = await weatherTool.getForecast({
-          location,
-          date: workingState.context.date,
-          timeWindow: workingState.context.timeWindow,
+  const loadWardrobe = async () => {
+    const wardrobeRequest = envelope.requests.find((entry) => entry.tool === "wardrobe");
+    if (wardrobeRequest) {
+      wardrobeItems = preloadedWardrobe ?
+        selectKnownWardrobeV2(preloadedWardrobe, wardrobeRequest, workingState.currentOutfit.itemIds) :
+        await wardrobeTool.retrieve({
+          scope: wardrobeRequest.scope,
+          itemIds: workingState.currentOutfit.itemIds,
+          category: wardrobeRequest.category || null,
         });
-        workingState.context.weather = clone(forecast);
-        toolResults.weather = clone(forecast);
-        toolResults.weatherStatus = "resolved";
-      } catch (_) {
-        workingState = disableWeatherGroundingV2(workingState);
-        toolResults.weatherStatus = "unavailable";
-      }
-    } else {
-      workingState = disableWeatherGroundingV2(workingState);
-      toolResults.weatherStatus = location && locationIsTooBroadForWeatherV2(location) ? "broad_location" : "unavailable";
+      toolResults.wardrobeItems = clone(wardrobeItems);
+      toolResults.authorizedEditScope = clone(wardrobeRequest.editScope || null);
     }
-  }
+  };
+
+  const loadWeather = async () => {
+    workingState = applyDayDefaultV2(workingState);
+    const specificWeatherField = ["eventLocation", "destination"].find((field) => {
+      const location = workingState.context[field];
+      return location && !locationIsTooBroadForWeatherV2(location) &&
+        Number.isFinite(Number(location.lat)) && Number.isFinite(Number(location.lng));
+    }) || null;
+    if (workingState.context.date && workingState.context.timeWindow && specificWeatherField) {
+      workingState.context.groundingRequirements = {
+        ...(workingState.context.groundingRequirements || {}),
+        weatherRequired: true,
+        weatherLocationField: specificWeatherField,
+        terrainRequiredFields: [],
+      };
+    }
+    const grounding = workingState.context.groundingRequirements || {};
+    if (grounding.weatherRequired) {
+      const location = grounding.weatherLocationField ? workingState.context[grounding.weatherLocationField] : null;
+      const usableLocation = location && !locationIsTooBroadForWeatherV2(location) &&
+        Number.isFinite(Number(location.lat)) && Number.isFinite(Number(location.lng));
+      if (usableLocation && workingState.context.date && workingState.context.timeWindow) {
+        const cached = workingState.context.weather;
+        if (cached && cached.locationProviderId === location.providerId &&
+            cached.dateKey === workingState.context.date.dateKey &&
+            cached.timeWindowKey === workingState.context.timeWindow.key) {
+          toolResults.weather = clone(cached);
+          toolResults.weatherStatus = "cached";
+        } else try {
+          const forecast = await weatherTool.getForecast({
+            location,
+            date: workingState.context.date,
+            timeWindow: workingState.context.timeWindow,
+          });
+          workingState.context.weather = clone(forecast);
+          toolResults.weather = clone(forecast);
+          toolResults.weatherStatus = "resolved";
+        } catch (_) {
+          workingState = disableWeatherGroundingV2(workingState);
+          toolResults.weatherStatus = "unavailable";
+        }
+      } else {
+        workingState = disableWeatherGroundingV2(workingState);
+        toolResults.weatherStatus = location && locationIsTooBroadForWeatherV2(location) ? "broad_location" : "unavailable";
+      }
+    }
+  };
+
+  // Both reads depend on location, but neither depends on the other.
+  await Promise.all([loadWardrobe(), loadWeather()]);
 
   return {workingState, toolResults, wardrobeItems};
 }
