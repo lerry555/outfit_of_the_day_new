@@ -1,47 +1,101 @@
-import 'dart:io';
-
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:outfitofTheDay/utils/stylist_card_image_priority.dart';
+import 'package:outfitofTheDay/widgets/stylist_suggested_item_card.dart';
+
+const _source = 'wardrobe/account/source.jpg';
+const _path = 'wardrobe_ai_candidates/account/shirt/q/out.png';
 
 void main() {
+  test('Stylist prefers the approved catalog cutout over all old photos', () {
+    final item = <String, dynamic>{
+      '__id': 'shirt',
+      'storagePath': _source,
+      'cutoutImageUrl': 'https://example.test/old-original-cutout.png',
+      'productImageUrl': 'https://example.test/old-product.png',
+      'catalogPhoto': {
+        'state': 'APPROVED',
+        'displayEligible': true,
+        'sourceOwnerId': 'account',
+        'sourceStoragePath': _source,
+        'sourceSha256': '1' * 64,
+        'candidateStoragePath': _path,
+        'candidateSha256': '2' * 64,
+        'candidateImageUrl': 'https://example.test/final.png',
+        'cutoutVersion': 'contrast-v2',
+        'catalogInputSha256': '3' * 64,
+        'validation': {
+          'overallVerdict': 'PASS',
+          'catalogQualityVerdict': 'PASS',
+          'practicalRecognizabilityVerdict': 'ACCEPT',
+        },
+      },
+    };
+    final photo = stylistApprovedCatalogImage(item);
+    expect(photo?.url, 'https://example.test/final.png');
+    expect(photo?.storagePath, _path);
+    (item['catalogPhoto'] as Map)['displayEligible'] = false;
+    expect(stylistApprovedCatalogImage(item), isNull);
+  });
+
   test(
-    'Stylist card keeps only product-like candidates and excludes raw original',
+    'Stylist card never substitutes a plain cutout or uploaded original',
     () {
-      final item = <String, dynamic>{
-        'productImageUrl': 'https://example.test/product.png',
-        'cutoutImageUrl': 'https://example.test/cutout.png',
-        'cleanImageUrl': 'https://example.test/clean.png',
-        'imageUrl': 'https://example.test/person.jpg',
-        'originalImageUrl': 'https://example.test/person.jpg',
-        'processing': <String, dynamic>{'product': 'done'},
-      };
-      final candidates = stylistCardImageCandidates(item);
-      expect(candidates.map((e) => e.kind), ['product', 'cutout', 'clean']);
-      expect(candidates.map((e) => e.url), isNot(contains(item['imageUrl'])));
       expect(
-        candidates.map((e) => e.url),
-        isNot(contains(item['originalImageUrl'])),
+        stylistApprovedCatalogImage({
+          'imageUrl': 'https://example.test/person.jpg',
+          'originalImageUrl': 'https://example.test/person.jpg',
+          'cutoutImageUrl': 'https://example.test/person-cutout.png',
+          'productImageUrl': 'https://example.test/person-cutout.png',
+          'processing': {'product': 'done'},
+        }),
+        isNull,
       );
     },
   );
 
-  test(
-    'Stylist card has no raw-person fallback when derivatives are absent',
-    () {
-      final candidates = stylistCardImageCandidates(<String, dynamic>{
-        'imageUrl': 'https://example.test/person.jpg',
-        'originalImageUrl': 'https://example.test/person.jpg',
-      });
-      expect(candidates, isEmpty);
-    },
-  );
-
-  test('Stylist card uses Storage SDK bytes before URL fallback', () {
-    final source = File('lib/widgets/stylist_suggested_item_card.dart')
-        .readAsStringSync();
-    expect(source, contains('.getData(_maxStorageImageBytes)'));
-    expect(source, contains('Image.memory('));
-    expect(source, contains('Image.network('));
-    expect(source, contains('_advanceAfterFailure'));
+  testWidgets('outfit items stack with their own explanations', (tester) async {
+    final lookedUp = <String>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: StylistSuggestedOutfitList(
+            watchWardrobeItem: (id) {
+              lookedUp.add(id);
+              return Stream.value(null);
+            },
+            items: const [
+              {
+                'id': 'jacket',
+                'name': 'Sako',
+                'stylistSelectionReason': 'Dodá outfitu formálnejší tón.',
+              },
+              {
+                'id': 'shoes',
+                'name': 'Poltopánky',
+                'stylistSelectionReason': 'Ladia so sakom.',
+              },
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(lookedUp, ['jacket', 'shoes']);
+    final jacket = find.widgetWithText(StylistSuggestedItemCard, 'Sako');
+    final shoes = find.widgetWithText(StylistSuggestedItemCard, 'Poltopánky');
+    expect(tester.getRect(jacket).bottom, lessThan(tester.getRect(shoes).top));
+    expect(
+      find.descendant(
+        of: jacket,
+        matching: find.text('Dodá outfitu formálnejší tón.'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: shoes, matching: find.text('Ladia so sakom.')),
+      findsOneWidget,
+    );
+    expect(find.byType(Image), findsNothing);
   });
 }

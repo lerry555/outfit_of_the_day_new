@@ -1,195 +1,236 @@
 import 'dart:typed_data';
 
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/material.dart';
 
 import '../utils/stylist_card_image_priority.dart';
+import 'home/home_luxury_palette.dart';
+
+typedef StylistWardrobeItemWatch =
+    Stream<Map<String, dynamic>?> Function(String itemId);
+
+class StylistSuggestedOutfitList extends StatelessWidget {
+  const StylistSuggestedOutfitList({
+    super.key,
+    required this.items,
+    this.watchWardrobeItem,
+  });
+
+  final List<Map<String, dynamic>> items;
+  final StylistWardrobeItemWatch? watchWardrobeItem;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      for (final (index, item) in items.indexed) ...[
+        if (index > 0) const SizedBox(height: 8),
+        StylistSuggestedItemCard(
+          item: item,
+          watchWardrobeItem: watchWardrobeItem,
+        ),
+      ],
+    ],
+  );
+}
 
 class StylistSuggestedItemCard extends StatefulWidget {
-  const StylistSuggestedItemCard({super.key, required this.item});
+  const StylistSuggestedItemCard({
+    super.key,
+    required this.item,
+    this.watchWardrobeItem,
+  });
 
   final Map<String, dynamic> item;
+  final StylistWardrobeItemWatch? watchWardrobeItem;
 
   @override
   State<StylistSuggestedItemCard> createState() =>
       _StylistSuggestedItemCardState();
 }
 
-class _ResolvedStylistCardImage {
-  const _ResolvedStylistCardImage.memory(this.bytes) : url = null;
-  const _ResolvedStylistCardImage.network(this.url) : bytes = null;
-
-  final Uint8List? bytes;
-  final String? url;
-}
+String _wardrobeId(Map<String, dynamic> item) =>
+    (item['id'] ?? item['wardrobeItemId'] ?? item['itemId'] ?? '')
+        .toString()
+        .trim();
 
 class _StylistSuggestedItemCardState extends State<StylistSuggestedItemCard> {
-  static const int _maxStorageImageBytes = 15 * 1024 * 1024;
-
-  late List<StylistCardImageCandidate> _candidates;
-  late Future<_ResolvedStylistCardImage?> _imageFuture;
-  int _index = 0;
-  final Set<int> _failed = <int>{};
+  Stream<Map<String, dynamic>?>? _wardrobe;
 
   @override
   void initState() {
     super.initState();
-    _reset();
+    _watchWardrobe();
   }
 
   @override
   void didUpdateWidget(covariant StylistSuggestedItemCard oldWidget) {
     super.didUpdateWidget(oldWidget);
-    const keys = <String>[
-      'id',
-      'productImageUrl',
-      'productStoragePath',
-      'cutoutImageUrl',
-      'cleanImageUrl',
-      'cleanStoragePath',
-      'storagePath',
-    ];
-    final changed = keys.any((key) => oldWidget.item[key] != widget.item[key]);
-    if (changed) _reset();
-  }
-
-  void _reset() {
-    _index = 0;
-    _failed.clear();
-    _candidates = stylistCardImageCandidates(widget.item);
-    _imageFuture = _resolveCurrentCandidate();
-  }
-
-  Future<_ResolvedStylistCardImage?> _resolveCurrentCandidate() async {
-    if (_index < 0 || _index >= _candidates.length) return null;
-    final candidate = _candidates[_index];
-    final path = candidate.storagePath?.trim() ?? '';
-
-    if (path.isNotEmpty) {
-      try {
-        final bytes = await FirebaseStorage.instance
-            .ref(path)
-            .getData(_maxStorageImageBytes)
-            .timeout(const Duration(seconds: 6));
-        if (bytes != null && bytes.isNotEmpty) {
-          return _ResolvedStylistCardImage.memory(bytes);
-        }
-      } catch (_) {
-        // A stored/external URL can still work. If it does not, errorBuilder
-        // advances product -> cutout -> clean before showing a placeholder.
-      }
+    if (_wardrobeId(oldWidget.item) != _wardrobeId(widget.item) ||
+        oldWidget.watchWardrobeItem != widget.watchWardrobeItem) {
+      _watchWardrobe();
     }
-
-    final url = candidate.url.trim();
-    if (url.startsWith('http://') || url.startsWith('https://')) {
-      return _ResolvedStylistCardImage.network(url);
-    }
-    return null;
   }
 
-  void _advanceAfterFailure(int failedIndex) {
-    if (_failed.contains(failedIndex)) return;
-    _failed.add(failedIndex);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || _index != failedIndex) return;
-      if (failedIndex + 1 < _candidates.length) {
-        setState(() {
-          _index = failedIndex + 1;
-          _imageFuture = _resolveCurrentCandidate();
-        });
-      }
+  void _watchWardrobe() {
+    final id = _wardrobeId(widget.item);
+    _wardrobe = null;
+    if (id.isEmpty || id.contains('/')) return;
+    if (widget.watchWardrobeItem case final watch?) {
+      _wardrobe = watch(id);
+      return;
+    }
+    _wardrobe = FirebaseAuth.instance.authStateChanges().asyncExpand((user) {
+      // asyncExpand waits for an inner stream to close. Use one read so auth
+      // changes cannot leave a previous account's long-lived listener active.
+      if (user == null) return Stream.value(null);
+      return FirebaseFirestore.instance
+          .collection('users')
+          .doc(user.uid)
+          .collection('wardrobe')
+          .doc(id)
+          .get()
+          .asStream()
+          .map((doc) => doc.data());
     });
   }
 
-  Widget _placeholder(Color color) =>
-      Icon(Icons.checkroom, color: color, size: 24);
-
   @override
   Widget build(BuildContext context) {
-    const textPrimary = Color(0xFFF1F0EC);
-    const textSecondary = Color(0xFFAAA59B);
+    final palette = AppSurfacePalette.of(context);
     final label =
         (widget.item['name'] ??
                 widget.item['label'] ??
                 widget.item['category'] ??
                 'Kúsok')
             .toString();
-
-    return SizedBox(
-      width: 96,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          SizedBox(
-            height: 78,
-            width: double.infinity,
-            child: FutureBuilder<_ResolvedStylistCardImage?>(
-              future: _imageFuture,
-              builder: (context, snapshot) {
-                if (_candidates.isEmpty || _index >= _candidates.length) {
-                  return _placeholder(textSecondary);
-                }
-                if (snapshot.connectionState != ConnectionState.done) {
-                  return const SizedBox.shrink();
-                }
-
-                final currentIndex = _index;
-                final image = snapshot.data;
-                if (image == null) {
-                  _advanceAfterFailure(currentIndex);
-                  return _placeholder(textSecondary);
-                }
-
-                final bytes = image.bytes;
-                if (bytes != null) {
-                  return Image.memory(
-                    bytes,
-                    key: ValueKey(
-                      '${widget.item['id'] ?? label}:memory:$currentIndex',
-                    ),
-                    fit: BoxFit.contain,
-                    alignment: Alignment.center,
-                    gaplessPlayback: true,
-                    errorBuilder: (_, __, ___) {
-                      _advanceAfterFailure(currentIndex);
-                      return _placeholder(textSecondary);
-                    },
+    // The simple stylist returns a user-facing, item-bound explanation.
+    // Do not display internal selection codes as prose for older outfits.
+    final reason = (widget.item['stylistSelectionReason'] ?? '')
+        .toString()
+        .trim();
+    final id = _wardrobeId(widget.item);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(12),
+        color: palette.surfaceElevated,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(8),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 68,
+              height: 74,
+              child: StreamBuilder<Map<String, dynamic>?>(
+                key: ValueKey(id),
+                stream: _wardrobe,
+                builder: (context, snapshot) {
+                  final document = snapshot.data;
+                  final image = document == null || snapshot.hasError
+                      ? null
+                      : stylistApprovedCatalogImage({...document, '__id': id});
+                  final placeholder = Icon(
+                    Icons.checkroom_outlined,
+                    color: palette.textSecondary,
+                    size: 23,
                   );
-                }
-
-                final url = image.url;
-                if (url == null || url.isEmpty) {
-                  _advanceAfterFailure(currentIndex);
-                  return _placeholder(textSecondary);
-                }
-                return Image.network(
-                  url,
-                  key: ValueKey('${widget.item['id'] ?? label}:$url'),
-                  fit: BoxFit.contain,
-                  alignment: Alignment.center,
-                  errorBuilder: (_, __, ___) {
-                    _advanceAfterFailure(currentIndex);
-                    return _placeholder(textSecondary);
-                  },
-                );
-              },
+                  if (image == null) return placeholder;
+                  return _StylistCatalogThumbnail(
+                    key: ValueKey((image.url, image.storagePath)),
+                    image: image,
+                    placeholder: placeholder,
+                  );
+                },
+              ),
             ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            label,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: textPrimary,
-              fontSize: 11.5,
-              fontWeight: FontWeight.w600,
-              height: 1.2,
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    label,
+                    style: TextStyle(
+                      color: palette.textPrimary,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  if (reason.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      reason,
+                      style: TextStyle(
+                        color: palette.textSecondary,
+                        fontSize: 12.5,
+                        height: 1.3,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
+}
+
+class _StylistCatalogThumbnail extends StatefulWidget {
+  const _StylistCatalogThumbnail({
+    super.key,
+    required this.image,
+    required this.placeholder,
+  });
+
+  final StylistCardImageCandidate image;
+  final Widget placeholder;
+
+  @override
+  State<_StylistCatalogThumbnail> createState() =>
+      _StylistCatalogThumbnailState();
+}
+
+class _StylistCatalogThumbnailState extends State<_StylistCatalogThumbnail> {
+  static const int _maxStorageImageBytes = 15 * 1024 * 1024;
+  Future<Uint8List?>? _storageBytes;
+
+  Future<Uint8List?> _loadStorage(String path) async {
+    try {
+      return await FirebaseStorage.instance
+          .ref(path)
+          .getData(_maxStorageImageBytes)
+          .timeout(const Duration(seconds: 6));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Image.network(
+    widget.image.url,
+    fit: BoxFit.contain,
+    cacheWidth: 240,
+    errorBuilder: (context, _, _) {
+      final path = widget.image.storagePath;
+      if (path == null || path.isEmpty) return widget.placeholder;
+      return FutureBuilder<Uint8List?>(
+        future: _storageBytes ??= _loadStorage(path),
+        builder: (context, snapshot) {
+          final bytes = snapshot.data;
+          if (bytes == null || bytes.isEmpty) return widget.placeholder;
+          return Image.memory(
+            bytes,
+            fit: BoxFit.contain,
+            cacheWidth: 240,
+            errorBuilder: (_, _, _) => widget.placeholder,
+          );
+        },
+      );
+    },
+  );
 }

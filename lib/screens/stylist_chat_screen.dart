@@ -121,6 +121,14 @@ class StylistChatMessage {
     this.quickReplyPrompt,
   });
 
+  /// A turn can consist solely of an outfit or uploaded image.
+  bool get isPersistable =>
+      !ephemeral &&
+      (suggestedItems.isNotEmpty ||
+          resultingOutfitItems.isNotEmpty ||
+          (imageUrl?.trim().isNotEmpty ?? false) ||
+          (text.trim().isNotEmpty && (isUser || !isStylistWelcomeMessage(text))));
+
   StylistChatMessage copyWith({String? sourceJobId, String? outfitUpdateSlot}) {
     return StylistChatMessage(
       text: text,
@@ -159,12 +167,17 @@ class StylistChatMessage {
   }
 
   factory StylistChatMessage.fromMap(Map<String, dynamic> map) {
-    final rawItems = map['suggestedItems'];
     final rawResultItems = map['resultingOutfitItems'];
+    final text = (map['text'] ?? '').toString();
+    final isUser = map['isUser'] == true;
+    final rawItems =
+        map['suggestedItems'] ??
+        map['displayItems'] ??
+        (!isUser && text.trim().isEmpty ? rawResultItems : null);
     final sourceJobId = (map['sourceJobId'] ?? '').toString().trim();
     return StylistChatMessage(
-      text: (map['text'] ?? '').toString(),
-      isUser: map['isUser'] == true,
+      text: text,
+      isUser: isUser,
       suggestedItems: rawItems is List
           ? rawItems
                 .whereType<Map>()
@@ -194,6 +207,14 @@ class StylistChatMessage {
           ? null
           : (map['quickReplyPrompt'] ?? '').toString().trim(),
     );
+  }
+
+  static List<StylistChatMessage> restoreHistory(Object? raw) {
+    if (raw is! List) return const [];
+    return [
+      for (final entry in raw.whereType<Map>())
+        StylistChatMessage.fromMap(Map<String, dynamic>.from(entry)),
+    ];
   }
 }
 
@@ -303,6 +324,8 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
   final Set<String> _unresolvableDestinations = <String>{};
   OutfitContextState _outfitContextState = const OutfitContextState();
   String? _inFlightJobId;
+  String? _pendingTextJobId;
+  String? _recoveringTextJobId;
   Future<void> _notificationWork = Future<void>.value();
   Future<void> _openChatInFlight = Future<void>.value();
   Completer<void>? _persistCompleter;
@@ -362,20 +385,18 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
   Future<void> _hydrateNotificationIntent(
     StylistNotificationIntent? intent,
   ) async {
-    if (intent == null) {
-      await _openMostRecentChat();
-      return;
-    }
+    // Opening the tab is not an implicit request to resume the last chat.
+    if (intent == null) return;
     final store = StylistNotificationIntentStore.instance;
     if (store.wasHydrationHandled(intent.dedupeKey)) return;
 
     final targetedChatId = resolveStylistHydrationChatId(
       intentChatId: intent.chatId,
     );
+    final beforeHydrationChatId = _activeChatId;
     if (targetedChatId != null) {
-      await _openChat(targetedChatId);
-    } else {
-      await _openMostRecentChat();
+      await _openChat(targetedChatId, recoverPending: false);
+      if (_activeChatId != targetedChatId) return;
     }
     if (!mounted) return;
 
@@ -384,7 +405,7 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
       store.markHydrationHandled(intent.dedupeKey);
       return;
     }
-    if (_inFlightJobId == jobId) return;
+    if (_inFlightJobId == jobId || _recoveringTextJobId == jobId) return;
 
     if (_chatAlreadyHasJob(jobId)) {
       unawaited(_stylistChatService.deleteJob(jobId));
@@ -406,8 +427,22 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
       resultChatId: snapshot.response?['chatId']?.toString(),
     );
     if (resultChatId != null && resultChatId != _activeChatId) {
-      await _openChat(resultChatId);
-      if (!mounted) return;
+      await _openChat(resultChatId, recoverPending: false);
+      if (!mounted || _activeChatId != resultChatId) return;
+    }
+    if (_activeChatId !=
+        (resultChatId ?? targetedChatId ?? beforeHydrationChatId)) {
+      return;
+    }
+    if (targetedChatId == null &&
+        resultChatId == null &&
+        beforeHydrationChatId != null &&
+        _pendingTextJobId != jobId &&
+        !_chatAlreadyHasJob(jobId)) {
+      // Older orphaned notifications cannot be assigned to an arbitrary
+      // existing chat merely because it happens to be open.
+      setState(() => _isSending = false);
+      return;
     }
 
     if (_chatAlreadyHasJob(jobId, replyText: _replyTextOf(snapshot.response))) {
@@ -437,7 +472,7 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
     }
 
     if (snapshot.status == StylistJobStatus.failed) {
-      final start = _messages.length;
+      final start = _assistantInsertIndex;
       await _applyNormalizedJobResponse(
         snapshot.response ??
             const <String, dynamic>{
@@ -448,6 +483,7 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
             },
       );
       _stampMessagesWithJobId(start, jobId);
+      if (_pendingTextJobId == jobId) _pendingTextJobId = null;
       final persisted = await _persistNow(
         awaitWrite: true,
         allowWithoutUserMessages: true,
@@ -458,12 +494,13 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
     }
 
     try {
-      final start = _messages.length;
+      final start = _assistantInsertIndex;
       final consumed = await consumeCompletedJobSafely(
         snapshot: snapshot,
         apply: _applyNormalizedJobResponse,
         persistChat: () async {
           _stampMessagesWithJobId(start, jobId);
+          if (_pendingTextJobId == jobId) _pendingTextJobId = null;
           return _persistNow(awaitWrite: true, allowWithoutUserMessages: true);
         },
         deleteJob: _stylistChatService.deleteJob,
@@ -505,9 +542,18 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
     }
   }
 
+  // Ending the request removes the temporary "Stylista píše" hint before
+  // stamping the answer; counting that hint would miss the actual new row.
+  int get _assistantInsertIndex =>
+      _messages.where((message) => !message.ephemeral).length;
+
   Future<void> _applyNormalizedJobResponse(
     Map<String, dynamic> response,
   ) async {
+    if (_isShoppingAction((response['action'] ?? '').toString())) {
+      _handleShoppingResponse(response);
+      return;
+    }
     if (response['simpleAgent'] == true) {
       _handleSimpleAgentResponse(response);
       return;
@@ -534,29 +580,16 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
     }
   }
 
-  /// Pri otvorení obrazovky pokračujeme v poslednom chate (ak existuje).
-  Future<void> _openMostRecentChat() async {
-    try {
-      final threads = await _chatStore.watchThreads().first;
-      if (!mounted || threads.isEmpty) return;
-      // Nezačali sme ešte nič písať → plynule otvoríme posledný chat.
-      if (_activeChatId == null && !_hasUserMessages()) {
-        await _openChat(threads.first.id);
-      }
-    } catch (_) {
-      // Bez histórie pokračujeme s prázdnym chatom.
-    }
-  }
-
   @override
   void dispose() {
+    final hasScheduledSave = _saveTimer?.isActive ?? false;
     _saveTimer?.cancel();
     _awayHintTimer?.cancel();
     unawaited(_entitlementSubscription?.cancel());
     StylistNotificationIntentStore.instance.removeListener(
       _onStylistNotificationIntent,
     );
-    unawaited(_persistNow());
+    if (hasScheduledSave) unawaited(_persistNow());
     _controller.dispose();
     _scrollController.dispose();
     super.dispose();
@@ -623,12 +656,7 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
       await _chatStore.saveChat(
         chatId: _activeChatId!,
         messages: _messages
-            .where(
-              (m) =>
-                  !m.ephemeral &&
-                  (m.isUser || !isStylistWelcomeMessage(m.text)) &&
-                  (m.text.trim().isNotEmpty || m.imageUrl != null),
-            )
+            .where((m) => m.isPersistable)
             .map((m) => m.toMap())
             .toList(growable: false),
         title: title,
@@ -636,6 +664,7 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
         activePhotoUrl: _activePhotoUrl,
         photoImproveHint: _photoImproveHint,
         userMessageCount: _userMessageCount,
+        pendingTextJobId: _pendingTextJobId,
         awaitWrite: awaitWrite,
       );
       return true;
@@ -683,6 +712,7 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
       _activePhotoUrl = null;
       _photoImproveHint = null;
       _pendingImage = null;
+      _pendingTextJobId = null;
       _isSending = false;
       _lastOutfitItemIds = const {};
       _currentOutfitItems = const <Map<String, dynamic>>[];
@@ -695,38 +725,36 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
 
   /// Založí nový prázdny chat (predošlý ostáva uložený v histórii).
   Future<void> _startNewChat() async {
+    final hasScheduledSave = _saveTimer?.isActive ?? false;
     _saveTimer?.cancel();
-    await _persistNow();
+    if (hasScheduledSave) await _persistNow();
     _resetChatState();
   }
 
   /// Otvorí existujúci chat z histórie a obnoví jeho stav.
-  Future<void> _openChat(String chatId) {
+  Future<void> _openChat(String chatId, {bool recoverPending = true}) {
     _openChatInFlight = _openChatInFlight
         .catchError((_) {})
-        .then((_) => _openChatBody(chatId));
+        .then((_) => _openChatBody(chatId, recoverPending: recoverPending));
     return _openChatInFlight;
   }
 
-  Future<void> _openChatBody(String chatId) async {
-    if (chatId == _activeChatId) return;
+  Future<void> _openChatBody(
+    String chatId, {
+    required bool recoverPending,
+  }) async {
+    if (!mounted || chatId == _activeChatId) return;
+    final hasScheduledSave = _saveTimer?.isActive ?? false;
     _saveTimer?.cancel();
-    await _persistNow();
+    if (hasScheduledSave) await _persistNow();
+    if (!mounted) return;
     _isLoadingChat = true;
     try {
       final data = await _chatStore.loadChat(chatId);
-      if (!mounted) return;
-      final rawMessages = data?['messages'];
-      final loaded = rawMessages is List
-          ? rawMessages
-                .whereType<Map>()
-                .map(
-                  (e) =>
-                      StylistChatMessage.fromMap(Map<String, dynamic>.from(e)),
-                )
-                .toList()
-          : <StylistChatMessage>[];
-      final stageName = (data?['photoStage'] ?? 'none').toString();
+      if (!mounted || data == null) return;
+      final loaded = StylistChatMessage.restoreHistory(data['messages']);
+      final stageName = (data['photoStage'] ?? 'none').toString();
+      final pendingJobId = (data['pendingTextJobId'] ?? '').toString().trim();
       setState(() {
         _messages
           ..clear()
@@ -736,22 +764,23 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
                 : loaded,
           );
         _activeChatId = chatId;
-        _chatTitle = (data?['title'] ?? '').toString();
+        _chatTitle = (data['title'] ?? '').toString();
         _chatTitleEdited = _chatTitle!.trim().isNotEmpty;
-        _userMessageCount = (data?['userMessageCount'] is int)
-            ? data!['userMessageCount'] as int
+        _userMessageCount = (data['userMessageCount'] is int)
+            ? data['userMessageCount'] as int
             : _messages.where((m) => m.isUser).length;
         _photoStage = _PhotoStage.values.firstWhere(
           (s) => s.name == stageName,
           orElse: () => _PhotoStage.none,
         );
-        _activePhotoUrl = (data?['activePhotoUrl'] ?? '').toString().isEmpty
+        _activePhotoUrl = (data['activePhotoUrl'] ?? '').toString().isEmpty
             ? null
-            : data!['activePhotoUrl'].toString();
-        _photoImproveHint = (data?['photoImproveHint'] ?? '').toString().isEmpty
+            : data['activePhotoUrl'].toString();
+        _photoImproveHint = (data['photoImproveHint'] ?? '').toString().isEmpty
             ? null
-            : data!['photoImproveHint'].toString();
+            : data['photoImproveHint'].toString();
         _pendingImage = null;
+        _pendingTextJobId = pendingJobId.isEmpty ? null : pendingJobId;
         _isSending = false;
         _currentOutfitItems = const <Map<String, dynamic>>[];
         final restoredOutfit = _resolvedCurrentOutfitItems();
@@ -767,11 +796,54 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
         _lastResolvedEventTempC = null;
         _unresolvableDestinations.clear();
       });
-      _scrollToBottom();
+      _scrollToBottom(persist: false);
+      if (recoverPending && pendingJobId.isNotEmpty) {
+        unawaited(_recoverTextJobFromHistory(chatId, pendingJobId));
+      }
     } catch (_) {
       // Necháme aktuálny chat, ak sa nepodarilo načítať.
     } finally {
       _isLoadingChat = false;
+    }
+  }
+
+  /// A task may complete after the tab is unmounted. Recover it from the
+  /// exact saved thread even when the user does not tap a push notification.
+  Future<void> _recoverTextJobFromHistory(String chatId, String jobId) async {
+    if (_inFlightJobId == jobId || _recoveringTextJobId == jobId) return;
+    _recoveringTextJobId = jobId;
+    setState(() {
+      _isSending = true;
+      _sendingStatusLabel = 'Načítavam odpoveď';
+    });
+    try {
+      final snapshot = await _stylistChatService.jobs.watchForHydration(jobId);
+      if (!mounted ||
+          _activeChatId != chatId ||
+          _pendingTextJobId != jobId ||
+          snapshot.status != StylistJobStatus.done ||
+          snapshot.response == null) {
+        return;
+      }
+      if (!_chatAlreadyHasJob(jobId)) {
+        final start = _assistantInsertIndex;
+        await _applyNormalizedJobResponse(snapshot.response!);
+        _stampMessagesWithJobId(start, jobId);
+      }
+      if (!mounted || _activeChatId != chatId || _pendingTextJobId != jobId) {
+        return;
+      }
+      _pendingTextJobId = null;
+      await _completeSuccessfulJob(jobId);
+    } catch (_) {
+      // An unavailable connection must not replace the chat's saved messages.
+    } finally {
+      if (_recoveringTextJobId == jobId) {
+        _recoveringTextJobId = null;
+        if (mounted && _activeChatId == chatId && _pendingTextJobId == jobId) {
+          setState(() => _isSending = false);
+        }
+      }
     }
   }
 
@@ -839,6 +911,8 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
     });
     _scrollToBottom();
 
+    String? sendingChatId;
+    String? sendingJobId;
     try {
       var history = _buildHistoryForBackend();
       if (history.isNotEmpty &&
@@ -857,7 +931,15 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
       const weatherContext = <String, dynamic>{};
       final clientContext = _simpleAgentClientContext();
       final jobId = _newJobId();
+      sendingJobId = jobId;
       _inFlightJobId = jobId;
+      _pendingTextJobId = jobId;
+      // Allocate a real thread ID and enqueue the local Firestore write
+      // before dispatch, without waiting for server acknowledgement.
+      _saveTimer?.cancel();
+      await _persistNow();
+      if (!mounted || _inFlightJobId != jobId) return;
+      sendingChatId = _activeChatId;
       _setSendingProgress(StylistChatProgressPhase.thinkingWithContext);
       var response = await _stylistSimpleAgentService.sendTurn(
         message: text,
@@ -879,28 +961,34 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
         shoppingContext: _shoppingState.toApiPayload(),
         shoppingEnabled: ShoppingUiFeatureFlags.mayExposeCatalog,
         notifyJobId: jobId,
-        chatId: _activeChatId,
+        chatId: sendingChatId,
       );
       response = await _recoverIfOffline(response, jobId);
-      if (!mounted) {
-        _inFlightJobId = null;
+      if (!mounted ||
+          _activeChatId != sendingChatId ||
+          _inFlightJobId != jobId) {
         return;
       }
-      final start = _messages.length;
+      final start = _assistantInsertIndex;
       if (_isShoppingAction((response['action'] ?? '').toString())) {
         _handleShoppingResponse(response);
       } else {
         _handleSimpleAgentResponse(response);
       }
       _stampMessagesWithJobId(start, jobId);
+      if (response['offline'] != true) _pendingTextJobId = null;
       if (response['simpleAgent'] == true ||
           _isShoppingAction((response['action'] ?? '').toString())) {
-        await _completeSuccessfulJob(jobId);
+        if (response['offline'] != true) await _completeSuccessfulJob(jobId);
+      }
+      if (_inFlightJobId == jobId) _inFlightJobId = null;
+    } catch (_) {
+      if (!mounted ||
+          _activeChatId != sendingChatId ||
+          _inFlightJobId != sendingJobId) {
+        return;
       }
       _inFlightJobId = null;
-    } catch (_) {
-      _inFlightJobId = null;
-      if (!mounted) return;
       setState(() {
         _messages.add(
           StylistChatMessage(
@@ -4319,8 +4407,8 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
     );
   }
 
-  void _scrollToBottom() {
-    _schedulePersist();
+  void _scrollToBottom({bool persist = true}) {
+    if (persist) _schedulePersist();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!_scrollController.hasClients) return;
       _scrollController.animateTo(
@@ -5464,17 +5552,8 @@ class _MessageBubble extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 8),
-                    SizedBox(
-                      height: 118,
-                      child: ListView.separated(
-                        scrollDirection: Axis.horizontal,
-                        itemCount: message.suggestedItems.length,
-                        separatorBuilder: (_, __) => const SizedBox(width: 8),
-                        itemBuilder: (context, index) {
-                          final item = message.suggestedItems[index];
-                          return _SuggestedItemCard(item: item);
-                        },
-                      ),
+                    StylistSuggestedOutfitList(
+                      items: message.suggestedItems,
                     ),
                   ],
                   if (hasShoppingAttachments) ...[
@@ -5716,15 +5795,6 @@ class _ShoppingPanel extends StatelessWidget {
     ),
     child: child,
   );
-}
-
-class _SuggestedItemCard extends StatelessWidget {
-  final Map<String, dynamic> item;
-
-  const _SuggestedItemCard({required this.item});
-
-  @override
-  Widget build(BuildContext context) => StylistSuggestedItemCard(item: item);
 }
 
 /// Bublina „Stylista píše …" s animovanými bodkami (•, ••, •••).

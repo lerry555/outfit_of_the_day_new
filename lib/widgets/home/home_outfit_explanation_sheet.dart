@@ -4,20 +4,11 @@ import 'home_glass_surface.dart';
 import 'home_luxury_palette.dart';
 
 class HomeOutfitExplanationSheet extends StatelessWidget {
-  const HomeOutfitExplanationSheet({
-    super.key,
-    required this.narrative,
-    this.supplementalBody,
-  });
+  const HomeOutfitExplanationSheet({super.key, required this.narrative});
 
   final String narrative;
-  final String? supplementalBody;
 
-  static Future<void> show(
-    BuildContext context, {
-    required String narrative,
-    String? supplementalBody,
-  }) {
+  static Future<void> show(BuildContext context, {required String narrative}) {
     return showModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
@@ -26,10 +17,7 @@ class HomeOutfitExplanationSheet extends StatelessWidget {
       builder: (context) {
         return SafeArea(
           top: false,
-          child: HomeOutfitExplanationSheet(
-            narrative: narrative,
-            supplementalBody: supplementalBody,
-          ),
+          child: HomeOutfitExplanationSheet(narrative: narrative),
         );
       },
     );
@@ -39,11 +27,7 @@ class HomeOutfitExplanationSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
     final maxHeight = MediaQuery.sizeOf(context).height * 0.82;
-    final primary =
-        (supplementalBody?.trim().isNotEmpty == true
-                ? supplementalBody!.trim()
-                : narrative.trim())
-            .trim();
+    final primary = narrative.trim();
 
     return Padding(
       padding: EdgeInsets.fromLTRB(14, 0, 14, 14 + bottomInset),

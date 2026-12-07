@@ -103,6 +103,7 @@ class StylistChatStore {
     String? activePhotoUrl,
     String? photoImproveHint,
     int? userMessageCount,
+    String? pendingTextJobId,
     bool awaitWrite = false,
   }) async {
     final col = _col;
@@ -114,6 +115,7 @@ class StylistChatStore {
       'activePhotoUrl': activePhotoUrl,
       'photoImproveHint': photoImproveHint,
       'userMessageCount': userMessageCount,
+      'pendingTextJobId': pendingTextJobId,
     };
     if (title != null) data['title'] = title;
     final write = col.doc(chatId).set(data, SetOptions(merge: true));

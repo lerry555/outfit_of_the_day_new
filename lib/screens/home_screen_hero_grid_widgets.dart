@@ -23,6 +23,14 @@ bool _isEmptyHeroEditSlot(_HeroOutfitItem item) {
       (item.imageUrl ?? '').trim().isEmpty;
 }
 
+List<_HeroOutfitItem> _visibleHomeEditorialOutfitItems(
+  List<_HeroOutfitItem> items,
+) {
+  return _orderedHeroOutfitItems(items)
+      .where((item) => item.imageUrl?.trim().isNotEmpty ?? false)
+      .toList(growable: false);
+}
+
 /// Edit-only optional outerwear tile. Not persisted; filling it does not force
 /// a layer outside weather/context ranking.
 List<_HeroOutfitItem> _heroEditDisplayItems({
@@ -84,7 +92,7 @@ class _HeroEditorialComposition extends StatelessWidget {
     ).where((item) => !_isEmptyHeroEditSlot(item)).toList();
     final available = editMode
         ? actual
-        : actual.where((item) => item.imageUrl?.trim().isNotEmpty ?? false);
+        : _visibleHomeEditorialOutfitItems(items);
     final composition = HomeOutfitComposition(
       pieces: {
         for (final item in available)

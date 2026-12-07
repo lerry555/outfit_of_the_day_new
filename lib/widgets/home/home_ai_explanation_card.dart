@@ -7,45 +7,13 @@ import 'home_luxury_palette.dart';
 import 'home_outfit_explanation_sheet.dart';
 
 class HomeAiExplanationCard extends StatelessWidget {
-  const HomeAiExplanationCard({
-    super.key,
-    required this.explanations,
-    this.supplementalBody,
-    this.isPlaceholder = false,
-    this.isLoadingReason = false,
-  });
+  const HomeAiExplanationCard({super.key, required this.explanations});
 
   final OutfitExplanationResult explanations;
-  final String? supplementalBody;
-  final bool isPlaceholder;
-  final bool isLoadingReason;
 
   String get _teaser {
-    if (isPlaceholder) {
-      return 'Po vygenerovaní outfitu uvidíte prehľad rozhodnutí...';
-    }
-    if (isLoadingReason) {
-      final body = supplementalBody?.trim() ?? '';
-      return body.isNotEmpty
-          ? body
-          : 'Pripravujem stylistické vysvetlenie k tomuto outfitu.';
-    }
-    final body = HomeUserFacingReason.forDisplay(supplementalBody) ?? '';
-    if (body.isNotEmpty) return HomeAiExplanationCard.readableExcerpt(body);
-    final fromItems = explanations.teaser;
-    if (fromItems.isNotEmpty) return fromItems;
-    if (body.isEmpty) return 'Klepnutím zobrazíte detail rozhodnutí stylistu.';
-    return HomeAiExplanationCard.readableExcerpt(body);
-  }
-
-  /// Keeps copy readable on-screen without altering upstream strings permanently.
-  static String readableExcerpt(String raw) {
-    final t = raw.trim();
-    if (t.length <= 260) return t;
-    final cut = t.substring(0, 260);
-    final dot = cut.lastIndexOf('.');
-    if (dot > 100) return '${cut.substring(0, dot + 1)}…';
-    return '$cut…';
+    return HomeUserFacingReason.forDisplay(explanations.teaser) ??
+        'Vysvetlenie zatiaľ nie je dostupné.';
   }
 
   @override
@@ -57,12 +25,11 @@ class HomeAiExplanationCard extends StatelessWidget {
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        onTap: isPlaceholder || isLoadingReason
+        onTap: explanations.narrative.trim().isEmpty
             ? null
             : () => HomeOutfitExplanationSheet.show(
                 context,
                 narrative: explanations.narrative,
-                supplementalBody: supplementalBody,
               ),
         borderRadius: BorderRadius.circular(20),
         splashColor: AppSurfacePalette.of(context).accent.withOpacity(0.06),

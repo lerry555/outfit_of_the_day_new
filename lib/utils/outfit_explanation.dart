@@ -812,6 +812,13 @@ class OutfitExplanationBuilder {
             'Dnešných $main°C je ideálnych pre tričko s krátkym rukávom.';
         reason = 'top_short_sleeve_mild_temp';
       }
+    } else if (isShortSleeve && !isLongSleeve && main <= 5) {
+      description = preview.outerwear != null
+          ? 'Tričko s krátkym rukávom je spodná vrstva pod bundou. '
+                'Ak budeš pri $main °C dlhšie vonku, zváž ešte teplejšiu medzivrstvu.'
+          : 'Pri $main °C môže byť samotné tričko s krátkym rukávom vonku málo. '
+                'Zváž teplejšiu vrchnú vrstvu.';
+      reason = 'top_short_sleeve_cold_layering';
     } else if (isLongSleeve || topWarmth >= 5) {
       if (morning != null && morning < main - 1) {
         description =

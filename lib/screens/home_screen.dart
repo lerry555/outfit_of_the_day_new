@@ -7856,6 +7856,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       String renderHeroSource,
     })
     resolved,
+    required List<_HeroOutfitItem> catalogItems,
     required List<Map<String, dynamic>> wardrobe,
   }) {
     if (panelDayIndex == _dayIndex) {
@@ -7872,10 +7873,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       weather: w,
       isTomorrow: cardIsTomorrow,
       onItemTap: (item) => _openHomeWardrobeItem(item, wardrobe),
-      displayItems: _outfitItemsForCatalogDisplay(
-        resolved.displayItems,
-        wardrobe,
-      ),
+      displayItems: catalogItems,
       loadingMode:
           resolved.renderHeroSource == 'loading' &&
           resolved.displayItems.isEmpty,
@@ -7886,7 +7884,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           ? _editSpotlightLink
           : null,
       optionalItemHints: _optionalHintsForHero(
-        items: resolved.displayItems,
+        items: catalogItems,
         weather: w,
         wardrobe: wardrobe,
         dayOpener: cardIsTomorrow ? 'Zajtra' : 'Dnes',
@@ -7919,6 +7917,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
     final activeResolved = _dayIndex == 0 ? todayResolved : tomorrowResolved;
     final likeActive = _isCurrentOutfitLiked(activeResolved.effectiveItems);
+    final todayCatalogItems = _visibleHomeEditorialOutfitItems(
+      _outfitItemsForCatalogDisplay(todayResolved.displayItems, wardrobe),
+    );
+    final tomorrowCatalogItems = _visibleHomeEditorialOutfitItems(
+      _outfitItemsForCatalogDisplay(tomorrowResolved.displayItems, wardrobe),
+    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -7937,6 +7941,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 cardIsTomorrow: false,
                 w: _weatherForDate(todayDate),
                 resolved: todayResolved,
+                catalogItems: todayCatalogItems,
                 wardrobe: wardrobe,
               ),
             ),
@@ -7950,6 +7955,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 cardIsTomorrow: true,
                 w: _weatherForDate(tomorrowDate),
                 resolved: tomorrowResolved,
+                catalogItems: tomorrowCatalogItems,
                 wardrobe: wardrobe,
               ),
             ),
@@ -8013,6 +8019,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   ),
                 )
               : const SizedBox(key: ValueKey('like_feedback_hidden')),
+        ),
+        _homeSectionsAfterHero(
+          outfitItems: _dayIndex == 0
+              ? todayCatalogItems
+              : tomorrowCatalogItems,
+          weather: _weatherForDate(_dayIndex == 0 ? todayDate : tomorrowDate),
+          wardrobe: wardrobe,
+          dayOpener: _dayIndex == 0 ? 'Dnes' : 'Zajtra',
         ),
       ],
     );
@@ -8099,8 +8113,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Widget _homeSectionsAfterHero({
-    required BuildContext context,
-    required _HeroBannerVM vm,
     required List<_HeroOutfitItem> outfitItems,
     required _LocalWeather weather,
     required List<Map<String, dynamic>> wardrobe,
@@ -8116,12 +8128,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const SizedBox(height: 18),
-        HomeAiExplanationCard(
-          explanations: explanations,
-          supplementalBody: vm.description,
-          isPlaceholder: outfitItems.isEmpty,
-          isLoadingReason: _isPendingAiStylistReason(vm.description),
-        ),
+        HomeAiExplanationCard(explanations: explanations),
         const SizedBox(height: 26),
         HomeInspirationCarousel(
           onOpenInspiration: () {
@@ -8968,8 +8975,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               heroLoadingReason: null,
             ),
             _homeSectionsAfterHero(
-              context: context,
-              vm: vm,
               outfitItems: const <_HeroOutfitItem>[],
               weather: w,
               wardrobe: const [],
@@ -9000,8 +9005,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               heroLoadingReason: null,
             ),
             _homeSectionsAfterHero(
-              context: context,
-              vm: vm,
               outfitItems: const <_HeroOutfitItem>[],
               weather: w,
               wardrobe: const [],
@@ -9068,8 +9071,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 isPremiumUser: isPremiumUser,
                 dataReady: dataReadyTomorrow,
               );
-              final activeHero = _dayIndex == 0 ? todayHero : tomorrowHero;
-              final vm = _HeroBannerVM(description: activeHero.vm.description);
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -9082,19 +9083,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     todayDate: todayDate,
                     tomorrowDate: tomorrowDate,
                     wardrobe: wardrobe,
-                  ),
-                  _homeSectionsAfterHero(
-                    context: context,
-                    vm: vm,
-                    outfitItems: _outfitItemsForCatalogDisplay(
-                      activeHero.outfitItems,
-                      wardrobe,
-                    ),
-                    weather: _weatherForDate(
-                      _dayIndex == 0 ? todayDate : tomorrowDate,
-                    ),
-                    wardrobe: wardrobe,
-                    dayOpener: _dayIndex == 0 ? 'Dnes' : 'Zajtra',
                   ),
                 ],
               );
