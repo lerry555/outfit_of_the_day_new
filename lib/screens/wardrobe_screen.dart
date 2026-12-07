@@ -20,6 +20,7 @@ import 'package:outfitofTheDay/widgets/wardrobe_processing_spinner.dart';
 import 'package:outfitofTheDay/widgets/wardrobe_arc_cover_flow.dart';
 import '../widgets/showroom_icon.dart';
 import '../widgets/wardrobe_search.dart';
+import '../widgets/wardrobe_view_preference.dart';
 
 bool _wardrobeV2MatchesSearch(
   Map<String, dynamic> data,
@@ -565,22 +566,27 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
                         final docs = snapshot.data?.docs ?? const [];
                         // Browsing is read-only. Never issue legacy image
                         // repair calls from a Firestore render callback.
-                        return TabBarView(
-                          children: mainGroupKeys.map((mainGroupKey) {
-                            return _WardrobeTabBody(
-                              docs: docs,
-                              mainGroupKey: mainGroupKey,
-                              searchQuery: _searchQuery,
-                              onClearSearch: () =>
-                                  setState(() => _searchQuery = ''),
-                              normalizeKeysForDisplay: normalizeKeysForDisplay,
-                              matchesSearch: _matchesSearch,
-                              compareDocs: _compareDocs,
-
-                              onDeleteItem: (item) =>
-                                  _confirmAndDelete(context, item),
-                            );
-                          }).toList(),
+                        return WardrobeViewPreference(
+                          builder: (context, showGrid, toggleView) =>
+                              TabBarView(
+                                children: mainGroupKeys.map((mainGroupKey) {
+                                  return _WardrobeTabBody(
+                                    docs: docs,
+                                    mainGroupKey: mainGroupKey,
+                                    searchQuery: _searchQuery,
+                                    onClearSearch: () =>
+                                        setState(() => _searchQuery = ''),
+                                    normalizeKeysForDisplay:
+                                        normalizeKeysForDisplay,
+                                    matchesSearch: _matchesSearch,
+                                    compareDocs: _compareDocs,
+                                    showGrid: showGrid,
+                                    onToggleView: toggleView,
+                                    onDeleteItem: (item) =>
+                                        _confirmAndDelete(context, item),
+                                  );
+                                }).toList(),
+                              ),
                         );
                       },
                     ),
@@ -603,6 +609,8 @@ class _WardrobeTabBody extends StatefulWidget {
   final String mainGroupKey;
 
   final String searchQuery;
+  final bool showGrid;
+  final VoidCallback onToggleView;
 
   final VoidCallback onClearSearch;
 
@@ -618,6 +626,8 @@ class _WardrobeTabBody extends StatefulWidget {
     required this.docs,
     required this.mainGroupKey,
     required this.searchQuery,
+    required this.showGrid,
+    required this.onToggleView,
     required this.onClearSearch,
     required this.normalizeKeysForDisplay,
     required this.matchesSearch,
@@ -631,7 +641,6 @@ class _WardrobeTabBody extends StatefulWidget {
 
 class _WardrobeTabBodyState extends State<_WardrobeTabBody> {
   String _selectedCategoryKey = '';
-  bool _showGrid = false;
 
   void _selectCategory(String categoryKey) {
     setState(() {
@@ -783,7 +792,7 @@ class _WardrobeTabBodyState extends State<_WardrobeTabBody> {
       filteredItems.map((item) => item['__id']).join(','),
     ].join('|');
 
-    final glassFooter = !_showGrid && filteredItems.isNotEmpty;
+    final glassFooter = !widget.showGrid && filteredItems.isNotEmpty;
     return Column(
       children: [
         _WardrobeCategoryRail(
@@ -818,10 +827,12 @@ class _WardrobeTabBodyState extends State<_WardrobeTabBody> {
               ),
               IconButton(
                 key: const ValueKey('wardrobe-showroom-view-toggle'),
-                tooltip: _showGrid ? 'Zobraziť Cover Flow' : 'Zobraziť mriežku',
-                onPressed: () => setState(() => _showGrid = !_showGrid),
+                tooltip: widget.showGrid
+                    ? 'Zobraziť Cover Flow'
+                    : 'Zobraziť mriežku',
+                onPressed: widget.onToggleView,
                 icon: Icon(
-                  _showGrid
+                  widget.showGrid
                       ? Icons.view_carousel_outlined
                       : Icons.grid_view_outlined,
                   color: WardrobeAppearance.of(context).text,
@@ -832,7 +843,7 @@ class _WardrobeTabBodyState extends State<_WardrobeTabBody> {
           ),
         ),
         Expanded(
-          child: _showGrid
+          child: widget.showGrid
               ? _WardrobeCategoryGrid(
                   items: filteredItems,
                   onOpen: _openDetail,
