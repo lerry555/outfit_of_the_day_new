@@ -139,6 +139,62 @@ List<ResolvedWardrobeItemV2> _lateSummerRestaurantWardrobe() => [
 ];
 
 void main() {
+  test('cold Home candidates never fall back to shorts of any kind', () {
+    for (final type in [
+      'shorts',
+      'cargo_shorts',
+      'cycling_shorts',
+      'denim_shorts',
+      'linen_shorts',
+      'running_shorts',
+    ]) {
+      final shorts = _resolved(
+        'shorts',
+        _item(
+          type: type,
+          family: 'bottom',
+          slots: const ['lower_body'],
+          warmth: 2,
+          formality: 4,
+          seasons: const ['summer'],
+        ),
+      );
+      final onlyShorts = [
+        shorts,
+        ..._wardrobe().where((item) => item.itemId != 'trousers'),
+      ];
+      expect(
+        V2FlexibleCandidateMatrix.generate(
+          wardrobe: onlyShorts,
+          context: const V2CandidateMatrixContext(tempC: -2),
+        ),
+        isEmpty,
+      );
+      final withTrousers = V2FlexibleCandidateMatrix.generate(
+        wardrobe: [shorts, ..._wardrobe()],
+        context: const V2CandidateMatrixContext(tempC: -2),
+      );
+      expect(withTrousers, isNotEmpty);
+      expect(
+        withTrousers.every(
+          (candidate) =>
+              candidate.outfit.items.any(
+                (piece) => piece.itemId == 'trousers',
+              ) &&
+              candidate.outfit.items.every((piece) => piece.itemId != 'shorts'),
+        ),
+        isTrue,
+      );
+      expect(
+        V2FlexibleCandidateMatrix.generate(
+          wardrobe: onlyShorts,
+          context: const V2CandidateMatrixContext(tempC: 28),
+        ),
+        isNotEmpty,
+      );
+    }
+  });
+
   test('Home candidates never include lightweight sneakers near freezing', () {
     for (final (temp, season) in [
       (-2, 'winter'),

@@ -6995,14 +6995,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     trace.logStart();
     trace.wardrobeItemCount = wardrobe.length;
     final resolveWatch = Stopwatch()..start();
-    final strict = NativeWardrobeV2Runtime.resolveAll(wardrobe)
+    final resolvedWardrobe = NativeWardrobeV2Runtime.resolveAll(wardrobe);
+    final strict = resolvedWardrobe
         .where((item) => !excludedItemIds.contains(item.itemId))
         .toList(growable: false);
     trace.mark('WARDROBE_RESOLVE_MS', resolveWatch);
     final matrixWatch = Stopwatch()..start();
-    final matrix = V2FlexibleCandidateMatrix.generate(
-      wardrobe: strict,
-      context: V2CandidateMatrixContext(
+    final matrixContext = V2CandidateMatrixContext(
         weatherProtectionRequired: weather.isRainy || weather.isWindy,
         maxCandidates: HomeFinalReviewPayload.maxCandidates,
         tempC: weather.tempC,
@@ -7014,8 +7013,22 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         stylingPresentation: StylePreferencesRuntime.effectivePresentation(
           _stylePreferences,
         ),
-      ),
     );
+    var matrix = V2FlexibleCandidateMatrix.generate(
+      wardrobe: strict,
+      context: matrixContext,
+    );
+    if (matrix.isEmpty && forceDifferentOutfit && weather.tempC <= 8) {
+      // Variety is secondary to weather. A cold-day refresh can reuse warm
+      // trousers or footwear when rotation excluded every suitable pair.
+      matrix = V2FlexibleCandidateMatrix.generate(
+        wardrobe: resolvedWardrobe.where((item) =>
+            !excludedItemIds.contains(item.itemId) ||
+            item.item.bodySlots.contains('lower_body') ||
+            item.item.bodySlots.contains('feet')),
+        context: matrixContext,
+      );
+    }
     trace.mark('CANDIDATE_MATRIX_MS', matrixWatch);
     trace.candidateCountBeforeDedup = matrix.length;
     trace.candidateCount = matrix.length;

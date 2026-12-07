@@ -18,17 +18,23 @@ class NativeOutfitRequestV2 {
     this.forbiddenCanonicalTypes = const {},
     this.optionalUpperLayerRequested = false,
   });
-  final bool weatherProtectionRequired, preferOnePiece, optionalUpperLayerRequested;
+  final bool weatherProtectionRequired,
+      preferOnePiece,
+      optionalUpperLayerRequested;
   final int minimumFormality;
   final int? tempC, feelsLikeC, eveningTempC, formalityFloor;
   final String seasonKey;
   final String activityType;
-  final Set<String> requiredFunctions, requestedItemIds, forbiddenCanonicalTypes;
+  final Set<String> requiredFunctions,
+      requestedItemIds,
+      forbiddenCanonicalTypes;
 
   int get resolvedFormalityFloor => formalityFloor ?? minimumFormality;
 
-  int? get effectiveTempC =>
-      OutfitSuitabilityPolicyV2.effectiveTempC(tempC: tempC, feelsLikeC: feelsLikeC);
+  int? get effectiveTempC => OutfitSuitabilityPolicyV2.effectiveTempC(
+    tempC: tempC,
+    feelsLikeC: feelsLikeC,
+  );
 }
 
 /// Provider/UI-independent native V2 composition engine.
@@ -76,7 +82,9 @@ abstract final class NativeOutfitEngineV2 {
       if (best != null || !allowUnsafeFallback) return best;
       for (final value in available) {
         if (!test(value)) continue;
-        if (request.forbiddenCanonicalTypes.contains(value.item.canonicalType)) {
+        if (request.forbiddenCanonicalTypes.contains(
+          value.item.canonicalType,
+        )) {
           continue;
         }
         return value;
@@ -119,7 +127,8 @@ abstract final class NativeOutfitEngineV2 {
         if (temp != null && temp <= 12) return true;
         final formalOuter =
             candidate.item.formality >= 7 && candidate.item.warmth <= 5;
-        if (formalOuter && request.resolvedFormalityFloor >= 6 &&
+        if (formalOuter &&
+            request.resolvedFormalityFloor >= 6 &&
             (temp == null || temp <= 24)) {
           return true;
         }
@@ -166,25 +175,20 @@ abstract final class NativeOutfitEngineV2 {
 
     final onePiece = pick(
       (x) => x.item.bodySlots.contains('full_body'),
-      rank: (x) => request.resolvedFormalityFloor >= 5
-          ? -x.item.formality
-          : 0,
+      rank: (x) => request.resolvedFormalityFloor >= 5 ? -x.item.formality : 0,
     );
     final upper = pick(
       (x) =>
           x.item.bodySlots.contains('upper_body') &&
           !const {'mid', 'outer', 'shell'}.contains(x.item.layerPosition),
-      rank: (x) => request.resolvedFormalityFloor >= 5
-          ? -x.item.formality
-          : 0,
+      rank: (x) => request.resolvedFormalityFloor >= 5 ? -x.item.formality : 0,
     );
     final lower = pick(
       (x) =>
           x.item.bodySlots.contains('lower_body') &&
           x.item.layerPosition != 'skin_base',
-      rank: (x) => request.resolvedFormalityFloor >= 5
-          ? -x.item.formality
-          : 0,
+      allowUnsafeFallback: false,
+      rank: (x) => request.resolvedFormalityFloor >= 5 ? -x.item.formality : 0,
     );
     final footwear = pick(
       (x) => x.item.bodySlots.contains('feet'),
@@ -282,7 +286,11 @@ abstract final class NativeOutfitEngineV2 {
     if (request.optionalUpperLayerRequested &&
         !selected.any(
           (item) =>
-              const {'mid', 'outer', 'shell'}.contains(item.item.layerPosition) &&
+              const {
+                'mid',
+                'outer',
+                'shell',
+              }.contains(item.item.layerPosition) &&
               item.item.bodySlots.contains('upper_body'),
         )) {
       final backupLayer = pick(

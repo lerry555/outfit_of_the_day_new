@@ -108,6 +108,9 @@ abstract final class OutfitSuitabilityPolicyV2 {
             item.layerPosition == 'mid')) {
       return true;
     }
+    // Do not fill the bottom slot with exposed-leg sports or casual
+    // shorts in cold conditions simply to complete a new combination.
+    if (temp != null && temp <= 8 && isShorts(type)) return true;
     if (isOpenFootwear(type) && (isRainy || (temp != null && temp <= 8))) {
       return true;
     }
