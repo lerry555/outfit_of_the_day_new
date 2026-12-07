@@ -115,21 +115,28 @@ class _HeroEditorialComposition extends StatelessWidget {
         if (!palette.isLight)
           Positioned.fill(
             child: IgnorePointer(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: RadialGradient(
-                    center: const Alignment(-.18, -.12),
-                    radius: .76,
-                    colors: [
-                      Color.lerp(
-                        palette.surfaceElevated,
-                        palette.textPrimary,
-                        .14,
-                      )!.withValues(alpha: .90),
-                      palette.surfaceElevated.withValues(alpha: .42),
-                      Colors.transparent,
-                    ],
-                    stops: const [0, .56, 1],
+              // Stretch a circular falloff rather than cutting a large radial
+              // gradient at the canvas edge. All four edges stay transparent.
+              child: FittedBox(
+                fit: BoxFit.fill,
+                child: SizedBox.square(
+                  dimension: 100,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: RadialGradient(
+                        radius: .50,
+                        colors: [
+                          Color.lerp(
+                            palette.surfaceElevated,
+                            palette.textPrimary,
+                            .17,
+                          )!.withValues(alpha: .92),
+                          palette.surfaceElevated.withValues(alpha: .45),
+                          Colors.transparent,
+                        ],
+                        stops: const [0, .60, 1],
+                      ),
+                    ),
                   ),
                 ),
               ),

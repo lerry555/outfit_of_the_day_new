@@ -10383,32 +10383,23 @@ class _UnifiedHeroSurface extends StatelessWidget {
 
     final heroShell = Container(
       padding: const EdgeInsets.fromLTRB(16, 16, 14, 14),
-      decoration: BoxDecoration(
-        borderRadius: radius,
-        // The edit panel is drawn over the same read-only surface. An opaque
-        // background prevents the old weather text showing behind edit help.
-        color: editMode ? AppSurfacePalette.of(context).bgMid : null,
-        gradient: editMode
-            ? null
-            : LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  AppSurfacePalette.of(context).surfaceSoft.withOpacity(0.34),
-                  AppSurfacePalette.of(context).surface.withOpacity(0.22),
-                  AppSurfacePalette.of(context).bgMid.withOpacity(0.28),
-                ],
-              ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(
-              alpha: AppSurfacePalette.of(context).isLight ? .06 : .18,
+      decoration: !editMode
+          ? null
+          : BoxDecoration(
+              borderRadius: radius,
+              // The edit panel is drawn over the same read-only surface. An opaque
+              // background prevents the old weather text showing behind edit help.
+              color: AppSurfacePalette.of(context).bgMid,
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(
+                    alpha: AppSurfacePalette.of(context).isLight ? .06 : .18,
+                  ),
+                  blurRadius: 22,
+                  offset: const Offset(0, 12),
+                ),
+              ],
             ),
-            blurRadius: 22,
-            offset: const Offset(0, 12),
-          ),
-        ],
-      ),
       child: heroBodyColumn,
     );
     if (outfitSpotlightLink == null && outfitSpotlightTargetKey == null) {
