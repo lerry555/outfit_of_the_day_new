@@ -1,3 +1,5 @@
+import 'package:outfitofTheDay/widgets/home/home_luxury_palette.dart';
+
 import 'dart:ui';
 
 import 'package:cloud_functions/cloud_functions.dart';
@@ -66,7 +68,7 @@ class _WardrobeAnalysisScreenState extends State<WardrobeAnalysisScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF0E0E0E),
+      backgroundColor: AppSurfacePalette.of(context).bgBottom,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
@@ -77,47 +79,45 @@ class _WardrobeAnalysisScreenState extends State<WardrobeAnalysisScreen> {
       ),
       body: Stack(
         children: [
-          const Positioned.fill(
+          Positioned.fill(
             child: DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                   colors: [
-                    Color(0xFF07070A),
-                    Color(0xFF111116),
-                    Color(0xFF050507),
+                    AppSurfacePalette.of(context).bgTop,
+                    AppSurfacePalette.of(context).bgMid,
+                    AppSurfacePalette.of(context).bgBottom,
                   ],
                 ),
               ),
             ),
           ),
-          Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    Colors.black.withOpacity(0.62),
-                    Colors.black.withOpacity(0.18),
-                    Colors.black.withOpacity(0.72),
-                  ],
+          if (!AppSurfacePalette.of(context).isLight)
+            Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Colors.black.withOpacity(0.62),
+                      Colors.black.withOpacity(0.18),
+                      Colors.black.withOpacity(0.72),
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
           SafeArea(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 18),
               child: _loading
                   ? const _LoadingState()
                   : (_error != null)
-                      ? _ErrorState(
-                          message: _error!,
-                          onRetry: _runAnalysis,
-                        )
-                      : _ResultView(analysis: _analysis),
+                  ? _ErrorState(message: _error!, onRetry: _runAnalysis)
+                  : _ResultView(analysis: _analysis),
             ),
           ),
         ],
@@ -142,7 +142,11 @@ class _AiWardrobeAnalysis {
   static _AiWardrobeAnalysis fromCallableResult(dynamic data) {
     List<String> _asList(dynamic v) {
       if (v == null) return [];
-      if (v is List) return v.map((e) => e.toString().trim()).where((x) => x.isNotEmpty).toList();
+      if (v is List)
+        return v
+            .map((e) => e.toString().trim())
+            .where((x) => x.isNotEmpty)
+            .toList();
       return [v.toString().trim()].where((x) => x.isNotEmpty).toList();
     }
 
@@ -157,7 +161,9 @@ class _AiWardrobeAnalysis {
     }
 
     return const _AiWardrobeAnalysis(
-      strengths: ['Nepodarilo sa načítať výsledok analýzy. Skús to prosím znova.'],
+      strengths: [
+        'Nepodarilo sa načítať výsledok analýzy. Skús to prosím znova.',
+      ],
       missing: [],
       buyFirst: [],
       moreOutfits: [],
@@ -178,11 +184,15 @@ class _LoadingState extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(16, 18, 16, 18),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(22),
-            border: Border.all(color: Colors.white10),
-            color: Colors.white.withOpacity(0.06),
+            border: Border.all(
+              color: AppSurfacePalette.of(
+                context,
+              ).scrimInk.withValues(alpha: 0.1),
+            ),
+            color: AppSurfacePalette.of(context).scrimInk.withOpacity(0.06),
           ),
           child: Row(
-            children: const [
+            children: [
               SizedBox(
                 width: 18,
                 height: 18,
@@ -192,7 +202,12 @@ class _LoadingState extends StatelessWidget {
               Expanded(
                 child: Text(
                   'Analyzujem tvoj šatník…',
-                  style: TextStyle(color: Colors.white70, fontWeight: FontWeight.w700),
+                  style: TextStyle(
+                    color: AppSurfacePalette.of(
+                      context,
+                    ).scrimInk.withValues(alpha: 0.7),
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
             ],
@@ -219,27 +234,45 @@ class _ErrorState extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(22),
-            border: Border.all(color: Colors.white10),
-            color: Colors.white.withOpacity(0.06),
+            border: Border.all(
+              color: AppSurfacePalette.of(
+                context,
+              ).scrimInk.withValues(alpha: 0.1),
+            ),
+            color: AppSurfacePalette.of(context).scrimInk.withOpacity(0.06),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
+              Text(
                 'Nepodarilo sa načítať analýzu',
-                style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 16),
+                style: TextStyle(
+                  color: AppSurfacePalette.of(context).scrimInk,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 16,
+                ),
               ),
               const SizedBox(height: 8),
               Text(
                 message,
-                style: const TextStyle(color: Colors.white70, height: 1.35),
+                style: TextStyle(
+                  color: AppSurfacePalette.of(
+                    context,
+                  ).scrimInk.withValues(alpha: 0.7),
+                  height: 1.35,
+                ),
               ),
               const SizedBox(height: 12),
               Align(
                 alignment: Alignment.centerRight,
                 child: TextButton(
                   onPressed: onRetry,
-                  child: const Text('Skúsiť znova', style: TextStyle(color: Colors.white)),
+                  child: Text(
+                    'Skúsiť znova',
+                    style: TextStyle(
+                      color: AppSurfacePalette.of(context).scrimInk,
+                    ),
+                  ),
                 ),
               ),
             ],
@@ -256,7 +289,8 @@ class _ResultView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final a = analysis ??
+    final a =
+        analysis ??
         const _AiWardrobeAnalysis(
           strengths: ['Nepodarilo sa načítať výsledok analýzy.'],
           missing: [],
@@ -267,25 +301,13 @@ class _ResultView extends StatelessWidget {
     return ListView(
       padding: EdgeInsets.zero,
       children: [
-        _SectionCard(
-          title: 'Silné stránky tvojho šatníka',
-          items: a.strengths,
-        ),
+        _SectionCard(title: 'Silné stránky tvojho šatníka', items: a.strengths),
         const SizedBox(height: 12),
-        _SectionCard(
-          title: 'Čo ti chýba',
-          items: a.missing,
-        ),
+        _SectionCard(title: 'Čo ti chýba', items: a.missing),
         const SizedBox(height: 12),
-        _SectionCard(
-          title: 'Čo dokúpiť ako prvé',
-          items: a.buyFirst,
-        ),
+        _SectionCard(title: 'Čo dokúpiť ako prvé', items: a.buyFirst),
         const SizedBox(height: 12),
-        _SectionCard(
-          title: 'Ako získať viac outfitov',
-          items: a.moreOutfits,
-        ),
+        _SectionCard(title: 'Ako získať viac outfitov', items: a.moreOutfits),
       ],
     );
   }
@@ -309,25 +331,34 @@ class _SectionCard extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(22),
-            border: Border.all(color: Colors.white10),
-            color: Colors.white.withOpacity(0.06),
+            border: Border.all(
+              color: AppSurfacePalette.of(
+                context,
+              ).scrimInk.withValues(alpha: 0.1),
+            ),
+            color: AppSurfacePalette.of(context).scrimInk.withOpacity(0.06),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
                 title,
-                style: const TextStyle(
-                  color: Colors.white,
+                style: TextStyle(
+                  color: AppSurfacePalette.of(context).scrimInk,
                   fontWeight: FontWeight.w800,
                   fontSize: 15.5,
                 ),
               ),
               const SizedBox(height: 10),
               if (safeItems.isEmpty)
-                const Text(
+                Text(
                   'Zatiaľ nič konkrétne.',
-                  style: TextStyle(color: Colors.white70, height: 1.35),
+                  style: TextStyle(
+                    color: AppSurfacePalette.of(
+                      context,
+                    ).scrimInk.withValues(alpha: 0.7),
+                    height: 1.35,
+                  ),
                 )
               else
                 ...safeItems.map((t) {
@@ -336,15 +367,26 @@ class _SectionCard extends StatelessWidget {
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Padding(
+                        Padding(
                           padding: EdgeInsets.only(top: 3),
-                          child: Icon(Icons.check_circle_outline, size: 16, color: Colors.white70),
+                          child: Icon(
+                            Icons.check_circle_outline,
+                            size: 16,
+                            color: AppSurfacePalette.of(
+                              context,
+                            ).scrimInk.withValues(alpha: 0.7),
+                          ),
                         ),
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(
                             t,
-                            style: const TextStyle(color: Colors.white70, height: 1.35),
+                            style: TextStyle(
+                              color: AppSurfacePalette.of(
+                                context,
+                              ).scrimInk.withValues(alpha: 0.7),
+                              height: 1.35,
+                            ),
                           ),
                         ),
                       ],
@@ -358,4 +400,3 @@ class _SectionCard extends StatelessWidget {
     );
   }
 }
-

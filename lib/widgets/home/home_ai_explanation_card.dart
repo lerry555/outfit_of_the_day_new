@@ -50,7 +50,9 @@ class HomeAiExplanationCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final subtitleColor = HomeLuxuryPalette.textSecondary.withOpacity(0.84);
+    final subtitleColor = AppSurfacePalette.of(
+      context,
+    ).textSecondary.withOpacity(0.84);
 
     return Material(
       color: Colors.transparent,
@@ -63,8 +65,8 @@ class HomeAiExplanationCard extends StatelessWidget {
                 supplementalBody: supplementalBody,
               ),
         borderRadius: BorderRadius.circular(20),
-        splashColor: HomeLuxuryPalette.accent.withOpacity(0.06),
-        highlightColor: HomeLuxuryPalette.accent.withOpacity(0.03),
+        splashColor: AppSurfacePalette.of(context).accent.withOpacity(0.06),
+        highlightColor: AppSurfacePalette.of(context).accent.withOpacity(0.03),
         child: HomeGlassSurface(
           borderRadius: 20,
           blurSigma: 18,
@@ -75,7 +77,7 @@ class HomeAiExplanationCard extends StatelessWidget {
                 '💡',
                 style: TextStyle(
                   fontSize: 16,
-                  color: HomeLuxuryPalette.accent.withOpacity(0.95),
+                  color: AppSurfacePalette.of(context).accent.withOpacity(0.95),
                 ),
               ),
               const SizedBox(width: 8),
@@ -86,7 +88,7 @@ class HomeAiExplanationCard extends StatelessWidget {
                     Text(
                       'Prečo tento outfit?',
                       style: TextStyle(
-                        color: HomeLuxuryPalette.textPrimary,
+                        color: AppSurfacePalette.of(context).textPrimary,
                         fontSize: 16,
                         fontWeight: FontWeight.w700,
                         letterSpacing: -0.25,
@@ -110,7 +112,9 @@ class HomeAiExplanationCard extends StatelessWidget {
               const SizedBox(width: 8),
               Icon(
                 Icons.chevron_right_rounded,
-                color: HomeLuxuryPalette.textSecondary.withOpacity(0.86),
+                color: AppSurfacePalette.of(
+                  context,
+                ).textSecondary.withOpacity(0.86),
                 size: 22,
               ),
             ],

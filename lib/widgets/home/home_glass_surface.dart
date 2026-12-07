@@ -26,24 +26,26 @@ class HomeGlassSurface extends StatelessWidget {
         padding: padding,
         decoration: BoxDecoration(
           borderRadius: r,
-          border: Border.all(color: HomeLuxuryPalette.border),
+          border: Border.all(color: AppSurfacePalette.of(context).border),
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
             colors: [
-              HomeLuxuryPalette.surfaceSoft.withOpacity(0.52),
-              HomeLuxuryPalette.surface.withOpacity(0.38),
-              HomeLuxuryPalette.bgMid.withOpacity(0.42),
+              AppSurfacePalette.of(context).surfaceSoft.withOpacity(0.52),
+              AppSurfacePalette.of(context).surface.withOpacity(0.38),
+              AppSurfacePalette.of(context).bgMid.withOpacity(0.42),
             ],
           ),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(0.35),
+              color: Colors.black.withValues(
+                alpha: AppSurfacePalette.of(context).isLight ? .08 : .35,
+              ),
               blurRadius: 24,
               offset: const Offset(0, 14),
             ),
             BoxShadow(
-              color: HomeLuxuryPalette.accent.withOpacity(0.06),
+              color: AppSurfacePalette.of(context).accent.withOpacity(0.06),
               blurRadius: 28,
               spreadRadius: -4,
             ),

@@ -1,3 +1,5 @@
+import 'package:outfitofTheDay/widgets/home/home_luxury_palette.dart';
+
 import 'dart:ui';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -15,14 +17,6 @@ class StylePreferencesScreen extends StatefulWidget {
 }
 
 class _StylePreferencesScreenState extends State<StylePreferencesScreen> {
-  static const Color _bgTop = Color(0xFF111111);
-  static const Color _bgMid = Color(0xFF0C0C0D);
-  static const Color _bgBottom = Color(0xFF080809);
-  static const Color _accent = Color(0xFFC8A36A);
-  static const Color _textPrimary = Color(0xFFF1F0EC);
-  static const Color _textSecondary = Color(0xFFAAA59B);
-  static const Color _border = Color(0x26FFFFFF);
-
   static const List<String> _colorOptions = <String>[
     'Čierna',
     'Biela',
@@ -354,44 +348,52 @@ class _StylePreferencesScreenState extends State<StylePreferencesScreen> {
         title: const Text('Štýlové preferencie'),
         backgroundColor: Colors.transparent,
         elevation: 0,
-        foregroundColor: _textPrimary,
+        foregroundColor: AppSurfacePalette.of(context).textPrimary,
       ),
       extendBodyBehindAppBar: true,
       body: Container(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: [_bgTop, _bgMid, _bgBottom],
+            colors: [
+              AppSurfacePalette.of(context).bgTop,
+              AppSurfacePalette.of(context).bgMid,
+              AppSurfacePalette.of(context).bgBottom,
+            ],
           ),
         ),
         child: SafeArea(
           child: _isLoading
-              ? const Center(
+              ? Center(
                   child: CircularProgressIndicator(
-                    valueColor: AlwaysStoppedAnimation<Color>(_accent),
+                    valueColor: AlwaysStoppedAnimation<Color>(
+                      AppSurfacePalette.of(context).accent,
+                    ),
                   ),
                 )
               : user == null
-              ? const Center(
+              ? Center(
                   child: Padding(
                     padding: EdgeInsets.all(24),
                     child: Text(
                       'Táto sekcia je dostupná len pre prihlásených používateľov.',
                       textAlign: TextAlign.center,
-                      style: TextStyle(color: _textPrimary),
+                      style: TextStyle(
+                        color: AppSurfacePalette.of(context).textPrimary,
+                      ),
                     ),
                   ),
                 )
               : ListView(
                   padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
                   children: [
-                    const Padding(
+                    Padding(
                       padding: EdgeInsets.symmetric(horizontal: 2),
                       child: Text(
                         'Nastav si svoje štýlové preferencie.',
                         style: TextStyle(
-                          color: _textSecondary,
+                          color: AppSurfacePalette.of(context).textSecondary,
                           fontSize: 13,
                           height: 1.35,
                         ),
@@ -403,26 +405,52 @@ class _StylePreferencesScreenState extends State<StylePreferencesScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
+                          Text(
                             'Pre koho budeš vytvárať šatník? Pomôže nám to lepšie rozpoznávať a prezentovať tvoje oblečenie.',
-                            style: TextStyle(color: _textSecondary, fontSize: 12.5, height: 1.35),
+                            style: TextStyle(
+                              color: AppSurfacePalette.of(
+                                context,
+                              ).textSecondary,
+                              fontSize: 12.5,
+                              height: 1.35,
+                            ),
                           ),
                           const SizedBox(height: 10),
                           Wrap(
                             spacing: 8,
                             runSpacing: 8,
-                            children: WardrobeType.values.map((option) {
-                              final selected = _wardrobeType == option;
-                              return ChoiceChip(
-                                label: Text(option.slovakLabel),
-                                selected: selected,
-                                onSelected: (_) => setState(() => _wardrobeType = option),
-                                labelStyle: TextStyle(color: selected ? Colors.black : _textPrimary, fontWeight: FontWeight.w600),
-                                selectedColor: _accent,
-                                backgroundColor: const Color(0xFF222227),
-                                side: BorderSide(color: selected ? _accent : _border),
-                              );
-                            }).toList(growable: false),
+                            children: WardrobeType.values
+                                .map((option) {
+                                  final selected = _wardrobeType == option;
+                                  return ChoiceChip(
+                                    label: Text(option.slovakLabel),
+                                    selected: selected,
+                                    onSelected: (_) =>
+                                        setState(() => _wardrobeType = option),
+                                    labelStyle: TextStyle(
+                                      color: selected
+                                          ? Colors.black
+                                          : AppSurfacePalette.of(
+                                              context,
+                                            ).textPrimary,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                    selectedColor: AppSurfacePalette.of(
+                                      context,
+                                    ).accent,
+                                    backgroundColor: AppSurfacePalette.of(
+                                      context,
+                                    ).surfaceSoft,
+                                    side: BorderSide(
+                                      color: selected
+                                          ? AppSurfacePalette.of(context).accent
+                                          : AppSurfacePalette.of(
+                                              context,
+                                            ).border,
+                                    ),
+                                  );
+                                })
+                                .toList(growable: false),
                           ),
                         ],
                       ),
@@ -433,10 +461,12 @@ class _StylePreferencesScreenState extends State<StylePreferencesScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
+                          Text(
                             'Vyber typ šatníka, z ktorého chceš skladať svoje outfity. Nejde o pohlavie a nastavenie môžeš kedykoľvek zmeniť.',
                             style: TextStyle(
-                              color: _textSecondary,
+                              color: AppSurfacePalette.of(
+                                context,
+                              ).textSecondary,
                               fontSize: 12.5,
                               height: 1.35,
                             ),
@@ -477,15 +507,25 @@ class _StylePreferencesScreenState extends State<StylePreferencesScreen> {
                                         labelStyle: TextStyle(
                                           color: selected
                                               ? Colors.black
-                                              : _textPrimary,
+                                              : AppSurfacePalette.of(
+                                                  context,
+                                                ).textPrimary,
                                           fontWeight: FontWeight.w600,
                                         ),
-                                        selectedColor: _accent,
-                                        backgroundColor: const Color(
-                                          0xFF222227,
-                                        ),
+                                        selectedColor: AppSurfacePalette.of(
+                                          context,
+                                        ).accent,
+                                        backgroundColor: AppSurfacePalette.of(
+                                          context,
+                                        ).surfaceSoft,
                                         side: BorderSide(
-                                          color: selected ? _accent : _border,
+                                          color: selected
+                                              ? AppSurfacePalette.of(
+                                                  context,
+                                                ).accent
+                                              : AppSurfacePalette.of(
+                                                  context,
+                                                ).border,
                                         ),
                                       );
                                     })
@@ -542,7 +582,11 @@ class _StylePreferencesScreenState extends State<StylePreferencesScreen> {
                               Expanded(
                                 child: TextField(
                                   controller: _brandController,
-                                  style: const TextStyle(color: _textPrimary),
+                                  style: TextStyle(
+                                    color: AppSurfacePalette.of(
+                                      context,
+                                    ).textPrimary,
+                                  ),
                                   decoration: _fieldDecoration(
                                     hint: 'Pridaj značku, napr. Zara, Nike...',
                                   ),
@@ -553,8 +597,12 @@ class _StylePreferencesScreenState extends State<StylePreferencesScreen> {
                               IconButton(
                                 onPressed: _addBrand,
                                 style: IconButton.styleFrom(
-                                  backgroundColor: const Color(0x26C8A36A),
-                                  foregroundColor: _accent,
+                                  backgroundColor: AppSurfacePalette.of(
+                                    context,
+                                  ).accent.withValues(alpha: 0.149),
+                                  foregroundColor: AppSurfacePalette.of(
+                                    context,
+                                  ).accent,
                                 ),
                                 icon: const Icon(Icons.add),
                               ),
@@ -566,9 +614,11 @@ class _StylePreferencesScreenState extends State<StylePreferencesScreen> {
                               width: double.infinity,
                               padding: const EdgeInsets.all(8),
                               decoration: BoxDecoration(
-                                color: const Color(0xFF17171A),
+                                color: AppSurfacePalette.of(context).surface,
                                 borderRadius: BorderRadius.circular(12),
-                                border: Border.all(color: _border),
+                                border: Border.all(
+                                  color: AppSurfacePalette.of(context).border,
+                                ),
                               ),
                               child: Wrap(
                                 spacing: 8,
@@ -581,15 +631,19 @@ class _StylePreferencesScreenState extends State<StylePreferencesScreen> {
                                           _brandController.text = brand;
                                           _addBrand();
                                         },
-                                        labelStyle: const TextStyle(
-                                          color: _textPrimary,
+                                        labelStyle: TextStyle(
+                                          color: AppSurfacePalette.of(
+                                            context,
+                                          ).textPrimary,
                                           fontWeight: FontWeight.w600,
                                         ),
-                                        backgroundColor: const Color(
-                                          0xFF222227,
-                                        ),
-                                        side: const BorderSide(
-                                          color: Color(0x44C8A36A),
+                                        backgroundColor: AppSurfacePalette.of(
+                                          context,
+                                        ).surfaceSoft,
+                                        side: BorderSide(
+                                          color: AppSurfacePalette.of(
+                                            context,
+                                          ).accent.withValues(alpha: 0.267),
                                         ),
                                       ),
                                     )
@@ -606,14 +660,22 @@ class _StylePreferencesScreenState extends State<StylePreferencesScreen> {
                                   .map(
                                     (brand) => Chip(
                                       label: Text(brand),
-                                      labelStyle: const TextStyle(
-                                        color: _textPrimary,
+                                      labelStyle: TextStyle(
+                                        color: AppSurfacePalette.of(
+                                          context,
+                                        ).textPrimary,
                                       ),
-                                      deleteIconColor: _accent,
+                                      deleteIconColor: AppSurfacePalette.of(
+                                        context,
+                                      ).accent,
                                       onDeleted: () => _removeBrand(brand),
-                                      backgroundColor: const Color(0xFF222227),
-                                      side: const BorderSide(
-                                        color: Color(0x44C8A36A),
+                                      backgroundColor: AppSurfacePalette.of(
+                                        context,
+                                      ).surfaceSoft,
+                                      side: BorderSide(
+                                        color: AppSurfacePalette.of(
+                                          context,
+                                        ).accent.withValues(alpha: 0.267),
                                       ),
                                     ),
                                   )
@@ -729,10 +791,12 @@ class _StylePreferencesScreenState extends State<StylePreferencesScreen> {
                             onChanged: () => setState(() {}),
                           ),
                           const SizedBox(height: 10),
-                          const Text(
+                          Text(
                             'Pri spodkoch môžeš zadať napr. M, L alebo 33/32 podľa toho, ako daný typ oblečenia nosíš.',
                             style: TextStyle(
-                              color: _textSecondary,
+                              color: AppSurfacePalette.of(
+                                context,
+                              ).textSecondary,
                               fontSize: 12.5,
                               height: 1.35,
                             ),
@@ -746,20 +810,22 @@ class _StylePreferencesScreenState extends State<StylePreferencesScreen> {
                       child: ElevatedButton(
                         onPressed: _isSaving ? null : _savePreferences,
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: _accent,
-                          foregroundColor: const Color(0xFF191512),
+                          backgroundColor: AppSurfacePalette.of(context).accent,
+                          foregroundColor: AppSurfacePalette.of(
+                            context,
+                          ).onAccent,
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(14),
                           ),
                         ),
                         child: _isSaving
-                            ? const SizedBox(
+                            ? SizedBox(
                                 width: 18,
                                 height: 18,
                                 child: CircularProgressIndicator(
                                   strokeWidth: 2,
                                   valueColor: AlwaysStoppedAnimation<Color>(
-                                    Color(0xFF191512),
+                                    AppSurfacePalette.of(context).onAccent,
                                   ),
                                 ),
                               )
@@ -779,16 +845,16 @@ class _StylePreferencesScreenState extends State<StylePreferencesScreen> {
   InputDecoration _fieldDecoration({required String hint}) {
     return InputDecoration(
       hintText: hint,
-      hintStyle: const TextStyle(color: _textSecondary),
+      hintStyle: TextStyle(color: AppSurfacePalette.of(context).textSecondary),
       filled: true,
-      fillColor: Colors.white.withValues(alpha: 0.05),
+      fillColor: AppSurfacePalette.of(context).scrimInk.withValues(alpha: 0.05),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: _border),
+        borderSide: BorderSide(color: AppSurfacePalette.of(context).border),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: _accent),
+        borderSide: BorderSide(color: AppSurfacePalette.of(context).accent),
       ),
       contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
     );
@@ -810,12 +876,16 @@ class _SectionCard extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.05),
+            color: AppSurfacePalette.of(
+              context,
+            ).scrimInk.withValues(alpha: 0.05),
             borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: _StylePreferencesScreenState._border),
-            boxShadow: const [
+            border: Border.all(color: AppSurfacePalette.of(context).border),
+            boxShadow: [
               BoxShadow(
-                color: Color(0x22C8A36A),
+                color: AppSurfacePalette.of(
+                  context,
+                ).accent.withValues(alpha: 0.133),
                 blurRadius: 16,
                 offset: Offset(0, 8),
               ),
@@ -826,8 +896,8 @@ class _SectionCard extends StatelessWidget {
             children: [
               Text(
                 title,
-                style: const TextStyle(
-                  color: _StylePreferencesScreenState._accent,
+                style: TextStyle(
+                  color: AppSurfacePalette.of(context).accent,
                   fontSize: 15,
                   fontWeight: FontWeight.w700,
                 ),
@@ -865,12 +935,16 @@ class _ExpandableSectionCard extends StatelessWidget {
         filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
         child: Container(
           decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.05),
+            color: AppSurfacePalette.of(
+              context,
+            ).scrimInk.withValues(alpha: 0.05),
             borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: _StylePreferencesScreenState._border),
-            boxShadow: const [
+            border: Border.all(color: AppSurfacePalette.of(context).border),
+            boxShadow: [
               BoxShadow(
-                color: Color(0x22C8A36A),
+                color: AppSurfacePalette.of(
+                  context,
+                ).accent.withValues(alpha: 0.133),
                 blurRadius: 16,
                 offset: Offset(0, 8),
               ),
@@ -894,8 +968,8 @@ class _ExpandableSectionCard extends StatelessWidget {
                             children: [
                               Text(
                                 title,
-                                style: const TextStyle(
-                                  color: _StylePreferencesScreenState._accent,
+                                style: TextStyle(
+                                  color: AppSurfacePalette.of(context).accent,
                                   fontSize: 15,
                                   fontWeight: FontWeight.w700,
                                 ),
@@ -905,9 +979,10 @@ class _ExpandableSectionCard extends StatelessWidget {
                                 preview,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: _StylePreferencesScreenState
-                                      ._textSecondary,
+                                style: TextStyle(
+                                  color: AppSurfacePalette.of(
+                                    context,
+                                  ).textSecondary,
                                   fontSize: 12.5,
                                 ),
                               ),
@@ -918,9 +993,9 @@ class _ExpandableSectionCard extends StatelessWidget {
                           turns: isExpanded ? 0.5 : 0,
                           duration: const Duration(milliseconds: 220),
                           curve: Curves.easeInOut,
-                          child: const Icon(
+                          child: Icon(
                             Icons.keyboard_arrow_down_rounded,
-                            color: _StylePreferencesScreenState._accent,
+                            color: AppSurfacePalette.of(context).accent,
                           ),
                         ),
                       ],
@@ -931,7 +1006,7 @@ class _ExpandableSectionCard extends StatelessWidget {
                   Container(
                     height: 1,
                     margin: const EdgeInsets.symmetric(horizontal: 14),
-                    color: _StylePreferencesScreenState._border,
+                    color: AppSurfacePalette.of(context).border,
                   ),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
@@ -971,18 +1046,20 @@ class _ChipsWrap extends StatelessWidget {
               onSelected: (_) => onToggle(option),
               labelStyle: TextStyle(
                 color: selected.contains(option)
-                    ? const Color(0xFF191512)
-                    : _StylePreferencesScreenState._textPrimary,
+                    ? AppSurfacePalette.of(context).onAccent
+                    : AppSurfacePalette.of(context).textPrimary,
                 fontWeight: FontWeight.w600,
               ),
-              selectedColor: _StylePreferencesScreenState._accent,
-              backgroundColor: const Color(0xFF222227),
+              selectedColor: AppSurfacePalette.of(context).accent,
+              backgroundColor: AppSurfacePalette.of(context).surfaceSoft,
               side: BorderSide(
                 color: selected.contains(option)
-                    ? _StylePreferencesScreenState._accent
-                    : const Color(0x44C8A36A),
+                    ? AppSurfacePalette.of(context).accent
+                    : AppSurfacePalette.of(
+                        context,
+                      ).accent.withValues(alpha: 0.267),
               ),
-              checkmarkColor: const Color(0xFF191512),
+              checkmarkColor: AppSurfacePalette.of(context).onAccent,
             ),
           )
           .toList(),
@@ -1014,17 +1091,17 @@ class _SizePreferenceCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: const Color(0xFF1A1A1E),
+        color: AppSurfacePalette.of(context).surfaceSoft,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: _StylePreferencesScreenState._border),
+        border: Border.all(color: AppSurfacePalette.of(context).border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             title,
-            style: const TextStyle(
-              color: _StylePreferencesScreenState._textPrimary,
+            style: TextStyle(
+              color: AppSurfacePalette.of(context).textPrimary,
               fontSize: 14,
               fontWeight: FontWeight.w700,
             ),
@@ -1032,8 +1109,8 @@ class _SizePreferenceCard extends StatelessWidget {
           const SizedBox(height: 4),
           Text(
             helper,
-            style: const TextStyle(
-              color: _StylePreferencesScreenState._textSecondary,
+            style: TextStyle(
+              color: AppSurfacePalette.of(context).textSecondary,
               fontSize: 12,
               height: 1.3,
             ),
@@ -1052,18 +1129,20 @@ class _SizePreferenceCard extends StatelessWidget {
                     visualDensity: VisualDensity.compact,
                     labelStyle: TextStyle(
                       color: isSelected(chip)
-                          ? const Color(0xFF191512)
-                          : _StylePreferencesScreenState._textPrimary,
+                          ? AppSurfacePalette.of(context).onAccent
+                          : AppSurfacePalette.of(context).textPrimary,
                       fontWeight: FontWeight.w600,
                     ),
-                    selectedColor: _StylePreferencesScreenState._accent,
-                    backgroundColor: const Color(0xFF222227),
+                    selectedColor: AppSurfacePalette.of(context).accent,
+                    backgroundColor: AppSurfacePalette.of(context).surfaceSoft,
                     side: BorderSide(
                       color: isSelected(chip)
-                          ? _StylePreferencesScreenState._accent
-                          : const Color(0x44C8A36A),
+                          ? AppSurfacePalette.of(context).accent
+                          : AppSurfacePalette.of(
+                              context,
+                            ).accent.withValues(alpha: 0.267),
                     ),
-                    checkmarkColor: const Color(0xFF191512),
+                    checkmarkColor: AppSurfacePalette.of(context).onAccent,
                   ),
                 )
                 .toList(),
@@ -1072,26 +1151,24 @@ class _SizePreferenceCard extends StatelessWidget {
           TextField(
             controller: controller,
             onChanged: (_) => onChanged(),
-            style: const TextStyle(
-              color: _StylePreferencesScreenState._textPrimary,
-            ),
+            style: TextStyle(color: AppSurfacePalette.of(context).textPrimary),
             decoration: InputDecoration(
               hintText: 'Vlastná hodnota (voliteľné)',
-              hintStyle: const TextStyle(
-                color: _StylePreferencesScreenState._textSecondary,
+              hintStyle: TextStyle(
+                color: AppSurfacePalette.of(context).textSecondary,
               ),
               filled: true,
-              fillColor: const Color(0xFF222227),
+              fillColor: AppSurfacePalette.of(context).surfaceSoft,
               enabledBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(
-                  color: _StylePreferencesScreenState._border,
+                borderSide: BorderSide(
+                  color: AppSurfacePalette.of(context).border,
                 ),
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(
-                  color: _StylePreferencesScreenState._accent,
+                borderSide: BorderSide(
+                  color: AppSurfacePalette.of(context).accent,
                 ),
               ),
               contentPadding: const EdgeInsets.symmetric(

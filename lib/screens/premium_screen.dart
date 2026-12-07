@@ -1,3 +1,5 @@
+import 'package:outfitofTheDay/widgets/home/home_luxury_palette.dart';
+
 import 'dart:ui';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -12,14 +14,6 @@ class PremiumScreen extends StatefulWidget {
 }
 
 class _PremiumScreenState extends State<PremiumScreen> {
-  static const Color _bgTop = Color(0xFF111111);
-  static const Color _bgMid = Color(0xFF0C0C0D);
-  static const Color _bgBottom = Color(0xFF080809);
-  static const Color _accent = Color(0xFFC8A36A);
-  static const Color _textPrimary = Color(0xFFF1F0EC);
-  static const Color _textSecondary = Color(0xFFAAA59B);
-  static const Color _border = Color(0x26FFFFFF);
-
   final FirebaseAuth _auth = FirebaseAuth.instance;
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
@@ -45,7 +39,9 @@ class _PremiumScreenState extends State<PremiumScreen> {
       final snap = await _firestore.collection('users').doc(user.uid).get();
       final data = snap.data();
 
-      final status = (data?['subscriptionStatus'] ?? '').toString().toLowerCase();
+      final status = (data?['subscriptionStatus'] ?? '')
+          .toString()
+          .toLowerCase();
       final isPremium = data?['isPremium'] == true;
       final isPremiumMode = status == 'premium' || isPremium;
 
@@ -82,9 +78,9 @@ class _PremiumScreenState extends State<PremiumScreen> {
       setState(() {
         _currentModeLabel = isPremium ? 'Premium' : 'Free';
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Režim uložený')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Režim uložený')));
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -109,9 +105,9 @@ class _PremiumScreenState extends State<PremiumScreen> {
       }, SetOptions(merge: true));
 
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Limit resetovaný')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Limit resetovaný')));
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -127,18 +123,24 @@ class _PremiumScreenState extends State<PremiumScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       body: Container(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: [_bgTop, _bgMid, _bgBottom],
+            colors: [
+              AppSurfacePalette.of(context).bgTop,
+              AppSurfacePalette.of(context).bgMid,
+              AppSurfacePalette.of(context).bgBottom,
+            ],
           ),
         ),
         child: SafeArea(
           child: _isLoading
-              ? const Center(
+              ? Center(
                   child: CircularProgressIndicator(
-                    valueColor: AlwaysStoppedAnimation<Color>(_accent),
+                    valueColor: AlwaysStoppedAnimation<Color>(
+                      AppSurfacePalette.of(context).accent,
+                    ),
                   ),
                 )
               : ListView(
@@ -148,17 +150,17 @@ class _PremiumScreenState extends State<PremiumScreen> {
                       children: [
                         IconButton(
                           onPressed: () => Navigator.of(context).pop(),
-                          icon: const Icon(
+                          icon: Icon(
                             Icons.arrow_back_ios_new_rounded,
-                            color: _textPrimary,
+                            color: AppSurfacePalette.of(context).textPrimary,
                             size: 18,
                           ),
                         ),
                         const SizedBox(width: 4),
-                        const Text(
+                        Text(
                           'Premium (Developer)',
                           style: TextStyle(
-                            color: _textPrimary,
+                            color: AppSurfacePalette.of(context).textPrimary,
                             fontSize: 20,
                             fontWeight: FontWeight.w800,
                           ),
@@ -170,10 +172,10 @@ class _PremiumScreenState extends State<PremiumScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
+                          Text(
                             'Aktuálny režim',
                             style: TextStyle(
-                              color: _accent,
+                              color: AppSurfacePalette.of(context).accent,
                               fontWeight: FontWeight.w700,
                               fontSize: 13,
                             ),
@@ -181,17 +183,19 @@ class _PremiumScreenState extends State<PremiumScreen> {
                           const SizedBox(height: 6),
                           Text(
                             'Aktuálny režim: $_currentModeLabel',
-                            style: const TextStyle(
-                              color: _textPrimary,
+                            style: TextStyle(
+                              color: AppSurfacePalette.of(context).textPrimary,
                               fontWeight: FontWeight.w700,
                               fontSize: 18,
                             ),
                           ),
                           const SizedBox(height: 10),
-                          const Text(
+                          Text(
                             'Toto je dočasný vývojový prepínač. Neskôr ho nahradí reálne predplatné.',
                             style: TextStyle(
-                              color: _textSecondary,
+                              color: AppSurfacePalette.of(
+                                context,
+                              ).textSecondary,
                               fontSize: 13,
                               height: 1.35,
                             ),
@@ -210,9 +214,9 @@ class _PremiumScreenState extends State<PremiumScreen> {
                             onPressed: _isSaving
                                 ? null
                                 : () => _saveMode(
-                                      subscriptionStatus: 'free',
-                                      isPremium: false,
-                                    ),
+                                    subscriptionStatus: 'free',
+                                    isPremium: false,
+                                  ),
                           ),
                           const SizedBox(height: 10),
                           _ActionButton(
@@ -222,9 +226,9 @@ class _PremiumScreenState extends State<PremiumScreen> {
                             onPressed: _isSaving
                                 ? null
                                 : () => _saveMode(
-                                      subscriptionStatus: 'premium',
-                                      isPremium: true,
-                                    ),
+                                    subscriptionStatus: 'premium',
+                                    isPremium: true,
+                                  ),
                           ),
                         ],
                       ),
@@ -259,12 +263,16 @@ class _GlassCard extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.05),
+            color: AppSurfacePalette.of(
+              context,
+            ).scrimInk.withValues(alpha: 0.05),
             borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: _PremiumScreenState._border),
-            boxShadow: const [
+            border: Border.all(color: AppSurfacePalette.of(context).border),
+            boxShadow: [
               BoxShadow(
-                color: Color(0x22C8A36A),
+                color: AppSurfacePalette.of(
+                  context,
+                ).accent.withValues(alpha: 0.133),
                 blurRadius: 16,
                 offset: Offset(0, 8),
               ),
@@ -300,16 +308,20 @@ class _ActionButton extends StatelessWidget {
         label: Text(label),
         style: ElevatedButton.styleFrom(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-          backgroundColor:
-              isPrimary ? _PremiumScreenState._accent : const Color(0xFF222227),
-          foregroundColor:
-              isPrimary ? const Color(0xFF191512) : _PremiumScreenState._textPrimary,
+          backgroundColor: isPrimary
+              ? AppSurfacePalette.of(context).accent
+              : AppSurfacePalette.of(context).surfaceSoft,
+          foregroundColor: isPrimary
+              ? AppSurfacePalette.of(context).onAccent
+              : AppSurfacePalette.of(context).textPrimary,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
             side: BorderSide(
               color: isPrimary
-                  ? _PremiumScreenState._accent
-                  : const Color(0x44C8A36A),
+                  ? AppSurfacePalette.of(context).accent
+                  : AppSurfacePalette.of(
+                      context,
+                    ).accent.withValues(alpha: 0.267),
             ),
           ),
         ),

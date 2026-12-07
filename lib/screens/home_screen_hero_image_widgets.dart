@@ -216,8 +216,8 @@ class _HeroOutfitTileCard extends StatelessWidget {
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
         colors: [
-          HomeLuxuryPalette.surface.withOpacity(0.34),
-          HomeLuxuryPalette.surfaceSoft.withOpacity(0.14),
+          AppSurfacePalette.of(context).surface.withOpacity(0.34),
+          AppSurfacePalette.of(context).surfaceSoft.withOpacity(0.14),
         ],
       ),
       boxShadow: [
@@ -228,14 +228,18 @@ class _HeroOutfitTileCard extends StatelessWidget {
         ),
         if (editMode)
           BoxShadow(
-            color: HomeLuxuryPalette.accent.withOpacity(selected ? 0.24 : 0.12),
+            color: AppSurfacePalette.of(
+              context,
+            ).accent.withOpacity(selected ? 0.24 : 0.12),
             blurRadius: selected ? 20 : 14,
             spreadRadius: 0,
           ),
       ],
       border: Border.all(
         color: editMode
-            ? HomeLuxuryPalette.accent.withOpacity(selected ? 0.34 : 0.12)
+            ? AppSurfacePalette.of(
+                context,
+              ).accent.withOpacity(selected ? 0.34 : 0.12)
             : Colors.transparent,
         width: editMode ? 1.1 : 0,
       ),
@@ -266,7 +270,9 @@ class _HeroOutfitTileCard extends StatelessWidget {
 
     Widget optionalInfoOverlay() {
       final hint = optionalInfoHint!.trim();
-      final label = item.label.trim().isNotEmpty ? item.label.trim() : 'Položka';
+      final label = item.label.trim().isNotEmpty
+          ? item.label.trim()
+          : 'Položka';
       return Positioned(
         left: 6,
         right: 6,
@@ -285,7 +291,9 @@ class _HeroOutfitTileCard extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      color: HomeLuxuryPalette.textPrimary.withOpacity(0.94),
+                      color: AppSurfacePalette.of(
+                        context,
+                      ).textPrimary.withOpacity(0.94),
                       fontSize: compact ? 10.5 : 11.5,
                       fontWeight: FontWeight.w600,
                       letterSpacing: -0.1,
@@ -323,8 +331,12 @@ class _HeroOutfitTileCard extends StatelessWidget {
                   child: InkWell(
                     onTap: onTap,
                     borderRadius: BorderRadius.circular(outerR),
-                    splashColor: HomeLuxuryPalette.accent.withOpacity(0.08),
-                    highlightColor: HomeLuxuryPalette.accent.withOpacity(0.04),
+                    splashColor: AppSurfacePalette.of(
+                      context,
+                    ).accent.withOpacity(0.08),
+                    highlightColor: AppSurfacePalette.of(
+                      context,
+                    ).accent.withOpacity(0.04),
                     child: core,
                   ),
                 ),
@@ -338,14 +350,11 @@ class _HeroOutfitTileCard extends StatelessWidget {
             ],
           )
         : showOptionalInfo
-            ? Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  core,
-                  optionalInfoOverlay(),
-                ],
-              )
-            : core;
+        ? Stack(
+            clipBehavior: Clip.none,
+            children: [core, optionalInfoOverlay()],
+          )
+        : core;
 
     final labeled = editMode && _isEmptyHeroEditSlot(item)
         ? Semantics(
@@ -360,10 +369,7 @@ class _HeroOutfitTileCard extends StatelessWidget {
       return SizedBox.expand(child: labeled);
     }
 
-    return AspectRatio(
-      aspectRatio: 1,
-      child: labeled,
-    );
+    return AspectRatio(aspectRatio: 1, child: labeled);
   }
 }
 
@@ -385,7 +391,7 @@ class _HeroRemoveChip extends StatelessWidget {
           child: Text(
             '✕',
             style: TextStyle(
-              color: HomeLuxuryPalette.accent.withOpacity(0.95),
+              color: AppSurfacePalette.of(context).accent.withOpacity(0.95),
               fontSize: 11,
               fontWeight: FontWeight.w600,
             ),
@@ -430,7 +436,8 @@ class _HeroOutfitImageView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final normalizedImageUrl = imageUrl?.trim();
-    final hasImage = normalizedImageUrl != null && normalizedImageUrl.isNotEmpty;
+    final hasImage =
+        normalizedImageUrl != null && normalizedImageUrl.isNotEmpty;
     final ph = compact ? 26.0 : 36.0;
     final baseInset = compact ? 5.0 : 6.0;
     final baseScale = _heroOutfitImageScale(wearType, compact: compact);
@@ -466,8 +473,9 @@ class _HeroOutfitImageView extends StatelessWidget {
     } else if (role == _HeroImageRole.outerwear) {
       insetY = (inset + 0.3).clamp(2.2, 7.6);
     }
-    final localShoeBoost =
-        wearType == _HeroWearType.shoes ? recreatedShoeScaleBoost : 1.0;
+    final localShoeBoost = wearType == _HeroWearType.shoes
+        ? recreatedShoeScaleBoost
+        : 1.0;
     final scale =
         ((baseScale + categoryBoost) * imageScaleMultiplier * localShoeBoost)
             .clamp(0.72, compact ? 2.08 : 1.84)
@@ -477,10 +485,7 @@ class _HeroOutfitImageView extends StatelessWidget {
       return Padding(
         padding: EdgeInsets.symmetric(horizontal: insetX, vertical: insetY),
         child: Center(
-          child: Transform.scale(
-            scale: scale,
-            child: child,
-          ),
+          child: Transform.scale(scale: scale, child: child),
         ),
       );
     }
@@ -521,12 +526,16 @@ class _HeroOutfitImageView extends StatelessWidget {
               decoration: BoxDecoration(
                 color: Colors.black.withOpacity(0.55),
                 shape: BoxShape.circle,
-                border: Border.all(color: Colors.white.withOpacity(0.35)),
+                border: Border.all(
+                  color: AppSurfacePalette.of(
+                    context,
+                  ).scrimInk.withOpacity(0.35),
+                ),
               ),
               padding: const EdgeInsets.all(3),
-              child: const CircularProgressIndicator(
+              child: CircularProgressIndicator(
                 strokeWidth: 2,
-                color: Colors.white,
+                color: AppSurfacePalette.of(context).scrimInk,
               ),
             ),
           ),
@@ -540,17 +549,14 @@ class _OutfitPreviewPlaceholder extends StatelessWidget {
   final IconData icon;
   final double size;
 
-  const _OutfitPreviewPlaceholder({
-    required this.icon,
-    this.size = 34,
-  });
+  const _OutfitPreviewPlaceholder({required this.icon, this.size = 34});
 
   @override
   Widget build(BuildContext context) {
     return Center(
       child: Icon(
         icon,
-        color: HomeLuxuryPalette.textSecondary.withOpacity(0.92),
+        color: AppSurfacePalette.of(context).textSecondary.withOpacity(0.92),
         size: size,
       ),
     );

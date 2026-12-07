@@ -1,3 +1,5 @@
+import 'package:outfitofTheDay/widgets/home/home_luxury_palette.dart';
+
 import 'dart:ui';
 
 import 'package:firebase_auth/firebase_auth.dart';
@@ -16,14 +18,6 @@ class ProfileScreen extends StatefulWidget {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
-  static const Color _bgTop = Color(0xFF111111);
-  static const Color _bgMid = Color(0xFF0C0C0D);
-  static const Color _bgBottom = Color(0xFF080809);
-  static const Color _accent = Color(0xFFC8A36A);
-  static const Color _textPrimary = Color(0xFFF1F0EC);
-  static const Color _textSecondary = Color(0xFFAAA59B);
-  static const Color _border = Color(0x26FFFFFF);
-
   final FirebaseAuth _auth = FirebaseAuth.instance;
   bool _isSigningOut = false;
 
@@ -59,31 +53,38 @@ class _ProfileScreenState extends State<ProfileScreen> {
       barrierDismissible: true,
       builder: (context) {
         return AlertDialog(
-          backgroundColor: const Color(0xFF171719),
+          backgroundColor: AppSurfacePalette.of(context).surface,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
-            side: const BorderSide(color: _border),
+            side: BorderSide(color: AppSurfacePalette.of(context).border),
           ),
-          title: const Text(
+          title: Text(
             'Odhlásiť sa?',
-            style: TextStyle(color: _textPrimary, fontWeight: FontWeight.w700),
+            style: TextStyle(
+              color: AppSurfacePalette.of(context).textPrimary,
+              fontWeight: FontWeight.w700,
+            ),
           ),
-          content: const Text(
+          content: Text(
             'Naozaj sa chceš odhlásiť z tohto účtu?',
-            style: TextStyle(color: _textSecondary),
+            style: TextStyle(
+              color: AppSurfacePalette.of(context).textSecondary,
+            ),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(context).pop(false),
-              child: const Text(
+              child: Text(
                 'Zrušiť',
-                style: TextStyle(color: _textSecondary),
+                style: TextStyle(
+                  color: AppSurfacePalette.of(context).textSecondary,
+                ),
               ),
             ),
             ElevatedButton(
               style: ElevatedButton.styleFrom(
-                backgroundColor: _accent,
-                foregroundColor: const Color(0xFF191512),
+                backgroundColor: AppSurfacePalette.of(context).accent,
+                foregroundColor: AppSurfacePalette.of(context).onAccent,
               ),
               onPressed: () => Navigator.of(context).pop(true),
               child: const Text('Odhlásiť sa'),
@@ -108,10 +109,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
           top: false,
           child: Container(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
-            decoration: const BoxDecoration(
-              color: Color(0xFF111113),
+            decoration: BoxDecoration(
+              color: AppSurfacePalette.of(context).surface,
               borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-              border: Border(top: BorderSide(color: _border)),
+              border: Border(
+                top: BorderSide(color: AppSurfacePalette.of(context).border),
+              ),
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -168,11 +171,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     return Scaffold(
       body: Container(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: [_bgTop, _bgMid, _bgBottom],
+            colors: [
+              AppSurfacePalette.of(context).bgTop,
+              AppSurfacePalette.of(context).bgMid,
+              AppSurfacePalette.of(context).bgBottom,
+            ],
           ),
         ),
         child: SafeArea(
@@ -221,18 +228,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ? 'Prebieha odhlasovanie...'
                     : 'Bezpečne odhlásiť aktuálny účet.',
                 trailing: _isSigningOut
-                    ? const SizedBox(
+                    ? SizedBox(
                         width: 18,
                         height: 18,
                         child: CircularProgressIndicator(
                           strokeWidth: 2,
-                          valueColor: AlwaysStoppedAnimation<Color>(_accent),
+                          valueColor: AlwaysStoppedAnimation<Color>(
+                            AppSurfacePalette.of(context).accent,
+                          ),
                         ),
                       )
-                    : const Icon(
+                    : Icon(
                         Icons.arrow_forward_ios_rounded,
                         size: 14,
-                        color: _textSecondary,
+                        color: AppSurfacePalette.of(context).textSecondary,
                       ),
                 onTap: _confirmSignOut,
               ),
@@ -263,12 +272,16 @@ class _ProfileHeader extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.all(18),
           decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.06),
+            color: AppSurfacePalette.of(
+              context,
+            ).scrimInk.withValues(alpha: 0.06),
             borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: _ProfileScreenState._border),
-            boxShadow: const [
+            border: Border.all(color: AppSurfacePalette.of(context).border),
+            boxShadow: [
               BoxShadow(
-                color: Color(0x33C8A36A),
+                color: AppSurfacePalette.of(
+                  context,
+                ).accent.withValues(alpha: 0.200),
                 blurRadius: 18,
                 offset: Offset(0, 8),
               ),
@@ -281,20 +294,25 @@ class _ProfileHeader extends StatelessWidget {
                 height: 64,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  gradient: const LinearGradient(
+                  gradient: LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
-                    colors: [Color(0xFFC8A36A), Color(0xFF9D7C4C)],
+                    colors: [
+                      AppSurfacePalette.of(context).accent,
+                      AppSurfacePalette.of(context).accentSoft,
+                    ],
                   ),
                   border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.12),
+                    color: AppSurfacePalette.of(
+                      context,
+                    ).scrimInk.withValues(alpha: 0.12),
                   ),
                 ),
                 alignment: Alignment.center,
                 child: Text(
                   initials,
-                  style: const TextStyle(
-                    color: Color(0xFF191512),
+                  style: TextStyle(
+                    color: AppSurfacePalette.of(context).onAccent,
                     fontSize: 24,
                     fontWeight: FontWeight.w700,
                   ),
@@ -305,10 +323,10 @@ class _ProfileHeader extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
+                    Text(
                       'Profil',
                       style: TextStyle(
-                        color: _ProfileScreenState._accent,
+                        color: AppSurfacePalette.of(context).accent,
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
                       ),
@@ -316,8 +334,8 @@ class _ProfileHeader extends StatelessWidget {
                     const SizedBox(height: 4),
                     Text(
                       displayName,
-                      style: const TextStyle(
-                        color: _ProfileScreenState._textPrimary,
+                      style: TextStyle(
+                        color: AppSurfacePalette.of(context).textPrimary,
                         fontSize: 18,
                         fontWeight: FontWeight.w700,
                       ),
@@ -326,8 +344,8 @@ class _ProfileHeader extends StatelessWidget {
                       const SizedBox(height: 4),
                       Text(
                         email!,
-                        style: const TextStyle(
-                          color: _ProfileScreenState._textSecondary,
+                        style: TextStyle(
+                          color: AppSurfacePalette.of(context).textSecondary,
                           fontSize: 13,
                         ),
                       ),
@@ -365,7 +383,7 @@ class _SectionCard extends StatelessWidget {
       child: BackdropFilter(
         filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
         child: Material(
-          color: Colors.white.withValues(alpha: 0.05),
+          color: AppSurfacePalette.of(context).scrimInk.withValues(alpha: 0.05),
           borderRadius: BorderRadius.circular(16),
           child: InkWell(
             onTap: onTap,
@@ -373,7 +391,7 @@ class _SectionCard extends StatelessWidget {
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: _ProfileScreenState._border),
+                border: Border.all(color: AppSurfacePalette.of(context).border),
               ),
               child: Row(
                 children: [
@@ -382,13 +400,19 @@ class _SectionCard extends StatelessWidget {
                     height: 40,
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(12),
-                      color: const Color(0x26C8A36A),
-                      border: Border.all(color: const Color(0x44C8A36A)),
+                      color: AppSurfacePalette.of(
+                        context,
+                      ).accent.withValues(alpha: 0.149),
+                      border: Border.all(
+                        color: AppSurfacePalette.of(
+                          context,
+                        ).accent.withValues(alpha: 0.267),
+                      ),
                     ),
                     alignment: Alignment.center,
                     child: Icon(
                       icon,
-                      color: _ProfileScreenState._accent,
+                      color: AppSurfacePalette.of(context).accent,
                       size: 20,
                     ),
                   ),
@@ -399,8 +423,8 @@ class _SectionCard extends StatelessWidget {
                       children: [
                         Text(
                           title,
-                          style: const TextStyle(
-                            color: _ProfileScreenState._textPrimary,
+                          style: TextStyle(
+                            color: AppSurfacePalette.of(context).textPrimary,
                             fontSize: 15,
                             fontWeight: FontWeight.w600,
                           ),
@@ -408,8 +432,8 @@ class _SectionCard extends StatelessWidget {
                         const SizedBox(height: 3),
                         Text(
                           subtitle,
-                          style: const TextStyle(
-                            color: _ProfileScreenState._textSecondary,
+                          style: TextStyle(
+                            color: AppSurfacePalette.of(context).textSecondary,
                             fontSize: 12.5,
                           ),
                         ),
@@ -417,9 +441,9 @@ class _SectionCard extends StatelessWidget {
                     ),
                   ),
                   trailing ??
-                      const Icon(
+                      Icon(
                         Icons.chevron_right_rounded,
-                        color: _ProfileScreenState._textSecondary,
+                        color: AppSurfacePalette.of(context).textSecondary,
                       ),
                 ],
               ),
@@ -440,7 +464,7 @@ class _SettingsSheetHandle extends StatelessWidget {
       width: 42,
       height: 4,
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.22),
+        color: AppSurfacePalette.of(context).scrimInk.withValues(alpha: 0.22),
         borderRadius: BorderRadius.circular(999),
       ),
     );
@@ -459,21 +483,21 @@ class _SettingsItem extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(14),
-        color: Colors.white.withValues(alpha: 0.04),
-        border: Border.all(color: _ProfileScreenState._border),
+        color: AppSurfacePalette.of(context).scrimInk.withValues(alpha: 0.04),
+        border: Border.all(color: AppSurfacePalette.of(context).border),
       ),
       child: ListTile(
-        leading: Icon(icon, color: _ProfileScreenState._accent),
+        leading: Icon(icon, color: AppSurfacePalette.of(context).accent),
         title: Text(
           label,
-          style: const TextStyle(
-            color: _ProfileScreenState._textPrimary,
+          style: TextStyle(
+            color: AppSurfacePalette.of(context).textPrimary,
             fontWeight: FontWeight.w600,
           ),
         ),
-        trailing: const Icon(
+        trailing: Icon(
           Icons.chevron_right_rounded,
-          color: _ProfileScreenState._textSecondary,
+          color: AppSurfacePalette.of(context).textSecondary,
         ),
         onTap:
             onTap ??

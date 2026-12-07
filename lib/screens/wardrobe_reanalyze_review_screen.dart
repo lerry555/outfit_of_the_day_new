@@ -1,3 +1,5 @@
+import 'package:outfitofTheDay/widgets/home/home_luxury_palette.dart';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
@@ -74,16 +76,21 @@ class _WardrobeReanalyzeReviewScreenState
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF1A1A1C),
-        title: const Text(
+        backgroundColor: AppSurfacePalette.of(context).surfaceSoft,
+        title: Text(
           'Zapísať metadáta do šatníka?',
-          style: TextStyle(color: Color(0xFFF1F0EC)),
+          style: TextStyle(color: AppSurfacePalette.of(context).textPrimary),
         ),
-        content: const Text(
+        content: Text(
           'Pre každý kúsok znova spustí analýzu fotky a uloží '
           'patterns, logo_prominence a visual_description do Firestore. '
           'Názvy a kategórie sa nemenia.',
-          style: TextStyle(color: Colors.white70, height: 1.4),
+          style: TextStyle(
+            color: AppSurfacePalette.of(
+              context,
+            ).scrimInk.withValues(alpha: 0.7),
+            height: 1.4,
+          ),
         ),
         actions: [
           TextButton(
@@ -122,9 +129,9 @@ class _WardrobeReanalyzeReviewScreenState
       await _run();
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Chyba: $e')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Chyba: $e')));
     } finally {
       if (mounted) setState(() => _applying = false);
     }
@@ -135,20 +142,27 @@ class _WardrobeReanalyzeReviewScreenState
     switch (_filter) {
       case 'improved':
         return all
-            .where((i) =>
-                !i.failed &&
-                i.status == WardrobeReanalyzeReviewStatus.improved)
+            .where(
+              (i) =>
+                  !i.failed &&
+                  i.status == WardrobeReanalyzeReviewStatus.improved,
+            )
             .toList();
       case 'unchanged':
         return all
-            .where((i) =>
-                !i.failed &&
-                i.status == WardrobeReanalyzeReviewStatus.unchanged)
+            .where(
+              (i) =>
+                  !i.failed &&
+                  i.status == WardrobeReanalyzeReviewStatus.unchanged,
+            )
             .toList();
       case 'suspicious':
         return all
-            .where((i) =>
-                i.failed || i.status == WardrobeReanalyzeReviewStatus.suspicious)
+            .where(
+              (i) =>
+                  i.failed ||
+                  i.status == WardrobeReanalyzeReviewStatus.suspicious,
+            )
             .toList();
       case 'failed':
         return all.where((i) => i.failed).toList();
@@ -160,10 +174,10 @@ class _WardrobeReanalyzeReviewScreenState
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF0C0C0D),
+      backgroundColor: AppSurfacePalette.of(context).bgMid,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF111111),
-        foregroundColor: const Color(0xFFF1F0EC),
+        backgroundColor: AppSurfacePalette.of(context).bgTop,
+        foregroundColor: AppSurfacePalette.of(context).textPrimary,
         title: const Text(
           'Wardrobe Reanalyze Review',
           style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
@@ -174,7 +188,9 @@ class _WardrobeReanalyzeReviewScreenState
               onPressed: _applyMetadata,
               icon: const Icon(Icons.cloud_upload_outlined, size: 18),
               label: const Text('Apply metadata'),
-              style: TextButton.styleFrom(foregroundColor: const Color(0xFFC8A36A)),
+              style: TextButton.styleFrom(
+                foregroundColor: AppSurfacePalette.of(context).accent,
+              ),
             ),
           if (!_loading && !_applying)
             IconButton(
@@ -194,13 +210,20 @@ class _WardrobeReanalyzeReviewScreenState
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const CircularProgressIndicator(color: Color(0xFFC8A36A)),
+            CircularProgressIndicator(
+              color: AppSurfacePalette.of(context).accent,
+            ),
             const SizedBox(height: 16),
             Text(
               _applying
                   ? 'Zapisujem metadáta… $_progressDone / $_progressTotal'
                   : 'Analyzujem šatník… $_progressDone / $_progressTotal',
-              style: const TextStyle(color: Colors.white54, fontSize: 13),
+              style: TextStyle(
+                color: AppSurfacePalette.of(
+                  context,
+                ).scrimInk.withValues(alpha: 0.54),
+                fontSize: 13,
+              ),
             ),
           ],
         ),
@@ -214,7 +237,14 @@ class _WardrobeReanalyzeReviewScreenState
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(_error!, style: const TextStyle(color: Colors.white70)),
+              Text(
+                _error!,
+                style: TextStyle(
+                  color: AppSurfacePalette.of(
+                    context,
+                  ).scrimInk.withValues(alpha: 0.7),
+                ),
+              ),
               const SizedBox(height: 16),
               FilledButton(onPressed: _run, child: const Text('Retry')),
             ],
@@ -236,10 +266,14 @@ class _WardrobeReanalyzeReviewScreenState
         ),
         Expanded(
           child: items.isEmpty
-              ? const Center(
+              ? Center(
                   child: Text(
                     'No items in this filter.',
-                    style: TextStyle(color: Colors.white54),
+                    style: TextStyle(
+                      color: AppSurfacePalette.of(
+                        context,
+                      ).scrimInk.withValues(alpha: 0.54),
+                    ),
                   ),
                 )
               : ListView.builder(
@@ -265,17 +299,17 @@ class _SummaryBanner extends StatelessWidget {
       margin: const EdgeInsets.fromLTRB(12, 12, 12, 8),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: const Color(0xFF1B1B1F),
+        color: AppSurfacePalette.of(context).surfaceSoft,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: const Color(0x33FFFFFF)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
+          Text(
             'WARDROBE_REANALYZE_SUMMARY',
             style: TextStyle(
-              color: Color(0xFFC8A36A),
+              color: AppSurfacePalette.of(context).accent,
               fontSize: 11,
               fontWeight: FontWeight.w700,
               letterSpacing: 0.5,
@@ -286,17 +320,30 @@ class _SummaryBanner extends StatelessWidget {
             spacing: 12,
             runSpacing: 6,
             children: [
-              _chip('total', summary.total, Colors.white70),
+              _chip(
+                'total',
+                summary.total,
+                AppSurfacePalette.of(context).scrimInk.withValues(alpha: 0.7),
+              ),
               _chip('improved', summary.improved, Colors.greenAccent),
-              _chip('unchanged', summary.unchanged, Colors.white54),
+              _chip(
+                'unchanged',
+                summary.unchanged,
+                AppSurfacePalette.of(context).scrimInk.withValues(alpha: 0.54),
+              ),
               _chip('suspicious', summary.suspicious, Colors.orangeAccent),
               _chip('failed', summary.failed, Colors.redAccent),
             ],
           ),
           const SizedBox(height: 6),
-          const Text(
+          Text(
             'Dry run only — no Firestore writes',
-            style: TextStyle(color: Colors.white38, fontSize: 11),
+            style: TextStyle(
+              color: AppSurfacePalette.of(
+                context,
+              ).scrimInk.withValues(alpha: 0.38),
+              fontSize: 11,
+            ),
           ),
         ],
       ),
@@ -332,7 +379,11 @@ class _FilterBar extends StatelessWidget {
           _filterChip('All', null, summary.total),
           _filterChip('Improved', 'improved', summary.improved),
           _filterChip('Unchanged', 'unchanged', summary.unchanged),
-          _filterChip('Suspicious', 'suspicious', summary.suspicious + summary.failed),
+          _filterChip(
+            'Suspicious',
+            'suspicious',
+            summary.suspicious + summary.failed,
+          ),
           _filterChip('Failed', 'failed', summary.failed),
         ],
       ),
@@ -370,7 +421,7 @@ class _ReviewCard extends StatelessWidget {
     final statusColor = _statusColor(item);
 
     return Card(
-      color: const Color(0xFF151517),
+      color: AppSurfacePalette.of(context).surface,
       margin: const EdgeInsets.only(bottom: 12),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
@@ -389,16 +440,21 @@ class _ReviewCard extends StatelessWidget {
                   child: Image.network(
                     item.imageUrl!,
                     fit: BoxFit.contain,
-                    errorBuilder: (_, __, ___) => const ColoredBox(
-                      color: Color(0xFF242329),
+                    errorBuilder: (_, __, ___) => ColoredBox(
+                      color: AppSurfacePalette.of(context).surfaceElevated,
                       child: Center(
-                        child: Icon(Icons.broken_image, color: Colors.white38),
+                        child: Icon(
+                          Icons.broken_image,
+                          color: AppSurfacePalette.of(
+                            context,
+                          ).scrimInk.withValues(alpha: 0.38),
+                        ),
                       ),
                     ),
                     loadingBuilder: (_, child, progress) {
                       if (progress == null) return child;
-                      return const ColoredBox(
-                        color: Color(0xFF242329),
+                      return ColoredBox(
+                        color: AppSurfacePalette.of(context).surfaceElevated,
                         child: Center(
                           child: CircularProgressIndicator(strokeWidth: 2),
                         ),
@@ -408,12 +464,19 @@ class _ReviewCard extends StatelessWidget {
                 ),
               )
             else
-              const SizedBox(
+              SizedBox(
                 height: 120,
                 child: ColoredBox(
-                  color: Color(0xFF242329),
+                  color: AppSurfacePalette.of(context).surfaceElevated,
                   child: Center(
-                    child: Text('No image URL', style: TextStyle(color: Colors.white38)),
+                    child: Text(
+                      'No image URL',
+                      style: TextStyle(
+                        color: AppSurfacePalette.of(
+                          context,
+                        ).scrimInk.withValues(alpha: 0.38),
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -425,23 +488,33 @@ class _ReviewCard extends StatelessWidget {
               _metaRow('confidence', '${item.analyzerConfidence}%'),
             if (item.detectedColors.isNotEmpty)
               _metaRow('AI colors', item.detectedColors.join(', ')),
-            const Divider(color: Colors.white12, height: 20),
+            Divider(
+              color: AppSurfacePalette.of(
+                context,
+              ).scrimInk.withValues(alpha: 0.12),
+              height: 20,
+            ),
             _compareBlock('Old', item.old),
             const SizedBox(height: 10),
             _compareBlock('New', item.newFields),
             const SizedBox(height: 10),
             Row(
               children: [
-                const Text(
+                Text(
                   'Status: ',
                   style: TextStyle(
-                    color: Colors.white54,
+                    color: AppSurfacePalette.of(
+                      context,
+                    ).scrimInk.withValues(alpha: 0.54),
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
                   decoration: BoxDecoration(
                     color: statusColor.withOpacity(0.2),
                     borderRadius: BorderRadius.circular(6),
@@ -462,7 +535,10 @@ class _ReviewCard extends StatelessWidget {
               const SizedBox(height: 8),
               Text(
                 item.suspiciousReasons.join(' · '),
-                style: const TextStyle(color: Colors.orangeAccent, fontSize: 11),
+                style: const TextStyle(
+                  color: Colors.orangeAccent,
+                  fontSize: 11,
+                ),
               ),
             ],
             if (item.failed && item.error != null) ...[

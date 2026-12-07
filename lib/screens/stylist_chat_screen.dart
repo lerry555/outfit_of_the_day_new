@@ -1,3 +1,5 @@
+import 'package:outfitofTheDay/widgets/home/home_luxury_palette.dart';
+
 import 'dart:async';
 import 'dart:io';
 
@@ -187,7 +189,8 @@ class StylistChatMessage {
                 .toList(growable: false)
           : const <Map<String, dynamic>>[],
       quickReplyMode: map['quickReplyMode'] == 'yes_no' ? 'yes_no' : 'none',
-      quickReplyPrompt: (map['quickReplyPrompt'] ?? '').toString().trim().isEmpty
+      quickReplyPrompt:
+          (map['quickReplyPrompt'] ?? '').toString().trim().isEmpty
           ? null
           : (map['quickReplyPrompt'] ?? '').toString().trim(),
     );
@@ -204,12 +207,6 @@ class StylistChatScreen extends StatefulWidget {
 }
 
 class _StylistChatScreenState extends State<StylistChatScreen> {
-  static const _accent = Color(0xFFC8A36A);
-  static const _bgTop = Color(0xFF111111);
-  static const _bgMid = Color(0xFF0C0C0D);
-  static const _bgBottom = Color(0xFF080809);
-  static const _textPrimary = Color(0xFFF1F0EC);
-  static const _textSecondary = Color(0xFFAAA59B);
   static const int _freeMessageLimit = 3;
   static const int _historyLimit = 8;
   static const bool _useAiClarifyFlow = true;
@@ -230,10 +227,8 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
 
   final List<StylistChatMessage> _messages = <StylistChatMessage>[];
 
-  StylistChatMessage _newWelcomeMessage() => StylistChatMessage(
-    text: pickStylistWelcomeMessage(),
-    isUser: false,
-  );
+  StylistChatMessage _newWelcomeMessage() =>
+      StylistChatMessage(text: pickStylistWelcomeMessage(), isUser: false);
   StylistShoppingSessionState _shoppingState =
       const StylistShoppingSessionState();
 
@@ -870,7 +865,10 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
         currentOutfitItemIds: currentIds,
         currentSelectionReasons: [
           for (final item in restoredCurrent)
-            if ((item['stylistSelectionReason'] ?? '').toString().trim().isNotEmpty)
+            if ((item['stylistSelectionReason'] ?? '')
+                .toString()
+                .trim()
+                .isNotEmpty)
               {
                 'itemId': (item['id'] ?? '').toString(),
                 'reason': item['stylistSelectionReason'].toString(),
@@ -1034,7 +1032,8 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
           quickReplyMode: response['quickReplyMode'] == 'yes_no'
               ? 'yes_no'
               : 'none',
-          quickReplyPrompt: (response['quickReplyPrompt'] ?? '').toString().trim().isEmpty
+          quickReplyPrompt:
+              (response['quickReplyPrompt'] ?? '').toString().trim().isEmpty
               ? null
               : (response['quickReplyPrompt'] ?? '').toString().trim(),
         ),
@@ -1049,7 +1048,7 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
     FocusScope.of(context).unfocus();
     final source = await showModalBottomSheet<ImageSource>(
       context: context,
-      backgroundColor: _bgMid,
+      backgroundColor: AppSurfacePalette.of(context).bgMid,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
       ),
@@ -1060,24 +1059,28 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
             children: [
               const SizedBox(height: 8),
               ListTile(
-                leading: const Icon(
+                leading: Icon(
                   Icons.photo_camera_outlined,
-                  color: _accent,
+                  color: AppSurfacePalette.of(context).accent,
                 ),
-                title: const Text(
+                title: Text(
                   'Odfotiť',
-                  style: TextStyle(color: _textPrimary),
+                  style: TextStyle(
+                    color: AppSurfacePalette.of(context).textPrimary,
+                  ),
                 ),
                 onTap: () => Navigator.pop(sheetContext, ImageSource.camera),
               ),
               ListTile(
-                leading: const Icon(
+                leading: Icon(
                   Icons.photo_library_outlined,
-                  color: _accent,
+                  color: AppSurfacePalette.of(context).accent,
                 ),
-                title: const Text(
+                title: Text(
                   'Vybrať z galérie',
-                  style: TextStyle(color: _textPrimary),
+                  style: TextStyle(
+                    color: AppSurfacePalette.of(context).textPrimary,
+                  ),
                 ),
                 onTap: () => Navigator.pop(sheetContext, ImageSource.gallery),
               ),
@@ -2236,7 +2239,7 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: const Color(0xFF1B1B1F),
+      backgroundColor: AppSurfacePalette.of(context).surfaceSoft,
       builder: (_) => ShoppingCandidateDetailSheet(
         candidate: current,
         onVisitStore: _visitShoppingOffer,
@@ -2265,7 +2268,7 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: const Color(0xFF1B1B1F),
+      backgroundColor: AppSurfacePalette.of(context).surfaceSoft,
       builder: (_) => ShoppingWishlistEditor(
         candidate: candidate,
         onSave: (intent) async {
@@ -4228,8 +4231,7 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
   List<Map<String, String>> _buildHistoryForBackend() {
     final historyMessages = _messages
         .where(
-          (message) =>
-              message.isUser || !isStylistWelcomeMessage(message.text),
+          (message) => message.isUser || !isStylistWelcomeMessage(message.text),
         )
         .toList(growable: false);
     final start = historyMessages.length > _historyLimit
@@ -4249,7 +4251,7 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
   void _showPremiumBottomSheet() {
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: const Color(0xFF121212),
+      backgroundColor: AppSurfacePalette.of(context).bgBottom,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
@@ -4266,25 +4268,27 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
                     width: 42,
                     height: 4,
                     decoration: BoxDecoration(
-                      color: Colors.white24,
+                      color: AppSurfacePalette.of(
+                        context,
+                      ).scrimInk.withValues(alpha: 0.24),
                       borderRadius: BorderRadius.circular(999),
                     ),
                   ),
                 ),
                 const SizedBox(height: 14),
-                const Text(
+                Text(
                   'Stylist chat je Premium',
                   style: TextStyle(
-                    color: _textPrimary,
+                    color: AppSurfacePalette.of(context).textPrimary,
                     fontSize: 18,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
                 const SizedBox(height: 8),
-                const Text(
+                Text(
                   'Pokračuj v konverzácii a získaj osobné odporúčania.',
                   style: TextStyle(
-                    color: _textSecondary,
+                    color: AppSurfacePalette.of(context).textSecondary,
                     fontSize: 13.5,
                     height: 1.35,
                   ),
@@ -4294,8 +4298,8 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
                   width: double.infinity,
                   child: ElevatedButton(
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: _accent,
-                      foregroundColor: const Color(0xFF191512),
+                      backgroundColor: AppSurfacePalette.of(context).accent,
+                      foregroundColor: AppSurfacePalette.of(context).onAccent,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
                       ),
@@ -4329,7 +4333,7 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
 
   Widget _buildChatDrawer() {
     return Drawer(
-      backgroundColor: _bgMid,
+      backgroundColor: AppSurfacePalette.of(context).bgMid,
       child: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -4338,11 +4342,11 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
               padding: const EdgeInsets.fromLTRB(16, 16, 12, 8),
               child: Row(
                 children: [
-                  const Expanded(
+                  Expanded(
                     child: Text(
                       'Chaty',
                       style: TextStyle(
-                        color: _accent,
+                        color: AppSurfacePalette.of(context).accent,
                         fontSize: 18,
                         fontWeight: FontWeight.w700,
                       ),
@@ -4353,11 +4357,15 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
                       Navigator.of(context).pop();
                       if (!_isSending) _startNewChat();
                     },
-                    icon: const Icon(Icons.add, size: 18, color: _accent),
-                    label: const Text(
+                    icon: Icon(
+                      Icons.add,
+                      size: 18,
+                      color: AppSurfacePalette.of(context).accent,
+                    ),
+                    label: Text(
                       'Nový',
                       style: TextStyle(
-                        color: _accent,
+                        color: AppSurfacePalette.of(context).accent,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -4365,23 +4373,33 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
                 ],
               ),
             ),
-            const Divider(color: Colors.white12, height: 1),
+            Divider(
+              color: AppSurfacePalette.of(
+                context,
+              ).scrimInk.withValues(alpha: 0.12),
+              height: 1,
+            ),
             Expanded(
               child: StreamBuilder<List<StylistChatThread>>(
                 stream: _chatStore.watchThreads(),
                 builder: (context, snapshot) {
                   final threads = snapshot.data ?? const <StylistChatThread>[];
                   if (snapshot.connectionState == ConnectionState.waiting) {
-                    return const Center(
-                      child: CircularProgressIndicator(color: _accent),
+                    return Center(
+                      child: CircularProgressIndicator(
+                        color: AppSurfacePalette.of(context).accent,
+                      ),
                     );
                   }
                   if (threads.isEmpty) {
-                    return const Padding(
+                    return Padding(
                       padding: EdgeInsets.all(24),
                       child: Text(
                         'Zatiaľ nemáš žiadne uložené chaty.\nZačni písať a chat sa uloží sem.',
-                        style: TextStyle(color: _textSecondary, height: 1.4),
+                        style: TextStyle(
+                          color: AppSurfacePalette.of(context).textSecondary,
+                          height: 1.4,
+                        ),
                       ),
                     );
                   }
@@ -4393,18 +4411,24 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
                       final isActive = thread.id == _activeChatId;
                       return ListTile(
                         selected: isActive,
-                        selectedTileColor: Colors.white.withOpacity(0.05),
+                        selectedTileColor: AppSurfacePalette.of(
+                          context,
+                        ).scrimInk.withOpacity(0.05),
                         leading: Icon(
                           Icons.chat_bubble_outline,
                           size: 20,
-                          color: isActive ? _accent : _textSecondary,
+                          color: isActive
+                              ? AppSurfacePalette.of(context).accent
+                              : AppSurfacePalette.of(context).textSecondary,
                         ),
                         title: Text(
                           thread.title,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            color: isActive ? _accent : _textPrimary,
+                            color: isActive
+                                ? AppSurfacePalette.of(context).accent
+                                : AppSurfacePalette.of(context).textPrimary,
                             fontWeight: isActive
                                 ? FontWeight.w700
                                 : FontWeight.w500,
@@ -4415,12 +4439,12 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
                           _openChat(thread.id);
                         },
                         trailing: PopupMenuButton<String>(
-                          icon: const Icon(
+                          icon: Icon(
                             Icons.more_vert,
-                            color: _textSecondary,
+                            color: AppSurfacePalette.of(context).textSecondary,
                             size: 20,
                           ),
-                          color: _bgTop,
+                          color: AppSurfacePalette.of(context).bgTop,
                           onSelected: (value) {
                             if (value == 'rename') {
                               _renameChatDialog(thread);
@@ -4428,12 +4452,16 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
                               _deleteChatDialog(thread);
                             }
                           },
-                          itemBuilder: (context) => const [
+                          itemBuilder: (context) => [
                             PopupMenuItem(
                               value: 'rename',
                               child: Text(
                                 'Premenovať',
-                                style: TextStyle(color: _textPrimary),
+                                style: TextStyle(
+                                  color: AppSurfacePalette.of(
+                                    context,
+                                  ).textPrimary,
+                                ),
                               ),
                             ),
                             PopupMenuItem(
@@ -4452,40 +4480,72 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
               ),
             ),
             if (kDebugMode) ...[
-              const Divider(color: Colors.white12, height: 1),
+              Divider(
+                color: AppSurfacePalette.of(
+                  context,
+                ).scrimInk.withValues(alpha: 0.12),
+                height: 1,
+              ),
               ListTile(
-                leading: const Icon(Icons.bug_report_outlined, color: _accent),
-                title: const Text(
-                  'Pipeline debug testy',
-                  style: TextStyle(color: _accent, fontWeight: FontWeight.w600),
+                leading: Icon(
+                  Icons.bug_report_outlined,
+                  color: AppSurfacePalette.of(context).accent,
                 ),
-                subtitle: const Text(
+                title: Text(
+                  'Pipeline debug testy',
+                  style: TextStyle(
+                    color: AppSurfacePalette.of(context).accent,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                subtitle: Text(
                   '10 scenárov → outfit, explain, wardrobe, identity + sumár',
-                  style: TextStyle(color: _textSecondary, fontSize: 12),
+                  style: TextStyle(
+                    color: AppSurfacePalette.of(context).textSecondary,
+                    fontSize: 12,
+                  ),
                 ),
                 onTap: _isSending ? null : _runPipelineDebugTests,
               ),
               ListTile(
-                leading: const Icon(Icons.map_outlined, color: _accent),
-                title: const Text(
-                  'Location QA testy',
-                  style: TextStyle(color: _accent, fontWeight: FontWeight.w600),
+                leading: Icon(
+                  Icons.map_outlined,
+                  color: AppSurfacePalette.of(context).accent,
                 ),
-                subtitle: const Text(
+                title: Text(
+                  'Location QA testy',
+                  style: TextStyle(
+                    color: AppSurfacePalette.of(context).accent,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                subtitle: Text(
                   'Destinácie M9 — krajiny, mestá, POI, letiská',
-                  style: TextStyle(color: _textSecondary, fontSize: 12),
+                  style: TextStyle(
+                    color: AppSurfacePalette.of(context).textSecondary,
+                    fontSize: 12,
+                  ),
                 ),
                 onTap: _isSending ? null : _runLocationQaTests,
               ),
               ListTile(
-                leading: const Icon(Icons.psychology_outlined, color: _accent),
-                title: const Text(
-                  'Conversation QA testy',
-                  style: TextStyle(color: _accent, fontWeight: FontWeight.w600),
+                leading: Icon(
+                  Icons.psychology_outlined,
+                  color: AppSurfacePalette.of(context).accent,
                 ),
-                subtitle: const Text(
+                title: Text(
+                  'Conversation QA testy',
+                  style: TextStyle(
+                    color: AppSurfacePalette.of(context).accent,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                subtitle: Text(
                   'Rozhodnutia M10 — GENERATE vs CLARIFY (300+ scenárov)',
-                  style: TextStyle(color: _textSecondary, fontSize: 12),
+                  style: TextStyle(
+                    color: AppSurfacePalette.of(context).textSecondary,
+                    fontSize: 12,
+                  ),
                 ),
                 onTap: _isSending ? null : _runConversationQaTests,
               ),
@@ -4589,7 +4649,7 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
       context: context,
       builder: (dialogContext) {
         return Dialog(
-          backgroundColor: _bgMid,
+          backgroundColor: AppSurfacePalette.of(context).bgMid,
           insetPadding: const EdgeInsets.all(16),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -4598,13 +4658,16 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
                 child: Row(
                   children: [
-                    const Icon(Icons.bug_report_outlined, color: _accent),
+                    Icon(
+                      Icons.bug_report_outlined,
+                      color: AppSurfacePalette.of(context).accent,
+                    ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
                         title,
-                        style: const TextStyle(
-                          color: _accent,
+                        style: TextStyle(
+                          color: AppSurfacePalette.of(context).accent,
                           fontWeight: FontWeight.w700,
                           fontSize: 16,
                         ),
@@ -4622,14 +4685,19 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
                   ],
                 ),
               ),
-              const Divider(color: Colors.white12, height: 1),
+              Divider(
+                color: AppSurfacePalette.of(
+                  context,
+                ).scrimInk.withValues(alpha: 0.12),
+                height: 1,
+              ),
               Flexible(
                 child: SingleChildScrollView(
                   padding: const EdgeInsets.all(16),
                   child: SelectableText(
                     body,
-                    style: const TextStyle(
-                      color: _accent,
+                    style: TextStyle(
+                      color: AppSurfacePalette.of(context).accent,
                       fontFamily: 'monospace',
                       fontSize: 11,
                       height: 1.35,
@@ -4659,7 +4727,7 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
       context: context,
       builder: (dialogContext) {
         return Dialog(
-          backgroundColor: _bgMid,
+          backgroundColor: AppSurfacePalette.of(context).bgMid,
           insetPadding: const EdgeInsets.all(16),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -4668,13 +4736,16 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
                 child: Row(
                   children: [
-                    const Icon(Icons.bug_report_outlined, color: _accent),
+                    Icon(
+                      Icons.bug_report_outlined,
+                      color: AppSurfacePalette.of(context).accent,
+                    ),
                     const SizedBox(width: 8),
-                    const Expanded(
+                    Expanded(
                       child: Text(
                         'Stylist Chat test report',
                         style: TextStyle(
-                          color: _accent,
+                          color: AppSurfacePalette.of(context).accent,
                           fontWeight: FontWeight.w700,
                           fontSize: 16,
                         ),
@@ -4692,7 +4763,12 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
                   ],
                 ),
               ),
-              const Divider(color: Colors.white12, height: 1),
+              Divider(
+                color: AppSurfacePalette.of(
+                  context,
+                ).scrimInk.withValues(alpha: 0.12),
+                height: 1,
+              ),
               Flexible(
                 child: SingleChildScrollView(
                   padding: const EdgeInsets.all(16),
@@ -4701,8 +4777,8 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
                     children: [
                       SelectableText(
                         summary.formatBlock(),
-                        style: const TextStyle(
-                          color: _accent,
+                        style: TextStyle(
+                          color: AppSurfacePalette.of(context).accent,
                           fontFamily: 'monospace',
                           fontSize: 12,
                           height: 1.4,
@@ -4715,7 +4791,7 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
                           run.reports[i].formatBlock(index: i + 1),
                           style: TextStyle(
                             color: run.reports[i].ok
-                                ? _textPrimary
+                                ? AppSurfacePalette.of(context).textPrimary
                                 : const Color(0xFFE57373),
                             fontFamily: 'monospace',
                             fontSize: 11.5,
@@ -4726,8 +4802,8 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
                       ],
                       SelectableText(
                         run.footerText(),
-                        style: const TextStyle(
-                          color: _accent,
+                        style: TextStyle(
+                          color: AppSurfacePalette.of(context).accent,
                           fontFamily: 'monospace',
                           fontSize: 12,
                           height: 1.4,
@@ -4738,7 +4814,12 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
                   ),
                 ),
               ),
-              const Divider(color: Colors.white12, height: 1),
+              Divider(
+                color: AppSurfacePalette.of(
+                  context,
+                ).scrimInk.withValues(alpha: 0.12),
+                height: 1,
+              ),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 child: Row(
@@ -4754,16 +4835,20 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
                           ),
                         );
                       },
-                      child: const Text(
+                      child: Text(
                         'Kopírovať',
-                        style: TextStyle(color: _textSecondary),
+                        style: TextStyle(
+                          color: AppSurfacePalette.of(context).textSecondary,
+                        ),
                       ),
                     ),
                     TextButton(
                       onPressed: () => Navigator.of(dialogContext).pop(),
-                      child: const Text(
+                      child: Text(
                         'Zavrieť',
-                        style: TextStyle(color: _accent),
+                        style: TextStyle(
+                          color: AppSurfacePalette.of(context).accent,
+                        ),
                       ),
                     ),
                   ],
@@ -4782,38 +4867,51 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
       context: context,
       builder: (dialogContext) {
         return AlertDialog(
-          backgroundColor: _bgMid,
-          title: const Text(
+          backgroundColor: AppSurfacePalette.of(context).bgMid,
+          title: Text(
             'Premenovať chat',
-            style: TextStyle(color: _textPrimary),
+            style: TextStyle(color: AppSurfacePalette.of(context).textPrimary),
           ),
           content: Theme(
             // Override-neme farby výberu/úchytov, nech nie sú fialové z default
             // témy a kurzor je zlatý.
             data: Theme.of(dialogContext).copyWith(
-              textSelectionTheme: const TextSelectionThemeData(
-                cursorColor: _accent,
-                selectionColor: Color(0x55C8A36A),
-                selectionHandleColor: _accent,
+              textSelectionTheme: TextSelectionThemeData(
+                cursorColor: AppSurfacePalette.of(context).accent,
+                selectionColor: AppSurfacePalette.of(
+                  context,
+                ).accent.withValues(alpha: 0.333),
+                selectionHandleColor: AppSurfacePalette.of(context).accent,
               ),
             ),
             child: TextField(
               controller: controller,
               autofocus: true,
-              cursorColor: _accent,
-              style: const TextStyle(color: _textPrimary),
+              cursorColor: AppSurfacePalette.of(context).accent,
+              style: TextStyle(
+                color: AppSurfacePalette.of(context).textPrimary,
+              ),
               decoration: InputDecoration(
                 hintText: 'Názov chatu',
-                hintStyle: const TextStyle(color: _textSecondary),
+                hintStyle: TextStyle(
+                  color: AppSurfacePalette.of(context).textSecondary,
+                ),
                 filled: true,
-                fillColor: Colors.white.withOpacity(0.06),
+                fillColor: AppSurfacePalette.of(
+                  context,
+                ).scrimInk.withOpacity(0.06),
                 enabledBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(10),
-                  borderSide: const BorderSide(color: _textSecondary),
+                  borderSide: BorderSide(
+                    color: AppSurfacePalette.of(context).textSecondary,
+                  ),
                 ),
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(10),
-                  borderSide: const BorderSide(color: _accent, width: 2),
+                  borderSide: BorderSide(
+                    color: AppSurfacePalette.of(context).accent,
+                    width: 2,
+                  ),
                 ),
               ),
             ),
@@ -4821,15 +4919,20 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text(
+              child: Text(
                 'Zrušiť',
-                style: TextStyle(color: _textSecondary),
+                style: TextStyle(
+                  color: AppSurfacePalette.of(context).textSecondary,
+                ),
               ),
             ),
             TextButton(
               onPressed: () =>
                   Navigator.of(dialogContext).pop(controller.text.trim()),
-              child: const Text('Uložiť', style: TextStyle(color: _accent)),
+              child: Text(
+                'Uložiť',
+                style: TextStyle(color: AppSurfacePalette.of(context).accent),
+              ),
             ),
           ],
         );
@@ -4850,21 +4953,25 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
       context: context,
       builder: (dialogContext) {
         return AlertDialog(
-          backgroundColor: _bgMid,
-          title: const Text(
+          backgroundColor: AppSurfacePalette.of(context).bgMid,
+          title: Text(
             'Zmazať chat?',
-            style: TextStyle(color: _textPrimary),
+            style: TextStyle(color: AppSurfacePalette.of(context).textPrimary),
           ),
           content: Text(
             'Naozaj chceš zmazať „${thread.title}"? Túto akciu nie je možné vrátiť.',
-            style: const TextStyle(color: _textSecondary),
+            style: TextStyle(
+              color: AppSurfacePalette.of(context).textSecondary,
+            ),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text(
+              child: Text(
                 'Zrušiť',
-                style: TextStyle(color: _textSecondary),
+                style: TextStyle(
+                  color: AppSurfacePalette.of(context).textSecondary,
+                ),
               ),
             ),
             TextButton(
@@ -4927,21 +5034,25 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
       context: context,
       builder: (dialogContext) {
         return AlertDialog(
-          backgroundColor: _bgMid,
-          title: const Text(
+          backgroundColor: AppSurfacePalette.of(context).bgMid,
+          title: Text(
             'Zmazať chat?',
-            style: TextStyle(color: _textPrimary),
+            style: TextStyle(color: AppSurfacePalette.of(context).textPrimary),
           ),
-          content: const Text(
+          content: Text(
             'Naozaj chceš zmazať tento chat? Túto akciu nie je možné vrátiť.',
-            style: TextStyle(color: _textSecondary),
+            style: TextStyle(
+              color: AppSurfacePalette.of(context).textSecondary,
+            ),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text(
+              child: Text(
                 'Zrušiť',
-                style: TextStyle(color: _textSecondary),
+                style: TextStyle(
+                  color: AppSurfacePalette.of(context).textSecondary,
+                ),
               ),
             ),
             TextButton(
@@ -4971,30 +5082,38 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
   @override
   Widget build(BuildContext context) {
     final chatTheme = Theme.of(context).copyWith(
-      colorScheme: Theme.of(
-        context,
-      ).colorScheme.copyWith(primary: _accent, secondary: _accent),
+      colorScheme: Theme.of(context).colorScheme.copyWith(
+        primary: AppSurfacePalette.of(context).accent,
+        secondary: AppSurfacePalette.of(context).accent,
+      ),
       textSelectionTheme: TextSelectionThemeData(
-        cursorColor: _accent,
-        selectionColor: _accent.withOpacity(0.35),
-        selectionHandleColor: _accent,
+        cursorColor: AppSurfacePalette.of(context).accent,
+        selectionColor: AppSurfacePalette.of(context).accent.withOpacity(0.35),
+        selectionHandleColor: AppSurfacePalette.of(context).accent,
       ),
       inputDecorationTheme: InputDecorationTheme(
-        focusColor: _accent.withOpacity(0.08),
+        focusColor: AppSurfacePalette.of(context).accent.withOpacity(0.08),
         hoverColor: Colors.transparent,
         filled: true,
-        fillColor: Colors.white.withOpacity(0.05),
+        fillColor: AppSurfacePalette.of(context).scrimInk.withOpacity(0.05),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(color: _accent.withOpacity(0.45)),
+          borderSide: BorderSide(
+            color: AppSurfacePalette.of(context).accent.withOpacity(0.45),
+          ),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: _accent, width: 1.5),
+          borderSide: BorderSide(
+            color: AppSurfacePalette.of(context).accent,
+            width: 1.5,
+          ),
         ),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(color: _accent.withOpacity(0.45)),
+          borderSide: BorderSide(
+            color: AppSurfacePalette.of(context).accent.withOpacity(0.45),
+          ),
         ),
       ),
     );
@@ -5007,21 +5126,32 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
         appBar: AppBar(
           backgroundColor: Colors.transparent,
           elevation: 0,
-          title: const Text(
+          title: Text(
             'Stylist chat',
-            style: TextStyle(color: _accent, fontWeight: FontWeight.w700),
+            style: TextStyle(
+              color: AppSurfacePalette.of(context).accent,
+              fontWeight: FontWeight.w700,
+            ),
           ),
-          iconTheme: const IconThemeData(color: _textPrimary),
+          iconTheme: IconThemeData(
+            color: AppSurfacePalette.of(context).textPrimary,
+          ),
           actions: [
             IconButton(
               tooltip: 'Nový chat',
-              icon: const Icon(Icons.edit_square, color: _accent),
+              icon: Icon(
+                Icons.edit_square,
+                color: AppSurfacePalette.of(context).accent,
+              ),
               onPressed: _isSending ? null : _startNewChat,
             ),
             PopupMenuButton<String>(
               tooltip: 'Možnosti chatu',
-              color: _bgMid,
-              icon: const Icon(Icons.more_vert, color: _textPrimary),
+              color: AppSurfacePalette.of(context).bgMid,
+              icon: Icon(
+                Icons.more_vert,
+                color: AppSurfacePalette.of(context).textPrimary,
+              ),
               onSelected: (value) {
                 if (value == 'rename') {
                   _renameCurrentChat();
@@ -5029,12 +5159,14 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
                   _deleteCurrentChat();
                 }
               },
-              itemBuilder: (_) => const [
+              itemBuilder: (_) => [
                 PopupMenuItem<String>(
                   value: 'rename',
                   child: Text(
                     'Premenovať tento chat',
-                    style: TextStyle(color: _textPrimary),
+                    style: TextStyle(
+                      color: AppSurfacePalette.of(context).textPrimary,
+                    ),
                   ),
                 ),
                 PopupMenuItem<String>(
@@ -5050,13 +5182,17 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
         ),
         body: Stack(
           children: [
-            const Positioned.fill(
+            Positioned.fill(
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
-                    colors: [_bgTop, _bgMid, _bgBottom],
+                    colors: [
+                      AppSurfacePalette.of(context).bgTop,
+                      AppSurfacePalette.of(context).bgMid,
+                      AppSurfacePalette.of(context).bgBottom,
+                    ],
                   ),
                 ),
               ),
@@ -5125,14 +5261,18 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
                                           setState(() => _pendingImage = null),
                                 child: Container(
                                   padding: const EdgeInsets.all(3),
-                                  decoration: const BoxDecoration(
-                                    color: Color(0xFF1B1B1F),
+                                  decoration: BoxDecoration(
+                                    color: AppSurfacePalette.of(
+                                      context,
+                                    ).surfaceSoft,
                                     shape: BoxShape.circle,
                                   ),
-                                  child: const Icon(
+                                  child: Icon(
                                     Icons.close_rounded,
                                     size: 16,
-                                    color: _textPrimary,
+                                    color: AppSurfacePalette.of(
+                                      context,
+                                    ).textPrimary,
                                   ),
                                 ),
                               ),
@@ -5152,15 +5292,17 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
                           child: Container(
                             padding: const EdgeInsets.all(10),
                             decoration: BoxDecoration(
-                              color: const Color(0xFF1B1B1F),
+                              color: AppSurfacePalette.of(context).surfaceSoft,
                               borderRadius: BorderRadius.circular(12),
                             ),
                             child: Icon(
                               Icons.add_photo_alternate_outlined,
                               size: 20,
                               color: _isSending
-                                  ? _accent.withOpacity(0.45)
-                                  : _accent,
+                                  ? AppSurfacePalette.of(
+                                      context,
+                                    ).accent.withOpacity(0.45)
+                                  : AppSurfacePalette.of(context).accent,
                             ),
                           ),
                         ),
@@ -5170,16 +5312,20 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
                             controller: _controller,
                             minLines: 1,
                             maxLines: 4,
-                            cursorColor: _accent,
+                            cursorColor: AppSurfacePalette.of(context).accent,
                             textInputAction: TextInputAction.send,
                             onSubmitted: (_) => _sendMessage(),
-                            style: const TextStyle(color: _accent),
+                            style: TextStyle(
+                              color: AppSurfacePalette.of(context).accent,
+                            ),
                             decoration: InputDecoration(
                               hintText: _pendingImage != null
                                   ? 'Napíš k fotke (nepovinné)...'
                                   : 'Napíš správu...',
                               hintStyle: TextStyle(
-                                color: _textPrimary.withOpacity(0.72),
+                                color: AppSurfacePalette.of(
+                                  context,
+                                ).textPrimary.withOpacity(0.72),
                               ),
                               contentPadding: const EdgeInsets.symmetric(
                                 horizontal: 14,
@@ -5197,14 +5343,16 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
                             padding: const EdgeInsets.all(10),
                             decoration: BoxDecoration(
                               color: _isSending
-                                  ? _accent.withOpacity(0.45)
-                                  : _accent,
+                                  ? AppSurfacePalette.of(
+                                      context,
+                                    ).accent.withOpacity(0.45)
+                                  : AppSurfacePalette.of(context).accent,
                               borderRadius: BorderRadius.circular(12),
                             ),
-                            child: const Icon(
+                            child: Icon(
                               Icons.send_rounded,
                               size: 18,
-                              color: Color(0xFF191512),
+                              color: AppSurfacePalette.of(context).onAccent,
                             ),
                           ),
                         ),
@@ -5240,9 +5388,9 @@ class _MessageBubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const userBg = Color(0xFFC8A36A);
-    const stylistBg = Color(0xFF1B1B1F);
-    const textPrimary = Color(0xFFF1F0EC);
+    final userBg = AppSurfacePalette.of(context).accent;
+    final stylistBg = AppSurfacePalette.of(context).surfaceSoft;
+    final textPrimary = AppSurfacePalette.of(context).textPrimary;
 
     final isUser = message.isUser;
     final hasItems = !isUser && message.suggestedItems.isNotEmpty;
@@ -5283,7 +5431,7 @@ class _MessageBubble extends StatelessWidget {
                             : Image.network(
                                 message.imageUrl!,
                                 fit: BoxFit.cover,
-                                errorBuilder: (_, __, ___) => const Icon(
+                                errorBuilder: (_, __, ___) => Icon(
                                   Icons.broken_image_outlined,
                                   color: textPrimary,
                                   size: 28,
@@ -5297,7 +5445,9 @@ class _MessageBubble extends StatelessWidget {
                     Text(
                       message.text,
                       style: TextStyle(
-                        color: isUser ? const Color(0xFF191512) : textPrimary,
+                        color: isUser
+                            ? AppSurfacePalette.of(context).onAccent
+                            : textPrimary,
                         fontSize: 14,
                         height: 1.35,
                       ),
@@ -5432,7 +5582,12 @@ class _ShoppingAttachmentTile extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(label, style: const TextStyle(color: Color(0xFFF1F0EC))),
+            Text(
+              label,
+              style: TextStyle(
+                color: AppSurfacePalette.of(context).textPrimary,
+              ),
+            ),
             const SizedBox(height: 6),
             Wrap(
               spacing: 8,
@@ -5507,22 +5662,29 @@ class _ShoppingAttachmentTile extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(9),
       decoration: BoxDecoration(
-        color: const Color(0xFF26262C),
+        color: AppSurfacePalette.of(context).surfaceElevated,
         borderRadius: BorderRadius.circular(9),
         border: Border.all(
-          color: const Color(0xFFC8A36A).withValues(alpha: 0.45),
+          color: AppSurfacePalette.of(context).accent.withValues(alpha: 0.45),
         ),
       ),
       child: Row(
         children: [
-          const Icon(Icons.favorite_border, color: Color(0xFFC8A36A), size: 18),
+          Icon(
+            Icons.favorite_border,
+            color: AppSurfacePalette.of(context).accent,
+            size: 18,
+          ),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
               wishlistCandidate.isUsable
                   ? 'Nastav cieľovú cenu a veľkosti.'
                   : 'Vyber konkrétny produkt pre Wishlist.',
-              style: const TextStyle(color: Color(0xFFF1F0EC), fontSize: 12),
+              style: TextStyle(
+                color: AppSurfacePalette.of(context).textPrimary,
+                fontSize: 12,
+              ),
             ),
           ),
           if (isWishlist)
@@ -5546,9 +5708,11 @@ class _ShoppingPanel extends StatelessWidget {
     width: double.infinity,
     padding: const EdgeInsets.all(10),
     decoration: BoxDecoration(
-      color: const Color(0xFF26262C),
+      color: AppSurfacePalette.of(context).surfaceElevated,
       borderRadius: BorderRadius.circular(10),
-      border: Border.all(color: const Color(0xFFC8A36A).withValues(alpha: .45)),
+      border: Border.all(
+        color: AppSurfacePalette.of(context).accent.withValues(alpha: .45),
+      ),
     ),
     child: child,
   );
@@ -5594,8 +5758,8 @@ class _TypingBubbleState extends State<_TypingBubble>
 
   @override
   Widget build(BuildContext context) {
-    const stylistBg = Color(0xFF1B1B1F);
-    const textPrimary = Color(0xFFF1F0EC);
+    final stylistBg = AppSurfacePalette.of(context).surfaceSoft;
+    final textPrimary = AppSurfacePalette.of(context).textPrimary;
     // Label zbavíme koncových bodiek – animované si pridáme sami.
     final cleanLabel = widget.label
         .replaceAll(RegExp(r'[.\u2026]+$'), '')
@@ -5609,7 +5773,7 @@ class _TypingBubbleState extends State<_TypingBubble>
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 280),
             child: DecoratedBox(
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
                 color: stylistBg,
                 borderRadius: BorderRadius.all(Radius.circular(14)),
               ),
@@ -5624,7 +5788,7 @@ class _TypingBubbleState extends State<_TypingBubble>
                     Flexible(
                       child: Text(
                         cleanLabel,
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: textPrimary,
                           fontSize: 14,
                           height: 1.35,
@@ -5655,7 +5819,7 @@ class _TypingBubbleState extends State<_TypingBubble>
                               padding: const EdgeInsets.only(left: 2),
                               child: Opacity(
                                 opacity: opacity,
-                                child: const Text(
+                                child: Text(
                                   '.',
                                   style: TextStyle(
                                     color: textPrimary,

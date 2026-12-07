@@ -44,10 +44,10 @@ import '../widgets/wardrobe_questionnaire_save_button.dart';
 import 'stylist_chat_screen.dart';
 
 /// Home screen gold accent for Add Clothing labels and highlights.
-const bool _useDirectCatalogUploads = bool.fromEnvironment('CATALOG_DIRECT_UPLOADS');
+const bool _useDirectCatalogUploads = bool.fromEnvironment(
+  'CATALOG_DIRECT_UPLOADS',
+);
 const String _catalogUploadMode = 'confirmed-catalog-v2';
-
-const Color _kAddClothingAccent = OotdCtaColors.gold;
 
 /// Photo preflight must not [Navigator.pushReplacement] when the caller needs
 /// the saved item id. Replacement completes the preflight route with null and
@@ -64,21 +64,22 @@ Future<void> continueAddClothingFromPreflight({
   }
   navigator.pushReplacement<Object?, Object?>(formRoute);
 }
-TextStyle get _addClothingLabelStyle => TextStyle(
-  color: _kAddClothingAccent.withOpacity(0.92),
+
+TextStyle _addClothingLabelStyle(BuildContext context) => TextStyle(
+  color: AppSurfacePalette.of(context).accent.withOpacity(0.92),
   fontWeight: FontWeight.w600,
 );
 
 ThemeData _addClothingFormTheme(BuildContext context) {
   return Theme.of(context).copyWith(
     colorScheme: Theme.of(context).colorScheme.copyWith(
-      primary: _kAddClothingAccent,
-      secondary: _kAddClothingAccent,
+      primary: AppSurfacePalette.of(context).accent,
+      secondary: AppSurfacePalette.of(context).accent,
     ),
     inputDecorationTheme: InputDecorationTheme(
-      labelStyle: _addClothingLabelStyle,
-      floatingLabelStyle: _addClothingLabelStyle,
-      focusColor: _kAddClothingAccent,
+      labelStyle: _addClothingLabelStyle(context),
+      floatingLabelStyle: _addClothingLabelStyle(context),
+      focusColor: AppSurfacePalette.of(context).accent,
     ),
   );
 }
@@ -227,8 +228,14 @@ class AddClothingScreen extends StatefulWidget {
             padding: padding ?? const EdgeInsets.all(16),
             decoration: BoxDecoration(
               borderRadius: radius ?? BorderRadius.circular(24),
-              color: Colors.white.withOpacity(opacity),
-              border: Border.all(color: Colors.white10),
+              color: AppSurfacePalette.of(
+                context,
+              ).scrimInk.withOpacity(opacity),
+              border: Border.all(
+                color: AppSurfacePalette.of(
+                  context,
+                ).scrimInk.withValues(alpha: 0.1),
+              ),
             ),
             child: child,
           );
@@ -248,11 +255,15 @@ class AddClothingScreen extends StatefulWidget {
               padding: const EdgeInsets.all(18),
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(26),
-                color: Colors.white.withOpacity(primary ? 0.10 : 0.06),
+                color: AppSurfacePalette.of(
+                  context,
+                ).scrimInk.withOpacity(primary ? 0.10 : 0.06),
                 border: Border.all(
                   color: primary
-                      ? Colors.white.withOpacity(0.16)
-                      : Colors.white10,
+                      ? AppSurfacePalette.of(context).scrimInk.withOpacity(0.16)
+                      : AppSurfacePalette.of(
+                          context,
+                        ).scrimInk.withValues(alpha: 0.1),
                 ),
               ),
               child: Row(
@@ -262,10 +273,20 @@ class AddClothingScreen extends StatefulWidget {
                     height: 56,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: Colors.white.withOpacity(0.10),
-                      border: Border.all(color: Colors.white10),
+                      color: AppSurfacePalette.of(
+                        context,
+                      ).scrimInk.withOpacity(0.10),
+                      border: Border.all(
+                        color: AppSurfacePalette.of(
+                          context,
+                        ).scrimInk.withValues(alpha: 0.1),
+                      ),
                     ),
-                    child: Icon(icon, color: Colors.white, size: 26),
+                    child: Icon(
+                      icon,
+                      color: AppSurfacePalette.of(context).scrimInk,
+                      size: 26,
+                    ),
                   ),
                   const SizedBox(width: 16),
                   Expanded(
@@ -274,8 +295,8 @@ class AddClothingScreen extends StatefulWidget {
                       children: [
                         Text(
                           title,
-                          style: const TextStyle(
-                            color: Colors.white,
+                          style: TextStyle(
+                            color: AppSurfacePalette.of(context).scrimInk,
                             fontSize: 17,
                             fontWeight: FontWeight.w800,
                           ),
@@ -283,8 +304,10 @@ class AddClothingScreen extends StatefulWidget {
                         const SizedBox(height: 5),
                         Text(
                           subtitle,
-                          style: const TextStyle(
-                            color: Colors.white60,
+                          style: TextStyle(
+                            color: AppSurfacePalette.of(
+                              context,
+                            ).scrimInk.withValues(alpha: 0.6),
                             fontSize: 13,
                             height: 1.3,
                           ),
@@ -298,12 +321,20 @@ class AddClothingScreen extends StatefulWidget {
                     height: 38,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: Colors.white.withOpacity(0.08),
-                      border: Border.all(color: Colors.white10),
+                      color: AppSurfacePalette.of(
+                        context,
+                      ).scrimInk.withOpacity(0.08),
+                      border: Border.all(
+                        color: AppSurfacePalette.of(
+                          context,
+                        ).scrimInk.withValues(alpha: 0.1),
+                      ),
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.arrow_forward_ios_rounded,
-                      color: Colors.white70,
+                      color: AppSurfacePalette.of(
+                        context,
+                      ).scrimInk.withValues(alpha: 0.7),
                       size: 15,
                     ),
                   ),
@@ -315,7 +346,9 @@ class AddClothingScreen extends StatefulWidget {
 
         return Container(
           height: MediaQuery.of(sheetCtx).size.height,
-          decoration: const BoxDecoration(color: HomeLuxuryPalette.bgBottom),
+          decoration: BoxDecoration(
+            color: AppSurfacePalette.of(context).bgBottom,
+          ),
           child: OotdLuxuryBackground(
             child: SafeArea(
               child: SingleChildScrollView(
@@ -337,6 +370,7 @@ class AddClothingScreen extends StatefulWidget {
                               Text(
                                 'Pridať oblečenie',
                                 style: OotdHeaderStyle.screenTitle(
+                                  context,
                                   fontSize: 20,
                                   fontWeight: FontWeight.w900,
                                 ),
@@ -344,7 +378,7 @@ class AddClothingScreen extends StatefulWidget {
                               const SizedBox(height: 3),
                               Text(
                                 'Vyber spôsob pridania oblečenia',
-                                style: OotdHeaderStyle.subtitle(),
+                                style: OotdHeaderStyle.subtitle(context),
                               ),
                             ],
                           ),
@@ -355,21 +389,23 @@ class AddClothingScreen extends StatefulWidget {
 
                     glassCard(
                       padding: const EdgeInsets.all(16),
-                      child: const Column(
+                      child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Row(
                             children: [
                               Icon(
                                 Icons.lightbulb_outline_rounded,
-                                color: Colors.white70,
+                                color: AppSurfacePalette.of(
+                                  context,
+                                ).scrimInk.withValues(alpha: 0.7),
                                 size: 18,
                               ),
                               SizedBox(width: 8),
                               Text(
                                 "Tipy pre najlepšiu fotku",
                                 style: TextStyle(
-                                  color: Colors.white,
+                                  color: AppSurfacePalette.of(context).scrimInk,
                                   fontWeight: FontWeight.w800,
                                   fontSize: 15,
                                 ),
@@ -556,14 +592,22 @@ class _TipRow extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, size: 18, color: Colors.white70),
+          Icon(
+            icon,
+            size: 18,
+            color: AppSurfacePalette.of(
+              context,
+            ).scrimInk.withValues(alpha: 0.7),
+          ),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
               text,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 13,
-                color: Colors.white70,
+                color: AppSurfacePalette.of(
+                  context,
+                ).scrimInk.withValues(alpha: 0.7),
                 height: 1.3,
               ),
             ),
@@ -770,14 +814,14 @@ class _PhotoPreflightScreenState extends State<_PhotoPreflightScreen> {
           padding: padding ?? const EdgeInsets.all(16),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(22),
-            border: Border.all(color: HomeLuxuryPalette.border),
+            border: Border.all(color: AppSurfacePalette.of(context).border),
             gradient: LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
               colors: [
-                HomeLuxuryPalette.surfaceSoft.withOpacity(0.52),
-                HomeLuxuryPalette.surface.withOpacity(0.38),
-                HomeLuxuryPalette.bgMid.withOpacity(0.42),
+                AppSurfacePalette.of(context).surfaceSoft.withOpacity(0.52),
+                AppSurfacePalette.of(context).surface.withOpacity(0.38),
+                AppSurfacePalette.of(context).bgMid.withOpacity(0.42),
               ],
             ),
             boxShadow: [
@@ -787,7 +831,7 @@ class _PhotoPreflightScreenState extends State<_PhotoPreflightScreen> {
                 offset: const Offset(0, 14),
               ),
               BoxShadow(
-                color: HomeLuxuryPalette.accent.withOpacity(0.06),
+                color: AppSurfacePalette.of(context).accent.withOpacity(0.06),
                 blurRadius: 28,
                 spreadRadius: -4,
               ),
@@ -808,7 +852,7 @@ class _PhotoPreflightScreenState extends State<_PhotoPreflightScreen> {
           Icon(
             Icons.auto_awesome_rounded,
             size: 20,
-            color: _kAddClothingAccent.withOpacity(0.95),
+            color: AppSurfacePalette.of(context).accent.withOpacity(0.95),
           ),
           const SizedBox(width: 10),
           Expanded(
@@ -819,7 +863,7 @@ class _PhotoPreflightScreenState extends State<_PhotoPreflightScreen> {
                   TextSpan(
                     text: 'Tip: ',
                     style: TextStyle(
-                      color: HomeLuxuryPalette.textSecondary,
+                      color: AppSurfacePalette.of(context).textSecondary,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -828,7 +872,9 @@ class _PhotoPreflightScreenState extends State<_PhotoPreflightScreen> {
                         'Nech je kúsok celý v zábere a čo najmenej pozadia. '
                         'Výsledok bude čistejší a AI presnejšia.',
                     style: TextStyle(
-                      color: HomeLuxuryPalette.textSecondary.withOpacity(0.92),
+                      color: AppSurfacePalette.of(
+                        context,
+                      ).textSecondary.withOpacity(0.92),
                       fontWeight: FontWeight.w500,
                     ),
                   ),
@@ -846,7 +892,7 @@ class _PhotoPreflightScreenState extends State<_PhotoPreflightScreen> {
     final bytes = _imageBytes;
 
     return Scaffold(
-      backgroundColor: HomeLuxuryPalette.bgBottom,
+      backgroundColor: AppSurfacePalette.of(context).bgBottom,
       body: OotdLuxuryBackground(
         child: SafeArea(
           child: Column(
@@ -868,14 +914,17 @@ class _PhotoPreflightScreenState extends State<_PhotoPreflightScreen> {
                           children: [
                             Text(
                               'Úprava fotky',
-                              style: OotdHeaderStyle.screenTitle(fontSize: 17),
+                              style: OotdHeaderStyle.screenTitle(
+                                context,
+                                fontSize: 17,
+                              ),
                             ),
                             const SizedBox(height: 3),
                             Text(
                               _isCropping
                                   ? 'Orež oblečenie čo najpresnejšie'
                                   : 'Otoč alebo orež pred spracovaním',
-                              style: OotdHeaderStyle.subtitle(),
+                              style: OotdHeaderStyle.subtitle(context),
                             ),
                           ],
                         ),
@@ -908,23 +957,28 @@ class _PhotoPreflightScreenState extends State<_PhotoPreflightScreen> {
                                           child: Column(
                                             mainAxisSize: MainAxisSize.min,
                                             children: [
-                                              const SizedBox(
+                                              SizedBox(
                                                 width: 22,
                                                 height: 22,
                                                 child:
                                                     CircularProgressIndicator(
                                                       strokeWidth: 2,
                                                       color:
-                                                          _kAddClothingAccent,
+                                                          AppSurfacePalette.of(
+                                                            context,
+                                                          ).accent,
                                                     ),
                                               ),
                                               const SizedBox(height: 10),
                                               Text(
                                                 'Pripravujem orez…',
                                                 style: TextStyle(
-                                                  color: HomeLuxuryPalette
-                                                      .textPrimary
-                                                      .withOpacity(0.88),
+                                                  color:
+                                                      AppSurfacePalette.of(
+                                                        context,
+                                                      ).textPrimary.withOpacity(
+                                                        0.88,
+                                                      ),
                                                   fontWeight: FontWeight.w700,
                                                 ),
                                               ),
@@ -993,8 +1047,10 @@ class _PhotoPreflightScreenState extends State<_PhotoPreflightScreen> {
                                           willUpdateScale: (_) => false,
                                           cornerDotBuilder:
                                               (size, edgeAlignment) =>
-                                                  const DotControl(
-                                                    color: Color(0xFFC8A36A),
+                                                  DotControl(
+                                                    color: AppSurfacePalette.of(
+                                                      context,
+                                                    ).accent,
                                                     padding: 4,
                                                   ),
                                         )
@@ -1014,7 +1070,7 @@ class _PhotoPreflightScreenState extends State<_PhotoPreflightScreen> {
                                 decoration: BoxDecoration(
                                   borderRadius: BorderRadius.circular(18),
                                   border: Border.all(
-                                    color: HomeLuxuryPalette.border,
+                                    color: AppSurfacePalette.of(context).border,
                                   ),
                                 ),
                               ),
@@ -1639,9 +1695,7 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
   }
 
   void _applyProductLinkRemotePreview(String? url) {
-    if (url != null &&
-        url.isNotEmpty &&
-        isValidProductLinkImageUrl(url)) {
+    if (url != null && url.isNotEmpty && isValidProductLinkImageUrl(url)) {
       _productLinkPreviewFailed = false;
       _uploadedImageUrl = url;
       _productLinkOriginalImageUrl = url;
@@ -1732,8 +1786,7 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
       debugPrint('[ADD_LINK_FLOW][source_page_preview_error] $e');
       await _ensureMinLinkAnalyzingDuration(started);
       await _showProductLinkMetadataFailure(
-        callableNotFound:
-            e.kind == ProductLinkSourcePageError.callableNotFound,
+        callableNotFound: e.kind == ProductLinkSourcePageError.callableNotFound,
       );
       return;
     } catch (e) {
@@ -1822,10 +1875,7 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
           formImage;
       if (seed != null && isValidProductLinkImageUrl(seed)) {
         _reachMilestone(3);
-        await _handoffProductLinkOwnedImage(
-          sourceUrl: url,
-          seedImageUrl: seed,
-        );
+        await _handoffProductLinkOwnedImage(sourceUrl: url, seedImageUrl: seed);
       } else {
         _reachMilestone(3);
       }
@@ -1847,9 +1897,7 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
           if (_linkAnalysisPartial) {
             ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(
-                content: Text(
-                  'Niektoré údaje z odkazu sa nepodarilo vyplniť.',
-                ),
+                content: Text('Niektoré údaje z odkazu sa nepodarilo vyplniť.'),
               ),
             );
           }
@@ -1887,9 +1935,7 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
       } else if (_linkAnalysisPartial) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text(
-              'Niektoré údaje z odkazu sa nepodarilo vyplniť.',
-            ),
+            content: Text('Niektoré údaje z odkazu sa nepodarilo vyplniť.'),
           ),
         );
       }
@@ -1907,9 +1953,9 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
     final user = _auth.currentUser;
     if (user == null) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Musíš byť prihlásený.')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Musíš byť prihlásený.')));
       return;
     }
 
@@ -1920,9 +1966,7 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
         seedImageUrl: seedImageUrl,
       );
       if (!mounted) return;
-      debugPrint(
-        '[ADD_LINK_FLOW][owned_image] path=${owned.storagePath}',
-      );
+      debugPrint('[ADD_LINK_FLOW][owned_image] path=${owned.storagePath}');
       setState(() {
         _sourceUrl = owned.sourceUrl;
         _productLinkSeedImageUrl = owned.seedImageUrl;
@@ -1963,15 +2007,12 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
   }
 
   Future<void> _retryProductLinkOwnedImage() async {
-    final seed = (_productLinkSeedImageUrl ?? _productLinkOriginalImageUrl ?? '')
-        .trim();
+    final seed =
+        (_productLinkSeedImageUrl ?? _productLinkOriginalImageUrl ?? '').trim();
     final source = (_sourceUrl ?? '').trim();
     if (seed.isEmpty || source.isEmpty || _isAiLoading) return;
     setState(() => _isAiLoading = true);
-    await _handoffProductLinkOwnedImage(
-      sourceUrl: source,
-      seedImageUrl: seed,
-    );
+    await _handoffProductLinkOwnedImage(sourceUrl: source, seedImageUrl: seed);
     if (!mounted) return;
     setState(() => _isAiLoading = false);
   }
@@ -1980,25 +2021,35 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
     if (_isAiLoading) return;
     final choice = await showModalBottomSheet<String>(
       context: context,
-      backgroundColor: const Color(0xFF161616),
+      backgroundColor: AppSurfacePalette.of(context).surface,
       builder: (sheetCtx) {
         return SafeArea(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               ListTile(
-                leading: const Icon(Icons.photo_camera_outlined, color: Colors.white),
-                title: const Text(
+                leading: Icon(
+                  Icons.photo_camera_outlined,
+                  color: AppSurfacePalette.of(context).scrimInk,
+                ),
+                title: Text(
                   'Odfotiť',
-                  style: TextStyle(color: Colors.white),
+                  style: TextStyle(
+                    color: AppSurfacePalette.of(context).scrimInk,
+                  ),
                 ),
                 onTap: () => Navigator.pop(sheetCtx, 'camera'),
               ),
               ListTile(
-                leading: const Icon(Icons.photo_library_outlined, color: Colors.white),
-                title: const Text(
+                leading: Icon(
+                  Icons.photo_library_outlined,
+                  color: AppSurfacePalette.of(context).scrimInk,
+                ),
+                title: Text(
                   'Vybrať z galérie',
-                  style: TextStyle(color: Colors.white),
+                  style: TextStyle(
+                    color: AppSurfacePalette.of(context).scrimInk,
+                  ),
                 ),
                 onTap: () => Navigator.pop(sheetCtx, 'gallery'),
               ),
@@ -2184,19 +2235,20 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
     try {
       final rawBytes = await _localImageFile!.readAsBytes();
 
-      final uploadBytes = await compute<Map<String, dynamic>, Uint8List>(
-        prepareJpgForUpload,
-        {
-          'bytes': rawBytes,
-          'maxSide': kAddClothingUploadMaxSide,
-          'quality': kAddClothingUploadJpegQuality,
-        },
-      );
+      final uploadBytes =
+          await compute<Map<String, dynamic>, Uint8List>(prepareJpgForUpload, {
+            'bytes': rawBytes,
+            'maxSide': kAddClothingUploadMaxSide,
+            'quality': kAddClothingUploadJpegQuality,
+          });
 
-      final directCatalog = _useDirectCatalogUploads && !widget.isEditing && !_fromProductLink;
+      final directCatalog =
+          _useDirectCatalogUploads && !widget.isEditing && !_fromProductLink;
       final metadata = SettableMetadata(
         contentType: 'image/jpeg',
-        customMetadata: directCatalog ? {'catalogUploadMode': _catalogUploadMode} : null,
+        customMetadata: directCatalog
+            ? {'catalogUploadMode': _catalogUploadMode}
+            : null,
       );
 
       final task = await ref
@@ -2794,9 +2846,10 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
     required User user,
     required String imageUrl,
   }) async {
-    final storagePath = ClothingAnalyzerPipeline.requireOwnedAnalyzerStoragePath(
-      _uploadedStoragePath,
-    );
+    final storagePath =
+        ClothingAnalyzerPipeline.requireOwnedAnalyzerStoragePath(
+          _uploadedStoragePath,
+        );
     _reachMilestone(0);
 
     final idToken = await user.getIdToken();
@@ -3136,7 +3189,8 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
       final data = WardrobeV1Retirement.stripRetiredFields(compatibilityData);
 
       if (!widget.isEditing && hasImage && _uploadedStoragePath != null) {
-        if (!_fromProductLink && _directCatalogStoragePath == _uploadedStoragePath) {
+        if (!_fromProductLink &&
+            _directCatalogStoragePath == _uploadedStoragePath) {
           data['catalogUploadMode'] = _catalogUploadMode;
           data['catalogUploadConfirmed'] = true;
           data['processing'] = {'catalogAi': 'queued'};
@@ -3275,8 +3329,12 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
           padding: const EdgeInsets.all(10),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(22),
-            color: Colors.white.withOpacity(0.06),
-            border: Border.all(color: Colors.white10),
+            color: AppSurfacePalette.of(context).scrimInk.withOpacity(0.06),
+            border: Border.all(
+              color: AppSurfacePalette.of(
+                context,
+              ).scrimInk.withValues(alpha: 0.1),
+            ),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -3285,14 +3343,14 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
                 _fromProductLink && _localImageFile == null
                     ? 'Načítavam údaje z odkazu'
                     : 'AI spracovanie',
-                style: OotdHeaderStyle.sectionTitle(),
+                style: OotdHeaderStyle.sectionTitle(context),
               ),
               const SizedBox(height: 6),
               Text(
                 _fromProductLink && _localImageFile == null
                     ? 'Hľadám údaje a pripravujem obrázok produktu.'
                     : 'Analyzujujeme fotku a pripravujeme formulár.',
-                style: OotdHeaderStyle.subtitle().copyWith(height: 1.3),
+                style: OotdHeaderStyle.subtitle(context).copyWith(height: 1.3),
               ),
               const SizedBox(height: 8),
               ...List.generate(_progressSteps.length, (i) {
@@ -3301,24 +3359,26 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
 
                 Widget leading;
                 if (done) {
-                  leading = const Icon(
+                  leading = Icon(
                     Icons.check_circle_rounded,
-                    color: Color(0xFFC8A36A),
+                    color: AppSurfacePalette.of(context).accent,
                     size: 21,
                   );
                 } else if (isActive) {
-                  leading = const SizedBox(
+                  leading = SizedBox(
                     width: 21,
                     height: 21,
                     child: CircularProgressIndicator(
                       strokeWidth: 2,
-                      color: _kAddClothingAccent,
+                      color: AppSurfacePalette.of(context).accent,
                     ),
                   );
                 } else {
                   leading = Icon(
                     Icons.radio_button_unchecked_rounded,
-                    color: Colors.white.withOpacity(0.28),
+                    color: AppSurfacePalette.of(
+                      context,
+                    ).scrimInk.withOpacity(0.28),
                     size: 20,
                   );
                 }
@@ -3332,12 +3392,20 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(16),
                     color: isActive
-                        ? Colors.white.withOpacity(0.08)
-                        : Colors.white.withOpacity(0.03),
+                        ? AppSurfacePalette.of(
+                            context,
+                          ).scrimInk.withOpacity(0.08)
+                        : AppSurfacePalette.of(
+                            context,
+                          ).scrimInk.withOpacity(0.03),
                     border: Border.all(
                       color: isActive
-                          ? Colors.white.withOpacity(0.14)
-                          : Colors.white.withOpacity(0.06),
+                          ? AppSurfacePalette.of(
+                              context,
+                            ).scrimInk.withOpacity(0.14)
+                          : AppSurfacePalette.of(
+                              context,
+                            ).scrimInk.withOpacity(0.06),
                     ),
                   ),
                   child: Row(
@@ -3349,10 +3417,14 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
                           _progressSteps[i],
                           style: TextStyle(
                             color: done
-                                ? Colors.white
+                                ? AppSurfacePalette.of(context).scrimInk
                                 : isActive
-                                ? Colors.white70
-                                : Colors.white54,
+                                ? AppSurfacePalette.of(
+                                    context,
+                                  ).scrimInk.withValues(alpha: 0.7)
+                                : AppSurfacePalette.of(
+                                    context,
+                                  ).scrimInk.withValues(alpha: 0.54),
                             fontWeight: done || isActive
                                 ? FontWeight.w700
                                 : FontWeight.w500,
@@ -3447,8 +3519,10 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
                   Expanded(
                     child: Text(
                       _aiErrorMessage(),
-                      style: const TextStyle(
-                        color: Colors.white70,
+                      style: TextStyle(
+                        color: AppSurfacePalette.of(
+                          context,
+                        ).scrimInk.withValues(alpha: 0.7),
                         fontSize: 13,
                         height: 1.3,
                       ),
@@ -3463,7 +3537,9 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
                   onPressed: _isAiLoading ? null : _retryFailedAiStep,
                   icon: const Icon(Icons.refresh_rounded, size: 18),
                   label: Text(_aiRetryLabel()),
-                  style: TextButton.styleFrom(foregroundColor: Colors.white),
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppSurfacePalette.of(context).scrimInk,
+                  ),
                 ),
               ),
             ],
@@ -3525,23 +3601,23 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
   Widget _buildGeneratedNameField() {
     final auto = _computeAutoNameWithColor();
     final pageTitle = (_productLinkPageTitle ?? '').trim();
-    final name = auto.isNotEmpty
-        ? auto
-        : (_fromProductLink ? pageTitle : '');
+    final name = auto.isNotEmpty ? auto : (_fromProductLink ? pageTitle : '');
     return InputDecorator(
       decoration: InputDecoration(
         labelText: 'Názov',
-        labelStyle: _addClothingLabelStyle,
-        floatingLabelStyle: _addClothingLabelStyle,
+        labelStyle: _addClothingLabelStyle(context),
+        floatingLabelStyle: _addClothingLabelStyle(context),
         filled: true,
-        fillColor: Colors.white.withOpacity(0.05),
+        fillColor: AppSurfacePalette.of(context).scrimInk.withOpacity(0.05),
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 14,
           vertical: 16,
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),
-          borderSide: BorderSide(color: Colors.white.withOpacity(0.10)),
+          borderSide: BorderSide(
+            color: AppSurfacePalette.of(context).scrimInk.withOpacity(0.10),
+          ),
         ),
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
       ),
@@ -3549,7 +3625,11 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
         name.isEmpty ? 'Vyber...' : name,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: TextStyle(color: name.isEmpty ? Colors.white54 : Colors.white),
+        style: TextStyle(
+          color: name.isEmpty
+              ? AppSurfacePalette.of(context).scrimInk.withValues(alpha: 0.54)
+              : AppSurfacePalette.of(context).scrimInk,
+        ),
       ),
     );
   }
@@ -3585,35 +3665,43 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
           controller: controller,
           focusNode: focusNode,
           onTapOutside: (_) => focusNode.unfocus(),
-          style: const TextStyle(color: Colors.white),
+          style: TextStyle(color: AppSurfacePalette.of(context).scrimInk),
           decoration: InputDecoration(
             labelText: 'Značka',
             hintText: 'Doplň, ak ju poznáš',
-            hintStyle: const TextStyle(color: Colors.white38),
-            labelStyle: _addClothingLabelStyle,
-            floatingLabelStyle: _addClothingLabelStyle,
+            hintStyle: TextStyle(
+              color: AppSurfacePalette.of(
+                context,
+              ).scrimInk.withValues(alpha: 0.38),
+            ),
+            labelStyle: _addClothingLabelStyle(context),
+            floatingLabelStyle: _addClothingLabelStyle(context),
             filled: true,
-            fillColor: Colors.white.withOpacity(0.05),
+            fillColor: AppSurfacePalette.of(context).scrimInk.withOpacity(0.05),
             contentPadding: const EdgeInsets.symmetric(
               horizontal: 14,
               vertical: 16,
             ),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(16),
-              borderSide: BorderSide(color: Colors.white.withOpacity(0.10)),
+              borderSide: BorderSide(
+                color: AppSurfacePalette.of(context).scrimInk.withOpacity(0.10),
+              ),
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(16),
               borderSide: BorderSide(
-                color: _kAddClothingAccent.withOpacity(0.55),
+                color: AppSurfacePalette.of(context).accent.withOpacity(0.55),
                 width: 1.2,
               ),
             ),
             border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
             suffixIcon: _brandsLoaded
-                ? const Icon(
+                ? Icon(
                     Icons.arrow_drop_down_rounded,
-                    color: Colors.white70,
+                    color: AppSurfacePalette.of(
+                      context,
+                    ).scrimInk.withValues(alpha: 0.7),
                   )
                 : const Padding(
                     padding: EdgeInsets.all(12),
@@ -3668,22 +3756,24 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
       child: InputDecorator(
         decoration: InputDecoration(
           labelText: label,
-          labelStyle: _addClothingLabelStyle,
-          floatingLabelStyle: _addClothingLabelStyle,
+          labelStyle: _addClothingLabelStyle(context),
+          floatingLabelStyle: _addClothingLabelStyle(context),
           filled: true,
-          fillColor: Colors.white.withOpacity(0.05),
+          fillColor: AppSurfacePalette.of(context).scrimInk.withOpacity(0.05),
           contentPadding: const EdgeInsets.symmetric(
             horizontal: 14,
             vertical: 16,
           ),
           enabledBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(16),
-            borderSide: BorderSide(color: Colors.white.withOpacity(0.10)),
+            borderSide: BorderSide(
+              color: AppSurfacePalette.of(context).scrimInk.withOpacity(0.10),
+            ),
           ),
           focusedBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(16),
             borderSide: BorderSide(
-              color: _kAddClothingAccent.withOpacity(0.55),
+              color: AppSurfacePalette.of(context).accent.withOpacity(0.55),
               width: 1.2,
             ),
           ),
@@ -3698,15 +3788,19 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   color: (selected == null || selected.isEmpty)
-                      ? Colors.white54
-                      : Colors.white,
+                      ? AppSurfacePalette.of(
+                          context,
+                        ).scrimInk.withValues(alpha: 0.54)
+                      : AppSurfacePalette.of(context).scrimInk,
                 ),
               ),
             ),
             const SizedBox(width: 8),
-            const Icon(
+            Icon(
               Icons.keyboard_arrow_down_rounded,
-              color: Colors.white70,
+              color: AppSurfacePalette.of(
+                context,
+              ).scrimInk.withValues(alpha: 0.7),
             ),
           ],
         ),
@@ -3723,7 +3817,7 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
     return showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: const Color(0xFF121212),
+      backgroundColor: AppSurfacePalette.of(context).bgBottom,
       showDragHandle: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
@@ -3762,40 +3856,56 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
                     children: [
                       Text(
                         title,
-                        style: const TextStyle(
-                          color: Colors.white,
+                        style: TextStyle(
+                          color: AppSurfacePalette.of(context).scrimInk,
                           fontSize: 18,
                           fontWeight: FontWeight.w800,
                         ),
                       ),
                       const SizedBox(height: 10),
                       TextField(
-                        style: const TextStyle(color: Colors.white),
+                        style: TextStyle(
+                          color: AppSurfacePalette.of(context).scrimInk,
+                        ),
                         decoration: InputDecoration(
-                          prefixIcon: const Icon(
+                          prefixIcon: Icon(
                             Icons.search,
-                            color: Colors.white70,
+                            color: AppSurfacePalette.of(
+                              context,
+                            ).scrimInk.withValues(alpha: 0.7),
                           ),
                           hintText: 'Hľadať...',
-                          hintStyle: const TextStyle(color: Colors.white38),
+                          hintStyle: TextStyle(
+                            color: AppSurfacePalette.of(
+                              context,
+                            ).scrimInk.withValues(alpha: 0.38),
+                          ),
                           filled: true,
-                          fillColor: Colors.white.withOpacity(0.05),
+                          fillColor: AppSurfacePalette.of(
+                            context,
+                          ).scrimInk.withOpacity(0.05),
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(16),
                             borderSide: BorderSide(
-                              color: Colors.white.withOpacity(0.10),
+                              color: AppSurfacePalette.of(
+                                context,
+                              ).scrimInk.withOpacity(0.10),
                             ),
                           ),
                           enabledBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(16),
                             borderSide: BorderSide(
-                              color: Colors.white.withOpacity(0.10),
+                              color: AppSurfacePalette.of(
+                                context,
+                              ).scrimInk.withOpacity(0.10),
                             ),
                           ),
                           focusedBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(16),
                             borderSide: BorderSide(
-                              color: _kAddClothingAccent.withOpacity(0.45),
+                              color: AppSurfacePalette.of(
+                                context,
+                              ).accent.withOpacity(0.45),
                             ),
                           ),
                         ),
@@ -3816,12 +3926,16 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
                               contentPadding: EdgeInsets.zero,
                               title: Text(
                                 label,
-                                style: const TextStyle(color: Colors.white),
+                                style: TextStyle(
+                                  color: AppSurfacePalette.of(context).scrimInk,
+                                ),
                               ),
                               trailing: checked
-                                  ? const Icon(
+                                  ? Icon(
                                       Icons.check_circle_rounded,
-                                      color: Color(0xFFC8A36A),
+                                      color: AppSurfacePalette.of(
+                                        context,
+                                      ).accent,
                                     )
                                   : const SizedBox(width: 24, height: 24),
                               onTap: () => Navigator.of(ctx).pop(o),
@@ -3874,7 +3988,7 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
     return Text(
       'Niektoré údaje z odkazu sa nepodarilo vyplniť.',
       style: TextStyle(
-        color: const Color(0xFFC8A36A).withOpacity(0.92),
+        color: AppSurfacePalette.of(context).accent.withOpacity(0.92),
         fontSize: 12.5,
         fontWeight: FontWeight.w600,
         height: 1.35,
@@ -3901,12 +4015,20 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
             onPressed: _isAiLoading ? null : _pickPhotoForProductLinkFallback,
             icon: const Icon(Icons.photo_camera_outlined, size: 18),
             label: const Text('Použiť fotku z galérie alebo fotoaparátu'),
-            style: TextButton.styleFrom(foregroundColor: Colors.white70),
+            style: TextButton.styleFrom(
+              foregroundColor: AppSurfacePalette.of(
+                context,
+              ).scrimInk.withValues(alpha: 0.7),
+            ),
           ),
           if ((_productLinkSeedImageUrl ?? '').trim().isNotEmpty)
             TextButton(
               onPressed: _isAiLoading ? null : _retryProductLinkOwnedImage,
-              style: TextButton.styleFrom(foregroundColor: Colors.white54),
+              style: TextButton.styleFrom(
+                foregroundColor: AppSurfacePalette.of(
+                  context,
+                ).scrimInk.withValues(alpha: 0.54),
+              ),
               child: const Text('Skús pripraviť obrázok znova'),
             ),
         ],
@@ -3971,8 +4093,10 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
             icon: const Icon(Icons.chat_bubble_outline_rounded),
             label: const Text('Poradiť sa o tomto kúsku'),
             style: OutlinedButton.styleFrom(
-              foregroundColor: Colors.white,
-              side: BorderSide(color: Colors.white.withOpacity(0.14)),
+              foregroundColor: AppSurfacePalette.of(context).scrimInk,
+              side: BorderSide(
+                color: AppSurfacePalette.of(context).scrimInk.withOpacity(0.14),
+              ),
               padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 14),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(16),
@@ -3997,8 +4121,14 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
             padding: padding ?? const EdgeInsets.all(16),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(24),
-              color: Colors.white.withOpacity(opacity),
-              border: Border.all(color: Colors.white10),
+              color: AppSurfacePalette.of(
+                context,
+              ).scrimInk.withOpacity(opacity),
+              border: Border.all(
+                color: AppSurfacePalette.of(
+                  context,
+                ).scrimInk.withValues(alpha: 0.1),
+              ),
             ),
             child: child,
           ),
@@ -4027,25 +4157,31 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
                         height: 40,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          color: Colors.white.withOpacity(0.08),
-                          border: Border.all(color: Colors.white10),
+                          color: AppSurfacePalette.of(
+                            context,
+                          ).scrimInk.withOpacity(0.08),
+                          border: Border.all(
+                            color: AppSurfacePalette.of(
+                              context,
+                            ).scrimInk.withValues(alpha: 0.1),
+                          ),
                         ),
-                        child: const Icon(
+                        child: Icon(
                           Icons.arrow_back_rounded,
-                          color: Colors.white,
+                          color: AppSurfacePalette.of(context).scrimInk,
                           size: 20,
                         ),
                       ),
                     ),
                     const SizedBox(width: 12),
-                    const Expanded(
+                    Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
                             'Pridať oblečenie',
                             style: TextStyle(
-                              color: Colors.white,
+                              color: AppSurfacePalette.of(context).scrimInk,
                               fontSize: 18,
                               fontWeight: FontWeight.w900,
                             ),
@@ -4054,7 +4190,9 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
                           Text(
                             'Pridaj nový kúsok do svojho šatníka',
                             style: TextStyle(
-                              color: Colors.white60,
+                              color: AppSurfacePalette.of(
+                                context,
+                              ).scrimInk.withValues(alpha: 0.6),
                               fontSize: 12.5,
                               fontWeight: FontWeight.w600,
                             ),
@@ -4077,22 +4215,30 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
                       height: 46,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: const Color(0xFFC8A36A).withOpacity(0.12),
+                        color: AppSurfacePalette.of(
+                          context,
+                        ).accent.withOpacity(0.12),
                         border: Border.all(
-                          color: const Color(0xFFC8A36A).withOpacity(0.18),
+                          color: AppSurfacePalette.of(
+                            context,
+                          ).accent.withOpacity(0.18),
                         ),
                       ),
-                      child: const Icon(
+                      child: Icon(
                         Icons.auto_awesome_outlined,
-                        color: Colors.white70,
+                        color: AppSurfacePalette.of(
+                          context,
+                        ).scrimInk.withValues(alpha: 0.7),
                       ),
                     ),
                     const SizedBox(width: 12),
-                    const Expanded(
+                    Expanded(
                       child: Text(
                         'Vyber fotku a AI automaticky rozpozná typ oblečenia a farbu.',
                         style: TextStyle(
-                          color: Colors.white70,
+                          color: AppSurfacePalette.of(
+                            context,
+                          ).scrimInk.withValues(alpha: 0.7),
                           fontSize: 13,
                           height: 1.38,
                         ),
@@ -4109,8 +4255,8 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
                   shape: BoxShape.circle,
                   gradient: RadialGradient(
                     colors: [
-                      const Color(0xFFC8A36A).withOpacity(0.16),
-                      Colors.white.withOpacity(0.04),
+                      AppSurfacePalette.of(context).accent.withOpacity(0.16),
+                      AppSurfacePalette.of(context).scrimInk.withOpacity(0.04),
                       Colors.transparent,
                     ],
                   ),
@@ -4121,32 +4267,40 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
                     height: 92,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: Colors.white.withOpacity(0.08),
-                      border: Border.all(color: Colors.white12),
+                      color: AppSurfacePalette.of(
+                        context,
+                      ).scrimInk.withOpacity(0.08),
+                      border: Border.all(
+                        color: AppSurfacePalette.of(
+                          context,
+                        ).scrimInk.withValues(alpha: 0.12),
+                      ),
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.checkroom_rounded,
-                      color: Colors.white,
+                      color: AppSurfacePalette.of(context).scrimInk,
                       size: 44,
                     ),
                   ),
                 ),
               ),
               const SizedBox(height: 22),
-              const Text(
+              Text(
                 'Pridaj nový kúsok',
                 style: TextStyle(
-                  color: Colors.white,
+                  color: AppSurfacePalette.of(context).scrimInk,
                   fontSize: 24,
                   fontWeight: FontWeight.w900,
                 ),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 8),
-              const Text(
+              Text(
                 'Odfotiť alebo vybrať fotku z galérie a pokračovať do AI spracovania.',
                 style: TextStyle(
-                  color: Colors.white60,
+                  color: AppSurfacePalette.of(
+                    context,
+                  ).scrimInk.withValues(alpha: 0.6),
                   fontSize: 13.5,
                   height: 1.4,
                 ),
@@ -4165,7 +4319,9 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
                     ),
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(999),
-                      color: Colors.white.withOpacity(0.94),
+                      color: AppSurfacePalette.of(
+                        context,
+                      ).scrimInk.withOpacity(0.94),
                     ),
                     child: const Row(
                       mainAxisAlignment: MainAxisAlignment.center,
@@ -4198,13 +4354,13 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
               const SizedBox(height: 12),
               glassCard(
                 padding: const EdgeInsets.all(14),
-                child: const Column(
+                child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       'Pre lepší výsledok',
                       style: TextStyle(
-                        color: Colors.white,
+                        color: AppSurfacePalette.of(context).scrimInk,
                         fontWeight: FontWeight.w800,
                         fontSize: 14,
                       ),
@@ -4250,7 +4406,7 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
 
     if (showPick) {
       return Scaffold(
-        backgroundColor: HomeLuxuryPalette.bgBottom,
+        backgroundColor: AppSurfacePalette.of(context).bgBottom,
         body: _buildLuxuryEmptyState(),
       );
     }
@@ -4258,7 +4414,7 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
     final screen = Theme(
       data: _addClothingFormTheme(context),
       child: Scaffold(
-        backgroundColor: HomeLuxuryPalette.bgBottom,
+        backgroundColor: AppSurfacePalette.of(context).bgBottom,
         body: OotdLuxuryBackground(
           child: SafeArea(
             child: SingleChildScrollView(
@@ -4277,8 +4433,14 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
                         ),
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(22),
-                          color: Colors.white.withOpacity(0.06),
-                          border: Border.all(color: Colors.white10),
+                          color: AppSurfacePalette.of(
+                            context,
+                          ).scrimInk.withOpacity(0.06),
+                          border: Border.all(
+                            color: AppSurfacePalette.of(
+                              context,
+                            ).scrimInk.withValues(alpha: 0.1),
+                          ),
                         ),
                         child: Row(
                           children: [
@@ -4299,6 +4461,7 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
                                         ? 'Upraviť oblečenie'
                                         : 'Pridať oblečenie',
                                     style: OotdHeaderStyle.screenTitle(
+                                      context,
                                       fontSize: 18,
                                       fontWeight: FontWeight.w900,
                                     ),
@@ -4307,8 +4470,8 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
                                   Text(
                                     showLoader
                                         ? (_fromProductLink &&
-                                                _localImageFile == null &&
-                                                !_hasOwnedAnalyzerSource
+                                                  _localImageFile == null &&
+                                                  !_hasOwnedAnalyzerSource
                                               ? 'Načítavam údaje z odkazu'
                                               : 'AI spracováva obrázok')
                                         : _fromProductLink
@@ -4318,7 +4481,7 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
                                                     : 'Skontroluj a ulož detaily kúsku')
                                               : 'Skontroluj názov, značku a náhľad z odkazu')
                                         : 'Skontroluj a ulož detaily kúsku',
-                                    style: OotdHeaderStyle.subtitle(),
+                                    style: OotdHeaderStyle.subtitle(context),
                                   ),
                                 ],
                               ),
@@ -4374,8 +4537,6 @@ class _AddClothingProductLinkScreenState
   bool _loading = false;
   bool _hasNavigatedToAnalyze = false;
 
-  static const Color _gold = _kAddClothingAccent;
-
   @override
   void dispose() {
     _urlController.dispose();
@@ -4419,19 +4580,19 @@ class _AddClothingProductLinkScreenState
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF0C0C0C),
+      backgroundColor: AppSurfacePalette.of(context).bgBottom,
       body: Stack(
         children: [
-          const Positioned.fill(
+          Positioned.fill(
             child: DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                   colors: [
-                    Color(0xFF07070A),
-                    Color(0xFF111116),
-                    Color(0xFF050507),
+                    AppSurfacePalette.of(context).bgTop,
+                    AppSurfacePalette.of(context).bgMid,
+                    AppSurfacePalette.of(context).bgBottom,
                   ],
                 ),
               ),
@@ -4470,25 +4631,31 @@ class _AddClothingProductLinkScreenState
                           height: 42,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            color: Colors.white.withOpacity(0.08),
-                            border: Border.all(color: Colors.white10),
+                            color: AppSurfacePalette.of(
+                              context,
+                            ).scrimInk.withOpacity(0.08),
+                            border: Border.all(
+                              color: AppSurfacePalette.of(
+                                context,
+                              ).scrimInk.withValues(alpha: 0.1),
+                            ),
                           ),
-                          child: const Icon(
+                          child: Icon(
                             Icons.arrow_back_rounded,
-                            color: Colors.white,
+                            color: AppSurfacePalette.of(context).scrimInk,
                             size: 20,
                           ),
                         ),
                       ),
                       const SizedBox(width: 12),
-                      const Expanded(
+                      Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
                               'Pridať cez link',
                               style: TextStyle(
-                                color: Colors.white,
+                                color: AppSurfacePalette.of(context).scrimInk,
                                 fontSize: 20,
                                 fontWeight: FontWeight.w900,
                               ),
@@ -4497,7 +4664,9 @@ class _AddClothingProductLinkScreenState
                             Text(
                               'Vlož odkaz z obchodu s oblečením',
                               style: TextStyle(
-                                color: Colors.white60,
+                                color: AppSurfacePalette.of(
+                                  context,
+                                ).scrimInk.withValues(alpha: 0.6),
                                 fontSize: 12.5,
                                 fontWeight: FontWeight.w600,
                               ),
@@ -4517,8 +4686,14 @@ class _AddClothingProductLinkScreenState
                         padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(22),
-                          color: Colors.white.withOpacity(0.06),
-                          border: Border.all(color: Colors.white10),
+                          color: AppSurfacePalette.of(
+                            context,
+                          ).scrimInk.withOpacity(0.06),
+                          border: Border.all(
+                            color: AppSurfacePalette.of(
+                              context,
+                            ).scrimInk.withValues(alpha: 0.1),
+                          ),
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -4530,23 +4705,29 @@ class _AddClothingProductLinkScreenState
                                   height: 40,
                                   decoration: BoxDecoration(
                                     shape: BoxShape.circle,
-                                    color: _gold.withOpacity(0.12),
+                                    color: AppSurfacePalette.of(
+                                      context,
+                                    ).accent.withOpacity(0.12),
                                     border: Border.all(
-                                      color: _gold.withOpacity(0.18),
+                                      color: AppSurfacePalette.of(
+                                        context,
+                                      ).accent.withOpacity(0.18),
                                     ),
                                   ),
-                                  child: const Icon(
+                                  child: Icon(
                                     Icons.link_rounded,
-                                    color: _gold,
+                                    color: AppSurfacePalette.of(context).accent,
                                     size: 20,
                                   ),
                                 ),
                                 const SizedBox(width: 12),
-                                const Expanded(
+                                Expanded(
                                   child: Text(
                                     'Podporované obchody',
                                     style: TextStyle(
-                                      color: Colors.white,
+                                      color: AppSurfacePalette.of(
+                                        context,
+                                      ).scrimInk,
                                       fontWeight: FontWeight.w800,
                                       fontSize: 14.5,
                                     ),
@@ -4555,10 +4736,12 @@ class _AddClothingProductLinkScreenState
                               ],
                             ),
                             const SizedBox(height: 8),
-                            const Text(
+                            Text(
                               'Zara, AboutYou, Zalando, H&M a podobné e-shopy.',
                               style: TextStyle(
-                                color: Colors.white60,
+                                color: AppSurfacePalette.of(
+                                  context,
+                                ).scrimInk.withValues(alpha: 0.6),
                                 fontSize: 13,
                                 height: 1.35,
                               ),
@@ -4570,30 +4753,42 @@ class _AddClothingProductLinkScreenState
                               keyboardType: TextInputType.url,
                               textInputAction: TextInputAction.done,
                               autocorrect: false,
-                              style: const TextStyle(color: Colors.white),
+                              style: TextStyle(
+                                color: AppSurfacePalette.of(context).scrimInk,
+                              ),
                               decoration: InputDecoration(
                                 hintText: 'Vlož link na produkt',
                                 hintStyle: TextStyle(
-                                  color: Colors.white.withOpacity(0.38),
+                                  color: AppSurfacePalette.of(
+                                    context,
+                                  ).scrimInk.withOpacity(0.38),
                                 ),
                                 filled: true,
-                                fillColor: Colors.white.withOpacity(0.06),
+                                fillColor: AppSurfacePalette.of(
+                                  context,
+                                ).scrimInk.withOpacity(0.06),
                                 border: OutlineInputBorder(
                                   borderRadius: BorderRadius.circular(16),
-                                  borderSide: const BorderSide(
-                                    color: Colors.white12,
+                                  borderSide: BorderSide(
+                                    color: AppSurfacePalette.of(
+                                      context,
+                                    ).scrimInk.withValues(alpha: 0.12),
                                   ),
                                 ),
                                 enabledBorder: OutlineInputBorder(
                                   borderRadius: BorderRadius.circular(16),
-                                  borderSide: const BorderSide(
-                                    color: Colors.white12,
+                                  borderSide: BorderSide(
+                                    color: AppSurfacePalette.of(
+                                      context,
+                                    ).scrimInk.withValues(alpha: 0.12),
                                   ),
                                 ),
                                 focusedBorder: OutlineInputBorder(
                                   borderRadius: BorderRadius.circular(16),
                                   borderSide: BorderSide(
-                                    color: _gold.withOpacity(0.45),
+                                    color: AppSurfacePalette.of(
+                                      context,
+                                    ).accent.withOpacity(0.45),
                                   ),
                                 ),
                               ),
@@ -4615,8 +4810,12 @@ class _AddClothingProductLinkScreenState
                                   decoration: BoxDecoration(
                                     borderRadius: BorderRadius.circular(999),
                                     color: _loading
-                                        ? Colors.white.withOpacity(0.55)
-                                        : Colors.white.withOpacity(0.94),
+                                        ? AppSurfacePalette.of(
+                                            context,
+                                          ).scrimInk.withOpacity(0.55)
+                                        : AppSurfacePalette.of(
+                                            context,
+                                          ).scrimInk.withOpacity(0.94),
                                   ),
                                   child: Row(
                                     mainAxisAlignment: MainAxisAlignment.center,

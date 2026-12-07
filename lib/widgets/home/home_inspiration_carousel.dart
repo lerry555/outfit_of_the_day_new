@@ -4,10 +4,7 @@ import 'home_luxury_palette.dart';
 
 /// Magazine-style “Inspirations for you” row — visual only.
 class HomeInspirationCarousel extends StatelessWidget {
-  const HomeInspirationCarousel({
-    super.key,
-    this.onOpenInspiration,
-  });
+  const HomeInspirationCarousel({super.key, this.onOpenInspiration});
 
   final VoidCallback? onOpenInspiration;
 
@@ -44,7 +41,7 @@ class HomeInspirationCarousel extends StatelessWidget {
         Text(
           'Inšpirácie pre teba',
           style: TextStyle(
-            color: HomeLuxuryPalette.textPrimary,
+            color: AppSurfacePalette.of(context).textPrimary,
             fontSize: 19,
             fontWeight: FontWeight.w600,
             letterSpacing: -0.25,
@@ -54,7 +51,9 @@ class HomeInspirationCarousel extends StatelessWidget {
         Text(
           'Outfity od tvorcov, ktoré by sa ti mohli páčiť.',
           style: TextStyle(
-            color: HomeLuxuryPalette.textSecondary.withOpacity(0.88),
+            color: AppSurfacePalette.of(
+              context,
+            ).textSecondary.withOpacity(0.88),
             fontSize: 13,
             fontWeight: FontWeight.w500,
           ),
@@ -70,10 +69,7 @@ class HomeInspirationCarousel extends StatelessWidget {
             separatorBuilder: (_, __) => const SizedBox(width: 14),
             itemBuilder: (context, index) {
               final s = _slides[index];
-              return _MagazineCard(
-                slide: s,
-                onTap: cardTap,
-              );
+              return _MagazineCard(slide: s, onTap: cardTap);
             },
           ),
         ),
@@ -83,20 +79,14 @@ class HomeInspirationCarousel extends StatelessWidget {
 }
 
 class _MagSlide {
-  const _MagSlide({
-    required this.title,
-    required this.gradient,
-  });
+  const _MagSlide({required this.title, required this.gradient});
 
   final String title;
   final List<Color> gradient;
 }
 
 class _MagazineCard extends StatelessWidget {
-  const _MagazineCard({
-    required this.slide,
-    this.onTap,
-  });
+  const _MagazineCard({required this.slide, this.onTap});
 
   final _MagSlide slide;
   final VoidCallback? onTap;
@@ -146,8 +136,8 @@ class _MagazineCard extends StatelessWidget {
                     padding: const EdgeInsets.all(14),
                     child: Text(
                       slide.title,
-                      style: const TextStyle(
-                        color: HomeLuxuryPalette.textPrimary,
+                      style: TextStyle(
+                        color: AppSurfacePalette.of(context).textPrimary,
                         fontSize: 16,
                         fontWeight: FontWeight.w700,
                         letterSpacing: -0.2,

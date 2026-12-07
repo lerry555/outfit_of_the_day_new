@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
+import '../../app/app_appearance.dart';
+import '../../app/restored_color_palettes.dart';
 
 /// Shared luxury dark tokens for Home and related surfaces.
 abstract final class HomeLuxuryPalette {
+  static AppSurfacePalette of(BuildContext context) =>
+      AppSurfacePalette.of(context);
   static const double horizontalPadding = 22;
 
   static const Color bgTop = Color(0xFF111111);
@@ -68,4 +72,69 @@ abstract final class HomeLuxuryPalette {
     fontWeight: FontWeight.w500,
     letterSpacing: 0.15,
   );
+}
+
+/// Shared application colors. Controls follow the selected colorway without
+/// tinting photos or changing the design of the wardrobe showroom.
+class AppSurfacePalette {
+  AppSurfacePalette._(this._colors, {required this.isLight});
+
+  static final _palettes = <AppColorTheme, AppSurfacePalette>{};
+  static final _light = AppSurfacePalette._(
+    AppThemes.ivoryAtelier,
+    isLight: true,
+  );
+  final AppColorTheme _colors;
+  final bool isLight;
+
+  static AppSurfacePalette resolve(
+    AppAppearanceMode mode,
+    Brightness brightness,
+  ) {
+    final theme = mode.originalTheme;
+    if (theme != null) {
+      return _palettes.putIfAbsent(
+        theme,
+        () => AppSurfacePalette._(theme, isLight: theme.isLight),
+      );
+    }
+    if (mode == AppAppearanceMode.light || brightness == Brightness.light)
+      return _light;
+    return resolve(AppAppearanceMode.dark, Brightness.dark);
+  }
+
+  static AppSurfacePalette of(BuildContext context) => resolve(
+    AppAppearance.maybeOf(context)?.mode ?? AppAppearanceMode.dark,
+    MediaQuery.platformBrightnessOf(context),
+  );
+
+  Color get bgTop => _colors.bgTop;
+  Color get bgMid => _colors.bgMid;
+  Color get bgBottom => _colors.bgBottom;
+  Color get surface => _colors.surface;
+  Color get surfaceSoft => _colors.surfaceSoft;
+  Color get surfaceElevated => _colors.surfaceElevated;
+  Color get textPrimary => _colors.textPrimary;
+  Color get textSecondary => _colors.textSecondary;
+  Color get accent => _colors.accent;
+  Color get accentSoft => _colors.accentSoft;
+  Color get accentGlow => _colors.accentGlow;
+  Color get border => _colors.border;
+  Color get onAccent =>
+      ThemeData.estimateBrightnessForColor(accent) == Brightness.light
+      ? const Color(0xFF191512)
+      : Colors.white;
+  Color get scrimInk => isLight ? textPrimary : Colors.white;
+  TextStyle get titleMedium =>
+      HomeLuxuryPalette.titleMedium.copyWith(color: textPrimary);
+  TextStyle get titleLarge =>
+      HomeLuxuryPalette.titleLarge.copyWith(color: textPrimary);
+  TextStyle get labelMuted =>
+      HomeLuxuryPalette.labelMuted.copyWith(color: textSecondary);
+  TextStyle get homeGreeting =>
+      HomeLuxuryPalette.homeGreeting.copyWith(color: textPrimary);
+  TextStyle get homeGoldLabel =>
+      HomeLuxuryPalette.homeGoldLabel.copyWith(color: accent);
+  TextStyle get homeTagline =>
+      HomeLuxuryPalette.homeTagline.copyWith(color: textSecondary);
 }

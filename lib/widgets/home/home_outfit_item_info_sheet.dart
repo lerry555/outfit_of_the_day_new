@@ -55,7 +55,9 @@ class HomeOutfitItemInfoSheet extends StatelessWidget {
                 width: 40,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: HomeLuxuryPalette.textSecondary.withOpacity(0.35),
+                  color: AppSurfacePalette.of(
+                    context,
+                  ).textSecondary.withOpacity(0.35),
                   borderRadius: BorderRadius.circular(99),
                 ),
               ),
@@ -66,7 +68,7 @@ class HomeOutfitItemInfoSheet extends StatelessWidget {
                   child: Text(
                     title,
                     style: TextStyle(
-                      color: HomeLuxuryPalette.textPrimary,
+                      color: AppSurfacePalette.of(context).textPrimary,
                       fontSize: 16,
                       fontWeight: FontWeight.w700,
                       letterSpacing: -0.2,
@@ -78,7 +80,9 @@ class HomeOutfitItemInfoSheet extends StatelessWidget {
                   onPressed: () => Navigator.of(context).pop(),
                   icon: Icon(
                     Icons.close_rounded,
-                    color: HomeLuxuryPalette.textSecondary.withOpacity(0.9),
+                    color: AppSurfacePalette.of(
+                      context,
+                    ).textSecondary.withOpacity(0.9),
                   ),
                 ),
               ],
@@ -87,7 +91,9 @@ class HomeOutfitItemInfoSheet extends StatelessWidget {
             Text(
               body,
               style: TextStyle(
-                color: HomeLuxuryPalette.textSecondary.withOpacity(0.96),
+                color: AppSurfacePalette.of(
+                  context,
+                ).textSecondary.withOpacity(0.96),
                 fontSize: 14,
                 height: 1.5,
                 fontWeight: FontWeight.w500,

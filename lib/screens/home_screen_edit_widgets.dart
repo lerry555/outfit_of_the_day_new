@@ -72,8 +72,8 @@ class _HeroEditSheetAction extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(14),
-            color: HomeLuxuryPalette.surface.withOpacity(0.5),
-            border: Border.all(color: HomeLuxuryPalette.border),
+            color: AppSurfacePalette.of(context).surface.withOpacity(0.5),
+            border: Border.all(color: AppSurfacePalette.of(context).border),
           ),
           child: Row(
             children: [
@@ -82,7 +82,9 @@ class _HeroEditSheetAction extends StatelessWidget {
               Text(
                 title,
                 style: TextStyle(
-                  color: HomeLuxuryPalette.textPrimary.withOpacity(0.95),
+                  color: AppSurfacePalette.of(
+                    context,
+                  ).textPrimary.withOpacity(0.95),
                   fontSize: 14,
                   fontWeight: FontWeight.w600,
                 ),
@@ -96,19 +98,14 @@ class _HeroEditSheetAction extends StatelessWidget {
 }
 
 class _ManualCategoryOption {
-  const _ManualCategoryOption({
-    required this.id,
-    required this.label,
-  });
+  const _ManualCategoryOption({required this.id, required this.label});
 
   final String id;
   final String label;
 }
 
 class _EditHelperPanel extends StatelessWidget {
-  const _EditHelperPanel({
-    this.withGlassBackground = false,
-  });
+  const _EditHelperPanel({this.withGlassBackground = false});
 
   final bool withGlassBackground;
 
@@ -123,7 +120,9 @@ class _EditHelperPanel extends StatelessWidget {
           Text(
             'Vyber kúsok na úpravu',
             style: TextStyle(
-              color: HomeLuxuryPalette.textPrimary.withOpacity(0.96),
+              color: AppSurfacePalette.of(
+                context,
+              ).textPrimary.withOpacity(0.96),
               fontSize: 15.5,
               fontWeight: FontWeight.w600,
               letterSpacing: 0.08,
@@ -134,7 +133,9 @@ class _EditHelperPanel extends StatelessWidget {
           Text(
             'Môžeš ho zmeniť alebo odstrániť z outfitu.',
             style: TextStyle(
-              color: HomeLuxuryPalette.textSecondary.withOpacity(0.92),
+              color: AppSurfacePalette.of(
+                context,
+              ).textSecondary.withOpacity(0.92),
               fontSize: 12.5,
               fontWeight: FontWeight.w500,
               height: 1.35,
@@ -151,9 +152,13 @@ class _EditHelperPanel extends StatelessWidget {
             ? Container(
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(16),
-                  color: HomeLuxuryPalette.surfaceSoft.withOpacity(0.26),
+                  color: AppSurfacePalette.of(
+                    context,
+                  ).surfaceSoft.withOpacity(0.26),
                   border: Border.all(
-                    color: HomeLuxuryPalette.accent.withOpacity(0.12),
+                    color: AppSurfacePalette.of(
+                      context,
+                    ).accent.withOpacity(0.12),
                   ),
                 ),
                 child: HomeGlassSurface(
@@ -225,30 +230,23 @@ class _HomeManualSwapSheetState extends State<_HomeManualSwapSheet> {
               final activeGroup = overrideGroup ?? defaultGroup;
               var filtered = allNormalized
                   .where(
-                    (raw) => host._matchesManualGroup(
-                      raw,
-                      activeGroup,
-                      widget.type,
-                    ),
+                    (raw) =>
+                        host._matchesManualGroup(raw, activeGroup, widget.type),
                   )
                   .toList();
-              if (widget.type == _HeroWearType.shoes &&
-                  filtered.isNotEmpty) {
+              if (widget.type == _HeroWearType.shoes && filtered.isNotEmpty) {
                 filtered = host._applyFootwearGuidanceToSwapCandidates(
                   candidates: filtered,
                   wardrobeForInventory: allNormalized,
                 );
               }
-              if (widget.type == _HeroWearType.bottom &&
-                  filtered.isNotEmpty) {
+              if (widget.type == _HeroWearType.bottom && filtered.isNotEmpty) {
                 filtered = host._applyBottomGuidanceToSwapCandidates(
                   candidates: filtered,
                   wardrobeForInventory: allNormalized,
                 );
               }
-              final overrideOptions = host._manualOverrideOptions(
-                widget.type,
-              );
+              final overrideOptions = host._manualOverrideOptions(widget.type);
               final matching = overrideOptions
                   .where((o) => o.id == activeGroup)
                   .toList();
@@ -270,9 +268,9 @@ class _HomeManualSwapSheetState extends State<_HomeManualSwapSheet> {
                         Text(
                           'Čím chceš nahradiť tento kúsok?',
                           style: TextStyle(
-                            color: HomeLuxuryPalette.textPrimary.withOpacity(
-                              0.96,
-                            ),
+                            color: AppSurfacePalette.of(
+                              context,
+                            ).textPrimary.withOpacity(0.96),
                             fontSize: 17,
                             fontWeight: FontWeight.w600,
                             letterSpacing: -0.12,
@@ -282,7 +280,9 @@ class _HomeManualSwapSheetState extends State<_HomeManualSwapSheet> {
                         Text(
                           'Použiť inú kategóriu',
                           style: TextStyle(
-                            color: HomeLuxuryPalette.accent.withOpacity(0.96),
+                            color: AppSurfacePalette.of(
+                              context,
+                            ).accent.withOpacity(0.96),
                             fontSize: 12.6,
                             fontWeight: FontWeight.w600,
                             letterSpacing: 0.08,
@@ -316,22 +316,28 @@ class _HomeManualSwapSheetState extends State<_HomeManualSwapSheet> {
                                       decoration: BoxDecoration(
                                         borderRadius: BorderRadius.circular(18),
                                         color: activeGroup == option.id
-                                            ? HomeLuxuryPalette.accent
-                                                .withOpacity(0.28)
-                                            : HomeLuxuryPalette.surface
-                                                .withOpacity(0.56),
+                                            ? AppSurfacePalette.of(
+                                                context,
+                                              ).accent.withOpacity(0.28)
+                                            : AppSurfacePalette.of(
+                                                context,
+                                              ).surface.withOpacity(0.56),
                                         border: Border.all(
                                           color: activeGroup == option.id
-                                              ? HomeLuxuryPalette.accent
-                                                  .withOpacity(0.72)
-                                              : HomeLuxuryPalette.border,
+                                              ? AppSurfacePalette.of(
+                                                  context,
+                                                ).accent.withOpacity(0.72)
+                                              : AppSurfacePalette.of(
+                                                  context,
+                                                ).border,
                                         ),
                                       ),
                                       child: Text(
                                         option.label,
                                         style: TextStyle(
-                                          color: HomeLuxuryPalette.textPrimary
-                                              .withOpacity(0.94),
+                                          color: AppSurfacePalette.of(
+                                            context,
+                                          ).textPrimary.withOpacity(0.94),
                                           fontWeight: FontWeight.w600,
                                           fontSize: 12.5,
                                         ),
@@ -348,8 +354,9 @@ class _HomeManualSwapSheetState extends State<_HomeManualSwapSheet> {
                             child: Text(
                               activeLabel,
                               style: TextStyle(
-                                color: HomeLuxuryPalette.textSecondary
-                                    .withOpacity(0.86),
+                                color: AppSurfacePalette.of(
+                                  context,
+                                ).textSecondary.withOpacity(0.86),
                                 fontSize: 11.5,
                                 fontWeight: FontWeight.w500,
                               ),
@@ -373,8 +380,9 @@ class _HomeManualSwapSheetState extends State<_HomeManualSwapSheet> {
                                 : 'V tejto kategórii zatiaľ nemáš ďalší kúsok.',
                             textAlign: TextAlign.center,
                             style: TextStyle(
-                              color: HomeLuxuryPalette.textSecondary
-                                  .withOpacity(0.88),
+                              color: AppSurfacePalette.of(
+                                context,
+                              ).textSecondary.withOpacity(0.88),
                               fontSize: 14,
                               height: 1.35,
                             ),
@@ -391,139 +399,134 @@ class _HomeManualSwapSheetState extends State<_HomeManualSwapSheet> {
                             mainAxisSpacing: 12,
                             childAspectRatio: 0.76,
                           ),
-                      delegate: SliverChildBuilderDelegate(
-                        (context, i) {
-                          final raw = filtered[i];
-                          final label = host._heroLabelForWardrobeItem(
-                            raw,
-                            fallback: host._heroFallbackLabelForType(
-                              widget.type,
-                            ),
-                          );
-                          final item = host._heroItemFromWardrobe(
-                            raw: raw,
-                            type: widget.type,
-                          );
-                          final current = widget.currentItem;
-                          final isCurrent =
-                              current != null &&
-                              current.label == item.label &&
-                              current.type == item.type;
-                          return InkWell(
-                            borderRadius: BorderRadius.circular(14),
-                            onTap: () {
-                              final currentOutfit = List<_HeroOutfitItem>.from(
-                                host._editedOutfitByDay[host._dayIndex] ??
-                                    const [],
-                              );
-                              final idx = currentOutfit.indexWhere(
-                                (it) => it.type == widget.type,
-                              );
-                              final oldId = idx >= 0
-                                  ? (currentOutfit[idx].wardrobeItemId ?? '')
+                      delegate: SliverChildBuilderDelegate((context, i) {
+                        final raw = filtered[i];
+                        final label = host._heroLabelForWardrobeItem(
+                          raw,
+                          fallback: host._heroFallbackLabelForType(widget.type),
+                        );
+                        final item = host._heroItemFromWardrobe(
+                          raw: raw,
+                          type: widget.type,
+                        );
+                        final current = widget.currentItem;
+                        final isCurrent =
+                            current != null &&
+                            current.label == item.label &&
+                            current.type == item.type;
+                        return InkWell(
+                          borderRadius: BorderRadius.circular(14),
+                          onTap: () {
+                            final currentOutfit = List<_HeroOutfitItem>.from(
+                              host._editedOutfitByDay[host._dayIndex] ??
+                                  const [],
+                            );
+                            final idx = currentOutfit.indexWhere(
+                              (it) => it.type == widget.type,
+                            );
+                            final oldId = idx >= 0
+                                ? (currentOutfit[idx].wardrobeItemId ?? '')
                                       .trim()
-                                  : '';
-                              final replaced =
-                                  idx >= 0 ? currentOutfit[idx] : null;
-                              if (idx >= 0) {
-                                currentOutfit[idx] = item;
-                              } else {
-                                currentOutfit.add(item);
-                              }
-                              final newId = (item.wardrobeItemId ?? '').trim();
-                              host._commitHomeOutfitItemReplacement(
-                                wearType: widget.type,
-                                newItem: item,
-                                updatedOutfit: currentOutfit,
-                                replacedItem: replaced,
-                              );
-                              if (newId.isNotEmpty) {
-                                host._swapLastSuggestedItemIdByTypeByDay
-                                        .putIfAbsent(
-                                      host._dayIndex,
-                                      () => {},
-                                    )[widget.type] =
-                                    newId;
-                              }
-                              debugPrint(
-                                '[HOME_SWAP] accept replacement oldId=$oldId newId=$newId',
-                              );
-                              debugPrint(
-                                '[HOME_SWAP] marked_manual_edit=true',
-                              );
-                              debugPrint(
-                                '[HOME_SWAP] prevented_ai_restore=true',
-                              );
-                              debugPrint(
-                                '[HOME_TEST_A] locked_slot=${widget.type.name} itemId=$newId label=$label group=$activeGroup',
-                              );
-                              Navigator.of(widget.sheetContext).pop();
-                            },
-                            child: Container(
-                              padding: const EdgeInsets.fromLTRB(10, 10, 10, 12),
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(14),
-                                color: HomeLuxuryPalette.surface.withOpacity(
-                                  0.56,
-                                ),
-                                border: Border.all(
-                                  color: isCurrent
-                                      ? HomeLuxuryPalette.accent.withOpacity(
-                                          0.46,
-                                        )
-                                      : HomeLuxuryPalette.border,
-                                ),
-                                boxShadow: [
-                                  if (isCurrent)
-                                    BoxShadow(
-                                      color: HomeLuxuryPalette.accent
-                                          .withOpacity(0.18),
-                                      blurRadius: 16,
-                                      spreadRadius: 0,
-                                    ),
-                                ],
+                                : '';
+                            final replaced = idx >= 0
+                                ? currentOutfit[idx]
+                                : null;
+                            if (idx >= 0) {
+                              currentOutfit[idx] = item;
+                            } else {
+                              currentOutfit.add(item);
+                            }
+                            final newId = (item.wardrobeItemId ?? '').trim();
+                            host._commitHomeOutfitItemReplacement(
+                              wearType: widget.type,
+                              newItem: item,
+                              updatedOutfit: currentOutfit,
+                              replacedItem: replaced,
+                            );
+                            if (newId.isNotEmpty) {
+                              host._swapLastSuggestedItemIdByTypeByDay
+                                      .putIfAbsent(
+                                        host._dayIndex,
+                                        () => {},
+                                      )[widget.type] =
+                                  newId;
+                            }
+                            debugPrint(
+                              '[HOME_SWAP] accept replacement oldId=$oldId newId=$newId',
+                            );
+                            debugPrint('[HOME_SWAP] marked_manual_edit=true');
+                            debugPrint('[HOME_SWAP] prevented_ai_restore=true');
+                            debugPrint(
+                              '[HOME_TEST_A] locked_slot=${widget.type.name} itemId=$newId label=$label group=$activeGroup',
+                            );
+                            Navigator.of(widget.sheetContext).pop();
+                          },
+                          child: Container(
+                            padding: const EdgeInsets.fromLTRB(10, 10, 10, 12),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(14),
+                              color: AppSurfacePalette.of(
+                                context,
+                              ).surface.withOpacity(0.56),
+                              border: Border.all(
+                                color: isCurrent
+                                    ? AppSurfacePalette.of(
+                                        context,
+                                      ).accent.withOpacity(0.46)
+                                    : AppSurfacePalette.of(context).border,
                               ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Expanded(
-                                    child: ClipRRect(
-                                      borderRadius: BorderRadius.circular(11),
-                                      child: ColoredBox(
-                                        color: HomeLuxuryPalette.bgMid
-                                            .withOpacity(0.34),
-                                        child: _HeroOutfitImageView(
-                                          heroDayKey: 'manual_picker',
-                                          imageUrl: item.imageUrl,
-                                          fallbackIcon: item.icon,
-                                          wearType: item.type,
-                                          compact: true,
-                                        ),
-                                      ),
-                                    ),
+                              boxShadow: [
+                                if (isCurrent)
+                                  BoxShadow(
+                                    color: AppSurfacePalette.of(
+                                      context,
+                                    ).accent.withOpacity(0.18),
+                                    blurRadius: 16,
+                                    spreadRadius: 0,
                                   ),
-                                  const SizedBox(height: 9),
-                                  Expanded(
-                                    child: Text(
-                                      label,
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        color: HomeLuxuryPalette.textPrimary
-                                            .withOpacity(0.92),
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w500,
-                                        height: 1.2,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
+                              ],
                             ),
-                          );
-                        },
-                        childCount: filtered.length,
-                      ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(11),
+                                    child: ColoredBox(
+                                      color: AppSurfacePalette.of(
+                                        context,
+                                      ).bgMid.withOpacity(0.34),
+                                      child: _HeroOutfitImageView(
+                                        heroDayKey: 'manual_picker',
+                                        imageUrl: item.imageUrl,
+                                        fallbackIcon: item.icon,
+                                        wearType: item.type,
+                                        compact: true,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 9),
+                                Expanded(
+                                  child: Text(
+                                    label,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: AppSurfacePalette.of(
+                                        context,
+                                      ).textPrimary.withOpacity(0.92),
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w500,
+                                      height: 1.2,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      }, childCount: filtered.length),
                     ),
                 ],
               );

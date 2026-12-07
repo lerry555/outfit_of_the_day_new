@@ -7980,7 +7980,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     softWrap: false,
                     overflow: TextOverflow.fade,
                     style: TextStyle(
-                      color: HomeLuxuryPalette.textSecondary.withOpacity(0.84),
+                      color: AppSurfacePalette.of(
+                        context,
+                      ).textSecondary.withOpacity(0.84),
                       fontSize: 12.2,
                       fontWeight: FontWeight.w500,
                       height: 1.22,
@@ -8142,14 +8144,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           context: context,
           builder: (dialogContext) {
             return AlertDialog(
-              backgroundColor: HomeLuxuryPalette.surfaceSoft.withOpacity(0.96),
+              backgroundColor: AppSurfacePalette.of(
+                context,
+              ).surfaceSoft.withOpacity(0.96),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(18),
               ),
-              title: const Text(
+              title: Text(
                 'Odstrániť tento kúsok z outfitu?',
                 style: TextStyle(
-                  color: HomeLuxuryPalette.textPrimary,
+                  color: AppSurfacePalette.of(context).textPrimary,
                   fontSize: 16,
                   fontWeight: FontWeight.w600,
                 ),
@@ -8316,30 +8320,38 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         final base = Theme.of(sheetContext);
         final localTheme = base.copyWith(
           colorScheme: base.colorScheme.copyWith(
-            primary: HomeLuxuryPalette.accent,
-            secondary: HomeLuxuryPalette.accent,
-            surface: HomeLuxuryPalette.surface,
-            onSurface: HomeLuxuryPalette.textPrimary,
+            primary: AppSurfacePalette.of(context).accent,
+            secondary: AppSurfacePalette.of(context).accent,
+            surface: AppSurfacePalette.of(context).surface,
+            onSurface: AppSurfacePalette.of(context).textPrimary,
           ),
           textSelectionTheme: TextSelectionThemeData(
-            cursorColor: HomeLuxuryPalette.accent.withOpacity(0.96),
-            selectionColor: HomeLuxuryPalette.accent.withOpacity(0.30),
-            selectionHandleColor: HomeLuxuryPalette.accent.withOpacity(0.96),
+            cursorColor: AppSurfacePalette.of(context).accent.withOpacity(0.96),
+            selectionColor: AppSurfacePalette.of(
+              context,
+            ).accent.withOpacity(0.30),
+            selectionHandleColor: AppSurfacePalette.of(
+              context,
+            ).accent.withOpacity(0.96),
           ),
-          splashColor: HomeLuxuryPalette.accent.withOpacity(0.10),
-          highlightColor: HomeLuxuryPalette.accent.withOpacity(0.06),
-          hoverColor: HomeLuxuryPalette.accent.withOpacity(0.05),
+          splashColor: AppSurfacePalette.of(context).accent.withOpacity(0.10),
+          highlightColor: AppSurfacePalette.of(
+            context,
+          ).accent.withOpacity(0.06),
+          hoverColor: AppSurfacePalette.of(context).accent.withOpacity(0.05),
           textButtonTheme: TextButtonThemeData(
             style:
                 TextButton.styleFrom(
-                  foregroundColor: HomeLuxuryPalette.accent.withOpacity(0.95),
+                  foregroundColor: AppSurfacePalette.of(
+                    context,
+                  ).accent.withOpacity(0.95),
                   textStyle: const TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
                   ),
                 ).copyWith(
                   overlayColor: WidgetStateProperty.all(
-                    HomeLuxuryPalette.accent.withOpacity(0.10),
+                    AppSurfacePalette.of(context).accent.withOpacity(0.10),
                   ),
                 ),
           ),
@@ -8364,7 +8376,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   Text(
                     'Čo ti na kúsku nesedí?',
                     style: TextStyle(
-                      color: HomeLuxuryPalette.textPrimary.withOpacity(0.95),
+                      color: AppSurfacePalette.of(
+                        context,
+                      ).textPrimary.withOpacity(0.95),
                       fontSize: 15.5,
                       fontWeight: FontWeight.w600,
                     ),
@@ -8372,35 +8386,47 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   const SizedBox(height: 12),
                   TextField(
                     controller: ctrl,
-                    cursorColor: HomeLuxuryPalette.accent.withOpacity(0.96),
+                    cursorColor: AppSurfacePalette.of(
+                      context,
+                    ).accent.withOpacity(0.96),
                     minLines: 3,
                     maxLines: 5,
                     style: TextStyle(
-                      color: HomeLuxuryPalette.textPrimary.withOpacity(0.94),
+                      color: AppSurfacePalette.of(
+                        context,
+                      ).textPrimary.withOpacity(0.94),
                     ),
                     decoration: InputDecoration(
                       hintText:
                           'Napíš čo ti na kúsku nesedí\na aký vibe chceš skúsiť.',
                       hintStyle: TextStyle(
-                        color: HomeLuxuryPalette.textSecondary.withOpacity(
-                          0.84,
-                        ),
+                        color: AppSurfacePalette.of(
+                          context,
+                        ).textSecondary.withOpacity(0.84),
                         height: 1.35,
                       ),
                       filled: true,
-                      fillColor: HomeLuxuryPalette.bgTop.withOpacity(0.5),
+                      fillColor: AppSurfacePalette.of(
+                        context,
+                      ).bgTop.withOpacity(0.5),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(14),
-                        borderSide: BorderSide(color: HomeLuxuryPalette.border),
+                        borderSide: BorderSide(
+                          color: AppSurfacePalette.of(context).border,
+                        ),
                       ),
                       enabledBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(14),
-                        borderSide: BorderSide(color: HomeLuxuryPalette.border),
+                        borderSide: BorderSide(
+                          color: AppSurfacePalette.of(context).border,
+                        ),
                       ),
                       focusedBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(14),
                         borderSide: BorderSide(
-                          color: HomeLuxuryPalette.accent.withOpacity(0.72),
+                          color: AppSurfacePalette.of(
+                            context,
+                          ).accent.withOpacity(0.72),
                           width: 1.2,
                         ),
                       ),
@@ -8410,7 +8436,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   Text(
                     'Nepovinné — AI môže vybrať nový kúsok aj sama.',
                     style: TextStyle(
-                      color: HomeLuxuryPalette.textSecondary.withOpacity(0.82),
+                      color: AppSurfacePalette.of(
+                        context,
+                      ).textSecondary.withOpacity(0.82),
                       fontSize: 12,
                     ),
                   ),
@@ -8513,8 +8541,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                 child: Text(
                                   'Čím chceš nahradiť tento kúsok?',
                                   style: TextStyle(
-                                    color: HomeLuxuryPalette.textPrimary
-                                        .withOpacity(0.96),
+                                    color: AppSurfacePalette.of(
+                                      context,
+                                    ).textPrimary.withOpacity(0.96),
                                     fontSize: 17,
                                     fontWeight: FontWeight.w600,
                                     letterSpacing: -0.12,
@@ -8523,8 +8552,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                               ),
                               TextButton(
                                 style: TextButton.styleFrom(
-                                  foregroundColor: HomeLuxuryPalette.accent
-                                      .withOpacity(0.96),
+                                  foregroundColor: AppSurfacePalette.of(
+                                    context,
+                                  ).accent.withOpacity(0.96),
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 8,
                                     vertical: 4,
@@ -8567,8 +8597,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                                         option.label,
                                                         style: TextStyle(
                                                           color:
-                                                              HomeLuxuryPalette
-                                                                  .textPrimary
+                                                              AppSurfacePalette.of(
+                                                                    context,
+                                                                  ).textPrimary
                                                                   .withOpacity(
                                                                     0.94,
                                                                   ),
@@ -8596,8 +8627,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                               child: Text(
                                 activeLabel,
                                 style: TextStyle(
-                                  color: HomeLuxuryPalette.textSecondary
-                                      .withOpacity(0.86),
+                                  color: AppSurfacePalette.of(
+                                    context,
+                                  ).textSecondary.withOpacity(0.86),
                                   fontSize: 11.5,
                                   fontWeight: FontWeight.w500,
                                 ),
@@ -8619,8 +8651,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                             : 'V tejto kategórii zatiaľ nemáš ďalší kúsok.',
                                         textAlign: TextAlign.center,
                                         style: TextStyle(
-                                          color: HomeLuxuryPalette.textSecondary
-                                              .withOpacity(0.88),
+                                          color: AppSurfacePalette.of(
+                                            context,
+                                          ).textSecondary.withOpacity(0.88),
                                           fontSize: 14,
                                           height: 1.35,
                                         ),
@@ -8717,20 +8750,24 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                             borderRadius: BorderRadius.circular(
                                               14,
                                             ),
-                                            color: HomeLuxuryPalette.surface
-                                                .withOpacity(0.56),
+                                            color: AppSurfacePalette.of(
+                                              context,
+                                            ).surface.withOpacity(0.56),
                                             border: Border.all(
                                               color: isCurrent
-                                                  ? HomeLuxuryPalette.accent
-                                                        .withOpacity(0.46)
-                                                  : HomeLuxuryPalette.border,
+                                                  ? AppSurfacePalette.of(
+                                                      context,
+                                                    ).accent.withOpacity(0.46)
+                                                  : AppSurfacePalette.of(
+                                                      context,
+                                                    ).border,
                                             ),
                                             boxShadow: [
                                               if (isCurrent)
                                                 BoxShadow(
-                                                  color: HomeLuxuryPalette
-                                                      .accent
-                                                      .withOpacity(0.18),
+                                                  color: AppSurfacePalette.of(
+                                                    context,
+                                                  ).accent.withOpacity(0.18),
                                                   blurRadius: 16,
                                                   spreadRadius: 0,
                                                 ),
@@ -8745,9 +8782,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                                   borderRadius:
                                                       BorderRadius.circular(11),
                                                   child: ColoredBox(
-                                                    color: HomeLuxuryPalette
-                                                        .bgMid
-                                                        .withOpacity(0.34),
+                                                    color: AppSurfacePalette.of(
+                                                      context,
+                                                    ).bgMid.withOpacity(0.34),
                                                     child: _HeroOutfitImageView(
                                                       heroDayKey:
                                                           'manual_picker',
@@ -8767,9 +8804,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                                   overflow:
                                                       TextOverflow.ellipsis,
                                                   style: TextStyle(
-                                                    color: HomeLuxuryPalette
-                                                        .textPrimary
-                                                        .withOpacity(0.92),
+                                                    color:
+                                                        AppSurfacePalette.of(
+                                                              context,
+                                                            ).textPrimary
+                                                            .withOpacity(0.92),
                                                     fontSize: 13,
                                                     fontWeight: FontWeight.w500,
                                                     height: 1.2,
@@ -8863,15 +8902,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    final chosenAppearance = WardrobeAppearance.of(context);
-    // Home still uses pale editorial text; apply all original dark palettes
-    // without forcing a light background behind those labels.
-    final homeAppearance = switch (chosenAppearance.originalTheme?.id) {
-      'ice_atelier' => WardrobeAppearance.winter,
-      'ivory_atelier' => WardrobeAppearance.dark,
-      _ =>
-        chosenAppearance.isLight ? WardrobeAppearance.dark : chosenAppearance,
-    };
+    final homeAppearance = WardrobeAppearance.of(context);
     final wardrobeBg = homeAppearance.bottom;
     final user = _auth.currentUser;
     final greetingName = _getGreetingName(user);
@@ -9092,21 +9123,22 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 ),
               ),
             ),
-            Positioned.fill(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      const Color(0xFF0B0B0D).withOpacity(0.32),
-                      Colors.transparent,
-                      const Color(0xFF09090A).withOpacity(0.24),
-                    ],
+            if (!homeAppearance.isLight)
+              Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        const Color(0xFF0B0B0D).withOpacity(0.32),
+                        Colors.transparent,
+                        const Color(0xFF09090A).withOpacity(0.24),
+                      ],
+                    ),
                   ),
                 ),
               ),
-            ),
             SafeArea(
               child: Stack(
                 clipBehavior: Clip.none,
@@ -9169,19 +9201,19 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final photoUrl = user?.photoURL;
 
     return Drawer(
-      backgroundColor: HomeLuxuryPalette.bgMid,
+      backgroundColor: AppSurfacePalette.of(context).bgMid,
       child: Stack(
         children: [
-          const Positioned.fill(
+          Positioned.fill(
             child: DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                   colors: [
-                    HomeLuxuryPalette.bgTop,
-                    HomeLuxuryPalette.bgMid,
-                    HomeLuxuryPalette.bgBottom,
+                    AppSurfacePalette.of(context).bgTop,
+                    AppSurfacePalette.of(context).bgMid,
+                    AppSurfacePalette.of(context).bgBottom,
                   ],
                 ),
               ),
@@ -9195,8 +9227,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     center: const Alignment(-0.4, -0.9),
                     radius: 1.1,
                     colors: [
-                      HomeLuxuryPalette.accent.withOpacity(0.25),
-                      HomeLuxuryPalette.accent.withOpacity(0.10),
+                      AppSurfacePalette.of(context).accent.withOpacity(0.25),
+                      AppSurfacePalette.of(context).accent.withOpacity(0.10),
                       Colors.transparent,
                     ],
                     stops: const [0.0, 0.35, 1.0],
@@ -9227,13 +9259,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: HomeLuxuryPalette.border),
+                    border: Border.all(
+                      color: AppSurfacePalette.of(context).border,
+                    ),
                     gradient: LinearGradient(
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                       colors: [
-                        HomeLuxuryPalette.bgTop,
-                        HomeLuxuryPalette.bgMid,
+                        AppSurfacePalette.of(context).bgTop,
+                        AppSurfacePalette.of(context).bgMid,
                       ],
                     ),
                   ),
@@ -9245,12 +9279,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
                           border: Border.all(
-                            color: HomeLuxuryPalette.accent.withOpacity(0.45),
+                            color: AppSurfacePalette.of(
+                              context,
+                            ).accent.withOpacity(0.45),
                           ),
-                          gradient: const LinearGradient(
+                          gradient: LinearGradient(
                             begin: Alignment.topCenter,
                             end: Alignment.bottomCenter,
-                            colors: [Color(0xFFC8A36A), Color(0xFF9D7C4C)],
+                            colors: [
+                              AppSurfacePalette.of(context).accent,
+                              AppSurfacePalette.of(context).accentSoft,
+                            ],
                           ),
                         ),
                         child: ClipOval(
@@ -9263,8 +9302,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                     return Center(
                                       child: Text(
                                         initial,
-                                        style: const TextStyle(
-                                          color: Color(0xFF191512),
+                                        style: TextStyle(
+                                          color: AppSurfacePalette.of(
+                                            context,
+                                          ).onAccent,
                                           fontWeight: FontWeight.w800,
                                           fontSize: 22,
                                         ),
@@ -9275,8 +9316,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                               : Center(
                                   child: Text(
                                     initial,
-                                    style: const TextStyle(
-                                      color: Color(0xFF191512),
+                                    style: TextStyle(
+                                      color: AppSurfacePalette.of(
+                                        context,
+                                      ).onAccent,
                                       fontWeight: FontWeight.w800,
                                       fontSize: 22,
                                     ),
@@ -9293,8 +9336,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                               displayName,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: HomeLuxuryPalette.textPrimary,
+                              style: TextStyle(
+                                color: AppSurfacePalette.of(
+                                  context,
+                                ).textPrimary,
                                 fontSize: 16,
                                 fontWeight: FontWeight.w700,
                               ),
@@ -9305,8 +9350,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                color: HomeLuxuryPalette.textSecondary
-                                    .withOpacity(0.9),
+                                color: AppSurfacePalette.of(
+                                  context,
+                                ).textSecondary.withOpacity(0.9),
                                 fontSize: 12.5,
                                 fontWeight: FontWeight.w500,
                               ),
@@ -9323,15 +9369,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     children: [
                       _drawerSectionLabel('SOCIÁLNE'),
                       ListTile(
-                        iconColor: HomeLuxuryPalette.accent,
-                        textColor: HomeLuxuryPalette.accent,
+                        iconColor: AppSurfacePalette.of(context).accent,
+                        textColor: AppSurfacePalette.of(context).accent,
                         leading: Icon(
                           Icons.people_outline,
-                          color: HomeLuxuryPalette.accent,
+                          color: AppSurfacePalette.of(context).accent,
                         ),
                         title: Text(
                           'Priatelia',
-                          style: TextStyle(color: HomeLuxuryPalette.accent),
+                          style: TextStyle(
+                            color: AppSurfacePalette.of(context).accent,
+                          ),
                         ),
                         onTap: () {
                           Navigator.of(context).pop();
@@ -9344,15 +9392,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         },
                       ),
                       ListTile(
-                        iconColor: HomeLuxuryPalette.accent,
-                        textColor: HomeLuxuryPalette.accent,
+                        iconColor: AppSurfacePalette.of(context).accent,
+                        textColor: AppSurfacePalette.of(context).accent,
                         leading: Icon(
                           Icons.diversity_2,
-                          color: HomeLuxuryPalette.accent,
+                          color: AppSurfacePalette.of(context).accent,
                         ),
                         title: Text(
                           'Správy a zladenie outfitov',
-                          style: TextStyle(color: HomeLuxuryPalette.accent),
+                          style: TextStyle(
+                            color: AppSurfacePalette.of(context).accent,
+                          ),
                         ),
                         onTap: () {
                           Navigator.of(context).pop();
@@ -9367,15 +9417,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       const SizedBox(height: 10),
                       _drawerSectionLabel('AI'),
                       ListTile(
-                        iconColor: HomeLuxuryPalette.accent,
-                        textColor: HomeLuxuryPalette.accent,
+                        iconColor: AppSurfacePalette.of(context).accent,
+                        textColor: AppSurfacePalette.of(context).accent,
                         leading: Icon(
                           Icons.auto_awesome,
-                          color: HomeLuxuryPalette.accent,
+                          color: AppSurfacePalette.of(context).accent,
                         ),
                         title: Text(
                           'Analýza šatníka',
-                          style: TextStyle(color: HomeLuxuryPalette.accent),
+                          style: TextStyle(
+                            color: AppSurfacePalette.of(context).accent,
+                          ),
                         ),
                         onTap: () {
                           Navigator.of(context).pop();
@@ -9389,24 +9441,25 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       ),
                       if (kDebugMode)
                         ListTile(
-                          iconColor: HomeLuxuryPalette.accent,
-                          textColor: HomeLuxuryPalette.accent,
+                          iconColor: AppSurfacePalette.of(context).accent,
+                          textColor: AppSurfacePalette.of(context).accent,
                           leading: Icon(
                             Icons.science_outlined,
-                            color: HomeLuxuryPalette.accent,
+                            color: AppSurfacePalette.of(context).accent,
                           ),
                           title: Text(
                             'Wardrobe Reanalyze Review',
                             style: TextStyle(
-                              color: HomeLuxuryPalette.accent,
+                              color: AppSurfacePalette.of(context).accent,
                               fontSize: 14,
                             ),
                           ),
                           subtitle: Text(
                             'Dry run — visual review, no Firestore writes',
                             style: TextStyle(
-                              color: HomeLuxuryPalette.textSecondary
-                                  .withOpacity(0.85),
+                              color: AppSurfacePalette.of(
+                                context,
+                              ).textSecondary.withOpacity(0.85),
                               fontSize: 11,
                             ),
                           ),
@@ -9423,24 +9476,25 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         ),
                       if (kDebugMode)
                         ListTile(
-                          iconColor: HomeLuxuryPalette.accent,
-                          textColor: HomeLuxuryPalette.accent,
+                          iconColor: AppSurfacePalette.of(context).accent,
+                          textColor: AppSurfacePalette.of(context).accent,
                           leading: Icon(
                             Icons.cloud_upload_outlined,
-                            color: HomeLuxuryPalette.accent,
+                            color: AppSurfacePalette.of(context).accent,
                           ),
                           title: Text(
                             'Reanalyze wardrobe metadata',
                             style: TextStyle(
-                              color: HomeLuxuryPalette.accent,
+                              color: AppSurfacePalette.of(context).accent,
                               fontSize: 14,
                             ),
                           ),
                           subtitle: Text(
                             'Re-run AI on photos → save patterns/logo to Firestore',
                             style: TextStyle(
-                              color: HomeLuxuryPalette.textSecondary
-                                  .withOpacity(0.85),
+                              color: AppSurfacePalette.of(
+                                context,
+                              ).textSecondary.withOpacity(0.85),
                               fontSize: 11,
                             ),
                           ),
@@ -9473,24 +9527,25 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         ),
                       if (kDebugMode)
                         ListTile(
-                          iconColor: HomeLuxuryPalette.accent,
-                          textColor: HomeLuxuryPalette.accent,
+                          iconColor: AppSurfacePalette.of(context).accent,
+                          textColor: AppSurfacePalette.of(context).accent,
                           leading: Icon(
                             Icons.refresh,
-                            color: HomeLuxuryPalette.accent,
+                            color: AppSurfacePalette.of(context).accent,
                           ),
                           title: Text(
                             'Reanalyze only missing',
                             style: TextStyle(
-                              color: HomeLuxuryPalette.accent,
+                              color: AppSurfacePalette.of(context).accent,
                               fontSize: 14,
                             ),
                           ),
                           subtitle: Text(
                             'Dokonči kúsky, ktoré ešte nemajú metadáta (po rate limite)',
                             style: TextStyle(
-                              color: HomeLuxuryPalette.textSecondary
-                                  .withOpacity(0.85),
+                              color: AppSurfacePalette.of(
+                                context,
+                              ).textSecondary.withOpacity(0.85),
                               fontSize: 11,
                             ),
                           ),
@@ -9525,24 +9580,25 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         ),
                       if (kDebugMode)
                         ListTile(
-                          iconColor: HomeLuxuryPalette.accent,
-                          textColor: HomeLuxuryPalette.accent,
+                          iconColor: AppSurfacePalette.of(context).accent,
+                          textColor: AppSurfacePalette.of(context).accent,
                           leading: Icon(
                             Icons.sync_alt,
-                            color: HomeLuxuryPalette.accent,
+                            color: AppSurfacePalette.of(context).accent,
                           ),
                           title: Text(
                             'Fix Mikina Layers',
                             style: TextStyle(
-                              color: HomeLuxuryPalette.accent,
+                              color: AppSurfacePalette.of(context).accent,
                               fontSize: 14,
                             ),
                           ),
                           subtitle: Text(
                             'Set existing mikiny to mid_layer',
                             style: TextStyle(
-                              color: HomeLuxuryPalette.textSecondary
-                                  .withOpacity(0.85),
+                              color: AppSurfacePalette.of(
+                                context,
+                              ).textSecondary.withOpacity(0.85),
                               fontSize: 11,
                             ),
                           ),
@@ -9551,20 +9607,26 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                             final confirmed = await showDialog<bool>(
                               context: context,
                               builder: (ctx) => AlertDialog(
-                                backgroundColor: HomeLuxuryPalette.surfaceSoft,
-                                title: const Text(
+                                backgroundColor: AppSurfacePalette.of(
+                                  context,
+                                ).surfaceSoft,
+                                title: Text(
                                   'Fix Existing Mikina Layers?',
                                   style: TextStyle(
-                                    color: HomeLuxuryPalette.textPrimary,
+                                    color: AppSurfacePalette.of(
+                                      context,
+                                    ).textPrimary,
                                   ),
                                 ),
-                                content: const Text(
+                                content: Text(
                                   'Updates existing mikiny in your wardrobe from '
                                   'outer_layer to mid_layer.\n\n'
                                   'Does not change names, colors, or images.\n\n'
                                   'This writes to your wardrobe in Firestore.',
                                   style: TextStyle(
-                                    color: HomeLuxuryPalette.textSecondary,
+                                    color: AppSurfacePalette.of(
+                                      context,
+                                    ).textSecondary,
                                     height: 1.4,
                                   ),
                                 ),
@@ -9619,24 +9681,25 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         ),
                       if (kDebugMode)
                         ListTile(
-                          iconColor: HomeLuxuryPalette.accent,
-                          textColor: HomeLuxuryPalette.accent,
+                          iconColor: AppSurfacePalette.of(context).accent,
+                          textColor: AppSurfacePalette.of(context).accent,
                           leading: Icon(
                             Icons.spellcheck,
-                            color: HomeLuxuryPalette.accent,
+                            color: AppSurfacePalette.of(context).accent,
                           ),
                           title: Text(
                             'Name Grammar Fix (Dry Run)',
                             style: TextStyle(
-                              color: HomeLuxuryPalette.accent,
+                              color: AppSurfacePalette.of(context).accent,
                               fontSize: 14,
                             ),
                           ),
                           subtitle: Text(
                             'Preview Slovak adjective fixes — no writes',
                             style: TextStyle(
-                              color: HomeLuxuryPalette.textSecondary
-                                  .withOpacity(0.85),
+                              color: AppSurfacePalette.of(
+                                context,
+                              ).textSecondary.withOpacity(0.85),
                               fontSize: 11,
                             ),
                           ),
@@ -9682,16 +9745,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         ),
                       if (kDebugMode)
                         ListTile(
-                          iconColor: HomeLuxuryPalette.accent,
-                          textColor: HomeLuxuryPalette.accent,
+                          iconColor: AppSurfacePalette.of(context).accent,
+                          textColor: AppSurfacePalette.of(context).accent,
                           leading: Icon(
                             Icons.edit_note,
-                            color: HomeLuxuryPalette.accent,
+                            color: AppSurfacePalette.of(context).accent,
                           ),
                           title: Text(
                             'Apply Name Grammar Fix',
                             style: TextStyle(
-                              color: HomeLuxuryPalette.accent,
+                              color: AppSurfacePalette.of(context).accent,
                               fontSize: 14,
                             ),
                           ),
@@ -9704,8 +9767,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                 ? 'No pending fixes from dry-run'
                                 : 'Run dry-run first to unlock',
                             style: TextStyle(
-                              color: HomeLuxuryPalette.textSecondary
-                                  .withOpacity(0.85),
+                              color: AppSurfacePalette.of(
+                                context,
+                              ).textSecondary.withOpacity(0.85),
                               fontSize: 11,
                             ),
                           ),
@@ -9716,19 +9780,25 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                             final confirmed = await showDialog<bool>(
                               context: context,
                               builder: (ctx) => AlertDialog(
-                                backgroundColor: HomeLuxuryPalette.surfaceSoft,
-                                title: const Text(
+                                backgroundColor: AppSurfacePalette.of(
+                                  context,
+                                ).surfaceSoft,
+                                title: Text(
                                   'Apply name grammar fixes?',
                                   style: TextStyle(
-                                    color: HomeLuxuryPalette.textPrimary,
+                                    color: AppSurfacePalette.of(
+                                      context,
+                                    ).textPrimary,
                                   ),
                                 ),
-                                content: const Text(
+                                content: Text(
                                   'Fixes only obvious Slovak color adjective mistakes in '
                                   'the name field.\n\n'
                                   'Does not change colors, categories, metadata, or images.',
                                   style: TextStyle(
-                                    color: HomeLuxuryPalette.textSecondary,
+                                    color: AppSurfacePalette.of(
+                                      context,
+                                    ).textSecondary,
                                     height: 1.4,
                                   ),
                                 ),
@@ -9794,22 +9864,24 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                 begin: Alignment.topLeft,
                                 end: Alignment.bottomRight,
                                 colors: [
-                                  HomeLuxuryPalette.surfaceSoft.withOpacity(
-                                    0.92,
-                                  ),
-                                  HomeLuxuryPalette.bgTop.withOpacity(0.95),
+                                  AppSurfacePalette.of(
+                                    context,
+                                  ).surfaceSoft.withOpacity(0.92),
+                                  AppSurfacePalette.of(
+                                    context,
+                                  ).bgTop.withOpacity(0.95),
                                 ],
                               ),
                               border: Border.all(
-                                color: HomeLuxuryPalette.accent.withOpacity(
-                                  0.42,
-                                ),
+                                color: AppSurfacePalette.of(
+                                  context,
+                                ).accent.withOpacity(0.42),
                               ),
                               boxShadow: [
                                 BoxShadow(
-                                  color: HomeLuxuryPalette.accent.withOpacity(
-                                    0.12,
-                                  ),
+                                  color: AppSurfacePalette.of(
+                                    context,
+                                  ).accent.withOpacity(0.12),
                                   blurRadius: 14,
                                   offset: const Offset(0, 6),
                                 ),
@@ -9822,18 +9894,19 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                   height: 34,
                                   decoration: BoxDecoration(
                                     borderRadius: BorderRadius.circular(10),
-                                    color: HomeLuxuryPalette.accent.withOpacity(
-                                      0.16,
-                                    ),
+                                    color: AppSurfacePalette.of(
+                                      context,
+                                    ).accent.withOpacity(0.16),
                                     border: Border.all(
-                                      color: HomeLuxuryPalette.accent
-                                          .withOpacity(0.40),
+                                      color: AppSurfacePalette.of(
+                                        context,
+                                      ).accent.withOpacity(0.40),
                                     ),
                                   ),
-                                  child: const Icon(
+                                  child: Icon(
                                     Icons.workspace_premium,
                                     size: 18,
-                                    color: HomeLuxuryPalette.accent,
+                                    color: AppSurfacePalette.of(context).accent,
                                   ),
                                 ),
                                 const SizedBox(width: 10),
@@ -9841,11 +9914,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                   child: Column(
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
-                                    children: const [
+                                    children: [
                                       Text(
                                         'Premium',
                                         style: TextStyle(
-                                          color: HomeLuxuryPalette.textPrimary,
+                                          color: AppSurfacePalette.of(
+                                            context,
+                                          ).textPrimary,
                                           fontWeight: FontWeight.w800,
                                           fontSize: 13.5,
                                         ),
@@ -9854,8 +9929,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                       Text(
                                         'Odomkni pokročilé AI funkcie',
                                         style: TextStyle(
-                                          color:
-                                              HomeLuxuryPalette.textSecondary,
+                                          color: AppSurfacePalette.of(
+                                            context,
+                                          ).textSecondary,
                                           fontSize: 11.5,
                                           fontWeight: FontWeight.w600,
                                         ),
@@ -9871,15 +9947,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       const SizedBox(height: 8),
                       _drawerSectionLabel('ÚČET'),
                       ListTile(
-                        iconColor: HomeLuxuryPalette.accent,
-                        textColor: HomeLuxuryPalette.accent,
+                        iconColor: AppSurfacePalette.of(context).accent,
+                        textColor: AppSurfacePalette.of(context).accent,
                         leading: Icon(
                           Icons.person_outline,
-                          color: HomeLuxuryPalette.accent,
+                          color: AppSurfacePalette.of(context).accent,
                         ),
                         title: Text(
                           'Profil',
-                          style: TextStyle(color: HomeLuxuryPalette.accent),
+                          style: TextStyle(
+                            color: AppSurfacePalette.of(context).accent,
+                          ),
                         ),
                         onTap: () {
                           Navigator.of(context).pop();
@@ -9892,15 +9970,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         },
                       ),
                       ListTile(
-                        iconColor: HomeLuxuryPalette.accent,
-                        textColor: HomeLuxuryPalette.accent,
+                        iconColor: AppSurfacePalette.of(context).accent,
+                        textColor: AppSurfacePalette.of(context).accent,
                         leading: Icon(
                           Icons.settings,
-                          color: HomeLuxuryPalette.accent,
+                          color: AppSurfacePalette.of(context).accent,
                         ),
                         title: Text(
                           'Nastavenia',
-                          style: TextStyle(color: HomeLuxuryPalette.accent),
+                          style: TextStyle(
+                            color: AppSurfacePalette.of(context).accent,
+                          ),
                         ),
                         onTap: () async {
                           Navigator.of(context).pop();
@@ -9917,14 +9997,19 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     ],
                   ),
                 ),
-                Divider(color: HomeLuxuryPalette.border),
+                Divider(color: AppSurfacePalette.of(context).border),
                 ListTile(
-                  iconColor: HomeLuxuryPalette.accent,
-                  textColor: HomeLuxuryPalette.accent,
-                  leading: Icon(Icons.logout, color: HomeLuxuryPalette.accent),
+                  iconColor: AppSurfacePalette.of(context).accent,
+                  textColor: AppSurfacePalette.of(context).accent,
+                  leading: Icon(
+                    Icons.logout,
+                    color: AppSurfacePalette.of(context).accent,
+                  ),
                   title: Text(
                     'Odhlásiť sa',
-                    style: TextStyle(color: HomeLuxuryPalette.accent),
+                    style: TextStyle(
+                      color: AppSurfacePalette.of(context).accent,
+                    ),
                   ),
                   onTap: () async {
                     Navigator.of(context).pop();
@@ -9945,7 +10030,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       child: Text(
         label,
         style: TextStyle(
-          color: HomeLuxuryPalette.textSecondary.withOpacity(0.72),
+          color: AppSurfacePalette.of(context).textSecondary.withOpacity(0.72),
           fontSize: 11.5,
           fontWeight: FontWeight.w700,
           letterSpacing: 0.8,
@@ -9982,14 +10067,14 @@ class _HeroInlineWeather extends StatelessWidget {
     final condLabel = headlineLabel;
 
     final tempStyle = TextStyle(
-      color: HomeLuxuryPalette.textPrimary.withOpacity(0.94),
+      color: AppSurfacePalette.of(context).textPrimary.withOpacity(0.94),
       fontSize: compact ? 12.5 : 13,
       fontWeight: FontWeight.w500,
       letterSpacing: 0.2,
       height: 1.2,
     );
     final conditionStyle = TextStyle(
-      color: HomeLuxuryPalette.textSecondary.withOpacity(0.82),
+      color: AppSurfacePalette.of(context).textSecondary.withOpacity(0.82),
       fontSize: compact ? 11.5 : 12,
       fontWeight: FontWeight.w500,
       letterSpacing: 0.08,
@@ -10056,24 +10141,29 @@ class _UnifiedHeroBriefingGlassPanel extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(9, 8, 9, 8),
         decoration: BoxDecoration(
           borderRadius: r,
-          border: Border.all(color: Colors.white.withOpacity(0.078), width: 1),
+          border: Border.all(
+            color: AppSurfacePalette.of(context).scrimInk.withOpacity(0.078),
+            width: 1,
+          ),
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
             colors: [
-              Colors.white.withOpacity(0.052),
-              Colors.white.withOpacity(0.030),
+              AppSurfacePalette.of(context).scrimInk.withOpacity(0.052),
+              AppSurfacePalette.of(context).scrimInk.withOpacity(0.030),
             ],
           ),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(0.20),
+              color: Colors.black.withValues(
+                alpha: AppSurfacePalette.of(context).isLight ? .05 : .20,
+              ),
               blurRadius: 14,
               offset: const Offset(0, 6),
               spreadRadius: -3,
             ),
             BoxShadow(
-              color: HomeLuxuryPalette.accent.withOpacity(0.05),
+              color: AppSurfacePalette.of(context).accent.withOpacity(0.05),
               blurRadius: 20,
               spreadRadius: -8,
               offset: const Offset(0, 4),
@@ -10089,7 +10179,7 @@ class _UnifiedHeroBriefingGlassPanel extends StatelessWidget {
                 alignment: Alignment.centerLeft,
                 child: Text(
                   sectionTitle!,
-                  style: homeUnifiedHeroPrehladTitleStyle(),
+                  style: homeUnifiedHeroPrehladTitleStyle(context),
                 ),
               ),
               SizedBox(height: gapBeforeGrid),
@@ -10231,7 +10321,9 @@ class _UnifiedHeroSurface extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.center,
             style: TextStyle(
-              color: HomeLuxuryPalette.textSecondary.withOpacity(0.92),
+              color: AppSurfacePalette.of(
+                context,
+              ).textSecondary.withOpacity(0.92),
               fontSize: 11.5,
               height: 1.35,
             ),
@@ -10339,14 +10431,16 @@ class _UnifiedHeroSurface extends StatelessWidget {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
-            HomeLuxuryPalette.surfaceSoft.withOpacity(0.34),
-            HomeLuxuryPalette.surface.withOpacity(0.22),
-            HomeLuxuryPalette.bgMid.withOpacity(0.28),
+            AppSurfacePalette.of(context).surfaceSoft.withOpacity(0.34),
+            AppSurfacePalette.of(context).surface.withOpacity(0.22),
+            AppSurfacePalette.of(context).bgMid.withOpacity(0.28),
           ],
         ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.18),
+            color: Colors.black.withValues(
+              alpha: AppSurfacePalette.of(context).isLight ? .06 : .18,
+            ),
             blurRadius: 22,
             offset: const Offset(0, 12),
           ),
@@ -10411,23 +10505,27 @@ class _VibeComposerSheetState extends State<_VibeComposerSheet> {
     final baseTheme = Theme.of(context);
     final localTheme = baseTheme.copyWith(
       colorScheme: baseTheme.colorScheme.copyWith(
-        primary: HomeLuxuryPalette.accent,
-        secondary: HomeLuxuryPalette.accent,
-        surface: HomeLuxuryPalette.surface,
-        onSurface: HomeLuxuryPalette.textPrimary,
+        primary: AppSurfacePalette.of(context).accent,
+        secondary: AppSurfacePalette.of(context).accent,
+        surface: AppSurfacePalette.of(context).surface,
+        onSurface: AppSurfacePalette.of(context).textPrimary,
       ),
       textSelectionTheme: TextSelectionThemeData(
-        cursorColor: HomeLuxuryPalette.accent.withOpacity(0.96),
-        selectionColor: HomeLuxuryPalette.accent.withOpacity(0.28),
-        selectionHandleColor: HomeLuxuryPalette.accent.withOpacity(0.96),
+        cursorColor: AppSurfacePalette.of(context).accent.withOpacity(0.96),
+        selectionColor: AppSurfacePalette.of(context).accent.withOpacity(0.28),
+        selectionHandleColor: AppSurfacePalette.of(
+          context,
+        ).accent.withOpacity(0.96),
       ),
-      splashColor: HomeLuxuryPalette.accent.withOpacity(0.10),
-      highlightColor: HomeLuxuryPalette.accent.withOpacity(0.06),
-      hoverColor: HomeLuxuryPalette.accent.withOpacity(0.05),
+      splashColor: AppSurfacePalette.of(context).accent.withOpacity(0.10),
+      highlightColor: AppSurfacePalette.of(context).accent.withOpacity(0.06),
+      hoverColor: AppSurfacePalette.of(context).accent.withOpacity(0.05),
       textButtonTheme: TextButtonThemeData(
         style:
             TextButton.styleFrom(
-              foregroundColor: HomeLuxuryPalette.accent.withOpacity(0.95),
+              foregroundColor: AppSurfacePalette.of(
+                context,
+              ).accent.withOpacity(0.95),
               textStyle: const TextStyle(
                 fontSize: 13.2,
                 fontWeight: FontWeight.w600,
@@ -10435,7 +10533,7 @@ class _VibeComposerSheetState extends State<_VibeComposerSheet> {
               ),
             ).copyWith(
               overlayColor: WidgetStateProperty.all(
-                HomeLuxuryPalette.accent.withOpacity(0.10),
+                AppSurfacePalette.of(context).accent.withOpacity(0.10),
               ),
             ),
       ),
@@ -10482,7 +10580,7 @@ class _VibeComposerSheetState extends State<_VibeComposerSheet> {
         Text(
           'Ukáž outfit, ktorý sa ti páči',
           style: TextStyle(
-            color: HomeLuxuryPalette.textPrimary.withOpacity(0.96),
+            color: AppSurfacePalette.of(context).textPrimary.withOpacity(0.96),
             fontSize: 19,
             fontWeight: FontWeight.w700,
             letterSpacing: -0.22,
@@ -10492,7 +10590,9 @@ class _VibeComposerSheetState extends State<_VibeComposerSheet> {
         Text(
           'Appka sa pokúsi vytvoriť podobný vibe z tvojho šatníka.',
           style: TextStyle(
-            color: HomeLuxuryPalette.textSecondary.withOpacity(0.86),
+            color: AppSurfacePalette.of(
+              context,
+            ).textSecondary.withOpacity(0.86),
             fontSize: 13.2,
             fontWeight: FontWeight.w500,
             height: 1.34,
@@ -10533,7 +10633,7 @@ class _VibeComposerSheetState extends State<_VibeComposerSheet> {
         Text(
           'Pridaj link na outfit inšpiráciu',
           style: TextStyle(
-            color: HomeLuxuryPalette.textPrimary.withOpacity(0.95),
+            color: AppSurfacePalette.of(context).textPrimary.withOpacity(0.95),
             fontSize: 16,
             fontWeight: FontWeight.w600,
           ),
@@ -10542,31 +10642,37 @@ class _VibeComposerSheetState extends State<_VibeComposerSheet> {
         TextField(
           controller: _linkController,
           keyboardType: TextInputType.url,
-          cursorColor: HomeLuxuryPalette.accent.withOpacity(0.96),
+          cursorColor: AppSurfacePalette.of(context).accent.withOpacity(0.96),
           style: TextStyle(
-            color: HomeLuxuryPalette.textPrimary.withOpacity(0.95),
+            color: AppSurfacePalette.of(context).textPrimary.withOpacity(0.95),
             fontSize: 13.5,
           ),
           decoration: InputDecoration(
             hintText: 'https://',
             hintStyle: TextStyle(
-              color: HomeLuxuryPalette.textSecondary.withOpacity(0.60),
+              color: AppSurfacePalette.of(
+                context,
+              ).textSecondary.withOpacity(0.60),
               fontSize: 13.4,
             ),
             filled: true,
-            fillColor: HomeLuxuryPalette.bgMid.withOpacity(0.35),
+            fillColor: AppSurfacePalette.of(context).bgMid.withOpacity(0.35),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(13),
-              borderSide: BorderSide(color: HomeLuxuryPalette.border),
+              borderSide: BorderSide(
+                color: AppSurfacePalette.of(context).border,
+              ),
             ),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(13),
-              borderSide: BorderSide(color: HomeLuxuryPalette.border),
+              borderSide: BorderSide(
+                color: AppSurfacePalette.of(context).border,
+              ),
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(13),
               borderSide: BorderSide(
-                color: HomeLuxuryPalette.accent.withOpacity(0.44),
+                color: AppSurfacePalette.of(context).accent.withOpacity(0.44),
               ),
             ),
           ),
@@ -10599,7 +10705,7 @@ class _VibeComposerSheetState extends State<_VibeComposerSheet> {
         Text(
           'Pripravujeme podporu outfit linkov ✨',
           style: TextStyle(
-            color: HomeLuxuryPalette.textPrimary.withOpacity(0.95),
+            color: AppSurfacePalette.of(context).textPrimary.withOpacity(0.95),
             fontSize: 15.5,
             fontWeight: FontWeight.w600,
             letterSpacing: -0.12,
@@ -10609,7 +10715,9 @@ class _VibeComposerSheetState extends State<_VibeComposerSheet> {
         Text(
           'V ďalšej verzii ti z linku prečítame vibe a vyskladáme podobný outfit.',
           style: TextStyle(
-            color: HomeLuxuryPalette.textSecondary.withOpacity(0.86),
+            color: AppSurfacePalette.of(
+              context,
+            ).textSecondary.withOpacity(0.86),
             fontSize: 12.8,
             fontWeight: FontWeight.w500,
             height: 1.34,
@@ -10854,7 +10962,9 @@ class _VibeRecreationWorkspaceScreenState
                     Text(
                       'Čím chceš nahradiť tento kúsok?',
                       style: TextStyle(
-                        color: HomeLuxuryPalette.textPrimary.withOpacity(0.96),
+                        color: AppSurfacePalette.of(
+                          context,
+                        ).textPrimary.withOpacity(0.96),
                         fontSize: 16.8,
                         fontWeight: FontWeight.w600,
                       ),
@@ -10888,15 +10998,15 @@ class _VibeRecreationWorkspaceScreenState
                               ),
                               decoration: BoxDecoration(
                                 borderRadius: BorderRadius.circular(14),
-                                color: HomeLuxuryPalette.surface.withOpacity(
-                                  0.56,
-                                ),
+                                color: AppSurfacePalette.of(
+                                  context,
+                                ).surface.withOpacity(0.56),
                                 border: Border.all(
                                   color: isCurrent
-                                      ? HomeLuxuryPalette.accent.withOpacity(
-                                          0.34,
-                                        )
-                                      : HomeLuxuryPalette.border,
+                                      ? AppSurfacePalette.of(
+                                          context,
+                                        ).accent.withOpacity(0.34)
+                                      : AppSurfacePalette.of(context).border,
                                 ),
                               ),
                               child: Column(
@@ -10906,8 +11016,9 @@ class _VibeRecreationWorkspaceScreenState
                                     child: ClipRRect(
                                       borderRadius: BorderRadius.circular(11),
                                       child: ColoredBox(
-                                        color: HomeLuxuryPalette.bgMid
-                                            .withOpacity(0.34),
+                                        color: AppSurfacePalette.of(
+                                          context,
+                                        ).bgMid.withOpacity(0.34),
                                         child: _HeroOutfitImageView(
                                           heroDayKey: 'manual_picker',
                                           imageUrl: item.imageUrl,
@@ -10928,10 +11039,12 @@ class _VibeRecreationWorkspaceScreenState
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
                                       color: isCurrent
-                                          ? HomeLuxuryPalette.textSecondary
-                                                .withOpacity(0.78)
-                                          : HomeLuxuryPalette.textPrimary
-                                                .withOpacity(0.92),
+                                          ? AppSurfacePalette.of(
+                                              context,
+                                            ).textSecondary.withOpacity(0.78)
+                                          : AppSurfacePalette.of(
+                                              context,
+                                            ).textPrimary.withOpacity(0.92),
                                       fontSize: 13,
                                       fontWeight: FontWeight.w500,
                                       height: 1.2,
@@ -10966,30 +11079,38 @@ class _VibeRecreationWorkspaceScreenState
         final base = Theme.of(sheetContext);
         final localTheme = base.copyWith(
           colorScheme: base.colorScheme.copyWith(
-            primary: HomeLuxuryPalette.accent,
-            secondary: HomeLuxuryPalette.accent,
-            surface: HomeLuxuryPalette.surface,
-            onSurface: HomeLuxuryPalette.textPrimary,
+            primary: AppSurfacePalette.of(context).accent,
+            secondary: AppSurfacePalette.of(context).accent,
+            surface: AppSurfacePalette.of(context).surface,
+            onSurface: AppSurfacePalette.of(context).textPrimary,
           ),
           textSelectionTheme: TextSelectionThemeData(
-            cursorColor: HomeLuxuryPalette.accent.withOpacity(0.96),
-            selectionColor: HomeLuxuryPalette.accent.withOpacity(0.30),
-            selectionHandleColor: HomeLuxuryPalette.accent.withOpacity(0.96),
+            cursorColor: AppSurfacePalette.of(context).accent.withOpacity(0.96),
+            selectionColor: AppSurfacePalette.of(
+              context,
+            ).accent.withOpacity(0.30),
+            selectionHandleColor: AppSurfacePalette.of(
+              context,
+            ).accent.withOpacity(0.96),
           ),
-          splashColor: HomeLuxuryPalette.accent.withOpacity(0.10),
-          highlightColor: HomeLuxuryPalette.accent.withOpacity(0.06),
-          hoverColor: HomeLuxuryPalette.accent.withOpacity(0.05),
+          splashColor: AppSurfacePalette.of(context).accent.withOpacity(0.10),
+          highlightColor: AppSurfacePalette.of(
+            context,
+          ).accent.withOpacity(0.06),
+          hoverColor: AppSurfacePalette.of(context).accent.withOpacity(0.05),
           textButtonTheme: TextButtonThemeData(
             style:
                 TextButton.styleFrom(
-                  foregroundColor: HomeLuxuryPalette.accent.withOpacity(0.95),
+                  foregroundColor: AppSurfacePalette.of(
+                    context,
+                  ).accent.withOpacity(0.95),
                   textStyle: const TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
                   ),
                 ).copyWith(
                   overlayColor: WidgetStateProperty.all(
-                    HomeLuxuryPalette.accent.withOpacity(0.10),
+                    AppSurfacePalette.of(context).accent.withOpacity(0.10),
                   ),
                 ),
           ),
@@ -11014,7 +11135,9 @@ class _VibeRecreationWorkspaceScreenState
                   Text(
                     'Napíš čo ti vadí',
                     style: TextStyle(
-                      color: HomeLuxuryPalette.textPrimary.withOpacity(0.95),
+                      color: AppSurfacePalette.of(
+                        context,
+                      ).textPrimary.withOpacity(0.95),
                       fontSize: 15.8,
                       fontWeight: FontWeight.w600,
                     ),
@@ -11023,29 +11146,39 @@ class _VibeRecreationWorkspaceScreenState
                   TextField(
                     controller: ctrl,
                     maxLines: 4,
-                    cursorColor: HomeLuxuryPalette.accent.withOpacity(0.96),
+                    cursorColor: AppSurfacePalette.of(
+                      context,
+                    ).accent.withOpacity(0.96),
                     style: TextStyle(
-                      color: HomeLuxuryPalette.textPrimary.withOpacity(0.94),
+                      color: AppSurfacePalette.of(
+                        context,
+                      ).textPrimary.withOpacity(0.94),
                     ),
                     decoration: InputDecoration(
                       hintText:
                           'Napíš čo ti na kúsku nesedí a aký vibe chceš skúsiť.',
                       hintStyle: TextStyle(
-                        color: HomeLuxuryPalette.textSecondary.withOpacity(
-                          0.66,
-                        ),
+                        color: AppSurfacePalette.of(
+                          context,
+                        ).textSecondary.withOpacity(0.66),
                         fontSize: 12.6,
                       ),
                       filled: true,
-                      fillColor: HomeLuxuryPalette.bgMid.withOpacity(0.34),
+                      fillColor: AppSurfacePalette.of(
+                        context,
+                      ).bgMid.withOpacity(0.34),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(14),
-                        borderSide: BorderSide(color: HomeLuxuryPalette.border),
+                        borderSide: BorderSide(
+                          color: AppSurfacePalette.of(context).border,
+                        ),
                       ),
                       focusedBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(14),
                         borderSide: BorderSide(
-                          color: HomeLuxuryPalette.accent.withOpacity(0.48),
+                          color: AppSurfacePalette.of(
+                            context,
+                          ).accent.withOpacity(0.48),
                         ),
                       ),
                     ),
@@ -11211,14 +11344,16 @@ class _VibeRecreationWorkspaceScreenState
         await showDialog<bool>(
           context: context,
           builder: (_) => AlertDialog(
-            backgroundColor: HomeLuxuryPalette.surfaceSoft.withOpacity(0.96),
+            backgroundColor: AppSurfacePalette.of(
+              context,
+            ).surfaceSoft.withOpacity(0.96),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(18),
             ),
-            title: const Text(
+            title: Text(
               'Odstrániť tento kúsok z outfitu?',
               style: TextStyle(
-                color: HomeLuxuryPalette.textPrimary,
+                color: AppSurfacePalette.of(context).textPrimary,
                 fontSize: 16,
                 fontWeight: FontWeight.w600,
               ),
@@ -11275,7 +11410,7 @@ class _VibeRecreationWorkspaceScreenState
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: HomeLuxuryPalette.bgBottom,
+      backgroundColor: AppSurfacePalette.of(context).bgBottom,
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
@@ -11285,7 +11420,9 @@ class _VibeRecreationWorkspaceScreenState
               Text(
                 'Podobný vibe z tvojho šatníka',
                 style: TextStyle(
-                  color: HomeLuxuryPalette.textPrimary.withOpacity(0.97),
+                  color: AppSurfacePalette.of(
+                    context,
+                  ).textPrimary.withOpacity(0.97),
                   fontSize: 21,
                   fontWeight: FontWeight.w700,
                   letterSpacing: -0.2,
@@ -11295,7 +11432,9 @@ class _VibeRecreationWorkspaceScreenState
               Text(
                 'Podľa inšpirácie, ktorú si pridal.',
                 style: TextStyle(
-                  color: HomeLuxuryPalette.textSecondary.withOpacity(0.88),
+                  color: AppSurfacePalette.of(
+                    context,
+                  ).textSecondary.withOpacity(0.88),
                   fontSize: 13.2,
                   fontWeight: FontWeight.w500,
                 ),
@@ -11382,13 +11521,13 @@ class _VibeRecreationWorkspaceScreenState
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  const SizedBox(
+                  SizedBox(
                     width: 24,
                     height: 24,
                     child: CircularProgressIndicator(
                       strokeWidth: 2.2,
                       valueColor: AlwaysStoppedAnimation<Color>(
-                        HomeLuxuryPalette.accent,
+                        AppSurfacePalette.of(context).accent,
                       ),
                     ),
                   ),
@@ -11396,7 +11535,9 @@ class _VibeRecreationWorkspaceScreenState
                   Text(
                     'Analyzujeme štýl outfitu ✨',
                     style: TextStyle(
-                      color: HomeLuxuryPalette.textPrimary.withOpacity(0.94),
+                      color: AppSurfacePalette.of(
+                        context,
+                      ).textPrimary.withOpacity(0.94),
                       fontSize: 14.6,
                       fontWeight: FontWeight.w600,
                     ),
@@ -11405,7 +11546,9 @@ class _VibeRecreationWorkspaceScreenState
                   Text(
                     'Hľadáme podobné kúsky vo tvojom šatníku.',
                     style: TextStyle(
-                      color: HomeLuxuryPalette.textSecondary.withOpacity(0.86),
+                      color: AppSurfacePalette.of(
+                        context,
+                      ).textSecondary.withOpacity(0.86),
                       fontSize: 12.6,
                       fontWeight: FontWeight.w500,
                     ),
@@ -11421,7 +11564,9 @@ class _VibeRecreationWorkspaceScreenState
                   'Nenašli sme dosť vhodných kúskov pre podobný vibe.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    color: HomeLuxuryPalette.textSecondary.withOpacity(0.9),
+                    color: AppSurfacePalette.of(
+                      context,
+                    ).textSecondary.withOpacity(0.9),
                     fontSize: 13,
                     fontWeight: FontWeight.w500,
                   ),
@@ -11514,7 +11659,9 @@ class _VibeRecreationWorkspaceScreenState
               Text(
                 _result!.honestyMessage!,
                 style: TextStyle(
-                  color: HomeLuxuryPalette.textPrimary.withOpacity(0.92),
+                  color: AppSurfacePalette.of(
+                    context,
+                  ).textPrimary.withOpacity(0.92),
                   fontSize: 12.4,
                   fontWeight: FontWeight.w600,
                   height: 1.32,
@@ -11525,7 +11672,9 @@ class _VibeRecreationWorkspaceScreenState
               Text(
                 'Chýbajú tieto kúsky:',
                 style: TextStyle(
-                  color: HomeLuxuryPalette.textPrimary.withOpacity(0.9),
+                  color: AppSurfacePalette.of(
+                    context,
+                  ).textPrimary.withOpacity(0.9),
                   fontSize: 12.3,
                   fontWeight: FontWeight.w600,
                 ),
@@ -11537,7 +11686,9 @@ class _VibeRecreationWorkspaceScreenState
                   child: Text(
                     '- $piece',
                     style: TextStyle(
-                      color: HomeLuxuryPalette.textSecondary.withOpacity(0.9),
+                      color: AppSurfacePalette.of(
+                        context,
+                      ).textSecondary.withOpacity(0.9),
                       fontSize: 12.2,
                       fontWeight: FontWeight.w500,
                     ),
@@ -11549,7 +11700,9 @@ class _VibeRecreationWorkspaceScreenState
               Text(
                 'Doplniť vibe',
                 style: TextStyle(
-                  color: HomeLuxuryPalette.textPrimary.withOpacity(0.95),
+                  color: AppSurfacePalette.of(
+                    context,
+                  ).textPrimary.withOpacity(0.95),
                   fontSize: 14.2,
                   fontWeight: FontWeight.w600,
                 ),
@@ -11558,7 +11711,9 @@ class _VibeRecreationWorkspaceScreenState
               Text(
                 'Tieto kúsky by pomohli dotvoriť podobný vibe.',
                 style: TextStyle(
-                  color: HomeLuxuryPalette.textSecondary.withOpacity(0.86),
+                  color: AppSurfacePalette.of(
+                    context,
+                  ).textSecondary.withOpacity(0.86),
                   fontSize: 12,
                   fontWeight: FontWeight.w500,
                 ),
@@ -11577,19 +11732,21 @@ class _VibeRecreationWorkspaceScreenState
                         ),
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(10),
-                          color: HomeLuxuryPalette.surfaceSoft.withOpacity(
-                            0.42,
-                          ),
+                          color: AppSurfacePalette.of(
+                            context,
+                          ).surfaceSoft.withOpacity(0.42),
                           border: Border.all(
-                            color: HomeLuxuryPalette.accent.withOpacity(0.22),
+                            color: AppSurfacePalette.of(
+                              context,
+                            ).accent.withOpacity(0.22),
                           ),
                         ),
                         child: Text(
                           label,
                           style: TextStyle(
-                            color: HomeLuxuryPalette.textPrimary.withOpacity(
-                              0.93,
-                            ),
+                            color: AppSurfacePalette.of(
+                              context,
+                            ).textPrimary.withOpacity(0.93),
                             fontSize: 11.7,
                             fontWeight: FontWeight.w600,
                           ),
@@ -11631,7 +11788,9 @@ class _VibeRecreationWorkspaceScreenState
                     softWrap: false,
                     overflow: TextOverflow.fade,
                     style: TextStyle(
-                      color: HomeLuxuryPalette.textSecondary.withOpacity(0.84),
+                      color: AppSurfacePalette.of(
+                        context,
+                      ).textSecondary.withOpacity(0.84),
                       fontSize: 12.2,
                       fontWeight: FontWeight.w500,
                       height: 1.22,
@@ -11656,7 +11815,9 @@ class _VibeRecreationWorkspaceScreenState
           Text(
             'Inšpirácia',
             style: TextStyle(
-              color: HomeLuxuryPalette.textPrimary.withOpacity(0.95),
+              color: AppSurfacePalette.of(
+                context,
+              ).textPrimary.withOpacity(0.95),
               fontSize: 14.6,
               fontWeight: FontWeight.w600,
             ),
@@ -11667,14 +11828,16 @@ class _VibeRecreationWorkspaceScreenState
             child: ClipRRect(
               borderRadius: BorderRadius.circular(16),
               child: ColoredBox(
-                color: HomeLuxuryPalette.bgMid.withOpacity(0.42),
+                color: AppSurfacePalette.of(context).bgMid.withOpacity(0.42),
                 child: Image.file(
                   File(widget.photo.path),
                   fit: BoxFit.contain,
                   errorBuilder: (_, __, ___) => Center(
                     child: Icon(
                       Icons.photo_outlined,
-                      color: HomeLuxuryPalette.textSecondary.withOpacity(0.75),
+                      color: AppSurfacePalette.of(
+                        context,
+                      ).textSecondary.withOpacity(0.75),
                     ),
                   ),
                 ),
@@ -11685,7 +11848,9 @@ class _VibeRecreationWorkspaceScreenState
           Text(
             'O outfite',
             style: TextStyle(
-              color: HomeLuxuryPalette.textPrimary.withOpacity(0.95),
+              color: AppSurfacePalette.of(
+                context,
+              ).textPrimary.withOpacity(0.95),
               fontSize: 14.2,
               fontWeight: FontWeight.w600,
             ),
@@ -11711,7 +11876,7 @@ class _VibeRecreationWorkspaceScreenState
             child: Icon(
               Icons.auto_awesome,
               size: 13,
-              color: HomeLuxuryPalette.accent.withOpacity(0.92),
+              color: AppSurfacePalette.of(context).accent.withOpacity(0.92),
             ),
           ),
           const SizedBox(width: 7),
@@ -11719,7 +11884,9 @@ class _VibeRecreationWorkspaceScreenState
             child: Text(
               text,
               style: TextStyle(
-                color: HomeLuxuryPalette.textSecondary.withOpacity(0.9),
+                color: AppSurfacePalette.of(
+                  context,
+                ).textSecondary.withOpacity(0.9),
                 fontSize: 12.3,
                 fontWeight: FontWeight.w500,
                 height: 1.27,
@@ -11752,22 +11919,22 @@ class _VibeActionCard extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(16),
-        splashColor: HomeLuxuryPalette.accent.withOpacity(0.10),
-        highlightColor: HomeLuxuryPalette.accent.withOpacity(0.06),
+        splashColor: AppSurfacePalette.of(context).accent.withOpacity(0.10),
+        highlightColor: AppSurfacePalette.of(context).accent.withOpacity(0.06),
         child: Container(
           padding: const EdgeInsets.fromLTRB(12, 13, 12, 12),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
-              color: HomeLuxuryPalette.accent.withOpacity(0.22),
+              color: AppSurfacePalette.of(context).accent.withOpacity(0.22),
               width: 0.9,
             ),
             gradient: LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
               colors: [
-                HomeLuxuryPalette.surfaceSoft.withOpacity(0.64),
-                HomeLuxuryPalette.surface.withOpacity(0.52),
+                AppSurfacePalette.of(context).surfaceSoft.withOpacity(0.64),
+                AppSurfacePalette.of(context).surface.withOpacity(0.52),
               ],
             ),
           ),
@@ -11779,7 +11946,9 @@ class _VibeActionCard extends StatelessWidget {
               Text(
                 title,
                 style: TextStyle(
-                  color: HomeLuxuryPalette.textPrimary.withOpacity(0.94),
+                  color: AppSurfacePalette.of(
+                    context,
+                  ).textPrimary.withOpacity(0.94),
                   fontSize: 13.5,
                   fontWeight: FontWeight.w600,
                   letterSpacing: -0.08,
@@ -11790,7 +11959,9 @@ class _VibeActionCard extends StatelessWidget {
               Text(
                 subtitle,
                 style: TextStyle(
-                  color: HomeLuxuryPalette.textSecondary.withOpacity(0.83),
+                  color: AppSurfacePalette.of(
+                    context,
+                  ).textSecondary.withOpacity(0.83),
                   fontSize: 11.8,
                   fontWeight: FontWeight.w500,
                   height: 1.26,

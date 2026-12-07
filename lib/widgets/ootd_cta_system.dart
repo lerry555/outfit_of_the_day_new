@@ -12,38 +12,40 @@ abstract final class OotdCtaColors {
 
 /// Typography for luxury dark screens.
 abstract final class OotdHeaderStyle {
-  static TextStyle screenTitle({
+  static TextStyle screenTitle(
+    BuildContext context, {
     double fontSize = 18,
     FontWeight fontWeight = FontWeight.w800,
   }) {
-    return HomeLuxuryPalette.titleMedium.copyWith(
+    final palette = AppSurfacePalette.of(context);
+    return palette.titleMedium.copyWith(
       fontSize: fontSize,
       fontWeight: fontWeight,
-      color: OotdCtaColors.gold,
+      color: palette.accent,
     );
   }
 
-  static TextStyle sectionTitle({
+  static TextStyle sectionTitle(
+    BuildContext context, {
     double fontSize = 16,
     FontWeight fontWeight = FontWeight.w800,
   }) {
     return TextStyle(
-      color: OotdCtaColors.gold,
+      color: AppSurfacePalette.of(context).accent,
       fontSize: fontSize,
       fontWeight: fontWeight,
       letterSpacing: -0.2,
     );
   }
 
-  static TextStyle subtitle({
+  static TextStyle subtitle(
+    BuildContext context, {
     double fontSize = 12.5,
     FontWeight fontWeight = FontWeight.w600,
   }) {
-    return HomeLuxuryPalette.homeTagline.copyWith(
-      fontSize: fontSize,
-      fontWeight: fontWeight,
-      color: HomeLuxuryPalette.textSecondary,
-    );
+    return AppSurfacePalette.of(
+      context,
+    ).homeTagline.copyWith(fontSize: fontSize, fontWeight: fontWeight);
   }
 }
 
@@ -70,12 +72,12 @@ class OotdBackButton extends StatelessWidget {
         height: size,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          color: HomeLuxuryPalette.surface.withOpacity(0.65),
-          border: Border.all(color: HomeLuxuryPalette.border),
+          color: AppSurfacePalette.of(context).surface.withOpacity(0.65),
+          border: Border.all(color: AppSurfacePalette.of(context).border),
         ),
         child: Icon(
           Icons.arrow_back_rounded,
-          color: OotdCtaColors.gold,
+          color: AppSurfacePalette.of(context).accent,
           size: iconSize,
         ),
       ),
@@ -119,7 +121,7 @@ class OotdPrimaryButton extends StatelessWidget {
         alignment: height != null ? Alignment.center : null,
         padding: padding,
         decoration: BoxDecoration(
-          color: OotdCtaColors.gold,
+          color: AppSurfacePalette.of(context).accent,
           borderRadius: radius,
           boxShadow: [
             BoxShadow(
@@ -128,7 +130,7 @@ class OotdPrimaryButton extends StatelessWidget {
               offset: const Offset(0, 6),
             ),
             BoxShadow(
-              color: OotdCtaColors.gold.withOpacity(0.45),
+              color: AppSurfacePalette.of(context).accent.withOpacity(0.45),
               blurRadius: 22,
               spreadRadius: -2,
             ),
@@ -139,25 +141,29 @@ class OotdPrimaryButton extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (isLoading) ...[
-              const SizedBox(
+              SizedBox(
                 width: 18,
                 height: 18,
                 child: CircularProgressIndicator(
                   strokeWidth: 2,
-                  color: OotdCtaColors.onGoldIcon,
+                  color: AppSurfacePalette.of(context).onAccent,
                 ),
               ),
               const SizedBox(width: 10),
             ] else if (leadingIcon != null) ...[
-              Icon(leadingIcon, size: 18, color: OotdCtaColors.onGoldIcon),
+              Icon(
+                leadingIcon,
+                size: 18,
+                color: AppSurfacePalette.of(context).onAccent,
+              ),
               const SizedBox(width: 10),
             ],
             Flexible(
               child: Text(
                 text,
                 textAlign: TextAlign.center,
-                style: const TextStyle(
-                  color: OotdCtaColors.onGoldIcon,
+                style: TextStyle(
+                  color: AppSurfacePalette.of(context).onAccent,
                   fontWeight: FontWeight.w800,
                   fontSize: 14.5,
                   letterSpacing: 0.2,
@@ -166,10 +172,10 @@ class OotdPrimaryButton extends StatelessWidget {
             ),
             if (!isLoading && showTrailingArrow) ...[
               const SizedBox(width: 8),
-              const Icon(
+              Icon(
                 Icons.arrow_forward_ios_rounded,
                 size: 14,
-                color: OotdCtaColors.onGoldIcon,
+                color: AppSurfacePalette.of(context).onAccent,
               ),
             ],
           ],
@@ -178,11 +184,7 @@ class OotdPrimaryButton extends StatelessWidget {
     );
 
     if (height != null) {
-      return SizedBox(
-        width: double.infinity,
-        height: height,
-        child: button,
-      );
+      return SizedBox(width: double.infinity, height: height, child: button);
     }
 
     return button;
@@ -208,8 +210,8 @@ class OotdSecondaryButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final enabled = onPressed != null;
     final fg = !enabled
-        ? HomeLuxuryPalette.textSecondary.withOpacity(0.45)
-        : HomeLuxuryPalette.textPrimary;
+        ? AppSurfacePalette.of(context).textSecondary.withOpacity(0.45)
+        : AppSurfacePalette.of(context).textPrimary;
 
     return InkWell(
       onTap: onPressed,
@@ -220,12 +222,12 @@ class OotdSecondaryButton extends StatelessWidget {
           borderRadius: BorderRadius.circular(999),
           border: Border.all(
             color: active
-                ? HomeLuxuryPalette.textPrimary.withOpacity(0.22)
-                : HomeLuxuryPalette.border,
+                ? AppSurfacePalette.of(context).textPrimary.withOpacity(0.22)
+                : AppSurfacePalette.of(context).border,
           ),
           color: active
-              ? HomeLuxuryPalette.surfaceElevated.withOpacity(0.72)
-              : HomeLuxuryPalette.surface.withOpacity(0.55),
+              ? AppSurfacePalette.of(context).surfaceElevated.withOpacity(0.72)
+              : AppSurfacePalette.of(context).surface.withOpacity(0.55),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -267,8 +269,8 @@ class OotdSecondaryTextButton extends StatelessWidget {
       onPressed: onPressed,
       child: Text(
         label,
-        style: const TextStyle(
-          color: HomeLuxuryPalette.textPrimary,
+        style: TextStyle(
+          color: AppSurfacePalette.of(context).textPrimary,
           fontWeight: FontWeight.w700,
         ),
       ),

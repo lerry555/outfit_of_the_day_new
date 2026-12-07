@@ -2,6 +2,7 @@
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -19,6 +20,7 @@ import 'debug/wardrobe_authority_disabled_smoke.dart';
 import 'screens/auth_gate.dart';
 import 'domain/wardrobe_v2/wardrobe_ontology_v2.dart';
 import 'utils/home_debug_logging.dart';
+import 'widgets/home/home_luxury_palette.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -62,22 +64,42 @@ class MyApp extends StatelessWidget {
         ? ThemeData.dark(useMaterial3: true)
         : ThemeData.light(useMaterial3: true);
     final selectedTheme = appearance.originalTheme;
-    if (!dark && selectedTheme?.isLight == true) {
-      final colors = selectedTheme!;
+    if (selectedTheme != null) {
+      final colors = selectedTheme;
+      final palette = AppSurfacePalette.resolve(appearance, base.brightness);
+      final scheme = base.colorScheme.copyWith(
+        primary: colors.accent,
+        onPrimary: palette.onAccent,
+        secondary: colors.accent,
+        onSecondary: palette.onAccent,
+        surface: colors.surface,
+        surfaceContainer: colors.surfaceSoft,
+        surfaceContainerHigh: colors.surfaceElevated,
+        onSurface: colors.textPrimary,
+        onSurfaceVariant: colors.textSecondary,
+        outline: colors.accentSoft,
+        outlineVariant: colors.border,
+        primaryContainer: colors.surfaceElevated,
+        onPrimaryContainer: colors.textPrimary,
+        secondaryContainer: colors.surfaceSoft,
+        onSecondaryContainer: colors.textPrimary,
+      );
       return base.copyWith(
         scaffoldBackgroundColor: colors.bgBottom,
         cardColor: colors.surface,
-        colorScheme: base.colorScheme.copyWith(
-          primary: colors.accent,
-          onPrimary: Colors.white,
-          surface: colors.surface,
-          onSurface: colors.textPrimary,
-          onSurfaceVariant: colors.textSecondary,
-          outline: colors.accentSoft,
+        colorScheme: scheme,
+        dividerColor: colors.border,
+        iconTheme: base.iconTheme.copyWith(color: colors.textPrimary),
+        textTheme: base.textTheme.apply(
+          bodyColor: colors.textPrimary,
+          displayColor: colors.textPrimary,
         ),
         appBarTheme: AppBarTheme(
           backgroundColor: colors.bgTop,
           foregroundColor: colors.textPrimary,
+          systemOverlayStyle: palette.isLight
+              ? SystemUiOverlayStyle.dark
+              : SystemUiOverlayStyle.light,
         ),
       );
     }

@@ -10,9 +10,9 @@ const double _kEmbeddedGapAfterToggle = 8;
 const double _kEmbeddedGapBeforeGrid = 14;
 
 /// Title „Prehľad dňa“ — rovnaký zlatý token ako Ráno / Poobedie / Večer v embedded briefing.
-TextStyle homeUnifiedHeroPrehladTitleStyle() {
-  return const TextStyle(
-    color: HomeLuxuryPalette.accent,
+TextStyle homeUnifiedHeroPrehladTitleStyle(BuildContext context) {
+  return TextStyle(
+    color: AppSurfacePalette.of(context).accent,
     fontSize: 12.5,
     fontWeight: FontWeight.w700,
     letterSpacing: -0.15,
@@ -53,7 +53,8 @@ class HomeDailyBriefingRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final useHourly = briefingMorningTempC != null &&
+    final useHourly =
+        briefingMorningTempC != null &&
         briefingAfternoonTempC != null &&
         briefingEveningTempC != null;
     final morningT = useHourly ? briefingMorningTempC! : baseTempC - 1;
@@ -108,7 +109,10 @@ class HomeDailyBriefingRow extends StatelessWidget {
             SizedBox(height: _kEmbeddedGapAfterToggle),
             Align(
               alignment: Alignment.centerLeft,
-              child: Text('Prehľad dňa', style: homeUnifiedHeroPrehladTitleStyle()),
+              child: Text(
+                'Prehľad dňa',
+                style: homeUnifiedHeroPrehladTitleStyle(context),
+              ),
             ),
             SizedBox(height: _kEmbeddedGapBeforeGrid),
             morningCard,
@@ -138,7 +142,7 @@ class HomeDailyBriefingRow extends StatelessWidget {
         Text(
           'Denný briefing',
           style: TextStyle(
-            color: HomeLuxuryPalette.textPrimary,
+            color: AppSurfacePalette.of(context).textPrimary,
             fontSize: 19,
             fontWeight: FontWeight.w600,
             letterSpacing: -0.25,
@@ -148,7 +152,9 @@ class HomeDailyBriefingRow extends StatelessWidget {
         Text(
           'Tri momenty dňa — skráť si rozhodovanie.',
           style: TextStyle(
-            color: HomeLuxuryPalette.textSecondary.withOpacity(0.88),
+            color: AppSurfacePalette.of(
+              context,
+            ).textSecondary.withOpacity(0.88),
             fontSize: 13,
             fontWeight: FontWeight.w500,
           ),
@@ -201,7 +207,7 @@ class _BriefingEmbeddedDivider extends StatelessWidget {
           Expanded(
             child: Container(
               height: 1,
-              color: Colors.white.withOpacity(0.038),
+              color: AppSurfacePalette.of(context).scrimInk.withOpacity(0.038),
             ),
           ),
           Padding(
@@ -211,14 +217,14 @@ class _BriefingEmbeddedDivider extends StatelessWidget {
               height: 3,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: HomeLuxuryPalette.accent.withOpacity(0.42),
+                color: AppSurfacePalette.of(context).accent.withOpacity(0.42),
               ),
             ),
           ),
           Expanded(
             child: Container(
               height: 1,
-              color: Colors.white.withOpacity(0.038),
+              color: AppSurfacePalette.of(context).scrimInk.withOpacity(0.038),
             ),
           ),
         ],
@@ -237,7 +243,7 @@ class _BriefingSheetRowDivider extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 10),
       child: Container(
         height: 1,
-        color: Colors.white.withOpacity(0.045),
+        color: AppSurfacePalette.of(context).scrimInk.withOpacity(0.045),
       ),
     );
   }
@@ -255,10 +261,12 @@ class _DailyBriefingItem extends StatelessWidget {
 
   final String label;
   final int tempC;
+
   /// Jednoslovný / krátky štítok (Jasno, Dážď, …).
   final String caption;
   final bool compact;
   final bool embeddedInUnifiedHero;
+
   /// Row inside shared [HomeGlassSurface] — no extra glass, same 2-column editorial layout.
   final bool sheetRow;
 
@@ -274,6 +282,7 @@ class _DailyBriefingItem extends StatelessWidget {
     final emojiSize = compact ? 13.5 : 15.0;
     final tempSize = compact ? 13.5 : 18.0;
     final titleSize = compact ? 12.0 : 15.0;
+
     /// Jemne menšie pod „Poobedie“ / „Polooblačno“ bez orezávania.
     final bodySize = compact ? 10.4 : 11.9;
 
@@ -300,10 +309,7 @@ class _DailyBriefingItem extends StatelessWidget {
             children: [
               Text(_tempLabel, style: tempStyle),
               SizedBox(width: tempEmojiInnerGap()),
-              Text(
-                _emoji,
-                style: TextStyle(fontSize: em, height: 1.0),
-              ),
+              Text(_emoji, style: TextStyle(fontSize: em, height: 1.0)),
             ],
           ),
         ],
@@ -353,21 +359,21 @@ class _DailyBriefingItem extends StatelessWidget {
     if (sheetRow) {
       return compactBriefingRow(
         sectionTitleStyle: TextStyle(
-          color: HomeLuxuryPalette.accent,
+          color: AppSurfacePalette.of(context).accent,
           fontSize: titleSize,
           fontWeight: FontWeight.w700,
           letterSpacing: -0.15,
           height: 1.15,
         ),
         conditionStyle: TextStyle(
-          color: HomeLuxuryPalette.textPrimary.withOpacity(0.94),
+          color: AppSurfacePalette.of(context).textPrimary.withOpacity(0.94),
           fontSize: bodySize,
           height: 1.25,
           fontWeight: FontWeight.w600,
           letterSpacing: -0.02,
         ),
         tempStyle: TextStyle(
-          color: HomeLuxuryPalette.textPrimary.withOpacity(0.96),
+          color: AppSurfacePalette.of(context).textPrimary.withOpacity(0.96),
           fontSize: tempSize,
           fontWeight: FontWeight.w700,
           letterSpacing: -0.35,
@@ -384,21 +390,25 @@ class _DailyBriefingItem extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: 2),
           child: compactBriefingRow(
             sectionTitleStyle: TextStyle(
-              color: HomeLuxuryPalette.accent,
+              color: AppSurfacePalette.of(context).accent,
               fontSize: 12.5,
               fontWeight: FontWeight.w700,
               letterSpacing: -0.15,
               height: 1.12,
             ),
             conditionStyle: TextStyle(
-              color: HomeLuxuryPalette.textPrimary.withOpacity(0.92),
+              color: AppSurfacePalette.of(
+                context,
+              ).textPrimary.withOpacity(0.92),
               fontSize: 10.3,
               height: 1.2,
               fontWeight: FontWeight.w600,
               letterSpacing: -0.02,
             ),
             tempStyle: TextStyle(
-              color: HomeLuxuryPalette.textPrimary.withOpacity(0.96),
+              color: AppSurfacePalette.of(
+                context,
+              ).textPrimary.withOpacity(0.96),
               fontSize: tmpSz,
               fontWeight: FontWeight.w700,
               letterSpacing: -0.35,
@@ -411,21 +421,21 @@ class _DailyBriefingItem extends StatelessWidget {
 
       final inner = compactBriefingRow(
         sectionTitleStyle: TextStyle(
-          color: HomeLuxuryPalette.accent,
+          color: AppSurfacePalette.of(context).accent,
           fontSize: 12.0,
           fontWeight: FontWeight.w700,
           letterSpacing: -0.12,
           height: 1.12,
         ),
         conditionStyle: TextStyle(
-          color: HomeLuxuryPalette.textPrimary.withOpacity(0.94),
+          color: AppSurfacePalette.of(context).textPrimary.withOpacity(0.94),
           fontSize: bodySize,
           height: 1.22,
           fontWeight: FontWeight.w600,
           letterSpacing: -0.02,
         ),
         tempStyle: TextStyle(
-          color: HomeLuxuryPalette.textPrimary.withOpacity(0.96),
+          color: AppSurfacePalette.of(context).textPrimary.withOpacity(0.96),
           fontSize: tempSize,
           fontWeight: FontWeight.w700,
           letterSpacing: -0.35,

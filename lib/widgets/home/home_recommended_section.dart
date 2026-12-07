@@ -4,10 +4,7 @@ import 'home_glass_surface.dart';
 import 'home_luxury_palette.dart';
 
 class HomeRecommendedSection extends StatelessWidget {
-  const HomeRecommendedSection({
-    super.key,
-    required this.onOpenRecommended,
-  });
+  const HomeRecommendedSection({super.key, required this.onOpenRecommended});
 
   final VoidCallback onOpenRecommended;
 
@@ -57,7 +54,7 @@ class HomeRecommendedSection extends StatelessWidget {
                   Text(
                     'Odporúčané pre teba',
                     style: TextStyle(
-                      color: HomeLuxuryPalette.textPrimary,
+                      color: AppSurfacePalette.of(context).textPrimary,
                       fontSize: 19,
                       fontWeight: FontWeight.w600,
                       letterSpacing: -0.25,
@@ -67,7 +64,9 @@ class HomeRecommendedSection extends StatelessWidget {
                   Text(
                     'Kúsky, ktoré sa hodia do tvojho šatníka.',
                     style: TextStyle(
-                      color: HomeLuxuryPalette.textSecondary.withOpacity(0.88),
+                      color: AppSurfacePalette.of(
+                        context,
+                      ).textSecondary.withOpacity(0.88),
                       fontSize: 13,
                       fontWeight: FontWeight.w500,
                     ),
@@ -80,7 +79,7 @@ class HomeRecommendedSection extends StatelessWidget {
               child: Text(
                 'Zobraziť',
                 style: TextStyle(
-                  color: HomeLuxuryPalette.accent.withOpacity(0.95),
+                  color: AppSurfacePalette.of(context).accent.withOpacity(0.95),
                   fontWeight: FontWeight.w700,
                   fontSize: 14,
                 ),
@@ -123,10 +122,7 @@ class _RecItem {
 }
 
 class _RecommendedCard extends StatelessWidget {
-  const _RecommendedCard({
-    required this.item,
-    required this.onTap,
-  });
+  const _RecommendedCard({required this.item, required this.onTap});
 
   final _RecItem item;
   final VoidCallback onTap;
@@ -156,14 +152,22 @@ class _RecommendedCard extends StatelessWidget {
                         borderRadius: BorderRadius.circular(16),
                         gradient: LinearGradient(
                           colors: [
-                            HomeLuxuryPalette.surfaceElevated.withOpacity(0.98),
-                            HomeLuxuryPalette.surface.withOpacity(0.85),
-                            HomeLuxuryPalette.bgMid.withOpacity(0.55),
+                            AppSurfacePalette.of(
+                              context,
+                            ).surfaceElevated.withOpacity(0.98),
+                            AppSurfacePalette.of(
+                              context,
+                            ).surface.withOpacity(0.85),
+                            AppSurfacePalette.of(
+                              context,
+                            ).bgMid.withOpacity(0.55),
                           ],
                           begin: Alignment.topLeft,
                           end: Alignment.bottomRight,
                         ),
-                        border: Border.all(color: HomeLuxuryPalette.border),
+                        border: Border.all(
+                          color: AppSurfacePalette.of(context).border,
+                        ),
                         boxShadow: [
                           BoxShadow(
                             color: Colors.black.withOpacity(0.35),
@@ -175,7 +179,9 @@ class _RecommendedCard extends StatelessWidget {
                       child: Center(
                         child: Icon(
                           item.icon,
-                          color: HomeLuxuryPalette.accent.withOpacity(0.42),
+                          color: AppSurfacePalette.of(
+                            context,
+                          ).accent.withOpacity(0.42),
                           size: 48,
                         ),
                       ),
@@ -184,14 +190,23 @@ class _RecommendedCard extends StatelessWidget {
                       left: 10,
                       top: 10,
                       child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
                         decoration: BoxDecoration(
-                          color: HomeLuxuryPalette.surface.withOpacity(0.88),
+                          color: AppSurfacePalette.of(
+                            context,
+                          ).surface.withOpacity(0.88),
                           borderRadius: BorderRadius.circular(999),
-                          border: Border.all(color: HomeLuxuryPalette.border),
+                          border: Border.all(
+                            color: AppSurfacePalette.of(context).border,
+                          ),
                           boxShadow: [
                             BoxShadow(
-                              color: HomeLuxuryPalette.accent.withOpacity(0.08),
+                              color: AppSurfacePalette.of(
+                                context,
+                              ).accent.withOpacity(0.08),
                               blurRadius: 10,
                             ),
                           ],
@@ -199,7 +214,9 @@ class _RecommendedCard extends StatelessWidget {
                         child: Text(
                           item.matchLabel,
                           style: TextStyle(
-                            color: HomeLuxuryPalette.textSecondary.withOpacity(0.94),
+                            color: AppSurfacePalette.of(
+                              context,
+                            ).textSecondary.withOpacity(0.94),
                             fontSize: 10.5,
                             fontWeight: FontWeight.w600,
                           ),
@@ -212,7 +229,9 @@ class _RecommendedCard extends StatelessWidget {
                 Text(
                   item.brand.toUpperCase(),
                   style: TextStyle(
-                    color: HomeLuxuryPalette.textSecondary.withOpacity(0.9),
+                    color: AppSurfacePalette.of(
+                      context,
+                    ).textSecondary.withOpacity(0.9),
                     fontSize: 10,
                     fontWeight: FontWeight.w700,
                     letterSpacing: 1.1,
@@ -223,8 +242,8 @@ class _RecommendedCard extends StatelessWidget {
                   item.name,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: HomeLuxuryPalette.textPrimary,
+                  style: TextStyle(
+                    color: AppSurfacePalette.of(context).textPrimary,
                     fontSize: 14,
                     fontWeight: FontWeight.w700,
                     height: 1.2,
@@ -235,8 +254,8 @@ class _RecommendedCard extends StatelessWidget {
                   children: [
                     Text(
                       item.price,
-                      style: const TextStyle(
-                        color: HomeLuxuryPalette.textPrimary,
+                      style: TextStyle(
+                        color: AppSurfacePalette.of(context).textPrimary,
                         fontSize: 14,
                         fontWeight: FontWeight.bold,
                       ),
@@ -245,13 +264,19 @@ class _RecommendedCard extends StatelessWidget {
                     Container(
                       padding: const EdgeInsets.all(7),
                       decoration: BoxDecoration(
-                        color: HomeLuxuryPalette.surfaceElevated.withOpacity(0.92),
+                        color: AppSurfacePalette.of(
+                          context,
+                        ).surfaceElevated.withOpacity(0.92),
                         borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: HomeLuxuryPalette.border),
+                        border: Border.all(
+                          color: AppSurfacePalette.of(context).border,
+                        ),
                       ),
                       child: Icon(
                         Icons.bookmark_outline_rounded,
-                        color: HomeLuxuryPalette.textSecondary.withOpacity(0.95),
+                        color: AppSurfacePalette.of(
+                          context,
+                        ).textSecondary.withOpacity(0.95),
                         size: 20,
                       ),
                     ),

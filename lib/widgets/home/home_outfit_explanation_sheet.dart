@@ -61,7 +61,9 @@ class HomeOutfitExplanationSheet extends StatelessWidget {
                 height: 4,
                 margin: const EdgeInsets.only(bottom: 14),
                 decoration: BoxDecoration(
-                  color: HomeLuxuryPalette.textSecondary.withOpacity(0.35),
+                  color: AppSurfacePalette.of(
+                    context,
+                  ).textSecondary.withOpacity(0.35),
                   borderRadius: BorderRadius.circular(99),
                 ),
               ),
@@ -71,7 +73,9 @@ class HomeOutfitExplanationSheet extends StatelessWidget {
                     '💡',
                     style: TextStyle(
                       fontSize: 18,
-                      color: HomeLuxuryPalette.accent.withOpacity(0.95),
+                      color: AppSurfacePalette.of(
+                        context,
+                      ).accent.withOpacity(0.95),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -79,7 +83,7 @@ class HomeOutfitExplanationSheet extends StatelessWidget {
                     child: Text(
                       'Prečo tento outfit?',
                       style: TextStyle(
-                        color: HomeLuxuryPalette.textPrimary,
+                        color: AppSurfacePalette.of(context).textPrimary,
                         fontSize: 18,
                         fontWeight: FontWeight.w700,
                         letterSpacing: -0.3,
@@ -91,7 +95,9 @@ class HomeOutfitExplanationSheet extends StatelessWidget {
                     onPressed: () => Navigator.of(context).pop(),
                     icon: Icon(
                       Icons.close_rounded,
-                      color: HomeLuxuryPalette.textSecondary.withOpacity(0.9),
+                      color: AppSurfacePalette.of(
+                        context,
+                      ).textSecondary.withOpacity(0.9),
                     ),
                   ),
                 ],
@@ -111,8 +117,9 @@ class HomeOutfitExplanationSheet extends StatelessWidget {
                             child: Text(
                               text,
                               style: TextStyle(
-                                color: HomeLuxuryPalette.textPrimary
-                                    .withOpacity(0.94),
+                                color: AppSurfacePalette.of(
+                                  context,
+                                ).textPrimary.withOpacity(0.94),
                                 fontSize: 15,
                                 height: 1.55,
                                 fontWeight: FontWeight.w500,

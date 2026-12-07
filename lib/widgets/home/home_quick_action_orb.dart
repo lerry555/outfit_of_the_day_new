@@ -222,7 +222,7 @@ class _HomeQuickActionOrbState extends State<HomeQuickActionOrb>
           shape: BoxShape.circle,
           boxShadow: [
             BoxShadow(
-              color: HomeLuxuryPalette.accent.withOpacity(0.28),
+              color: AppSurfacePalette.of(context).accent.withOpacity(0.28),
               blurRadius: 32,
               spreadRadius: 0,
             ),
@@ -243,16 +243,16 @@ class _HomeQuickActionOrbState extends State<HomeQuickActionOrb>
               height: _orbSize,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                gradient: const LinearGradient(
+                gradient: LinearGradient(
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                   colors: [
-                    HomeLuxuryPalette.accent,
-                    HomeLuxuryPalette.accentSoft,
+                    AppSurfacePalette.of(context).accent,
+                    AppSurfacePalette.of(context).accentSoft,
                   ],
                 ),
                 border: Border.all(
-                  color: HomeLuxuryPalette.accent.withOpacity(0.55),
+                  color: AppSurfacePalette.of(context).accent.withOpacity(0.55),
                   width: 1.15,
                 ),
               ),
@@ -287,7 +287,7 @@ class _RadialActionRow extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(999),
-        splashColor: Colors.white.withOpacity(0.05),
+        splashColor: AppSurfacePalette.of(context).scrimInk.withOpacity(0.05),
         highlightColor: Colors.transparent,
         hoverColor: Colors.transparent,
         child: Padding(
@@ -326,7 +326,7 @@ class _OrbActionCaption extends StatelessWidget {
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
         style: TextStyle(
-          color: HomeLuxuryPalette.textSecondary.withOpacity(0.94),
+          color: AppSurfacePalette.of(context).textSecondary.withOpacity(0.94),
           fontSize: 11,
           fontWeight: FontWeight.w500,
           letterSpacing: 0.02,
@@ -352,7 +352,7 @@ class _OrbEmojiCircle extends StatelessWidget {
           shape: BoxShape.circle,
           boxShadow: [
             BoxShadow(
-              color: HomeLuxuryPalette.accent.withOpacity(0.22),
+              color: AppSurfacePalette.of(context).accent.withOpacity(0.22),
               blurRadius: 14,
               spreadRadius: -2,
             ),
@@ -367,13 +367,15 @@ class _OrbEmojiCircle extends StatelessWidget {
           child: Container(
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              border: Border.all(color: Colors.white.withOpacity(0.14)),
+              border: Border.all(
+                color: AppSurfacePalette.of(context).scrimInk.withOpacity(0.14),
+              ),
               gradient: LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
                 colors: [
-                  HomeLuxuryPalette.surfaceSoft.withOpacity(0.88),
-                  HomeLuxuryPalette.bgMid.withOpacity(0.78),
+                  AppSurfacePalette.of(context).surfaceSoft.withOpacity(0.88),
+                  AppSurfacePalette.of(context).bgMid.withOpacity(0.78),
                 ],
               ),
             ),

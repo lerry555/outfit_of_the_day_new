@@ -1,3 +1,5 @@
+import 'package:outfitofTheDay/widgets/home/home_luxury_palette.dart';
+
 import 'dart:ui';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -43,8 +45,11 @@ class _CalendarOutfitScreenState extends State<CalendarOutfitScreen> {
   void initState() {
     super.initState();
     _focusedMonth = DateTime.now();
-    _selectedDay =
-        DateTime(_focusedMonth.year, _focusedMonth.month, _focusedMonth.day);
+    _selectedDay = DateTime(
+      _focusedMonth.year,
+      _focusedMonth.month,
+      _focusedMonth.day,
+    );
     UserLocationService.instance.addListener(_onLocationCityChanged);
     _weatherFuture = _weatherResolver.resolveForDate(_selectedDay);
   }
@@ -139,8 +144,9 @@ class _CalendarOutfitScreenState extends State<CalendarOutfitScreen> {
       );
 
       setState(() {
-        _selectedDayOverride =
-            day.source == CalendarOutfitSource.homeDaily ? null : day;
+        _selectedDayOverride = day.source == CalendarOutfitSource.homeDaily
+            ? null
+            : day;
         _optimisticOutfitKeys.add(_service.dateKey(_selectedDay));
         _isGenerating = false;
       });
@@ -162,7 +168,7 @@ class _CalendarOutfitScreenState extends State<CalendarOutfitScreen> {
   void _showPlanningPremiumSheet() {
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: const Color(0xFF121212),
+      backgroundColor: AppSurfacePalette.of(context).bgBottom,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
@@ -179,25 +185,27 @@ class _CalendarOutfitScreenState extends State<CalendarOutfitScreen> {
                     width: 42,
                     height: 4,
                     decoration: BoxDecoration(
-                      color: Colors.white24,
+                      color: AppSurfacePalette.of(
+                        context,
+                      ).scrimInk.withValues(alpha: 0.24),
                       borderRadius: BorderRadius.circular(999),
                     ),
                   ),
                 ),
                 const SizedBox(height: 14),
-                const Text(
+                Text(
                   'Plánovanie outfitov je Premium',
                   style: TextStyle(
-                    color: Color(0xFFF1F0EC),
+                    color: AppSurfacePalette.of(context).textPrimary,
                     fontSize: 18,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
                 const SizedBox(height: 8),
-                const Text(
+                Text(
                   'S Premium si môžeš pripraviť outfity na viac dní dopredu.',
                   style: TextStyle(
-                    color: Color(0xFFAAA59B),
+                    color: AppSurfacePalette.of(context).textSecondary,
                     fontSize: 13.5,
                     height: 1.35,
                   ),
@@ -207,8 +215,8 @@ class _CalendarOutfitScreenState extends State<CalendarOutfitScreen> {
                   width: double.infinity,
                   child: ElevatedButton(
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFFC8A36A),
-                      foregroundColor: const Color(0xFF191512),
+                      backgroundColor: AppSurfacePalette.of(context).accent,
+                      foregroundColor: AppSurfacePalette.of(context).onAccent,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
                       ),
@@ -217,7 +225,9 @@ class _CalendarOutfitScreenState extends State<CalendarOutfitScreen> {
                       Navigator.of(sheetContext).pop();
                       Navigator.push(
                         context,
-                        MaterialPageRoute(builder: (_) => const PremiumScreen()),
+                        MaterialPageRoute(
+                          builder: (_) => const PremiumScreen(),
+                        ),
                       );
                     },
                     child: const Text(
@@ -237,7 +247,7 @@ class _CalendarOutfitScreenState extends State<CalendarOutfitScreen> {
   void _showLimitBottomSheet() {
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: const Color(0xFF121212),
+      backgroundColor: AppSurfacePalette.of(context).bgBottom,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
@@ -254,25 +264,27 @@ class _CalendarOutfitScreenState extends State<CalendarOutfitScreen> {
                     width: 42,
                     height: 4,
                     decoration: BoxDecoration(
-                      color: Colors.white24,
+                      color: AppSurfacePalette.of(
+                        context,
+                      ).scrimInk.withValues(alpha: 0.24),
                       borderRadius: BorderRadius.circular(999),
                     ),
                   ),
                 ),
                 const SizedBox(height: 14),
-                const Text(
+                Text(
                   'Limit outfitov dosiahnutý',
                   style: TextStyle(
-                    color: Color(0xFFF1F0EC),
+                    color: AppSurfacePalette.of(context).textPrimary,
                     fontSize: 18,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
                 const SizedBox(height: 8),
-                const Text(
+                Text(
                   'Dnes si už vytvoril 3 outfity. S Premium môžeš generovať neobmedzene a získať presnejšie odporúčania.',
                   style: TextStyle(
-                    color: Color(0xFFAAA59B),
+                    color: AppSurfacePalette.of(context).textSecondary,
                     fontSize: 13.5,
                     height: 1.35,
                   ),
@@ -282,8 +294,8 @@ class _CalendarOutfitScreenState extends State<CalendarOutfitScreen> {
                   width: double.infinity,
                   child: ElevatedButton(
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFFC8A36A),
-                      foregroundColor: const Color(0xFF191512),
+                      backgroundColor: AppSurfacePalette.of(context).accent,
+                      foregroundColor: AppSurfacePalette.of(context).onAccent,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
                       ),
@@ -292,7 +304,9 @@ class _CalendarOutfitScreenState extends State<CalendarOutfitScreen> {
                       Navigator.of(sheetContext).pop();
                       Navigator.push(
                         context,
-                        MaterialPageRoute(builder: (_) => const PremiumScreen()),
+                        MaterialPageRoute(
+                          builder: (_) => const PremiumScreen(),
+                        ),
                       );
                     },
                     child: const Text(
@@ -311,13 +325,18 @@ class _CalendarOutfitScreenState extends State<CalendarOutfitScreen> {
 
   void _changeMonth(int delta) {
     setState(() {
-      _focusedMonth = DateTime(_focusedMonth.year, _focusedMonth.month + delta, 1);
+      _focusedMonth = DateTime(
+        _focusedMonth.year,
+        _focusedMonth.month + delta,
+        1,
+      );
     });
   }
+
   void _openEditOutfitSheet() {
     showModalBottomSheet(
       context: context,
-      backgroundColor: const Color(0xFF121212),
+      backgroundColor: AppSurfacePalette.of(context).bgBottom,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
       ),
@@ -333,17 +352,19 @@ class _CalendarOutfitScreenState extends State<CalendarOutfitScreen> {
                     width: 44,
                     height: 4,
                     decoration: BoxDecoration(
-                      color: Colors.white.withOpacity(0.16),
+                      color: AppSurfacePalette.of(
+                        context,
+                      ).scrimInk.withOpacity(0.16),
                       borderRadius: BorderRadius.circular(999),
                     ),
                   ),
                   const SizedBox(height: 14),
-                  const Align(
+                  Align(
                     alignment: Alignment.centerLeft,
                     child: Text(
                       'Upraviť outfit',
                       style: TextStyle(
-                        color: Colors.white,
+                        color: AppSurfacePalette.of(context).scrimInk,
                         fontSize: 16,
                         fontWeight: FontWeight.bold,
                       ),
@@ -359,7 +380,9 @@ class _CalendarOutfitScreenState extends State<CalendarOutfitScreen> {
                       Navigator.pop(context);
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(
-                          content: Text('Vymeniť kúsok napojíme v ďalšom kroku.'),
+                          content: Text(
+                            'Vymeniť kúsok napojíme v ďalšom kroku.',
+                          ),
                         ),
                       );
                     },
@@ -374,7 +397,9 @@ class _CalendarOutfitScreenState extends State<CalendarOutfitScreen> {
                       Navigator.pop(context);
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(
-                          content: Text('Pridať vrstvu napojíme v ďalšom kroku.'),
+                          content: Text(
+                            'Pridať vrstvu napojíme v ďalšom kroku.',
+                          ),
                         ),
                       );
                     },
@@ -388,17 +413,18 @@ class _CalendarOutfitScreenState extends State<CalendarOutfitScreen> {
       },
     );
   }
+
   @override
   Widget build(BuildContext context) {
     final user = _auth.currentUser;
 
-    const Color bgTop = Color(0xFF111111);
-    const Color bgMid = Color(0xFF0C0C0D);
-    const Color bgBottom = Color(0xFF080809);
-    const Color accent = Color(0xFFC8A36A);
-    const Color textPrimary = Color(0xFFF1F0EC);
-    const Color textSecondary = Color(0xFFAAA59B);
-    const Color border = Color(0x26FFFFFF);
+    final Color bgTop = AppSurfacePalette.of(context).bgTop;
+    final Color bgMid = AppSurfacePalette.of(context).bgMid;
+    final Color bgBottom = AppSurfacePalette.of(context).bgBottom;
+    final Color accent = AppSurfacePalette.of(context).accent;
+    final Color textPrimary = AppSurfacePalette.of(context).textPrimary;
+    final Color textSecondary = AppSurfacePalette.of(context).textSecondary;
+    final Color border = AppSurfacePalette.of(context).border;
 
     if (user == null) {
       return Scaffold(
@@ -409,8 +435,9 @@ class _CalendarOutfitScreenState extends State<CalendarOutfitScreen> {
               padding: const EdgeInsets.all(20.0),
               child: Text(
                 'Kalendár outfitov je dostupný iba pre prihlásených používateľov.',
-                style: Theme.of(context).textTheme.titleMedium
-                    ?.copyWith(color: textPrimary),
+                style: Theme.of(
+                  context,
+                ).textTheme.titleMedium?.copyWith(color: textPrimary),
                 textAlign: TextAlign.center,
               ),
             ),
@@ -423,14 +450,16 @@ class _CalendarOutfitScreenState extends State<CalendarOutfitScreen> {
       uid: user.uid,
       month: DateTime(_focusedMonth.year, _focusedMonth.month, 1),
     );
-    final userDocStream =
-        FirebaseFirestore.instance.collection('users').doc(user.uid).snapshots();
+    final userDocStream = FirebaseFirestore.instance
+        .collection('users')
+        .doc(user.uid)
+        .snapshots();
 
     return Scaffold(
       backgroundColor: bgBottom,
       body: Stack(
         children: [
-          const Positioned.fill(
+          Positioned.fill(
             child: DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
@@ -484,9 +513,11 @@ class _CalendarOutfitScreenState extends State<CalendarOutfitScreen> {
                               decoration: BoxDecoration(
                                 color: accent.withOpacity(0.12),
                                 borderRadius: BorderRadius.circular(16),
-                                border: Border.all(color: accent.withOpacity(0.25)),
+                                border: Border.all(
+                                  color: accent.withOpacity(0.25),
+                                ),
                               ),
-                              child: const Icon(
+                              child: Icon(
                                 Icons.calendar_month_outlined,
                                 color: accent,
                                 size: 22,
@@ -573,8 +604,8 @@ class _CalendarOutfitScreenState extends State<CalendarOutfitScreen> {
                     stream: monthKeysStream,
                     builder: (context, snap) {
                       final keys = snap.data ?? _optimisticOutfitKeys;
-                      final isLoading = snap.connectionState ==
-                          ConnectionState.waiting &&
+                      final isLoading =
+                          snap.connectionState == ConnectionState.waiting &&
                           snap.data == null;
 
                       return Stack(
@@ -582,8 +613,7 @@ class _CalendarOutfitScreenState extends State<CalendarOutfitScreen> {
                           CalendarMonthGrid(
                             focusedMonth: _focusedMonth,
                             selectedDay: _selectedDay,
-                            outfitDateKeys:
-                                keys.union(_optimisticOutfitKeys),
+                            outfitDateKeys: keys.union(_optimisticOutfitKeys),
                             onDaySelected: _selectDay,
                           ),
                           if (isLoading)
@@ -614,7 +644,8 @@ class _CalendarOutfitScreenState extends State<CalendarOutfitScreen> {
                     stream: userDocStream,
                     builder: (context, userSnap) {
                       final data = userSnap.data?.data();
-                      final isPremiumUser = data?['isPremium'] == true ||
+                      final isPremiumUser =
+                          data?['isPremium'] == true ||
                           data?['subscriptionStatus'] == 'premium';
                       final today = DateTime.now();
                       final selected = DateTime(
@@ -622,10 +653,14 @@ class _CalendarOutfitScreenState extends State<CalendarOutfitScreen> {
                         _selectedDay.month,
                         _selectedDay.day,
                       );
-                      final todayNormalized =
-                          DateTime(today.year, today.month, today.day);
-                      final dayDifference =
-                          selected.difference(todayNormalized).inDays;
+                      final todayNormalized = DateTime(
+                        today.year,
+                        today.month,
+                        today.day,
+                      );
+                      final dayDifference = selected
+                          .difference(todayNormalized)
+                          .inDays;
                       final isPlanningLocked =
                           !isPremiumUser && dayDifference > 1;
 
@@ -637,7 +672,8 @@ class _CalendarOutfitScreenState extends State<CalendarOutfitScreen> {
                             return _LoadingDayDetailCard();
                           }
 
-                          final weather = weatherSnap.data ??
+                          final weather =
+                              weatherSnap.data ??
                               CalendarWeatherMapper.fromFallbackDate(
                                 _selectedDay,
                                 cityLabel:
@@ -653,34 +689,39 @@ class _CalendarOutfitScreenState extends State<CalendarOutfitScreen> {
                             stream: dayStream,
                             builder: (context, outfitSnap) {
                               final fromStream =
-                                  outfitSnap.data ?? CalendarDayResolution.empty;
-                              final resolved = fromStream.source ==
+                                  outfitSnap.data ??
+                                  CalendarDayResolution.empty;
+                              final resolved =
+                                  fromStream.source ==
                                       CalendarOutfitSource.homeDaily
                                   ? fromStream
                                   : CalendarDayResolution(
-                                      source: (_selectedDayOverride ??
+                                      source:
+                                          (_selectedDayOverride ??
                                                   fromStream.day) ==
                                               null
                                           ? CalendarOutfitSource.none
                                           : CalendarOutfitSource.calendar,
-                                      day: _selectedDayOverride ?? fromStream.day,
+                                      day:
+                                          _selectedDayOverride ??
+                                          fromStream.day,
                                       calendarDocumentShadowed:
                                           fromStream.calendarDocumentShadowed,
                                     );
                               final effective = resolved.day;
                               final isOutfitLoading =
                                   outfitSnap.connectionState ==
-                                          ConnectionState.waiting &&
-                                      outfitSnap.data == null &&
-                                      _selectedDayOverride == null;
+                                      ConnectionState.waiting &&
+                                  outfitSnap.data == null &&
+                                  _selectedDayOverride == null;
                               final staleResult =
                                   CalendarWeatherStalePolicy.evaluate(
-                                saved: effective?.generationWeather,
-                                current:
-                                    CalendarGenerationWeather.fromSnapshot(
-                                  weather,
-                                ),
-                              );
+                                    saved: effective?.generationWeather,
+                                    current:
+                                        CalendarGenerationWeather.fromSnapshot(
+                                          weather,
+                                        ),
+                                  );
                               final isWeatherStale =
                                   resolved.allowsCalendarStaleRefresh &&
                                   staleResult.isStale;
@@ -732,7 +773,7 @@ class _Weekday extends StatelessWidget {
       child: Text(
         label,
         style: TextStyle(
-          color: Colors.white.withOpacity(0.60),
+          color: AppSurfacePalette.of(context).scrimInk.withOpacity(0.60),
           fontWeight: FontWeight.w900,
           fontSize: 12.5,
         ),
@@ -754,14 +795,20 @@ class _LoadingDayDetailCard extends StatelessWidget {
           decoration: BoxDecoration(
             color: Colors.black.withOpacity(0.22),
             borderRadius: BorderRadius.circular(22),
-            border: Border.all(color: Colors.white.withOpacity(0.09)),
+            border: Border.all(
+              color: AppSurfacePalette.of(context).scrimInk.withOpacity(0.09),
+            ),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Container(height: 18, width: 220, decoration: _skBox()),
               const SizedBox(height: 14),
-              Container(height: 72, width: double.infinity, decoration: _skBox()),
+              Container(
+                height: 72,
+                width: double.infinity,
+                decoration: _skBox(),
+              ),
               const SizedBox(height: 14),
               Container(height: 18, width: 210, decoration: _skBox()),
               const SizedBox(height: 10),
@@ -774,7 +821,11 @@ class _LoadingDayDetailCard extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 14),
-              Container(height: 48, width: double.infinity, decoration: _skBox()),
+              Container(
+                height: 48,
+                width: double.infinity,
+                decoration: _skBox(),
+              ),
             ],
           ),
         ),
@@ -801,14 +852,17 @@ class _SkeletonDayTile extends StatelessWidget {
         height: 98,
         margin: const EdgeInsets.only(right: 10),
         decoration: BoxDecoration(
-          color: Colors.white.withOpacity(0.04),
+          color: AppSurfacePalette.of(context).scrimInk.withOpacity(0.04),
           borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: Colors.white.withOpacity(0.06)),
+          border: Border.all(
+            color: AppSurfacePalette.of(context).scrimInk.withOpacity(0.06),
+          ),
         ),
       ),
     );
   }
 }
+
 class _CalendarEditChoiceTile extends StatelessWidget {
   final IconData icon;
   final String title;
@@ -830,9 +884,11 @@ class _CalendarEditChoiceTile extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: Colors.white.withOpacity(0.05),
+          color: AppSurfacePalette.of(context).scrimInk.withOpacity(0.05),
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: Colors.white.withOpacity(0.08)),
+          border: Border.all(
+            color: AppSurfacePalette.of(context).scrimInk.withOpacity(0.08),
+          ),
         ),
         child: Row(
           children: [
@@ -840,12 +896,12 @@ class _CalendarEditChoiceTile extends StatelessWidget {
               height: 44,
               width: 44,
               decoration: BoxDecoration(
-                color: const Color(0xFFC8A36A).withOpacity(0.11),
+                color: AppSurfacePalette.of(context).accent.withOpacity(0.11),
                 borderRadius: BorderRadius.circular(14),
               ),
               child: Icon(
                 icon,
-                color: Color(0xFFC8A36A),
+                color: AppSurfacePalette.of(context).accent,
                 size: 20,
               ),
             ),
@@ -856,8 +912,8 @@ class _CalendarEditChoiceTile extends StatelessWidget {
                 children: [
                   Text(
                     title,
-                    style: const TextStyle(
-                      color: Colors.white,
+                    style: TextStyle(
+                      color: AppSurfacePalette.of(context).scrimInk,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
@@ -865,7 +921,9 @@ class _CalendarEditChoiceTile extends StatelessWidget {
                   Text(
                     subtitle,
                     style: TextStyle(
-                      color: Colors.white.withOpacity(0.68),
+                      color: AppSurfacePalette.of(
+                        context,
+                      ).scrimInk.withOpacity(0.68),
                       fontSize: 12,
                     ),
                   ),
@@ -874,7 +932,7 @@ class _CalendarEditChoiceTile extends StatelessWidget {
             ),
             Icon(
               Icons.chevron_right,
-              color: Colors.white.withOpacity(0.6),
+              color: AppSurfacePalette.of(context).scrimInk.withOpacity(0.6),
             ),
           ],
         ),

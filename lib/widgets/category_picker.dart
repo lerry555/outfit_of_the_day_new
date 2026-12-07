@@ -5,9 +5,9 @@ import 'package:outfitofTheDay/constants/app_constants.dart';
 import 'package:outfitofTheDay/widgets/home/home_luxury_palette.dart';
 
 class CategoryPicker extends StatelessWidget {
-  final String? initialMainGroup;    // napr. "oblecenie"
-  final String? initialCategory;     // napr. "bundy_kabaty"
-  final String? initialSubCategory;  // napr. "bunda_zimna"
+  final String? initialMainGroup; // napr. "oblecenie"
+  final String? initialCategory; // napr. "bundy_kabaty"
+  final String? initialSubCategory; // napr. "bunda_zimna"
 
   /// ✅ Keď true, skryje "Typ oblečenia" (subCategory) z UI
   final bool hideSubCategory;
@@ -58,34 +58,34 @@ class CategoryPicker extends StatelessWidget {
     return list;
   }
 
-  InputDecoration _fieldDecoration() {
+  InputDecoration _fieldDecoration(BuildContext context) {
     return InputDecoration(
       filled: true,
-      fillColor: Colors.white.withOpacity(0.05),
+      fillColor: AppSurfacePalette.of(context).surfaceSoft,
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16),
-        borderSide: BorderSide(color: Colors.white.withOpacity(0.10)),
+        borderSide: BorderSide(color: AppSurfacePalette.of(context).border),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16),
         borderSide: BorderSide(
-          color: HomeLuxuryPalette.accent.withOpacity(0.55),
+          color: AppSurfacePalette.of(context).accent.withOpacity(0.55),
           width: 1.2,
         ),
       ),
       disabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16),
-        borderSide: BorderSide(color: Colors.white.withOpacity(0.08)),
+        borderSide: BorderSide(
+          color: AppSurfacePalette.of(context).border.withValues(alpha: .12),
+        ),
       ),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
-      ),
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
     );
   }
 
-  TextStyle get _labelStyle => TextStyle(
-    color: HomeLuxuryPalette.accent.withOpacity(0.92),
+  TextStyle _labelStyle(BuildContext context) => TextStyle(
+    color: AppSurfacePalette.of(context).accent.withOpacity(0.92),
     fontSize: 14,
     fontWeight: FontWeight.w600,
   );
@@ -110,32 +110,26 @@ class CategoryPicker extends StatelessWidget {
 
     return Theme(
       data: Theme.of(context).copyWith(
-        canvasColor: const Color(0xFF121212),
-        colorScheme: Theme.of(context).colorScheme.copyWith(
-              primary: HomeLuxuryPalette.accent,
-            ),
+        canvasColor: AppSurfacePalette.of(context).surface,
+        colorScheme: Theme.of(
+          context,
+        ).colorScheme.copyWith(primary: AppSurfacePalette.of(context).accent),
         inputDecorationTheme: InputDecorationTheme(
-          labelStyle: _labelStyle,
-          floatingLabelStyle: _labelStyle,
+          labelStyle: _labelStyle(context),
+          floatingLabelStyle: _labelStyle(context),
         ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'Hlavná skupina',
-            style: _labelStyle,
-          ),
+          Text('Hlavná skupina', style: _labelStyle(context)),
           const SizedBox(height: 6),
           DropdownButtonFormField<String>(
             value: selectedMainGroup,
-            dropdownColor: const Color(0xFF121212),
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 14,
-            ),
+            dropdownColor: AppSurfacePalette.of(context).surface,
+            style: const TextStyle(color: Colors.white, fontSize: 14),
             iconEnabledColor: Colors.white70,
-            decoration: _fieldDecoration(),
+            decoration: _fieldDecoration(context),
             items: mainCategoryGroups.entries.map((e) {
               return DropdownMenuItem<String>(
                 value: e.key,
@@ -155,61 +149,46 @@ class CategoryPicker extends StatelessWidget {
           ),
           const SizedBox(height: 16),
 
-          Text(
-            'Kategória',
-            style: _labelStyle,
-          ),
+          Text('Kategória', style: _labelStyle(context)),
           const SizedBox(height: 6),
           DropdownButtonFormField<String>(
             value: availableCategories.contains(selectedCategory)
                 ? selectedCategory
                 : null,
-            dropdownColor: const Color(0xFF121212),
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 14,
-            ),
+            dropdownColor: AppSurfacePalette.of(context).surface,
+            style: const TextStyle(color: Colors.white, fontSize: 14),
             iconEnabledColor: Colors.white70,
-            decoration: _fieldDecoration(),
+            decoration: _fieldDecoration(context),
             items: availableCategories.map((catKey) {
               final label = categoryLabels[catKey] ?? catKey;
               return DropdownMenuItem<String>(
                 value: catKey,
-                child: Text(
-                  label,
-                  style: const TextStyle(color: Colors.white),
-                ),
+                child: Text(label, style: const TextStyle(color: Colors.white)),
               );
             }).toList(),
             onChanged: selectedMainGroup == null
                 ? null
                 : (value) {
-              onChanged({
-                'mainGroup': selectedMainGroup,
-                'category': value,
-                'subCategory': null,
-              });
-            },
+                    onChanged({
+                      'mainGroup': selectedMainGroup,
+                      'category': value,
+                      'subCategory': null,
+                    });
+                  },
           ),
 
           if (!hideSubCategory) ...[
             const SizedBox(height: 16),
-            Text(
-              'Typ oblečenia',
-              style: _labelStyle,
-            ),
+            Text('Typ oblečenia', style: _labelStyle(context)),
             const SizedBox(height: 6),
             DropdownButtonFormField<String>(
               value: availableSubCategories.contains(selectedSubCategory)
                   ? selectedSubCategory
                   : null,
-              dropdownColor: const Color(0xFF121212),
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 14,
-              ),
+              dropdownColor: AppSurfacePalette.of(context).surface,
+              style: const TextStyle(color: Colors.white, fontSize: 14),
               iconEnabledColor: Colors.white70,
-              decoration: _fieldDecoration(),
+              decoration: _fieldDecoration(context),
               items: availableSubCategories.map((subKey) {
                 final label = subCategoryLabels[subKey] ?? subKey;
                 return DropdownMenuItem<String>(
@@ -223,12 +202,12 @@ class CategoryPicker extends StatelessWidget {
               onChanged: (selectedMainGroup == null || selectedCategory == null)
                   ? null
                   : (value) {
-                onChanged({
-                  'mainGroup': selectedMainGroup,
-                  'category': selectedCategory,
-                  'subCategory': value,
-                });
-              },
+                      onChanged({
+                        'mainGroup': selectedMainGroup,
+                        'category': selectedCategory,
+                        'subCategory': value,
+                      });
+                    },
             ),
           ],
         ],
@@ -244,40 +223,31 @@ class CategoryPicker extends StatelessWidget {
 
     return Theme(
       data: Theme.of(context).copyWith(
-        canvasColor: const Color(0xFF121212),
-        colorScheme: Theme.of(context).colorScheme.copyWith(
-              primary: HomeLuxuryPalette.accent,
-            ),
+        canvasColor: AppSurfacePalette.of(context).surface,
+        colorScheme: Theme.of(
+          context,
+        ).colorScheme.copyWith(primary: AppSurfacePalette.of(context).accent),
         inputDecorationTheme: InputDecorationTheme(
-          labelStyle: _labelStyle,
-          floatingLabelStyle: _labelStyle,
+          labelStyle: _labelStyle(context),
+          floatingLabelStyle: _labelStyle(context),
         ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'Typ oblečenia',
-            style: _labelStyle,
-          ),
+          Text('Typ oblečenia', style: _labelStyle(context)),
           const SizedBox(height: 6),
           DropdownButtonFormField<String>(
             value: selectedSub,
-            dropdownColor: const Color(0xFF121212),
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 14,
-            ),
+            dropdownColor: AppSurfacePalette.of(context).surface,
+            style: const TextStyle(color: Colors.white, fontSize: 14),
             iconEnabledColor: Colors.white70,
-            decoration: _fieldDecoration(),
+            decoration: _fieldDecoration(context),
             items: allSubs.map((subKey) {
               final label = subCategoryLabels[subKey] ?? subKey;
               return DropdownMenuItem<String>(
                 value: subKey,
-                child: Text(
-                  label,
-                  style: const TextStyle(color: Colors.white),
-                ),
+                child: Text(label, style: const TextStyle(color: Colors.white)),
               );
             }).toList(),
             onChanged: (subKey) {

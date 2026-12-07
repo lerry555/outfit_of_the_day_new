@@ -55,6 +55,7 @@ class _TripPackingScreenState extends State<TripPackingScreen> {
   bool _roadReturnUserEdited = false;
   bool _muteRoadOutboundListener = false;
   bool _muteRoadReturnListener = false;
+
   /// Set only after GPS city was written to „Odkiaľ vyrážaš“ — never block retries on failed/incomplete attempts.
   bool _gpsPrefillSucceeded = false;
   bool _gpsPrefillInFlight = false;
@@ -110,7 +111,10 @@ class _TripPackingScreenState extends State<TripPackingScreen> {
     _applyPlaneReturnArrivalEstimate();
   }
 
-  String _destinationContextKey(DestinationSuggestion? dest, String fallbackText) {
+  String _destinationContextKey(
+    DestinationSuggestion? dest,
+    String fallbackText,
+  ) {
     if (dest != null) {
       return '${dest.name}|${dest.country}|${dest.latitude.toStringAsFixed(2)}|${dest.longitude.toStringAsFixed(2)}';
     }
@@ -124,7 +128,8 @@ class _TripPackingScreenState extends State<TripPackingScreen> {
     final newNorm = DestinationSearchService.normalizeQuery(newKey);
     if (prevNorm == newNorm) return false;
     if (prevNorm.length >= 3 && newNorm.length >= 3) {
-      if (prevNorm.contains(newNorm) || newNorm.contains(prevNorm)) return false;
+      if (prevNorm.contains(newNorm) || newNorm.contains(prevNorm))
+        return false;
     }
     return true;
   }
@@ -133,28 +138,38 @@ class _TripPackingScreenState extends State<TripPackingScreen> {
     final result = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: HomeLuxuryPalette.bgTop,
+        backgroundColor: AppSurfacePalette.of(context).bgTop,
         title: Text(
           'Zmeniť letisko?',
-          style: TextStyle(color: HomeLuxuryPalette.textPrimary.withOpacity(0.96)),
+          style: TextStyle(
+            color: AppSurfacePalette.of(context).textPrimary.withOpacity(0.96),
+          ),
         ),
         content: Text(
           'Zmeniť letisko podľa novej destinácie?',
-          style: TextStyle(color: HomeLuxuryPalette.textSecondary.withOpacity(0.88)),
+          style: TextStyle(
+            color: AppSurfacePalette.of(
+              context,
+            ).textSecondary.withOpacity(0.88),
+          ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
             child: Text(
               'Ponechať',
-              style: TextStyle(color: HomeLuxuryPalette.textSecondary.withOpacity(0.9)),
+              style: TextStyle(
+                color: AppSurfacePalette.of(
+                  context,
+                ).textSecondary.withOpacity(0.9),
+              ),
             ),
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
             child: Text(
               'Zmeniť',
-              style: TextStyle(color: HomeLuxuryPalette.accent),
+              style: TextStyle(color: AppSurfacePalette.of(context).accent),
             ),
           ),
         ],
@@ -209,8 +224,9 @@ class _TripPackingScreenState extends State<TripPackingScreen> {
           final label = _outboundArrAirport?.displayTitle ?? dText;
           if (_planeReturnOriginCtrl.text != label) {
             _planeReturnOriginCtrl.text = label;
-            _planeReturnOriginCtrl.selection =
-                TextSelection.collapsed(offset: label.length);
+            _planeReturnOriginCtrl.selection = TextSelection.collapsed(
+              offset: label.length,
+            );
           }
         }
       }
@@ -221,7 +237,9 @@ class _TripPackingScreenState extends State<TripPackingScreen> {
           final label = _outboundDepAirport?.displayTitle ?? oText;
           if (_planeReturnDestCtrl.text != label) {
             _planeReturnDestCtrl.text = label;
-            _planeReturnDestCtrl.selection = TextSelection.collapsed(offset: label.length);
+            _planeReturnDestCtrl.selection = TextSelection.collapsed(
+              offset: label.length,
+            );
           }
         }
       }
@@ -270,12 +288,19 @@ class _TripPackingScreenState extends State<TripPackingScreen> {
     await AirportRepository.ensureLoaded();
     if (!mounted) return;
 
-    final from = _outboundDepAirport ?? await AirportRepository.resolveBest(_planeOutboundOriginCtrl.text);
-    final to = _outboundArrAirport ?? await AirportRepository.resolveBest(_planeOutboundDestCtrl.text);
+    final from =
+        _outboundDepAirport ??
+        await AirportRepository.resolveBest(_planeOutboundOriginCtrl.text);
+    final to =
+        _outboundArrAirport ??
+        await AirportRepository.resolveBest(_planeOutboundDestCtrl.text);
 
     if (!mounted) return;
 
-    if (_outboundDeparture == null || from == null || to == null || from.iata == to.iata) {
+    if (_outboundDeparture == null ||
+        from == null ||
+        to == null ||
+        from.iata == to.iata) {
       setState(() {
         _outboundFlightEstimate = null;
         _outboundArrival = null;
@@ -308,12 +333,19 @@ class _TripPackingScreenState extends State<TripPackingScreen> {
     await AirportRepository.ensureLoaded();
     if (!mounted) return;
 
-    final from = _returnDepAirport ?? await AirportRepository.resolveBest(_planeReturnOriginCtrl.text);
-    final to = _returnArrAirport ?? await AirportRepository.resolveBest(_planeReturnDestCtrl.text);
+    final from =
+        _returnDepAirport ??
+        await AirportRepository.resolveBest(_planeReturnOriginCtrl.text);
+    final to =
+        _returnArrAirport ??
+        await AirportRepository.resolveBest(_planeReturnDestCtrl.text);
 
     if (!mounted) return;
 
-    if (_returnDeparture == null || from == null || to == null || from.iata == to.iata) {
+    if (_returnDeparture == null ||
+        from == null ||
+        to == null ||
+        from.iata == to.iata) {
       setState(() {
         _returnFlightEstimate = null;
         _returnArrival = null;
@@ -361,7 +393,8 @@ class _TripPackingScreenState extends State<TripPackingScreen> {
   }) async {
     if (_transport != TripTransport.plane) return;
     if (!forceReplace && !_canAutoFillOutboundArrivalAirport) return;
-    final dest = _selectedDestination?.displayName ?? _destinationCtrl.text.trim();
+    final dest =
+        _selectedDestination?.displayName ?? _destinationCtrl.text.trim();
     if (dest.length < 2) return;
     final norm = DestinationSearchService.normalizeQuery(dest);
     if (norm.length < 2) return;
@@ -403,10 +436,14 @@ class _TripPackingScreenState extends State<TripPackingScreen> {
       if (!mayReplace && !_canAutoFillOutboundArrivalAirport) return;
       if (best == null) {
         if (kDebugMode) {
-          debugPrint('[TRIP_PACKING] planeArrivalPrefill: no confident airport for destination');
+          debugPrint(
+            '[TRIP_PACKING] planeArrivalPrefill: no confident airport for destination',
+          );
         }
         if (_outboundArrAirportAutoSelected) {
-          _planeOutboundDestCtrl.removeListener(_onOutboundArrPlaneFieldChanged);
+          _planeOutboundDestCtrl.removeListener(
+            _onOutboundArrPlaneFieldChanged,
+          );
           try {
             setState(() {
               _outboundArrAirport = null;
@@ -434,8 +471,9 @@ class _TripPackingScreenState extends State<TripPackingScreen> {
           _outboundArrAirportManuallyEdited = false;
           _outboundArrAutoFillDestKey = newDestKey;
           _planeOutboundDestCtrl.text = best.displayTitle;
-          _planeOutboundDestCtrl.selection =
-              TextSelection.collapsed(offset: best.displayTitle.length);
+          _planeOutboundDestCtrl.selection = TextSelection.collapsed(
+            offset: best.displayTitle.length,
+          );
         });
       } finally {
         _planeOutboundDestCtrl.addListener(_onOutboundArrPlaneFieldChanged);
@@ -468,7 +506,8 @@ class _TripPackingScreenState extends State<TripPackingScreen> {
   void _prefillReturnFromDestination() {
     if (!_roadLikeTransport) return;
     if (_roadReturnUserEdited) return;
-    final raw = _selectedDestination?.displayName ?? _destinationCtrl.text.trim();
+    final raw =
+        _selectedDestination?.displayName ?? _destinationCtrl.text.trim();
     if (raw.isEmpty) return;
     final first = raw.split(',').first.trim();
     if (first.isEmpty) return;
@@ -522,7 +561,9 @@ class _TripPackingScreenState extends State<TripPackingScreen> {
     }
   }
 
-  Future<void> _tryPrefillRoadOutboundFromGps({String trigger = 'unknown'}) async {
+  Future<void> _tryPrefillRoadOutboundFromGps({
+    String trigger = 'unknown',
+  }) async {
     _gpsPrefillLog(
       'trigger=$trigger transport=${_transport.name} roadLike=$_roadLikeTransport '
       'userEdited=$_roadOutboundUserEdited field="${_roadOutboundOriginCtrl.text}" '
@@ -583,12 +624,13 @@ class _TripPackingScreenState extends State<TripPackingScreen> {
         return;
       }
 
-      final pos = await Geolocator.getCurrentPosition(
-        desiredAccuracy: LocationAccuracy.medium,
-      ).timeout(
-        const Duration(seconds: 25),
-        onTimeout: () => throw TimeoutException('gps_timeout'),
-      );
+      final pos =
+          await Geolocator.getCurrentPosition(
+            desiredAccuracy: LocationAccuracy.medium,
+          ).timeout(
+            const Duration(seconds: 25),
+            onTimeout: () => throw TimeoutException('gps_timeout'),
+          );
       _gpsPrefillLog('position lat=${pos.latitude} lon=${pos.longitude}');
 
       final resolved = await ReverseGeocodeService.resolveCityLabelWithDetails(
@@ -676,8 +718,9 @@ class _TripPackingScreenState extends State<TripPackingScreen> {
         });
       }
     });
-    WidgetsBinding.instance
-        .addPostFrameCallback((_) => _tryPrefillRoadOutboundFromGps(trigger: 'init'));
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _tryPrefillRoadOutboundFromGps(trigger: 'init'),
+    );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       AirportRepository.ensureLoaded();
     });
@@ -730,7 +773,10 @@ class _TripPackingScreenState extends State<TripPackingScreen> {
     });
   }
 
-  Future<void> _pickTripDateTime(void Function(DateTime v) assign, {DateTime? current}) async {
+  Future<void> _pickTripDateTime(
+    void Function(DateTime v) assign, {
+    DateTime? current,
+  }) async {
     final savedOffset = _scrollOffsetOrZero();
     final now = DateTime.now();
     final initial = current ?? now;
@@ -742,11 +788,13 @@ class _TripPackingScreenState extends State<TripPackingScreen> {
       builder: (ctx, child) => Theme(
         data: Theme.of(ctx).copyWith(
           colorScheme: ColorScheme.dark(
-            primary: HomeLuxuryPalette.accent,
-            surface: HomeLuxuryPalette.surface,
-            onSurface: HomeLuxuryPalette.textPrimary,
+            primary: AppSurfacePalette.of(context).accent,
+            surface: AppSurfacePalette.of(context).surface,
+            onSurface: AppSurfacePalette.of(context).textPrimary,
           ),
-          dialogTheme: DialogThemeData(backgroundColor: HomeLuxuryPalette.surface),
+          dialogTheme: DialogThemeData(
+            backgroundColor: AppSurfacePalette.of(context).surface,
+          ),
         ),
         child: child!,
       ),
@@ -758,24 +806,28 @@ class _TripPackingScreenState extends State<TripPackingScreen> {
       builder: (ctx, child) => Theme(
         data: Theme.of(ctx).copyWith(
           colorScheme: ColorScheme.dark(
-            primary: HomeLuxuryPalette.accent,
-            surface: HomeLuxuryPalette.surface,
-            onSurface: HomeLuxuryPalette.textPrimary,
+            primary: AppSurfacePalette.of(context).accent,
+            surface: AppSurfacePalette.of(context).surface,
+            onSurface: AppSurfacePalette.of(context).textPrimary,
           ),
-          dialogTheme: DialogThemeData(backgroundColor: HomeLuxuryPalette.surface),
+          dialogTheme: DialogThemeData(
+            backgroundColor: AppSurfacePalette.of(context).surface,
+          ),
         ),
         child: child!,
       ),
     );
     if (pickedTime == null || !mounted) return;
     setState(() {
-      assign(DateTime(
-        pickedDate.year,
-        pickedDate.month,
-        pickedDate.day,
-        pickedTime.hour,
-        pickedTime.minute,
-      ));
+      assign(
+        DateTime(
+          pickedDate.year,
+          pickedDate.month,
+          pickedDate.day,
+          pickedTime.hour,
+          pickedTime.minute,
+        ),
+      );
     });
     _restoreScrollOffset(savedOffset);
   }
@@ -818,7 +870,8 @@ class _TripPackingScreenState extends State<TripPackingScreen> {
       _toast('Vyplň čas odchodu tam a čas odchodu späť.');
       return false;
     }
-    if (_outboundArrival != null && !_outboundArrival!.isAfter(_outboundDeparture!)) {
+    if (_outboundArrival != null &&
+        !_outboundArrival!.isAfter(_outboundDeparture!)) {
       _toast('Príchod tam musí byť po odchode tam.');
       return false;
     }
@@ -828,14 +881,18 @@ class _TripPackingScreenState extends State<TripPackingScreen> {
     }
     final outboundEnd = _outboundArrival ?? _outboundDeparture!;
     if (!_returnDeparture!.isAfter(outboundEnd)) {
-      _toast('Odchod späť musí byť neskôr ako koniec cesty tam (príchod tam alebo odchod tam).');
+      _toast(
+        'Odchod späť musí byť neskôr ako koniec cesty tam (príchod tam alebo odchod tam).',
+      );
       return false;
     }
-    if (_transport == TripTransport.plane && _planeOutboundOriginCtrl.text.trim().isEmpty) {
+    if (_transport == TripTransport.plane &&
+        _planeOutboundOriginCtrl.text.trim().isEmpty) {
       _toast('Zadaj odkiaľ letíš.');
       return false;
     }
-    if (_transport == TripTransport.plane && _planeOutboundDestCtrl.text.trim().isEmpty) {
+    if (_transport == TripTransport.plane &&
+        _planeOutboundDestCtrl.text.trim().isEmpty) {
       _toast('Zadaj kam prilietaš.');
       return false;
     }
@@ -858,10 +915,18 @@ class _TripPackingScreenState extends State<TripPackingScreen> {
   Future<void> _onSubmit() async {
     await AirportRepository.ensureLoaded();
     if (_transport == TripTransport.plane) {
-      final fo = _outboundDepAirport ?? await AirportRepository.resolveBest(_planeOutboundOriginCtrl.text);
-      final ta = _outboundArrAirport ?? await AirportRepository.resolveBest(_planeOutboundDestCtrl.text);
-      final rFrom = _returnDepAirport ?? await AirportRepository.resolveBest(_planeReturnOriginCtrl.text);
-      final rTo = _returnArrAirport ?? await AirportRepository.resolveBest(_planeReturnDestCtrl.text);
+      final fo =
+          _outboundDepAirport ??
+          await AirportRepository.resolveBest(_planeOutboundOriginCtrl.text);
+      final ta =
+          _outboundArrAirport ??
+          await AirportRepository.resolveBest(_planeOutboundDestCtrl.text);
+      final rFrom =
+          _returnDepAirport ??
+          await AirportRepository.resolveBest(_planeReturnOriginCtrl.text);
+      final rTo =
+          _returnArrAirport ??
+          await AirportRepository.resolveBest(_planeReturnDestCtrl.text);
 
       if (fo == null || ta == null || rFrom == null || rTo == null) {
         _toast(
@@ -870,24 +935,28 @@ class _TripPackingScreenState extends State<TripPackingScreen> {
         return;
       }
 
-      if (_outboundArrivalSource != TripArrivalTimeSource.manual && _outboundArrival == null) {
+      if (_outboundArrivalSource != TripArrivalTimeSource.manual &&
+          _outboundArrival == null) {
         _toast(
           'Prílet zatiaľ nevieme odhadnúť. Vyber presnejšie letisko alebo zadaj prílet manuálne.',
         );
         return;
       }
-      if (_outboundArrivalSource == TripArrivalTimeSource.manual && _outboundArrival == null) {
+      if (_outboundArrivalSource == TripArrivalTimeSource.manual &&
+          _outboundArrival == null) {
         _toast('Vyplň čas príletu tam.');
         return;
       }
 
-      if (_returnArrivalSource != TripArrivalTimeSource.manual && _returnArrival == null) {
+      if (_returnArrivalSource != TripArrivalTimeSource.manual &&
+          _returnArrival == null) {
         _toast(
           'Prílet zatiaľ nevieme odhadnúť. Vyber presnejšie letisko alebo zadaj prílet manuálne.',
         );
         return;
       }
-      if (_returnArrivalSource == TripArrivalTimeSource.manual && _returnArrival == null) {
+      if (_returnArrivalSource == TripArrivalTimeSource.manual &&
+          _returnArrival == null) {
         _toast('Vyplň čas spiatočného príletu.');
         return;
       }
@@ -914,15 +983,18 @@ class _TripPackingScreenState extends State<TripPackingScreen> {
     if (_transport == TripTransport.plane) {
       outOrig = _planeOutboundOriginCtrl.text.trim();
       outDest = _planeOutboundDestCtrl.text.trim();
-      retOrig =
-          _planeReturnOriginCtrl.text.trim().isEmpty ? outDest : _planeReturnOriginCtrl.text.trim();
-      retDest =
-          _planeReturnDestCtrl.text.trim().isEmpty ? outOrig : _planeReturnDestCtrl.text.trim();
+      retOrig = _planeReturnOriginCtrl.text.trim().isEmpty
+          ? outDest
+          : _planeReturnOriginCtrl.text.trim();
+      retDest = _planeReturnDestCtrl.text.trim().isEmpty
+          ? outOrig
+          : _planeReturnDestCtrl.text.trim();
     } else {
       outOrig = _roadOutboundOriginCtrl.text.trim();
       outDest = destText;
-      retOrig =
-          _roadReturnOriginCtrl.text.trim().isEmpty ? destDisplay : _roadReturnOriginCtrl.text.trim();
+      retOrig = _roadReturnOriginCtrl.text.trim().isEmpty
+          ? destDisplay
+          : _roadReturnOriginCtrl.text.trim();
       retDest = _roadOutboundOriginCtrl.text.trim();
     }
 
@@ -947,32 +1019,52 @@ class _TripPackingScreenState extends State<TripPackingScreen> {
       returnArrival: _returnArrival,
       outboundArrivalTimeSource: _outboundArrivalSource,
       returnArrivalTimeSource: _returnArrivalSource,
-      planeOutboundDepartureIata: _transport == TripTransport.plane ? _outboundDepAirport?.iata : null,
-      planeOutboundArrivalIata: _transport == TripTransport.plane ? _outboundArrAirport?.iata : null,
-      planeReturnDepartureIata: _transport == TripTransport.plane ? _returnDepAirport?.iata : null,
-      planeReturnArrivalIata: _transport == TripTransport.plane ? _returnArrAirport?.iata : null,
+      planeOutboundDepartureIata: _transport == TripTransport.plane
+          ? _outboundDepAirport?.iata
+          : null,
+      planeOutboundArrivalIata: _transport == TripTransport.plane
+          ? _outboundArrAirport?.iata
+          : null,
+      planeReturnDepartureIata: _transport == TripTransport.plane
+          ? _returnDepAirport?.iata
+          : null,
+      planeReturnArrivalIata: _transport == TripTransport.plane
+          ? _returnArrAirport?.iata
+          : null,
       planeOutboundEstimatedFlightDurationMinutes:
-          _transport == TripTransport.plane ? _outboundFlightEstimate?.duration.estimatedDurationMinutes : null,
-      planeOutboundEstimatedDistanceKm:
-          _transport == TripTransport.plane ? _outboundFlightEstimate?.duration.distanceKm : null,
-      planeOutboundEstimateConfidence: _transport == TripTransport.plane && _outboundFlightEstimate != null
+          _transport == TripTransport.plane
+          ? _outboundFlightEstimate?.duration.estimatedDurationMinutes
+          : null,
+      planeOutboundEstimatedDistanceKm: _transport == TripTransport.plane
+          ? _outboundFlightEstimate?.duration.distanceKm
+          : null,
+      planeOutboundEstimateConfidence:
+          _transport == TripTransport.plane && _outboundFlightEstimate != null
           ? _mapFlightConf(_outboundFlightEstimate!.duration.confidence)
           : TripFlightPlanConfidence.unknown,
-      planeOutboundEstimatedArrivalTimezone:
-          _transport == TripTransport.plane ? _outboundFlightEstimate?.estimatedArrivalTimezoneIana : null,
-      planeOutboundTimezoneConfidence: _transport == TripTransport.plane && _outboundFlightEstimate != null
+      planeOutboundEstimatedArrivalTimezone: _transport == TripTransport.plane
+          ? _outboundFlightEstimate?.estimatedArrivalTimezoneIana
+          : null,
+      planeOutboundTimezoneConfidence:
+          _transport == TripTransport.plane && _outboundFlightEstimate != null
           ? _outboundFlightEstimate!.timezoneConfidence
           : TripTimezoneConfidence.unknown,
       planeReturnEstimatedFlightDurationMinutes:
-          _transport == TripTransport.plane ? _returnFlightEstimate?.duration.estimatedDurationMinutes : null,
-      planeReturnEstimatedDistanceKm:
-          _transport == TripTransport.plane ? _returnFlightEstimate?.duration.distanceKm : null,
-      planeReturnEstimateConfidence: _transport == TripTransport.plane && _returnFlightEstimate != null
+          _transport == TripTransport.plane
+          ? _returnFlightEstimate?.duration.estimatedDurationMinutes
+          : null,
+      planeReturnEstimatedDistanceKm: _transport == TripTransport.plane
+          ? _returnFlightEstimate?.duration.distanceKm
+          : null,
+      planeReturnEstimateConfidence:
+          _transport == TripTransport.plane && _returnFlightEstimate != null
           ? _mapFlightConf(_returnFlightEstimate!.duration.confidence)
           : TripFlightPlanConfidence.unknown,
-      planeReturnEstimatedArrivalTimezone:
-          _transport == TripTransport.plane ? _returnFlightEstimate?.estimatedArrivalTimezoneIana : null,
-      planeReturnTimezoneConfidence: _transport == TripTransport.plane && _returnFlightEstimate != null
+      planeReturnEstimatedArrivalTimezone: _transport == TripTransport.plane
+          ? _returnFlightEstimate?.estimatedArrivalTimezoneIana
+          : null,
+      planeReturnTimezoneConfidence:
+          _transport == TripTransport.plane && _returnFlightEstimate != null
           ? _returnFlightEstimate!.timezoneConfidence
           : TripTimezoneConfidence.unknown,
     );
@@ -1002,19 +1094,19 @@ class _TripPackingScreenState extends State<TripPackingScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: HomeLuxuryPalette.bgBottom,
+      backgroundColor: AppSurfacePalette.of(context).bgBottom,
       body: Stack(
         children: [
-          const Positioned.fill(
+          Positioned.fill(
             child: DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                   colors: [
-                    HomeLuxuryPalette.bgTop,
-                    HomeLuxuryPalette.bgMid,
-                    HomeLuxuryPalette.bgBottom,
+                    AppSurfacePalette.of(context).bgTop,
+                    AppSurfacePalette.of(context).bgMid,
+                    AppSurfacePalette.of(context).bgBottom,
                   ],
                 ),
               ),
@@ -1030,8 +1122,13 @@ class _TripPackingScreenState extends State<TripPackingScreen> {
                     children: [
                       IconButton(
                         onPressed: () => Navigator.of(context).maybePop(),
-                        icon: Icon(Icons.arrow_back_ios_new_rounded,
-                            color: HomeLuxuryPalette.accent.withOpacity(0.92), size: 20),
+                        icon: Icon(
+                          Icons.arrow_back_ios_new_rounded,
+                          color: AppSurfacePalette.of(
+                            context,
+                          ).accent.withOpacity(0.92),
+                          size: 20,
+                        ),
                         splashRadius: 22,
                       ),
                       const Spacer(),
@@ -1040,7 +1137,9 @@ class _TripPackingScreenState extends State<TripPackingScreen> {
                 ),
                 Expanded(
                   child: SingleChildScrollView(
-                    key: const PageStorageKey<String>('trip_packing_form_scroll'),
+                    key: const PageStorageKey<String>(
+                      'trip_packing_form_scroll',
+                    ),
                     controller: _scrollController,
                     primary: false,
                     padding: const EdgeInsets.fromLTRB(20, 6, 20, 32),
@@ -1049,12 +1148,13 @@ class _TripPackingScreenState extends State<TripPackingScreen> {
                       children: [
                         Text(
                           'Čo si zbaliť?',
-                          style: HomeLuxuryPalette.titleLarge.copyWith(
-                            fontSize: 28,
-                            letterSpacing: -0.6,
-                            color: HomeLuxuryPalette.accent,
-                            fontWeight: FontWeight.w600,
-                          ),
+                          style: AppSurfacePalette.of(context).titleLarge
+                              .copyWith(
+                                fontSize: 28,
+                                letterSpacing: -0.6,
+                                color: AppSurfacePalette.of(context).accent,
+                                fontWeight: FontWeight.w600,
+                              ),
                         ),
                         const SizedBox(height: 22),
                         if (_result == null) ...[
@@ -1070,9 +1170,10 @@ class _TripPackingScreenState extends State<TripPackingScreen> {
                               final prevDestKey = _outboundArrAutoFillDestKey;
                               _selectedDestination = value;
                               _destinationCtrl.text = value.displayName;
-                              _destinationCtrl.selection = TextSelection.collapsed(
-                                offset: value.displayName.length,
-                              );
+                              _destinationCtrl.selection =
+                                  TextSelection.collapsed(
+                                    offset: value.displayName.length,
+                                  );
                               setState(() {
                                 _destinationSuggestions = const [];
                                 _destinationLoading = false;
@@ -1081,9 +1182,16 @@ class _TripPackingScreenState extends State<TripPackingScreen> {
                               _restoreScrollOffset(s);
                               _prefillReturnFromDestination();
                               if (_transport == TripTransport.plane) {
-                                final newKey = _destinationContextKey(value, value.displayName);
-                                final force = _outboundArrAirportAutoSelected &&
-                                    _destinationContextChanged(prevDestKey, newKey);
+                                final newKey = _destinationContextKey(
+                                  value,
+                                  value.displayName,
+                                );
+                                final force =
+                                    _outboundArrAirportAutoSelected &&
+                                    _destinationContextChanged(
+                                      prevDestKey,
+                                      newKey,
+                                    );
                                 await _tryPrefillOutboundArrivalAirportFromDestination(
                                   forceReplace: force,
                                 );
@@ -1097,7 +1205,9 @@ class _TripPackingScreenState extends State<TripPackingScreen> {
                             onChanged: (v) {
                               final scrollSaved = _scrollOffsetOrZero();
                               final prev = _transport;
-                              debugPrint('[GPS_PREFILL] transport selected=${v.name}');
+                              debugPrint(
+                                '[GPS_PREFILL] transport selected=${v.name}',
+                              );
                               setState(() {
                                 _outboundDepAirport = null;
                                 _outboundArrAirport = null;
@@ -1110,14 +1220,19 @@ class _TripPackingScreenState extends State<TripPackingScreen> {
                                 _returnHomeArrivalManuallyEdited = false;
                                 _outboundFlightEstimate = null;
                                 _returnFlightEstimate = null;
-                                if (prev == TripTransport.plane && v != TripTransport.plane) {
-                                  if (_outboundArrivalSource == TripArrivalTimeSource.autoEstimated) {
+                                if (prev == TripTransport.plane &&
+                                    v != TripTransport.plane) {
+                                  if (_outboundArrivalSource ==
+                                      TripArrivalTimeSource.autoEstimated) {
                                     _outboundArrival = null;
-                                    _outboundArrivalSource = TripArrivalTimeSource.unknown;
+                                    _outboundArrivalSource =
+                                        TripArrivalTimeSource.unknown;
                                   }
-                                  if (_returnArrivalSource == TripArrivalTimeSource.autoEstimated) {
+                                  if (_returnArrivalSource ==
+                                      TripArrivalTimeSource.autoEstimated) {
                                     _returnArrival = null;
-                                    _returnArrivalSource = TripArrivalTimeSource.unknown;
+                                    _returnArrivalSource =
+                                        TripArrivalTimeSource.unknown;
                                   }
                                 }
                                 _manualUiOutboundArrival = false;
@@ -1126,7 +1241,9 @@ class _TripPackingScreenState extends State<TripPackingScreen> {
                                 _optionalReturnArrivalOpen = false;
                                 _transport = v;
                                 if (_roadLikeTransport &&
-                                    _roadOutboundOriginCtrl.text.trim().isEmpty &&
+                                    _roadOutboundOriginCtrl.text
+                                        .trim()
+                                        .isEmpty &&
                                     !_roadOutboundUserEdited) {
                                   _gpsPrefillSucceeded = false;
                                 }
@@ -1134,7 +1251,9 @@ class _TripPackingScreenState extends State<TripPackingScreen> {
                               _restoreScrollOffset(scrollSaved);
                               if (_roadLikeTransport) {
                                 _prefillReturnFromDestination();
-                                if (_roadOutboundOriginCtrl.text.trim().isEmpty &&
+                                if (_roadOutboundOriginCtrl.text
+                                        .trim()
+                                        .isEmpty &&
                                     !_roadOutboundUserEdited) {
                                   WidgetsBinding.instance.addPostFrameCallback(
                                     (_) => _tryPrefillRoadOutboundFromGps(
@@ -1144,7 +1263,9 @@ class _TripPackingScreenState extends State<TripPackingScreen> {
                                 }
                               }
                               if (v == TripTransport.plane) {
-                                WidgetsBinding.instance.addPostFrameCallback((_) async {
+                                WidgetsBinding.instance.addPostFrameCallback((
+                                  _,
+                                ) async {
                                   if (!mounted) return;
                                   await _tryPrefillOutboundArrivalAirportFromDestination();
                                   if (!mounted) return;
@@ -1157,11 +1278,13 @@ class _TripPackingScreenState extends State<TripPackingScreen> {
                           const SizedBox(height: 14),
                           _TransportDetailsCard(
                             transport: _transport,
-                            planeOutboundOriginController: _planeOutboundOriginCtrl,
+                            planeOutboundOriginController:
+                                _planeOutboundOriginCtrl,
                             planeOutboundDestController: _planeOutboundDestCtrl,
                             planeReturnOriginController: _planeReturnOriginCtrl,
                             planeReturnDestController: _planeReturnDestCtrl,
-                            roadOutboundOriginController: _roadOutboundOriginCtrl,
+                            roadOutboundOriginController:
+                                _roadOutboundOriginCtrl,
                             roadReturnOriginController: _roadReturnOriginCtrl,
                             outboundDeparture: _outboundDeparture,
                             outboundArrival: _outboundArrival,
@@ -1171,8 +1294,10 @@ class _TripPackingScreenState extends State<TripPackingScreen> {
                             returnArrivalSource: _returnArrivalSource,
                             manualUiOutboundArrival: _manualUiOutboundArrival,
                             manualUiReturnArrival: _manualUiReturnArrival,
-                            optionalOutboundArrivalOpen: _optionalOutboundArrivalOpen,
-                            optionalReturnArrivalOpen: _optionalReturnArrivalOpen,
+                            optionalOutboundArrivalOpen:
+                                _optionalOutboundArrivalOpen,
+                            optionalReturnArrivalOpen:
+                                _optionalReturnArrivalOpen,
                             formatDateTime: (d) => _dateTimeFmt.format(d),
                             formatBlockDurationSk: _formatBlockDurationSk,
                             airportOutboundDep: _outboundDepAirport,
@@ -1181,23 +1306,30 @@ class _TripPackingScreenState extends State<TripPackingScreen> {
                             airportReturnArr: _returnArrAirport,
                             outboundFlightEstimate: _outboundFlightEstimate,
                             returnFlightEstimate: _returnFlightEstimate,
-                            outboundPlaneCannotEstimate: _transport == TripTransport.plane &&
+                            outboundPlaneCannotEstimate:
+                                _transport == TripTransport.plane &&
                                 !_manualUiOutboundArrival &&
                                 _outboundDeparture != null &&
-                                _planeOutboundOriginCtrl.text.trim().isNotEmpty &&
+                                _planeOutboundOriginCtrl.text
+                                    .trim()
+                                    .isNotEmpty &&
                                 _planeOutboundDestCtrl.text.trim().isNotEmpty &&
-                                _outboundArrivalSource != TripArrivalTimeSource.manual &&
+                                _outboundArrivalSource !=
+                                    TripArrivalTimeSource.manual &&
                                 _outboundFlightEstimate == null &&
                                 _outboundArrival == null,
-                            returnPlaneCannotEstimate: _transport == TripTransport.plane &&
+                            returnPlaneCannotEstimate:
+                                _transport == TripTransport.plane &&
                                 !_manualUiReturnArrival &&
                                 _returnDeparture != null &&
                                 _planeReturnOriginCtrl.text.trim().isNotEmpty &&
                                 _planeReturnDestCtrl.text.trim().isNotEmpty &&
-                                _returnArrivalSource != TripArrivalTimeSource.manual &&
+                                _returnArrivalSource !=
+                                    TripArrivalTimeSource.manual &&
                                 _returnFlightEstimate == null &&
                                 _returnArrival == null,
-                            tripDestinationCityLabel: _selectedDestination?.name,
+                            tripDestinationCityLabel:
+                                _selectedDestination?.name,
                             onOutboundDepAirportChanged: (a) {
                               final s = _scrollOffsetOrZero();
                               setState(() => _outboundDepAirport = a);
@@ -1248,12 +1380,18 @@ class _TripPackingScreenState extends State<TripPackingScreen> {
                             },
                             onToggleOptionalOutboundArrival: () {
                               final s = _scrollOffsetOrZero();
-                              setState(() => _optionalOutboundArrivalOpen = !_optionalOutboundArrivalOpen);
+                              setState(
+                                () => _optionalOutboundArrivalOpen =
+                                    !_optionalOutboundArrivalOpen,
+                              );
                               _restoreScrollOffset(s);
                             },
                             onToggleOptionalReturnArrival: () {
                               final s = _scrollOffsetOrZero();
-                              setState(() => _optionalReturnArrivalOpen = !_optionalReturnArrivalOpen);
+                              setState(
+                                () => _optionalReturnArrivalOpen =
+                                    !_optionalReturnArrivalOpen,
+                              );
                               _restoreScrollOffset(s);
                             },
                             onPickOutboundDeparture: () {
@@ -1261,7 +1399,8 @@ class _TripPackingScreenState extends State<TripPackingScreen> {
                                 (v) => _outboundDeparture = v,
                                 current: _outboundDeparture,
                               ).then((_) {
-                                if (mounted) _applyPlaneOutboundArrivalEstimate();
+                                if (mounted)
+                                  _applyPlaneOutboundArrivalEstimate();
                               });
                             },
                             onPickOutboundArrival: () {
@@ -1271,7 +1410,10 @@ class _TripPackingScreenState extends State<TripPackingScreen> {
                               ).then((_) {
                                 if (!mounted) return;
                                 final s = _scrollOffsetOrZero();
-                                setState(() => _outboundArrivalSource = TripArrivalTimeSource.manual);
+                                setState(
+                                  () => _outboundArrivalSource =
+                                      TripArrivalTimeSource.manual,
+                                );
                                 _restoreScrollOffset(s);
                               });
                             },
@@ -1290,7 +1432,10 @@ class _TripPackingScreenState extends State<TripPackingScreen> {
                               ).then((_) {
                                 if (!mounted) return;
                                 final s = _scrollOffsetOrZero();
-                                setState(() => _returnArrivalSource = TripArrivalTimeSource.manual);
+                                setState(
+                                  () => _returnArrivalSource =
+                                      TripArrivalTimeSource.manual,
+                                );
                                 _restoreScrollOffset(s);
                               });
                             },
@@ -1299,9 +1444,11 @@ class _TripPackingScreenState extends State<TripPackingScreen> {
                               setState(() {
                                 _outboundDeparture = null;
                                 if (_transport == TripTransport.plane &&
-                                    _outboundArrivalSource != TripArrivalTimeSource.manual) {
+                                    _outboundArrivalSource !=
+                                        TripArrivalTimeSource.manual) {
                                   _outboundArrival = null;
-                                  _outboundArrivalSource = TripArrivalTimeSource.unknown;
+                                  _outboundArrivalSource =
+                                      TripArrivalTimeSource.unknown;
                                   _outboundFlightEstimate = null;
                                 }
                               });
@@ -1311,7 +1458,8 @@ class _TripPackingScreenState extends State<TripPackingScreen> {
                               final s = _scrollOffsetOrZero();
                               setState(() {
                                 _outboundArrival = null;
-                                _outboundArrivalSource = TripArrivalTimeSource.unknown;
+                                _outboundArrivalSource =
+                                    TripArrivalTimeSource.unknown;
                                 _manualUiOutboundArrival = false;
                                 _outboundFlightEstimate = null;
                               });
@@ -1323,9 +1471,11 @@ class _TripPackingScreenState extends State<TripPackingScreen> {
                               setState(() {
                                 _returnDeparture = null;
                                 if (_transport == TripTransport.plane &&
-                                    _returnArrivalSource != TripArrivalTimeSource.manual) {
+                                    _returnArrivalSource !=
+                                        TripArrivalTimeSource.manual) {
                                   _returnArrival = null;
-                                  _returnArrivalSource = TripArrivalTimeSource.unknown;
+                                  _returnArrivalSource =
+                                      TripArrivalTimeSource.unknown;
                                   _returnFlightEstimate = null;
                                 }
                               });
@@ -1335,7 +1485,8 @@ class _TripPackingScreenState extends State<TripPackingScreen> {
                               final s = _scrollOffsetOrZero();
                               setState(() {
                                 _returnArrival = null;
-                                _returnArrivalSource = TripArrivalTimeSource.unknown;
+                                _returnArrivalSource =
+                                    TripArrivalTimeSource.unknown;
                                 _manualUiReturnArrival = false;
                                 _returnFlightEstimate = null;
                               });
@@ -1388,8 +1539,8 @@ class _TripPackingScreenState extends State<TripPackingScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 22),
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: HomeLuxuryPalette.border),
-                color: HomeLuxuryPalette.surface.withOpacity(0.72),
+                border: Border.all(color: AppSurfacePalette.of(context).border),
+                color: AppSurfacePalette.of(context).surface.withOpacity(0.72),
               ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -1399,14 +1550,16 @@ class _TripPackingScreenState extends State<TripPackingScreen> {
                     height: 36,
                     child: CircularProgressIndicator(
                       strokeWidth: 2.4,
-                      color: HomeLuxuryPalette.accent,
+                      color: AppSurfacePalette.of(context).accent,
                     ),
                   ),
                   const SizedBox(height: 14),
                   Text(
                     'Pripravujem návrh…',
                     style: TextStyle(
-                      color: HomeLuxuryPalette.textPrimary.withOpacity(0.94),
+                      color: AppSurfacePalette.of(
+                        context,
+                      ).textPrimary.withOpacity(0.94),
                       fontWeight: FontWeight.w600,
                       fontSize: 14,
                     ),
@@ -1451,12 +1604,18 @@ class _DestinationCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              Icon(Icons.place_outlined, color: HomeLuxuryPalette.accent.withOpacity(0.88), size: 20),
+              Icon(
+                Icons.place_outlined,
+                color: AppSurfacePalette.of(context).accent.withOpacity(0.88),
+                size: 20,
+              ),
               const SizedBox(width: 8),
               Text(
                 'Kam cestuješ?',
                 style: TextStyle(
-                  color: HomeLuxuryPalette.textPrimary.withOpacity(0.94),
+                  color: AppSurfacePalette.of(
+                    context,
+                  ).textPrimary.withOpacity(0.94),
                   fontSize: 13.5,
                   fontWeight: FontWeight.w700,
                   letterSpacing: 0.2,
@@ -1471,29 +1630,50 @@ class _DestinationCard extends StatelessWidget {
             onChanged: onChanged,
             onTap: () {
               if (controller.text.isEmpty) return;
-              controller.selection =
-                  TextSelection(baseOffset: 0, extentOffset: controller.text.length);
+              controller.selection = TextSelection(
+                baseOffset: 0,
+                extentOffset: controller.text.length,
+              );
             },
-            style: TextStyle(color: HomeLuxuryPalette.textPrimary.withOpacity(0.96), fontSize: 15),
-            cursorColor: HomeLuxuryPalette.accent,
+            style: TextStyle(
+              color: AppSurfacePalette.of(
+                context,
+              ).textPrimary.withOpacity(0.96),
+              fontSize: 15,
+            ),
+            cursorColor: AppSurfacePalette.of(context).accent,
             decoration: InputDecoration(
               hintText: 'Mesto alebo destinácia',
-              hintStyle: TextStyle(color: HomeLuxuryPalette.textSecondary.withOpacity(0.65)),
+              hintStyle: TextStyle(
+                color: AppSurfacePalette.of(
+                  context,
+                ).textSecondary.withOpacity(0.65),
+              ),
               filled: true,
-              fillColor: HomeLuxuryPalette.bgTop.withOpacity(0.42),
+              fillColor: AppSurfacePalette.of(context).bgTop.withOpacity(0.42),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide(color: HomeLuxuryPalette.border),
+                borderSide: BorderSide(
+                  color: AppSurfacePalette.of(context).border,
+                ),
               ),
               enabledBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide(color: HomeLuxuryPalette.border),
+                borderSide: BorderSide(
+                  color: AppSurfacePalette.of(context).border,
+                ),
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide(color: HomeLuxuryPalette.accent.withOpacity(0.55), width: 1.2),
+                borderSide: BorderSide(
+                  color: AppSurfacePalette.of(context).accent.withOpacity(0.55),
+                  width: 1.2,
+                ),
               ),
-              contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: 14,
+              ),
             ),
           ),
           if (loading) ...[
@@ -1505,14 +1685,18 @@ class _DestinationCard extends StatelessWidget {
                   height: 14,
                   child: CircularProgressIndicator(
                     strokeWidth: 1.8,
-                    color: HomeLuxuryPalette.accent.withOpacity(0.85),
+                    color: AppSurfacePalette.of(
+                      context,
+                    ).accent.withOpacity(0.85),
                   ),
                 ),
                 const SizedBox(width: 8),
                 Text(
                   'Hľadám…',
                   style: TextStyle(
-                    color: HomeLuxuryPalette.textSecondary.withOpacity(0.82),
+                    color: AppSurfacePalette.of(
+                      context,
+                    ).textSecondary.withOpacity(0.82),
                     fontSize: 12.5,
                     fontWeight: FontWeight.w500,
                   ),
@@ -1524,8 +1708,8 @@ class _DestinationCard extends StatelessWidget {
             Container(
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: HomeLuxuryPalette.border),
-                color: HomeLuxuryPalette.bgTop.withOpacity(0.36),
+                border: Border.all(color: AppSurfacePalette.of(context).border),
+                color: AppSurfacePalette.of(context).bgTop.withOpacity(0.36),
               ),
               child: Column(
                 children: [
@@ -1534,13 +1718,23 @@ class _DestinationCard extends StatelessWidget {
                       color: Colors.transparent,
                       child: InkWell(
                         onTap: () => onSuggestionTap(suggestion),
-                        splashColor: HomeLuxuryPalette.accent.withOpacity(0.08),
+                        splashColor: AppSurfacePalette.of(
+                          context,
+                        ).accent.withOpacity(0.08),
                         child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 10,
+                          ),
                           child: Row(
                             children: [
-                              Icon(Icons.location_on_outlined,
-                                  size: 16, color: HomeLuxuryPalette.accent.withOpacity(0.82)),
+                              Icon(
+                                Icons.location_on_outlined,
+                                size: 16,
+                                color: AppSurfacePalette.of(
+                                  context,
+                                ).accent.withOpacity(0.82),
+                              ),
                               const SizedBox(width: 8),
                               Expanded(
                                 child: _SuggestionText(
@@ -1561,7 +1755,9 @@ class _DestinationCard extends StatelessWidget {
             Text(
               'Nenašiel som miesto. Skús napísať názov mesta inak.',
               style: TextStyle(
-                color: HomeLuxuryPalette.textSecondary.withOpacity(0.8),
+                color: AppSurfacePalette.of(
+                  context,
+                ).textSecondary.withOpacity(0.8),
                 fontSize: 12.3,
                 height: 1.35,
               ),
@@ -1574,10 +1770,7 @@ class _DestinationCard extends StatelessWidget {
 }
 
 class _SuggestionText extends StatelessWidget {
-  const _SuggestionText({
-    required this.suggestion,
-    required this.query,
-  });
+  const _SuggestionText({required this.suggestion, required this.query});
 
   final DestinationSuggestion suggestion;
   final String query;
@@ -1585,9 +1778,13 @@ class _SuggestionText extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final q = DestinationSearchService.normalizeQuery(query);
-    final highlight = q.isNotEmpty &&
-        DestinationSearchService.normalizeQuery(suggestion.displayName).contains(q);
-    final secondLine = suggestion.adminRegion != null &&
+    final highlight =
+        q.isNotEmpty &&
+        DestinationSearchService.normalizeQuery(
+          suggestion.displayName,
+        ).contains(q);
+    final secondLine =
+        suggestion.adminRegion != null &&
             suggestion.adminRegion!.isNotEmpty &&
             suggestion.adminRegion != suggestion.name
         ? '${suggestion.adminRegion}, ${suggestion.country}'
@@ -1599,8 +1796,8 @@ class _SuggestionText extends StatelessWidget {
           suggestion.name,
           style: TextStyle(
             color: highlight
-                ? HomeLuxuryPalette.textPrimary.withOpacity(0.98)
-                : HomeLuxuryPalette.textPrimary.withOpacity(0.9),
+                ? AppSurfacePalette.of(context).textPrimary.withOpacity(0.98)
+                : AppSurfacePalette.of(context).textPrimary.withOpacity(0.9),
             fontSize: 13.6,
             fontWeight: highlight ? FontWeight.w700 : FontWeight.w600,
           ),
@@ -1609,7 +1806,7 @@ class _SuggestionText extends StatelessWidget {
         Text(
           secondLine,
           style: TextStyle(
-            color: HomeLuxuryPalette.textSecondary.withOpacity(0.8),
+            color: AppSurfacePalette.of(context).textSecondary.withOpacity(0.8),
             fontSize: 11.8,
             fontWeight: FontWeight.w500,
           ),
@@ -1618,7 +1815,6 @@ class _SuggestionText extends StatelessWidget {
     );
   }
 }
-
 
 class _TravelDateTimeRow extends StatelessWidget {
   const _TravelDateTimeRow({
@@ -1643,7 +1839,9 @@ class _TravelDateTimeRow extends StatelessWidget {
           child: Text(
             label,
             style: TextStyle(
-              color: HomeLuxuryPalette.textSecondary.withOpacity(0.88),
+              color: AppSurfacePalette.of(
+                context,
+              ).textSecondary.withOpacity(0.88),
               fontSize: 12,
               fontWeight: FontWeight.w600,
             ),
@@ -1655,26 +1853,44 @@ class _TravelDateTimeRow extends StatelessWidget {
             child: InkWell(
               onTap: onTap,
               borderRadius: BorderRadius.circular(12),
-              splashColor: HomeLuxuryPalette.accent.withOpacity(0.08),
+              splashColor: AppSurfacePalette.of(
+                context,
+              ).accent.withOpacity(0.08),
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 10,
+                ),
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: HomeLuxuryPalette.accent.withOpacity(0.35)),
-                  color: HomeLuxuryPalette.bgTop.withOpacity(0.35),
+                  border: Border.all(
+                    color: AppSurfacePalette.of(
+                      context,
+                    ).accent.withOpacity(0.35),
+                  ),
+                  color: AppSurfacePalette.of(context).bgTop.withOpacity(0.35),
                 ),
                 child: Row(
                   children: [
-                    Icon(Icons.event_rounded,
-                        size: 16, color: HomeLuxuryPalette.accent.withOpacity(0.88)),
+                    Icon(
+                      Icons.event_rounded,
+                      size: 16,
+                      color: AppSurfacePalette.of(
+                        context,
+                      ).accent.withOpacity(0.88),
+                    ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
                         value ?? 'Vybrať dátum a čas',
                         style: TextStyle(
                           color: value != null
-                              ? HomeLuxuryPalette.textPrimary.withOpacity(0.95)
-                              : HomeLuxuryPalette.textSecondary.withOpacity(0.72),
+                              ? AppSurfacePalette.of(
+                                  context,
+                                ).textPrimary.withOpacity(0.95)
+                              : AppSurfacePalette.of(
+                                  context,
+                                ).textSecondary.withOpacity(0.72),
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
                         ),
@@ -1691,8 +1907,13 @@ class _TravelDateTimeRow extends StatelessWidget {
           IconButton(
             onPressed: onClear,
             splashRadius: 20,
-            icon: Icon(Icons.close_rounded,
-                size: 18, color: HomeLuxuryPalette.textSecondary.withOpacity(0.65)),
+            icon: Icon(
+              Icons.close_rounded,
+              size: 18,
+              color: AppSurfacePalette.of(
+                context,
+              ).textSecondary.withOpacity(0.65),
+            ),
           ),
         ],
       ],
@@ -1701,10 +1922,7 @@ class _TravelDateTimeRow extends StatelessWidget {
 }
 
 class _TripKindSection extends StatelessWidget {
-  const _TripKindSection({
-    required this.selected,
-    required this.onToggle,
-  });
+  const _TripKindSection({required this.selected, required this.onToggle});
 
   final Set<TripKind> selected;
   final ValueChanged<TripKind> onToggle;
@@ -1730,7 +1948,9 @@ class _TripKindSection extends StatelessWidget {
           Text(
             'Typ cesty',
             style: TextStyle(
-              color: HomeLuxuryPalette.textPrimary.withOpacity(0.94),
+              color: AppSurfacePalette.of(
+                context,
+              ).textPrimary.withOpacity(0.94),
               fontSize: 13.5,
               fontWeight: FontWeight.w700,
             ),
@@ -1739,7 +1959,9 @@ class _TripKindSection extends StatelessWidget {
           Text(
             'Môžeš vybrať viac typov naraz (napr. dovolenka + pláž + turistika). Aspoň jeden musí zostať.',
             style: TextStyle(
-              color: HomeLuxuryPalette.textSecondary.withOpacity(0.78),
+              color: AppSurfacePalette.of(
+                context,
+              ).textSecondary.withOpacity(0.78),
               fontSize: 12,
               height: 1.35,
             ),
@@ -1764,10 +1986,7 @@ class _TripKindSection extends StatelessWidget {
 }
 
 class _TransportSection extends StatelessWidget {
-  const _TransportSection({
-    required this.selected,
-    required this.onChanged,
-  });
+  const _TransportSection({required this.selected, required this.onChanged});
 
   final TripTransport selected;
   final ValueChanged<TripTransport> onChanged;
@@ -1791,7 +2010,9 @@ class _TransportSection extends StatelessWidget {
           Text(
             'Doprava',
             style: TextStyle(
-              color: HomeLuxuryPalette.textPrimary.withOpacity(0.94),
+              color: AppSurfacePalette.of(
+                context,
+              ).textPrimary.withOpacity(0.94),
               fontSize: 13.5,
               fontWeight: FontWeight.w700,
             ),
@@ -1888,7 +2109,9 @@ class _SmartCityFieldState extends State<_SmartCityField> {
           Text(
             widget.label!,
             style: TextStyle(
-              color: HomeLuxuryPalette.textSecondary.withOpacity(0.88),
+              color: AppSurfacePalette.of(
+                context,
+              ).textSecondary.withOpacity(0.88),
               fontSize: 11.8,
               fontWeight: FontWeight.w600,
             ),
@@ -1901,29 +2124,48 @@ class _SmartCityFieldState extends State<_SmartCityField> {
           onChanged: _onChanged,
           onTap: () {
             if (widget.controller.text.isEmpty) return;
-            widget.controller.selection =
-                TextSelection(baseOffset: 0, extentOffset: widget.controller.text.length);
+            widget.controller.selection = TextSelection(
+              baseOffset: 0,
+              extentOffset: widget.controller.text.length,
+            );
           },
-          style: TextStyle(color: HomeLuxuryPalette.textPrimary.withOpacity(0.96), fontSize: 14.5),
-          cursorColor: HomeLuxuryPalette.accent,
+          style: TextStyle(
+            color: AppSurfacePalette.of(context).textPrimary.withOpacity(0.96),
+            fontSize: 14.5,
+          ),
+          cursorColor: AppSurfacePalette.of(context).accent,
           decoration: InputDecoration(
             hintText: widget.hint,
-            hintStyle: TextStyle(color: HomeLuxuryPalette.textSecondary.withOpacity(0.55)),
+            hintStyle: TextStyle(
+              color: AppSurfacePalette.of(
+                context,
+              ).textSecondary.withOpacity(0.55),
+            ),
             filled: true,
-            fillColor: HomeLuxuryPalette.bgTop.withOpacity(0.42),
+            fillColor: AppSurfacePalette.of(context).bgTop.withOpacity(0.42),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide(color: HomeLuxuryPalette.border),
+              borderSide: BorderSide(
+                color: AppSurfacePalette.of(context).border,
+              ),
             ),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide(color: HomeLuxuryPalette.border),
+              borderSide: BorderSide(
+                color: AppSurfacePalette.of(context).border,
+              ),
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide(color: HomeLuxuryPalette.accent.withOpacity(0.55), width: 1.2),
+              borderSide: BorderSide(
+                color: AppSurfacePalette.of(context).accent.withOpacity(0.55),
+                width: 1.2,
+              ),
             ),
-            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 14,
+              vertical: 12,
+            ),
           ),
         ),
         if (_loading) ...[
@@ -1935,14 +2177,16 @@ class _SmartCityFieldState extends State<_SmartCityField> {
                 height: 14,
                 child: CircularProgressIndicator(
                   strokeWidth: 1.8,
-                  color: HomeLuxuryPalette.accent.withOpacity(0.85),
+                  color: AppSurfacePalette.of(context).accent.withOpacity(0.85),
                 ),
               ),
               const SizedBox(width: 8),
               Text(
                 'Hľadám…',
                 style: TextStyle(
-                  color: HomeLuxuryPalette.textSecondary.withOpacity(0.82),
+                  color: AppSurfacePalette.of(
+                    context,
+                  ).textSecondary.withOpacity(0.82),
                   fontSize: 12.5,
                   fontWeight: FontWeight.w500,
                 ),
@@ -1954,8 +2198,8 @@ class _SmartCityFieldState extends State<_SmartCityField> {
           Container(
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: HomeLuxuryPalette.border),
-              color: HomeLuxuryPalette.bgTop.withOpacity(0.36),
+              border: Border.all(color: AppSurfacePalette.of(context).border),
+              color: AppSurfacePalette.of(context).bgTop.withOpacity(0.36),
             ),
             child: Column(
               children: [
@@ -1970,13 +2214,23 @@ class _SmartCityFieldState extends State<_SmartCityField> {
                         );
                         setState(() => _suggestions = const []);
                       },
-                      splashColor: HomeLuxuryPalette.accent.withOpacity(0.08),
+                      splashColor: AppSurfacePalette.of(
+                        context,
+                      ).accent.withOpacity(0.08),
                       child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
                         child: Row(
                           children: [
-                            Icon(Icons.location_on_outlined,
-                                size: 16, color: HomeLuxuryPalette.accent.withOpacity(0.82)),
+                            Icon(
+                              Icons.location_on_outlined,
+                              size: 16,
+                              color: AppSurfacePalette.of(
+                                context,
+                              ).accent.withOpacity(0.82),
+                            ),
                             const SizedBox(width: 8),
                             Expanded(
                               child: _SuggestionText(
@@ -2014,7 +2268,8 @@ class _OurAirportsAirportField extends StatefulWidget {
   final ValueChanged<AirportRecord?> onAirportChanged;
 
   @override
-  State<_OurAirportsAirportField> createState() => _OurAirportsAirportFieldState();
+  State<_OurAirportsAirportField> createState() =>
+      _OurAirportsAirportFieldState();
 }
 
 class _OurAirportsAirportFieldState extends State<_OurAirportsAirportField> {
@@ -2112,7 +2367,9 @@ class _OurAirportsAirportFieldState extends State<_OurAirportsAirportField> {
           Text(
             widget.label!,
             style: TextStyle(
-              color: HomeLuxuryPalette.textSecondary.withOpacity(0.88),
+              color: AppSurfacePalette.of(
+                context,
+              ).textSecondary.withOpacity(0.88),
               fontSize: 11.8,
               fontWeight: FontWeight.w600,
             ),
@@ -2125,29 +2382,48 @@ class _OurAirportsAirportFieldState extends State<_OurAirportsAirportField> {
           onChanged: _onChanged,
           onTap: () {
             if (widget.controller.text.isEmpty) return;
-            widget.controller.selection =
-                TextSelection(baseOffset: 0, extentOffset: widget.controller.text.length);
+            widget.controller.selection = TextSelection(
+              baseOffset: 0,
+              extentOffset: widget.controller.text.length,
+            );
           },
-          style: TextStyle(color: HomeLuxuryPalette.textPrimary.withOpacity(0.96), fontSize: 14.5),
-          cursorColor: HomeLuxuryPalette.accent,
+          style: TextStyle(
+            color: AppSurfacePalette.of(context).textPrimary.withOpacity(0.96),
+            fontSize: 14.5,
+          ),
+          cursorColor: AppSurfacePalette.of(context).accent,
           decoration: InputDecoration(
             hintText: widget.hint,
-            hintStyle: TextStyle(color: HomeLuxuryPalette.textSecondary.withOpacity(0.55)),
+            hintStyle: TextStyle(
+              color: AppSurfacePalette.of(
+                context,
+              ).textSecondary.withOpacity(0.55),
+            ),
             filled: true,
-            fillColor: HomeLuxuryPalette.bgTop.withOpacity(0.42),
+            fillColor: AppSurfacePalette.of(context).bgTop.withOpacity(0.42),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide(color: HomeLuxuryPalette.border),
+              borderSide: BorderSide(
+                color: AppSurfacePalette.of(context).border,
+              ),
             ),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide(color: HomeLuxuryPalette.border),
+              borderSide: BorderSide(
+                color: AppSurfacePalette.of(context).border,
+              ),
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide(color: HomeLuxuryPalette.accent.withOpacity(0.55), width: 1.2),
+              borderSide: BorderSide(
+                color: AppSurfacePalette.of(context).accent.withOpacity(0.55),
+                width: 1.2,
+              ),
             ),
-            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 14,
+              vertical: 12,
+            ),
           ),
         ),
         if (_loading) ...[
@@ -2159,14 +2435,16 @@ class _OurAirportsAirportFieldState extends State<_OurAirportsAirportField> {
                 height: 14,
                 child: CircularProgressIndicator(
                   strokeWidth: 1.8,
-                  color: HomeLuxuryPalette.accent.withOpacity(0.85),
+                  color: AppSurfacePalette.of(context).accent.withOpacity(0.85),
                 ),
               ),
               const SizedBox(width: 8),
               Text(
                 'Hľadám letiská…',
                 style: TextStyle(
-                  color: HomeLuxuryPalette.textSecondary.withOpacity(0.82),
+                  color: AppSurfacePalette.of(
+                    context,
+                  ).textSecondary.withOpacity(0.82),
                   fontSize: 12.5,
                   fontWeight: FontWeight.w500,
                 ),
@@ -2178,8 +2456,8 @@ class _OurAirportsAirportFieldState extends State<_OurAirportsAirportField> {
           Container(
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: HomeLuxuryPalette.border),
-              color: HomeLuxuryPalette.bgTop.withOpacity(0.36),
+              border: Border.all(color: AppSurfacePalette.of(context).border),
+              color: AppSurfacePalette.of(context).bgTop.withOpacity(0.36),
             ),
             child: Column(
               children: [
@@ -2190,8 +2468,9 @@ class _OurAirportsAirportFieldState extends State<_OurAirportsAirportField> {
                       onTap: () {
                         _suppressChanged = true;
                         widget.controller.text = a.displayTitle;
-                        widget.controller.selection =
-                            TextSelection.collapsed(offset: a.displayTitle.length);
+                        widget.controller.selection = TextSelection.collapsed(
+                          offset: a.displayTitle.length,
+                        );
                         widget.onAirportChanged(a);
                         setState(() => _suggestions = const []);
                         FocusScope.of(context).unfocus();
@@ -2199,14 +2478,24 @@ class _OurAirportsAirportFieldState extends State<_OurAirportsAirportField> {
                           _suppressChanged = false;
                         });
                       },
-                      splashColor: HomeLuxuryPalette.accent.withOpacity(0.08),
+                      splashColor: AppSurfacePalette.of(
+                        context,
+                      ).accent.withOpacity(0.08),
                       child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
                         child: Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Icon(Icons.local_airport_rounded,
-                                size: 16, color: HomeLuxuryPalette.accent.withOpacity(0.82)),
+                            Icon(
+                              Icons.local_airport_rounded,
+                              size: 16,
+                              color: AppSurfacePalette.of(
+                                context,
+                              ).accent.withOpacity(0.82),
+                            ),
                             const SizedBox(width: 8),
                             Expanded(
                               child: Column(
@@ -2215,7 +2504,9 @@ class _OurAirportsAirportFieldState extends State<_OurAirportsAirportField> {
                                   Text(
                                     a.displayTitle,
                                     style: TextStyle(
-                                      color: HomeLuxuryPalette.textPrimary.withOpacity(0.96),
+                                      color: AppSurfacePalette.of(
+                                        context,
+                                      ).textPrimary.withOpacity(0.96),
                                       fontSize: 13.6,
                                       fontWeight: FontWeight.w700,
                                     ),
@@ -2224,7 +2515,9 @@ class _OurAirportsAirportFieldState extends State<_OurAirportsAirportField> {
                                   Text(
                                     a.displaySubtitle,
                                     style: TextStyle(
-                                      color: HomeLuxuryPalette.textSecondary.withOpacity(0.8),
+                                      color: AppSurfacePalette.of(
+                                        context,
+                                      ).textSecondary.withOpacity(0.8),
                                       fontSize: 11.8,
                                       fontWeight: FontWeight.w500,
                                     ),
@@ -2273,7 +2566,9 @@ class _LuxuryActionLink extends StatelessWidget {
         child: TextButton(
           onPressed: onTap,
           style: TextButton.styleFrom(
-            foregroundColor: HomeLuxuryPalette.accent.withOpacity(0.92),
+            foregroundColor: AppSurfacePalette.of(
+              context,
+            ).accent.withOpacity(0.92),
             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
             minimumSize: Size.zero,
             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -2304,6 +2599,7 @@ class _AutoArrivalEstimateCard extends StatelessWidget {
 
   final String title;
   final String formattedDateTime;
+
   /// Mesto príchodového letiska; ak null/prázdne — „destinácii“.
   final String? arrivalLocalCity;
   final String subtitle;
@@ -2322,8 +2618,10 @@ class _AutoArrivalEstimateCard extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: HomeLuxuryPalette.accent.withOpacity(0.28)),
-        color: HomeLuxuryPalette.bgTop.withOpacity(0.38),
+        border: Border.all(
+          color: AppSurfacePalette.of(context).accent.withOpacity(0.28),
+        ),
+        color: AppSurfacePalette.of(context).bgTop.withOpacity(0.38),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -2331,7 +2629,9 @@ class _AutoArrivalEstimateCard extends StatelessWidget {
           Text(
             title,
             style: TextStyle(
-              color: HomeLuxuryPalette.textSecondary.withOpacity(0.86),
+              color: AppSurfacePalette.of(
+                context,
+              ).textSecondary.withOpacity(0.86),
               fontSize: 11.6,
               fontWeight: FontWeight.w600,
             ),
@@ -2340,7 +2640,9 @@ class _AutoArrivalEstimateCard extends StatelessWidget {
           Text(
             '$formattedDateTime $_localTimePhrase',
             style: TextStyle(
-              color: HomeLuxuryPalette.textPrimary.withOpacity(0.96),
+              color: AppSurfacePalette.of(
+                context,
+              ).textPrimary.withOpacity(0.96),
               fontSize: 14,
               fontWeight: FontWeight.w700,
             ),
@@ -2349,7 +2651,9 @@ class _AutoArrivalEstimateCard extends StatelessWidget {
           Text(
             subtitle,
             style: TextStyle(
-              color: HomeLuxuryPalette.textSecondary.withOpacity(0.72),
+              color: AppSurfacePalette.of(
+                context,
+              ).textSecondary.withOpacity(0.72),
               fontSize: 11.2,
               height: 1.3,
               fontWeight: FontWeight.w500,
@@ -2360,7 +2664,9 @@ class _AutoArrivalEstimateCard extends StatelessWidget {
             Text(
               w,
               style: TextStyle(
-                color: HomeLuxuryPalette.textSecondary.withOpacity(0.78),
+                color: AppSurfacePalette.of(
+                  context,
+                ).textSecondary.withOpacity(0.78),
                 fontSize: 11,
                 height: 1.35,
                 fontWeight: FontWeight.w500,
@@ -2493,7 +2799,8 @@ class _TransportDetailsCard extends StatelessWidget {
     }
     if (transport == TripTransport.car) {
       return manualUiOutboundArrival ||
-          (outboundArrival != null && outboundArrivalSource == TripArrivalTimeSource.manual);
+          (outboundArrival != null &&
+              outboundArrivalSource == TripArrivalTimeSource.manual);
     }
     return false;
   }
@@ -2504,7 +2811,8 @@ class _TransportDetailsCard extends StatelessWidget {
     }
     if (transport == TripTransport.car) {
       return manualUiReturnArrival ||
-          (returnArrival != null && returnArrivalSource == TripArrivalTimeSource.manual);
+          (returnArrival != null &&
+              returnArrivalSource == TripArrivalTimeSource.manual);
     }
     return false;
   }
@@ -2527,7 +2835,9 @@ class _TransportDetailsCard extends StatelessWidget {
         const SizedBox(height: 8),
         _TravelDateTimeRow(
           label: 'Prílet',
-          value: outboundArrival != null ? formatDateTime(outboundArrival!) : null,
+          value: outboundArrival != null
+              ? formatDateTime(outboundArrival!)
+              : null,
           onTap: onPickOutboundArrival,
           onClear: outboundArrival != null ? onClearOutboundArrival : null,
         ),
@@ -2544,7 +2854,9 @@ class _TransportDetailsCard extends StatelessWidget {
     if (o.isEmpty || d.isEmpty) {
       return [
         const SizedBox(height: 8),
-        _mutedLine('Pre odhad príletu doplň obe polia (odkiaľ letíš / kam prilietaš).'),
+        _mutedLine(
+          'Pre odhad príletu doplň obe polia (odkiaľ letíš / kam prilietaš).',
+        ),
       ];
     }
     if (outboundPlaneCannotEstimate) {
@@ -2553,7 +2865,10 @@ class _TransportDetailsCard extends StatelessWidget {
         _mutedLine(
           'Prílet zatiaľ nevieme odhadnúť. Vyber presnejšie letisko alebo zadaj prílet manuálne.',
         ),
-        _LuxuryActionLink(label: 'Upraviť prílet manuálne', onTap: onRequestManualOutboundArrival),
+        _LuxuryActionLink(
+          label: 'Upraviť prílet manuálne',
+          onTap: onRequestManualOutboundArrival,
+        ),
       ];
     }
     if (outboundFlightEstimate != null &&
@@ -2568,12 +2883,16 @@ class _TransportDetailsCard extends StatelessWidget {
         _AutoArrivalEstimateCard(
           title: 'Odhadovaný prílet',
           formattedDateTime: formatDateTime(outboundArrival!),
-          arrivalLocalCity: airportOutboundArr?.city ?? tripDestinationCityLabel,
+          arrivalLocalCity:
+              airportOutboundArr?.city ?? tripDestinationCityLabel,
           subtitle:
               'Približný čas letu: ${formatBlockDurationSk(fe.duration.estimatedDurationMinutes)}',
           warnings: warns,
         ),
-        _LuxuryActionLink(label: 'Upraviť prílet manuálne', onTap: onRequestManualOutboundArrival),
+        _LuxuryActionLink(
+          label: 'Upraviť prílet manuálne',
+          onTap: onRequestManualOutboundArrival,
+        ),
       ];
     }
     return [
@@ -2605,7 +2924,9 @@ class _TransportDetailsCard extends StatelessWidget {
     if (o.isEmpty || d.isEmpty) {
       return [
         const SizedBox(height: 8),
-        _mutedLine('Pre odhad spiatočného príletu doplň letiská spiatočnej trasy.'),
+        _mutedLine(
+          'Pre odhad spiatočného príletu doplň letiská spiatočnej trasy.',
+        ),
       ];
     }
     if (returnPlaneCannotEstimate) {
@@ -2614,7 +2935,10 @@ class _TransportDetailsCard extends StatelessWidget {
         _mutedLine(
           'Prílet zatiaľ nevieme odhadnúť. Vyber presnejšie letisko alebo zadaj prílet manuálne.',
         ),
-        _LuxuryActionLink(label: 'Upraviť prílet manuálne', onTap: onRequestManualReturnArrival),
+        _LuxuryActionLink(
+          label: 'Upraviť prílet manuálne',
+          onTap: onRequestManualReturnArrival,
+        ),
       ];
     }
     if (returnFlightEstimate != null &&
@@ -2634,7 +2958,10 @@ class _TransportDetailsCard extends StatelessWidget {
               'Približný čas letu: ${formatBlockDurationSk(fe.duration.estimatedDurationMinutes)}',
           warnings: warns,
         ),
-        _LuxuryActionLink(label: 'Upraviť prílet manuálne', onTap: onRequestManualReturnArrival),
+        _LuxuryActionLink(
+          label: 'Upraviť prílet manuálne',
+          onTap: onRequestManualReturnArrival,
+        ),
       ];
     }
     return [
@@ -2681,7 +3008,9 @@ class _TransportDetailsCard extends StatelessWidget {
       rows.add(
         _TravelDateTimeRow(
           label: 'Príchod',
-          value: outboundArrival != null ? formatDateTime(outboundArrival!) : null,
+          value: outboundArrival != null
+              ? formatDateTime(outboundArrival!)
+              : null,
           onTap: onPickOutboundArrival,
           onClear: outboundArrival != null ? onClearOutboundArrival : null,
         ),
@@ -2739,7 +3068,9 @@ class _TransportDetailsCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final sectionTitle = transport == TripTransport.plane ? 'Detaily letu' : 'Detaily cesty';
+    final sectionTitle = transport == TripTransport.plane
+        ? 'Detaily letu'
+        : 'Detaily cesty';
     return HomeGlassSurface(
       borderRadius: 18,
       blurSigma: 14,
@@ -2750,7 +3081,9 @@ class _TransportDetailsCard extends StatelessWidget {
           Text(
             sectionTitle,
             style: TextStyle(
-              color: HomeLuxuryPalette.textPrimary.withOpacity(0.94),
+              color: AppSurfacePalette.of(
+                context,
+              ).textPrimary.withOpacity(0.94),
               fontSize: 13.5,
               fontWeight: FontWeight.w700,
             ),
@@ -2759,7 +3092,9 @@ class _TransportDetailsCard extends StatelessWidget {
           Text(
             _sectionBlurb,
             style: TextStyle(
-              color: HomeLuxuryPalette.textSecondary.withOpacity(0.78),
+              color: AppSurfacePalette.of(
+                context,
+              ).textSecondary.withOpacity(0.78),
               fontSize: 11.8,
               height: 1.35,
               fontWeight: FontWeight.w500,
@@ -2769,7 +3104,9 @@ class _TransportDetailsCard extends StatelessWidget {
           Text(
             'Cesta tam',
             style: TextStyle(
-              color: HomeLuxuryPalette.textPrimary.withOpacity(0.92),
+              color: AppSurfacePalette.of(
+                context,
+              ).textPrimary.withOpacity(0.92),
               fontSize: 12.5,
               fontWeight: FontWeight.w700,
             ),
@@ -2794,9 +3131,13 @@ class _TransportDetailsCard extends StatelessWidget {
             const SizedBox(height: 12),
             _TravelDateTimeRow(
               label: 'Odlet',
-              value: outboundDeparture != null ? formatDateTime(outboundDeparture!) : null,
+              value: outboundDeparture != null
+                  ? formatDateTime(outboundDeparture!)
+                  : null,
               onTap: onPickOutboundDeparture,
-              onClear: outboundDeparture != null ? onClearOutboundDeparture : null,
+              onClear: outboundDeparture != null
+                  ? onClearOutboundDeparture
+                  : null,
             ),
             ..._planeOutboundArrivalArea(),
           ] else if (_roadLike) ...[
@@ -2808,9 +3149,13 @@ class _TransportDetailsCard extends StatelessWidget {
             const SizedBox(height: 12),
             _TravelDateTimeRow(
               label: 'Odchod',
-              value: outboundDeparture != null ? formatDateTime(outboundDeparture!) : null,
+              value: outboundDeparture != null
+                  ? formatDateTime(outboundDeparture!)
+                  : null,
               onTap: onPickOutboundDeparture,
-              onClear: outboundDeparture != null ? onClearOutboundDeparture : null,
+              onClear: outboundDeparture != null
+                  ? onClearOutboundDeparture
+                  : null,
             ),
             ..._roadOutboundArrivalArea(),
           ],
@@ -2818,7 +3163,9 @@ class _TransportDetailsCard extends StatelessWidget {
           Text(
             'Cesta späť',
             style: TextStyle(
-              color: HomeLuxuryPalette.textPrimary.withOpacity(0.92),
+              color: AppSurfacePalette.of(
+                context,
+              ).textPrimary.withOpacity(0.92),
               fontSize: 12.5,
               fontWeight: FontWeight.w700,
             ),
@@ -2843,7 +3190,9 @@ class _TransportDetailsCard extends StatelessWidget {
             const SizedBox(height: 12),
             _TravelDateTimeRow(
               label: 'Odlet',
-              value: returnDeparture != null ? formatDateTime(returnDeparture!) : null,
+              value: returnDeparture != null
+                  ? formatDateTime(returnDeparture!)
+                  : null,
               onTap: onPickReturnDeparture,
               onClear: returnDeparture != null ? onClearReturnDeparture : null,
             ),
@@ -2857,7 +3206,9 @@ class _TransportDetailsCard extends StatelessWidget {
             const SizedBox(height: 12),
             _TravelDateTimeRow(
               label: 'Odchod',
-              value: returnDeparture != null ? formatDateTime(returnDeparture!) : null,
+              value: returnDeparture != null
+                  ? formatDateTime(returnDeparture!)
+                  : null,
               onTap: onPickReturnDeparture,
               onClear: returnDeparture != null ? onClearReturnDeparture : null,
             ),
@@ -2870,10 +3221,7 @@ class _TransportDetailsCard extends StatelessWidget {
 }
 
 class _TravelStyleSection extends StatelessWidget {
-  const _TravelStyleSection({
-    required this.selected,
-    required this.onToggle,
-  });
+  const _TravelStyleSection({required this.selected, required this.onToggle});
 
   final Set<TripTravelStyle> selected;
   final ValueChanged<TripTravelStyle> onToggle;
@@ -2897,7 +3245,9 @@ class _TravelStyleSection extends StatelessWidget {
           Text(
             'Ako sa chceš cítiť?',
             style: TextStyle(
-              color: HomeLuxuryPalette.textPrimary.withOpacity(0.94),
+              color: AppSurfacePalette.of(
+                context,
+              ).textPrimary.withOpacity(0.94),
               fontSize: 13.5,
               fontWeight: FontWeight.w700,
             ),
@@ -2906,7 +3256,9 @@ class _TravelStyleSection extends StatelessWidget {
           Text(
             'Môžeš kombinovať (napr. pohodlne + nenápadne). Ovplyvní smer outfitov a výber obuvi.',
             style: TextStyle(
-              color: HomeLuxuryPalette.textSecondary.withOpacity(0.78),
+              color: AppSurfacePalette.of(
+                context,
+              ).textSecondary.withOpacity(0.78),
               fontSize: 12,
               height: 1.35,
             ),
@@ -2947,7 +3299,9 @@ class _NotesSection extends StatelessWidget {
           Text(
             'Čo plánuješ robiť?',
             style: TextStyle(
-              color: HomeLuxuryPalette.textPrimary.withOpacity(0.94),
+              color: AppSurfacePalette.of(
+                context,
+              ).textPrimary.withOpacity(0.94),
               fontSize: 13.5,
               fontWeight: FontWeight.w700,
             ),
@@ -2957,27 +3311,46 @@ class _NotesSection extends StatelessWidget {
             controller: controller,
             minLines: 2,
             maxLines: 4,
-            style: TextStyle(color: HomeLuxuryPalette.textPrimary.withOpacity(0.96), fontSize: 14),
-            cursorColor: HomeLuxuryPalette.accent,
+            style: TextStyle(
+              color: AppSurfacePalette.of(
+                context,
+              ).textPrimary.withOpacity(0.96),
+              fontSize: 14,
+            ),
+            cursorColor: AppSurfacePalette.of(context).accent,
             decoration: InputDecoration(
               hintText:
                   'Napr. jeden večer reštaurácia, jeden deň pracovné stretnutie, veľa chodenia…',
-              hintStyle: TextStyle(color: HomeLuxuryPalette.textSecondary.withOpacity(0.65)),
+              hintStyle: TextStyle(
+                color: AppSurfacePalette.of(
+                  context,
+                ).textSecondary.withOpacity(0.65),
+              ),
               filled: true,
-              fillColor: HomeLuxuryPalette.bgTop.withOpacity(0.42),
+              fillColor: AppSurfacePalette.of(context).bgTop.withOpacity(0.42),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide(color: HomeLuxuryPalette.border),
+                borderSide: BorderSide(
+                  color: AppSurfacePalette.of(context).border,
+                ),
               ),
               enabledBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide(color: HomeLuxuryPalette.border),
+                borderSide: BorderSide(
+                  color: AppSurfacePalette.of(context).border,
+                ),
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide(color: HomeLuxuryPalette.accent.withOpacity(0.55), width: 1.2),
+                borderSide: BorderSide(
+                  color: AppSurfacePalette.of(context).accent.withOpacity(0.55),
+                  width: 1.2,
+                ),
               ),
-              contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: 12,
+              ),
             ),
           ),
         ],
@@ -3004,7 +3377,7 @@ class _ChoiceChip extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(999),
-        splashColor: HomeLuxuryPalette.accent.withOpacity(0.12),
+        splashColor: AppSurfacePalette.of(context).accent.withOpacity(0.12),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 200),
           curve: Curves.easeOutCubic,
@@ -3013,24 +3386,28 @@ class _ChoiceChip extends StatelessWidget {
             borderRadius: BorderRadius.circular(999),
             border: Border.all(
               color: selected
-                  ? HomeLuxuryPalette.accent.withOpacity(0.55)
-                  : HomeLuxuryPalette.border,
+                  ? AppSurfacePalette.of(context).accent.withOpacity(0.55)
+                  : AppSurfacePalette.of(context).border,
               width: selected ? 1.1 : 0.9,
             ),
             gradient: selected
                 ? LinearGradient(
                     colors: [
-                      HomeLuxuryPalette.accent.withOpacity(0.18),
-                      HomeLuxuryPalette.accent.withOpacity(0.06),
+                      AppSurfacePalette.of(context).accent.withOpacity(0.18),
+                      AppSurfacePalette.of(context).accent.withOpacity(0.06),
                     ],
                   )
                 : null,
-            color: selected ? null : HomeLuxuryPalette.bgTop.withOpacity(0.28),
+            color: selected
+                ? null
+                : AppSurfacePalette.of(context).bgTop.withOpacity(0.28),
           ),
           child: Text(
             label,
             style: TextStyle(
-              color: HomeLuxuryPalette.textPrimary.withOpacity(selected ? 0.98 : 0.82),
+              color: AppSurfacePalette.of(
+                context,
+              ).textPrimary.withOpacity(selected ? 0.98 : 0.82),
               fontSize: 12.8,
               fontWeight: FontWeight.w600,
               letterSpacing: 0.05,
@@ -3056,14 +3433,14 @@ class _GoldCta extends StatelessWidget {
           borderRadius: BorderRadius.circular(16),
           boxShadow: [
             BoxShadow(
-              color: HomeLuxuryPalette.accent.withOpacity(0.22),
+              color: AppSurfacePalette.of(context).accent.withOpacity(0.22),
               blurRadius: 22,
               offset: const Offset(0, 10),
             ),
           ],
         ),
         child: Material(
-          color: HomeLuxuryPalette.accent,
+          color: AppSurfacePalette.of(context).accent,
           borderRadius: BorderRadius.circular(16),
           child: InkWell(
             onTap: onPressed,
@@ -3106,7 +3483,7 @@ class _InlineTravelRouteWeather extends StatelessWidget {
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
-            color: HomeLuxuryPalette.textPrimary.withOpacity(0.95),
+            color: AppSurfacePalette.of(context).textPrimary.withOpacity(0.95),
             fontSize: 12,
             fontWeight: FontWeight.w700,
             height: 1.25,
@@ -3118,7 +3495,7 @@ class _InlineTravelRouteWeather extends StatelessWidget {
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
-            color: HomeLuxuryPalette.accent.withOpacity(0.92),
+            color: AppSurfacePalette.of(context).accent.withOpacity(0.92),
             fontSize: 11.5,
             fontWeight: FontWeight.w600,
             height: 1.25,
@@ -3136,7 +3513,9 @@ class _InlineTravelRouteWeather extends StatelessWidget {
             Text(
               '${route.tempFromC}°',
               style: TextStyle(
-                color: HomeLuxuryPalette.textPrimary.withOpacity(0.96),
+                color: AppSurfacePalette.of(
+                  context,
+                ).textPrimary.withOpacity(0.96),
                 fontSize: 18,
                 fontWeight: FontWeight.w800,
                 height: 1.05,
@@ -3147,7 +3526,9 @@ class _InlineTravelRouteWeather extends StatelessWidget {
               child: Text(
                 '→',
                 style: TextStyle(
-                  color: HomeLuxuryPalette.textSecondary.withOpacity(0.75),
+                  color: AppSurfacePalette.of(
+                    context,
+                  ).textSecondary.withOpacity(0.75),
                   fontSize: 14,
                   fontWeight: FontWeight.w600,
                 ),
@@ -3161,7 +3542,9 @@ class _InlineTravelRouteWeather extends StatelessWidget {
             Text(
               '${route.tempToC}°',
               style: TextStyle(
-                color: HomeLuxuryPalette.textPrimary.withOpacity(0.96),
+                color: AppSurfacePalette.of(
+                  context,
+                ).textPrimary.withOpacity(0.96),
                 fontSize: 18,
                 fontWeight: FontWeight.w800,
                 height: 1.05,
@@ -3175,10 +3558,7 @@ class _InlineTravelRouteWeather extends StatelessWidget {
 }
 
 class _PlaceholderResultView extends StatelessWidget {
-  const _PlaceholderResultView({
-    required this.result,
-    required this.onEdit,
-  });
+  const _PlaceholderResultView({required this.result, required this.onEdit});
 
   final TripPackingPlaceholderResult result;
   final VoidCallback onEdit;
@@ -3192,7 +3572,7 @@ class _PlaceholderResultView extends StatelessWidget {
         Text(
           'Do batožiny',
           style: TextStyle(
-            color: HomeLuxuryPalette.textPrimary.withOpacity(0.92),
+            color: AppSurfacePalette.of(context).textPrimary.withOpacity(0.92),
             fontSize: 14,
             fontWeight: FontWeight.w700,
           ),
@@ -3206,7 +3586,9 @@ class _PlaceholderResultView extends StatelessWidget {
               ? Text(
                   'Žiadne kúsky do batožiny zo šatníka. Pridaj fotky kúskov alebo doplníme odporúčania podľa výletu.',
                   style: TextStyle(
-                    color: HomeLuxuryPalette.textSecondary.withOpacity(0.82),
+                    color: AppSurfacePalette.of(
+                      context,
+                    ).textSecondary.withOpacity(0.82),
                     fontSize: 12.8,
                     height: 1.38,
                   ),
@@ -3221,14 +3603,15 @@ class _PlaceholderResultView extends StatelessWidget {
                     crossAxisSpacing: 10,
                     childAspectRatio: 0.65,
                   ),
-                  itemBuilder: (_, i) => _PieceTile(piece: result.luggageItems[i]),
+                  itemBuilder: (_, i) =>
+                      _PieceTile(piece: result.luggageItems[i]),
                 ),
         ),
         const SizedBox(height: 22),
         Text(
           'Na cestu tam',
           style: TextStyle(
-            color: HomeLuxuryPalette.textPrimary.withOpacity(0.92),
+            color: AppSurfacePalette.of(context).textPrimary.withOpacity(0.92),
             fontSize: 14,
             fontWeight: FontWeight.w700,
           ),
@@ -3249,7 +3632,9 @@ class _PlaceholderResultView extends StatelessWidget {
                   ? Text(
                       'Žiadne vybrané kúsky na cestu zo šatníka. Skontroluj sekciu Do batožiny vyššie alebo šatník.',
                       style: TextStyle(
-                        color: HomeLuxuryPalette.textSecondary.withOpacity(0.82),
+                        color: AppSurfacePalette.of(
+                          context,
+                        ).textSecondary.withOpacity(0.82),
                         fontSize: 12.8,
                         height: 1.38,
                       ),
@@ -3260,7 +3645,8 @@ class _PlaceholderResultView extends StatelessWidget {
                         scrollDirection: Axis.horizontal,
                         itemCount: result.travelOutboundPieces.length,
                         separatorBuilder: (_, __) => const SizedBox(width: 10),
-                        itemBuilder: (_, i) => _PieceTile(piece: result.travelOutboundPieces[i]),
+                        itemBuilder: (_, i) =>
+                            _PieceTile(piece: result.travelOutboundPieces[i]),
                       ),
                     ),
             ],
@@ -3270,7 +3656,7 @@ class _PlaceholderResultView extends StatelessWidget {
         Text(
           'Outfity v destinácii',
           style: TextStyle(
-            color: HomeLuxuryPalette.textPrimary.withOpacity(0.92),
+            color: AppSurfacePalette.of(context).textPrimary.withOpacity(0.92),
             fontSize: 14,
             fontWeight: FontWeight.w700,
           ),
@@ -3287,7 +3673,9 @@ class _PlaceholderResultView extends StatelessWidget {
                 Text(
                   o.titleSk,
                   style: TextStyle(
-                    color: HomeLuxuryPalette.textPrimary.withOpacity(0.95),
+                    color: AppSurfacePalette.of(
+                      context,
+                    ).textPrimary.withOpacity(0.95),
                     fontSize: 14,
                     fontWeight: FontWeight.w700,
                   ),
@@ -3297,7 +3685,9 @@ class _PlaceholderResultView extends StatelessWidget {
                   Text(
                     o.weatherPlaceSk!,
                     style: TextStyle(
-                      color: HomeLuxuryPalette.accent.withOpacity(0.92),
+                      color: AppSurfacePalette.of(
+                        context,
+                      ).accent.withOpacity(0.92),
                       fontSize: 11.5,
                       fontWeight: FontWeight.w600,
                       height: 1.25,
@@ -3312,14 +3702,18 @@ class _PlaceholderResultView extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
                       Text(
-                        LuxuryWeatherEmoji.forConditionSk(o.weatherConditionSk!),
+                        LuxuryWeatherEmoji.forConditionSk(
+                          o.weatherConditionSk!,
+                        ),
                         style: const TextStyle(fontSize: 17, height: 1),
                       ),
                       const SizedBox(width: 6),
                       Text(
                         '${o.weatherHighC}°',
                         style: TextStyle(
-                          color: HomeLuxuryPalette.textPrimary.withOpacity(0.96),
+                          color: AppSurfacePalette.of(
+                            context,
+                          ).textPrimary.withOpacity(0.96),
                           fontSize: 18,
                           fontWeight: FontWeight.w800,
                           height: 1.05,
@@ -3330,7 +3724,9 @@ class _PlaceholderResultView extends StatelessWidget {
                         child: Text(
                           '/',
                           style: TextStyle(
-                            color: HomeLuxuryPalette.textSecondary.withOpacity(0.75),
+                            color: AppSurfacePalette.of(
+                              context,
+                            ).textSecondary.withOpacity(0.75),
                             fontSize: 14,
                             fontWeight: FontWeight.w600,
                           ),
@@ -3339,7 +3735,9 @@ class _PlaceholderResultView extends StatelessWidget {
                       Text(
                         '${o.weatherLowC}°',
                         style: TextStyle(
-                          color: HomeLuxuryPalette.textPrimary.withOpacity(0.96),
+                          color: AppSurfacePalette.of(
+                            context,
+                          ).textPrimary.withOpacity(0.96),
                           fontSize: 18,
                           fontWeight: FontWeight.w800,
                           height: 1.05,
@@ -3351,7 +3749,9 @@ class _PlaceholderResultView extends StatelessWidget {
                         Text(
                           o.weatherSourceLabelSk!,
                           style: TextStyle(
-                            color: HomeLuxuryPalette.textSecondary.withOpacity(0.82),
+                            color: AppSurfacePalette.of(
+                              context,
+                            ).textSecondary.withOpacity(0.82),
                             fontSize: 11.5,
                             fontWeight: FontWeight.w600,
                             height: 1.05,
@@ -3365,7 +3765,9 @@ class _PlaceholderResultView extends StatelessWidget {
                 Text(
                   o.summarySk,
                   style: TextStyle(
-                    color: HomeLuxuryPalette.textSecondary.withOpacity(0.88),
+                    color: AppSurfacePalette.of(
+                      context,
+                    ).textSecondary.withOpacity(0.88),
                     fontSize: 13,
                     height: 1.42,
                   ),
@@ -3378,7 +3780,8 @@ class _PlaceholderResultView extends StatelessWidget {
                       scrollDirection: Axis.horizontal,
                       itemCount: o.pieces.length,
                       separatorBuilder: (_, __) => const SizedBox(width: 8),
-                      itemBuilder: (_, i) => _PieceTile(piece: o.pieces[i], compact: true),
+                      itemBuilder: (_, i) =>
+                          _PieceTile(piece: o.pieces[i], compact: true),
                     ),
                   ),
                 ],
@@ -3391,7 +3794,7 @@ class _PlaceholderResultView extends StatelessWidget {
         Text(
           'Na cestu späť',
           style: TextStyle(
-            color: HomeLuxuryPalette.textPrimary.withOpacity(0.92),
+            color: AppSurfacePalette.of(context).textPrimary.withOpacity(0.92),
             fontSize: 14,
             fontWeight: FontWeight.w700,
           ),
@@ -3410,22 +3813,25 @@ class _PlaceholderResultView extends StatelessWidget {
               ],
               result.travelReturnPieces.isEmpty
                   ? (!result.hadWardrobeCandidates
-                      ? Text(
-                          'Žiadne vybrané kúsky na návrat zo šatníka.',
-                          style: TextStyle(
-                            color: HomeLuxuryPalette.textSecondary.withOpacity(0.82),
-                            fontSize: 12.8,
-                            height: 1.38,
-                          ),
-                        )
-                      : const SizedBox.shrink())
+                        ? Text(
+                            'Žiadne vybrané kúsky na návrat zo šatníka.',
+                            style: TextStyle(
+                              color: AppSurfacePalette.of(
+                                context,
+                              ).textSecondary.withOpacity(0.82),
+                              fontSize: 12.8,
+                              height: 1.38,
+                            ),
+                          )
+                        : const SizedBox.shrink())
                   : SizedBox(
                       height: 124,
                       child: ListView.separated(
                         scrollDirection: Axis.horizontal,
                         itemCount: result.travelReturnPieces.length,
                         separatorBuilder: (_, __) => const SizedBox(width: 10),
-                        itemBuilder: (_, i) => _PieceTile(piece: result.travelReturnPieces[i]),
+                        itemBuilder: (_, i) =>
+                            _PieceTile(piece: result.travelReturnPieces[i]),
                       ),
                     ),
             ],
@@ -3435,7 +3841,7 @@ class _PlaceholderResultView extends StatelessWidget {
         Text(
           'Čo ti možno chýba',
           style: TextStyle(
-            color: HomeLuxuryPalette.textPrimary.withOpacity(0.92),
+            color: AppSurfacePalette.of(context).textPrimary.withOpacity(0.92),
             fontSize: 14,
             fontWeight: FontWeight.w700,
           ),
@@ -3447,7 +3853,9 @@ class _PlaceholderResultView extends StatelessWidget {
             child: Text(
               'Podľa zadaného výletu nemám ďalšiu zjavnú medzeru v základnom vybavení.',
               style: TextStyle(
-                color: HomeLuxuryPalette.textSecondary.withOpacity(0.78),
+                color: AppSurfacePalette.of(
+                  context,
+                ).textSecondary.withOpacity(0.78),
                 fontSize: 12.5,
                 height: 1.35,
               ),
@@ -3467,7 +3875,9 @@ class _PlaceholderResultView extends StatelessWidget {
                       Text(
                         m.nameSk,
                         style: TextStyle(
-                          color: HomeLuxuryPalette.textPrimary.withOpacity(0.96),
+                          color: AppSurfacePalette.of(
+                            context,
+                          ).textPrimary.withOpacity(0.96),
                           fontSize: 13.8,
                           fontWeight: FontWeight.w700,
                         ),
@@ -3476,7 +3886,9 @@ class _PlaceholderResultView extends StatelessWidget {
                       Text(
                         m.reasonSk,
                         style: TextStyle(
-                          color: HomeLuxuryPalette.textSecondary.withOpacity(0.85),
+                          color: AppSurfacePalette.of(
+                            context,
+                          ).textSecondary.withOpacity(0.85),
                           fontSize: 12.2,
                           height: 1.35,
                         ),
@@ -3489,13 +3901,21 @@ class _PlaceholderResultView extends StatelessWidget {
                   width: 30,
                   height: 30,
                   decoration: BoxDecoration(
-                    color: HomeLuxuryPalette.accent.withOpacity(0.18),
+                    color: AppSurfacePalette.of(
+                      context,
+                    ).accent.withOpacity(0.18),
                     borderRadius: BorderRadius.circular(999),
-                    border: Border.all(color: HomeLuxuryPalette.accent.withOpacity(0.35)),
+                    border: Border.all(
+                      color: AppSurfacePalette.of(
+                        context,
+                      ).accent.withOpacity(0.35),
+                    ),
                   ),
                   child: Icon(
                     Icons.add_rounded,
-                    color: HomeLuxuryPalette.accent.withOpacity(0.92),
+                    color: AppSurfacePalette.of(
+                      context,
+                    ).accent.withOpacity(0.92),
                     size: 18,
                   ),
                 ),
@@ -3508,7 +3928,9 @@ class _PlaceholderResultView extends StatelessWidget {
         TextButton(
           onPressed: onEdit,
           style: TextButton.styleFrom(
-            foregroundColor: HomeLuxuryPalette.accent.withOpacity(0.92),
+            foregroundColor: AppSurfacePalette.of(
+              context,
+            ).accent.withOpacity(0.92),
           ),
           child: const Text(
             'Upraviť vstup',
@@ -3521,10 +3943,7 @@ class _PlaceholderResultView extends StatelessWidget {
 }
 
 class _PieceTile extends StatefulWidget {
-  const _PieceTile({
-    required this.piece,
-    this.compact = false,
-  });
+  const _PieceTile({required this.piece, this.compact = false});
 
   final TripWardrobePiece piece;
   final bool compact;
@@ -3562,7 +3981,7 @@ class _PieceTileState extends State<_PieceTile> {
     if (urls.isEmpty) {
       imageChild = Icon(
         Icons.image_not_supported_outlined,
-        color: HomeLuxuryPalette.textSecondary.withOpacity(0.45),
+        color: AppSurfacePalette.of(context).textSecondary.withOpacity(0.45),
         size: compact ? 28 : 32,
       );
     } else {
@@ -3577,7 +3996,7 @@ class _PieceTileState extends State<_PieceTile> {
           }
           return Icon(
             Icons.broken_image_outlined,
-            color: HomeLuxuryPalette.textSecondary.withOpacity(0.5),
+            color: AppSurfacePalette.of(context).textSecondary.withOpacity(0.5),
             size: compact ? 28 : 32,
           );
         },
@@ -3596,8 +4015,10 @@ class _PieceTileState extends State<_PieceTile> {
             height: size,
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(14),
-              color: HomeLuxuryPalette.bgTop.withOpacity(0.35),
-              border: Border.all(color: HomeLuxuryPalette.accent.withOpacity(0.28)),
+              color: AppSurfacePalette.of(context).bgTop.withOpacity(0.35),
+              border: Border.all(
+                color: AppSurfacePalette.of(context).accent.withOpacity(0.28),
+              ),
             ),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(14),
@@ -3612,7 +4033,9 @@ class _PieceTileState extends State<_PieceTile> {
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                color: HomeLuxuryPalette.textPrimary.withOpacity(0.9),
+                color: AppSurfacePalette.of(
+                  context,
+                ).textPrimary.withOpacity(0.9),
                 fontSize: compact ? 10.5 : 11,
                 fontWeight: FontWeight.w600,
                 height: 1.15,

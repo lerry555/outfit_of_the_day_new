@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:outfitofTheDay/app/app_appearance.dart';
+import 'package:outfitofTheDay/widgets/home/home_luxury_palette.dart';
+import 'package:outfitofTheDay/widgets/ootd_cta_system.dart';
+import 'package:outfitofTheDay/widgets/ootd_luxury_background.dart';
 import 'package:outfitofTheDay/widgets/wardrobe_arc_cover_flow.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -12,6 +15,60 @@ List<Color> _background(WidgetTester tester) {
 }
 
 void main() {
+  testWidgets(
+    'shared screen backdrop and action change with the selected theme',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final controller = AppAppearanceController(
+        await SharedPreferences.getInstance(),
+      );
+      await tester.pumpWidget(
+        AppAppearance(
+          controller: controller,
+          child: MaterialApp(
+            home: Scaffold(
+              body: OotdLuxuryBackground(
+                child: Center(
+                  child: OotdPrimaryButton(text: 'Potvrdiť', onPressed: () {}),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      final button = find.byType(OotdPrimaryButton);
+      final box = find.descendant(of: button, matching: find.byType(Container));
+      for (final mode in AppAppearanceMode.featured) {
+        await controller.select(mode);
+        await tester.pumpAndSettle();
+        final selected = mode.originalTheme!;
+        final palette = AppSurfacePalette.resolve(mode, Brightness.dark);
+        final gradient = tester
+            .widgetList<DecoratedBox>(find.byType(DecoratedBox))
+            .map((box) => box.decoration)
+            .whereType<BoxDecoration>()
+            .map((decoration) => decoration.gradient)
+            .whereType<LinearGradient>()
+            .first;
+        expect(gradient.colors.first, selected.bgTop);
+        expect(gradient.colors.last, selected.bgBottom);
+        expect(
+          (tester.widget<Container>(box).decoration! as BoxDecoration).color,
+          selected.accent,
+        );
+        final text = tester.widget<Text>(find.text('Potvrdiť'));
+        expect(text.style?.color, palette.onAccent);
+        double contrast(Color a, Color b) {
+          final values = [a.computeLuminance(), b.computeLuminance()]..sort();
+          return (values.last + .05) / (values.first + .05);
+        }
+
+        expect(contrast(palette.textPrimary, palette.bgMid), greaterThan(4.5));
+        expect(contrast(palette.onAccent, palette.accent), greaterThan(4.5));
+      }
+    },
+  );
+
   testWidgets('settings switch the open wardrobe and persist across restart', (
     tester,
   ) async {

@@ -1,11 +1,7 @@
+import 'package:outfitofTheDay/widgets/home/home_luxury_palette.dart';
+
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-
-const _bg = Color(0xFF26262C);
-const _surface = Color(0xFF1B1B1F);
-const _gold = Color(0xFFC8A36A);
-const _text = Color(0xFFF1F0EC);
-const _muted = Color(0xFFAAA59B);
 
 class ShoppingMoneyData {
   const ShoppingMoneyData({required this.amountMinor, required this.currency});
@@ -290,11 +286,13 @@ class ShoppingCandidateCard extends StatelessWidget {
       label:
           '${candidate.title}, ${candidate.priceLabel}, ${candidate.sizeLabel}',
       child: Card(
-        color: _bg,
+        color: AppSurfacePalette.of(context).surfaceElevated,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(14),
-          side: BorderSide(color: _gold.withValues(alpha: .45)),
+          side: BorderSide(
+            color: AppSurfacePalette.of(context).accent.withValues(alpha: .45),
+          ),
         ),
         child: InkWell(
           borderRadius: BorderRadius.circular(14),
@@ -306,10 +304,13 @@ class ShoppingCandidateCard extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    const CircleAvatar(
+                    CircleAvatar(
                       radius: 18,
-                      backgroundColor: _surface,
-                      child: Icon(Icons.checkroom_outlined, color: _gold),
+                      backgroundColor: AppSurfacePalette.of(context).surface,
+                      child: Icon(
+                        Icons.checkroom_outlined,
+                        color: AppSurfacePalette.of(context).accent,
+                      ),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
@@ -317,8 +318,8 @@ class ShoppingCandidateCard extends StatelessWidget {
                         candidate.title,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: _text,
+                        style: TextStyle(
+                          color: AppSurfacePalette.of(context).textPrimary,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
@@ -327,8 +328,13 @@ class ShoppingCandidateCard extends StatelessWidget {
                       Chip(
                         label: Text(rankLabel),
                         visualDensity: VisualDensity.compact,
-                        labelStyle: const TextStyle(color: _text, fontSize: 14),
-                        backgroundColor: _gold.withValues(alpha: .18),
+                        labelStyle: TextStyle(
+                          color: AppSurfacePalette.of(context).textPrimary,
+                          fontSize: 14,
+                        ),
+                        backgroundColor: AppSurfacePalette.of(
+                          context,
+                        ).accent.withValues(alpha: .18),
                         side: BorderSide.none,
                       ),
                   ],
@@ -341,14 +347,17 @@ class ShoppingCandidateCard extends StatelessWidget {
                       candidate.brand,
                       candidate.color,
                     ].where((item) => item.isNotEmpty).join(' · '),
-                    style: const TextStyle(color: _muted, fontSize: 12),
+                    style: TextStyle(
+                      color: AppSurfacePalette.of(context).textSecondary,
+                      fontSize: 12,
+                    ),
                   ),
                 ],
                 const SizedBox(height: 9),
                 Text(
                   candidate.priceLabel,
-                  style: const TextStyle(
-                    color: _text,
+                  style: TextStyle(
+                    color: AppSurfacePalette.of(context).textPrimary,
                     fontWeight: FontWeight.w800,
                     fontSize: 17,
                   ),
@@ -356,8 +365,8 @@ class ShoppingCandidateCard extends StatelessWidget {
                 if (candidate.primaryOffer?.salePrice != null)
                   Text(
                     candidate.primaryOffer!.regularPrice.label,
-                    style: const TextStyle(
-                      color: _muted,
+                    style: TextStyle(
+                      color: AppSurfacePalette.of(context).textSecondary,
                       decoration: TextDecoration.lineThrough,
                       fontSize: 12,
                     ),
@@ -365,14 +374,20 @@ class ShoppingCandidateCard extends StatelessWidget {
                 if (candidate.primaryOffer?.storeName.isNotEmpty == true)
                   Text(
                     candidate.primaryOffer!.storeName,
-                    style: const TextStyle(color: _muted, fontSize: 12),
+                    style: TextStyle(
+                      color: AppSurfacePalette.of(context).textSecondary,
+                      fontSize: 12,
+                    ),
                   ),
                 if (candidate.couponCode != null)
                   Padding(
                     padding: const EdgeInsets.only(top: 2),
                     child: Text(
                       's kódom ${candidate.couponCode}',
-                      style: const TextStyle(color: _gold, fontSize: 12),
+                      style: TextStyle(
+                        color: AppSurfacePalette.of(context).accent,
+                        fontSize: 12,
+                      ),
                     ),
                   ),
                 const SizedBox(height: 8),
@@ -437,9 +452,9 @@ class ShoppingResultsScreen extends StatelessWidget {
         ? 'Našiel som $exactResultCount vhodných kúskov.'
         : 'Zobrazené sú ďalšie overené výsledky.';
     return Scaffold(
-      backgroundColor: const Color(0xFF111111),
+      backgroundColor: AppSurfacePalette.of(context).bgTop,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF111111),
+        backgroundColor: AppSurfacePalette.of(context).bgTop,
         title: const Text('Výsledky Shoppingu'),
       ),
       body: SafeArea(
@@ -447,7 +462,12 @@ class ShoppingResultsScreen extends StatelessWidget {
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-              child: Text(countCopy, style: const TextStyle(color: _muted)),
+              child: Text(
+                countCopy,
+                style: TextStyle(
+                  color: AppSurfacePalette.of(context).textSecondary,
+                ),
+              ),
             ),
             Expanded(
               child: LayoutBuilder(
@@ -506,13 +526,21 @@ class ShoppingCandidateDetailSheet extends StatelessWidget {
                 style: Theme.of(context).textTheme.titleLarge,
               ),
               if (candidate.brand.isNotEmpty)
-                Text(candidate.brand, style: const TextStyle(color: _muted)),
+                Text(
+                  candidate.brand,
+                  style: TextStyle(
+                    color: AppSurfacePalette.of(context).textSecondary,
+                  ),
+                ),
               const SizedBox(height: 14),
               ShoppingCandidateCard(candidate: candidate),
               const SizedBox(height: 12),
               Text(
                 'Dostupnosť a cena sa zobrazujú z overeného katalógového výsledku.',
-                style: const TextStyle(color: _muted, fontSize: 12),
+                style: TextStyle(
+                  color: AppSurfacePalette.of(context).textSecondary,
+                  fontSize: 12,
+                ),
               ),
               const SizedBox(height: 8),
               if (candidate.alternativeOffers.isNotEmpty) ...[
@@ -667,7 +695,12 @@ class _ShoppingWishlistEditorState extends State<ShoppingWishlistEditor> {
           children: [
             Text('Wishlist', style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: 4),
-            Text(widget.candidate.title, style: const TextStyle(color: _muted)),
+            Text(
+              widget.candidate.title,
+              style: TextStyle(
+                color: AppSurfacePalette.of(context).textSecondary,
+              ),
+            ),
             const SizedBox(height: 16),
             const Text('Sledované veľkosti'),
             Wrap(
@@ -719,7 +752,13 @@ class _ShoppingWishlistEditorState extends State<ShoppingWishlistEditor> {
               title: const Text('Sledovať dostupnosť veľkosti'),
             ),
             if (_error != null)
-              Text(_error!, style: const TextStyle(color: _gold, fontSize: 12)),
+              Text(
+                _error!,
+                style: TextStyle(
+                  color: AppSurfacePalette.of(context).accent,
+                  fontSize: 12,
+                ),
+              ),
             const SizedBox(height: 12),
             Row(
               children: [
@@ -807,12 +846,23 @@ class _StatusLine extends StatelessWidget {
     padding: const EdgeInsets.only(top: 3),
     child: Row(
       children: [
-        Icon(icon, size: 15, color: warning ? _gold : _muted),
+        Icon(
+          icon,
+          size: 15,
+          color: warning
+              ? AppSurfacePalette.of(context).accent
+              : AppSurfacePalette.of(context).textSecondary,
+        ),
         const SizedBox(width: 5),
         Expanded(
           child: Text(
             text,
-            style: TextStyle(color: warning ? _gold : _muted, fontSize: 12),
+            style: TextStyle(
+              color: warning
+                  ? AppSurfacePalette.of(context).accent
+                  : AppSurfacePalette.of(context).textSecondary,
+              fontSize: 12,
+            ),
           ),
         ),
       ],
