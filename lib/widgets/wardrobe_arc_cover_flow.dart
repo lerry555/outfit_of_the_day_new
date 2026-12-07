@@ -183,12 +183,14 @@ class WardrobeArcCoverFlow extends StatefulWidget {
   final List<WardrobeArcCoverFlowItem> items;
   final String resetKey;
   final int initialItemIndex;
+  final bool extendGlassToFooter;
 
   const WardrobeArcCoverFlow({
     super.key,
     required this.items,
     required this.resetKey,
     this.initialItemIndex = 0,
+    this.extendGlassToFooter = false,
   });
 
   @override
@@ -428,7 +430,9 @@ class _WardrobeArcCoverFlowState extends State<WardrobeArcCoverFlow>
         final glassFront = sceneHeight > 0
             ? (1 - captionSpace / sceneHeight).clamp(.53, .855).toDouble()
             : .855;
-        final hemOnCard = (glassFront - .20) / .78;
+        final lowerOffset = widget.extendGlassToFooter ? .047 : 0.0;
+        final hemOnCard = (glassFront - .20 + lowerOffset) / .78;
+        final palette = WardrobeAppearance.of(context);
         return Stack(
           alignment: Alignment.center,
           children: [
@@ -437,8 +441,9 @@ class _WardrobeArcCoverFlowState extends State<WardrobeArcCoverFlow>
                 child: RepaintBoundary(
                   child: CustomPaint(
                     painter: WardrobeGlassStagePainter(
-                      WardrobeAppearance.of(context),
+                      palette,
                       frontFraction: glassFront,
+                      extendsToFooter: widget.extendGlassToFooter,
                     ),
                   ),
                 ),
@@ -568,7 +573,9 @@ class _WardrobeArcCoverFlowState extends State<WardrobeArcCoverFlow>
                           overflow: TextOverflow.ellipsis,
                           textAlign: TextAlign.center,
                           style: TextStyle(
-                            color: WardrobeAppearance.of(context).text,
+                            color: widget.extendGlassToFooter
+                                ? WardrobeGlassStagePainter.ink
+                                : palette.text,
                             fontWeight: FontWeight.w800,
                             fontSize: 15,
                           ),
@@ -580,7 +587,9 @@ class _WardrobeArcCoverFlowState extends State<WardrobeArcCoverFlow>
                             overflow: TextOverflow.ellipsis,
                             textAlign: TextAlign.center,
                             style: TextStyle(
-                              color: WardrobeAppearance.of(context).muted,
+                              color: widget.extendGlassToFooter
+                                  ? WardrobeGlassStagePainter.mutedInk
+                                  : palette.muted,
                               fontWeight: FontWeight.w600,
                               fontSize: 12,
                             ),
@@ -643,25 +652,37 @@ class _ArcDragSample {
 /// The caption remains on the existing theme backdrop below the glass edge.
 @visibleForTesting
 class WardrobeGlassStagePainter extends CustomPainter {
-  const WardrobeGlassStagePainter(this.appearance, {this.frontFraction = .855});
+  const WardrobeGlassStagePainter(
+    this.appearance, {
+    this.frontFraction = .855,
+    this.extendsToFooter = false,
+  });
 
   final WardrobeAppearance appearance;
   final double frontFraction;
+  final bool extendsToFooter;
+  static const ink = Color(0xFF211E1C);
+  static const mutedInk = Color(0xFF4F4944);
 
-  Color get _glassTint => switch (appearance.originalTheme?.id) {
-    'emerald_luxe' => const Color(0xFF70BC9F),
-    'petrol_coral' => const Color(0xFF69B7BF),
-    _ => appearance.spotlight,
-  };
+  static Color _glassTint(WardrobeAppearance appearance) =>
+      switch (appearance.originalTheme?.id) {
+        'emerald_luxe' => const Color(0xFF70BC9F),
+        'petrol_coral' => const Color(0xFF69B7BF),
+        _ => appearance.spotlight,
+      };
+
+  static Color floorFrontColor(WardrobeAppearance appearance) =>
+      Color.lerp(const Color(0xFFF9F8F3), _glassTint(appearance), .34)!;
 
   @override
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
-    final accent = _glassTint;
+    final accent = _glassTint(appearance);
     Color glass(double tint) =>
         Color.lerp(const Color(0xFFF9F8F3), accent, tint)!;
-    final horizon = size.height * (frontFraction - .19);
-    final front = size.height * frontFraction;
+    final horizon =
+        size.height * (frontFraction - .19 + (extendsToFooter ? .047 : 0));
+    final front = size.height * (extendsToFooter ? 1 : frontFraction);
     final floor = Rect.fromLTRB(0, horizon, size.width, front);
     final wall = Rect.fromLTWH(0, 0, size.width, horizon);
     // Broad light on the wall, not a halo attached to a moving garment.
@@ -683,7 +704,11 @@ class WardrobeGlassStagePainter extends CustomPainter {
         ..shader = ui.Gradient.linear(
           floor.topCenter,
           floor.bottomCenter,
-          [glass(.62), glass(.27), glass(.48)],
+          [
+            glass(.62),
+            glass(.27),
+            extendsToFooter ? floorFrontColor(appearance) : glass(.48),
+          ],
           const [0, .59, 1],
         ),
     );
@@ -692,22 +717,32 @@ class WardrobeGlassStagePainter extends CustomPainter {
     canvas.drawRect(
       floor,
       Paint()
-        ..shader = ui.Gradient.linear(
-          floor.topLeft,
-          floor.bottomRight,
-          [
-            Colors.white.withValues(alpha: .23),
-            Colors.white.withValues(alpha: 0),
-            Colors.white.withValues(alpha: .39),
-            Colors.white.withValues(alpha: .06),
-          ],
-          const [0, .32, .78, 1],
-        ),
+        ..shader = extendsToFooter
+            ? RadialGradient(
+                center: const Alignment(.37, -.60),
+                radius: .76,
+                colors: [
+                  Colors.white.withValues(alpha: .28),
+                  Colors.white.withValues(alpha: 0),
+                ],
+              ).createShader(floor)
+            : ui.Gradient.linear(
+                floor.topLeft,
+                floor.bottomRight,
+                [
+                  Colors.white.withValues(alpha: .23),
+                  Colors.white.withValues(alpha: 0),
+                  Colors.white.withValues(alpha: .39),
+                  Colors.white.withValues(alpha: .06),
+                ],
+                const [0, .32, .78, 1],
+              ),
     );
     canvas.drawRect(
       Rect.fromLTRB(0, horizon, size.width, horizon + .65),
       Paint()..color = glass(.12).withValues(alpha: .75),
     );
+    if (extendsToFooter) return;
     final edge = Rect.fromLTWH(0, front, size.width, 3.2);
     canvas.drawRect(
       edge,
@@ -724,7 +759,8 @@ class WardrobeGlassStagePainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant WardrobeGlassStagePainter oldDelegate) =>
       oldDelegate.frontFraction != frontFraction ||
-      oldDelegate._glassTint != _glassTint ||
+      oldDelegate.extendsToFooter != extendsToFooter ||
+      _glassTint(oldDelegate.appearance) != _glassTint(appearance) ||
       oldDelegate.appearance.middle != appearance.middle ||
       oldDelegate.appearance.isLight != appearance.isLight;
 }
@@ -1145,7 +1181,16 @@ class WardrobeWindMeshPainter extends CustomPainter {
         destination.top + bounds.bottom * destination.height,
       );
       if (!onGlassStage) _paintFloorLight(canvas, silhouette);
-      _paintGlassReflection(canvas, destination, silhouette, vertices, shader);
+      _paintGlassReflection(
+        canvas,
+        destination,
+        silhouette,
+        vertices,
+        shader,
+        depthLimit: glassHemFraction == null
+            ? double.infinity
+            : size.height * math.max(.03, .97 - glassHemFraction!),
+      );
     }
     if (bounds != null && glowStrength > 0 && !onGlassStage) {
       // The exact same mesh and alpha as the photo; it follows the garment
@@ -1175,10 +1220,14 @@ class WardrobeWindMeshPainter extends CustomPainter {
     Rect destination,
     Rect silhouette,
     ui.Vertices vertices,
-    ui.Shader shader,
-  ) {
+    ui.Shader shader, {
+    required double depthLimit,
+  }) {
     final depth = onGlassStage
-        ? math.min(silhouette.height * .36, destination.height * .115)
+        ? math.min(
+            depthLimit,
+            math.min(silhouette.height * .36, destination.height * .115),
+          )
         : (silhouette.height * .18).clamp(12.0, 25.0).toDouble();
     final surface = silhouette.bottom + 1.5;
     final area = Rect.fromLTRB(

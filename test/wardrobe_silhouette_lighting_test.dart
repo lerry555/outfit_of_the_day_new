@@ -27,6 +27,31 @@ class _DecodedGarment extends ImageProvider<_DecodedGarment> {
 }
 
 void main() {
+  test(
+    'lower floor blends into the footer without an intermediate edge',
+    () async {
+      final appearance = WardrobeAppearance.forest;
+      final recorder = ui.PictureRecorder();
+      WardrobeGlassStagePainter(
+        appearance,
+        extendsToFooter: true,
+      ).paint(Canvas(recorder), const Size(300, 240));
+      final picture = recorder.endRecording();
+      final result = await picture.toImage(300, 240);
+      final pixels = (await result.toByteData())!;
+      final footer = WardrobeGlassStagePainter.floorFrontColor(appearance);
+      for (final x in [0, 149, 299]) {
+        final rgba = pixels.getUint32((239 * 300 + x) * 4);
+        expect(rgba & 255, 255);
+        expect((rgba >> 24) & 255, closeTo(footer.r * 255, 2));
+        expect((rgba >> 16) & 255, closeTo(footer.g * 255, 2));
+        expect((rgba >> 8) & 255, closeTo(footer.b * 255, 2));
+      }
+      result.dispose();
+      picture.dispose();
+    },
+  );
+
   testWidgets('a decoded cutout and its lighting become visible in one frame', (
     tester,
   ) async {

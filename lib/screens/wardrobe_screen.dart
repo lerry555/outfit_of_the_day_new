@@ -823,6 +823,7 @@ class _WardrobeTabBodyState extends State<_WardrobeTabBody> {
       filteredItems.map((item) => item['__id']).join(','),
     ].join('|');
 
+    final glassFooter = !_showGrid && filteredItems.isNotEmpty;
     return Column(
       children: [
         _WardrobeCategoryRail(
@@ -840,6 +841,7 @@ class _WardrobeTabBodyState extends State<_WardrobeTabBody> {
               : WardrobeArcCoverFlow(
                   key: ValueKey('main-wardrobe-cover-flow-$resetKey'),
                   resetKey: resetKey,
+                  extendGlassToFooter: glassFooter,
                   items: filteredItems
                       .map((data) {
                         final image = pickWardrobeCoverFlowImageUrl(data);
@@ -873,6 +875,7 @@ class _WardrobeTabBodyState extends State<_WardrobeTabBody> {
           selectedSubtypeKey: selectedSubtype,
           count: filteredItems.length,
           showGrid: _showGrid,
+          onGlass: glassFooter,
           onSubtypeSelected: (subtype) {
             setState(() => _selectedSubCategoryKey = subtype);
           },
@@ -998,6 +1001,7 @@ class _WardrobeSubtypeBar extends StatelessWidget {
   final String? selectedSubtypeKey;
   final int count;
   final bool showGrid;
+  final bool onGlass;
   final ValueChanged<String?> onSubtypeSelected;
   final VoidCallback onToggleGrid;
   final VoidCallback onOpenTools;
@@ -1007,6 +1011,7 @@ class _WardrobeSubtypeBar extends StatelessWidget {
     required this.selectedSubtypeKey,
     required this.count,
     required this.showGrid,
+    required this.onGlass,
     required this.onSubtypeSelected,
     required this.onToggleGrid,
     required this.onOpenTools,
@@ -1014,6 +1019,8 @@ class _WardrobeSubtypeBar extends StatelessWidget {
 
   Widget _chip(BuildContext context, String label, String? subtypeKey) {
     final selected = selectedSubtypeKey == subtypeKey;
+    final appearance = WardrobeAppearance.of(context);
+    final ink = onGlass ? WardrobeGlassStagePainter.ink : appearance.ink;
     return Padding(
       padding: const EdgeInsets.only(right: 8),
       child: InkWell(
@@ -1024,21 +1031,21 @@ class _WardrobeSubtypeBar extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 10),
           decoration: BoxDecoration(
             color: selected
-                ? WardrobeAppearance.of(context).fillAccent
-                : WardrobeAppearance.of(context).ink.withOpacity(0.055),
+                ? (onGlass ? ink : appearance.fillAccent)
+                : (onGlass ? Colors.white38 : ink.withOpacity(0.055)),
             borderRadius: BorderRadius.circular(999),
             border: Border.all(
               color: selected
-                  ? WardrobeAppearance.of(context).fillAccent
-                  : WardrobeAppearance.of(context).ink.withOpacity(0.12),
+                  ? (onGlass ? ink : appearance.fillAccent)
+                  : ink.withOpacity(0.12),
             ),
           ),
           child: Text(
             label,
             style: TextStyle(
               color: selected
-                  ? Colors.black
-                  : WardrobeAppearance.of(context).muted,
+                  ? (onGlass ? Colors.white : Colors.black)
+                  : (onGlass ? ink : appearance.muted),
               fontWeight: FontWeight.w800,
               fontSize: 12.5,
             ),
@@ -1050,7 +1057,12 @@ class _WardrobeSubtypeBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
+    final appearance = WardrobeAppearance.of(context);
+    final ink = onGlass ? WardrobeGlassStagePainter.ink : appearance.text;
+    final muted = onGlass
+        ? WardrobeGlassStagePainter.mutedInk
+        : appearance.muted;
+    final controls = Padding(
       padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
       child: Column(
         children: [
@@ -1075,16 +1087,13 @@ class _WardrobeSubtypeBar extends StatelessWidget {
               IconButton(
                 tooltip: 'Hľadať a triediť',
                 onPressed: onOpenTools,
-                icon: Icon(
-                  Icons.tune_rounded,
-                  color: WardrobeAppearance.of(context).muted,
-                ),
+                icon: Icon(Icons.tune_rounded, color: muted),
               ),
               const Spacer(),
               Text(
                 '$count ${count == 1 ? 'ks' : 'ks'}',
                 style: TextStyle(
-                  color: WardrobeAppearance.of(context).text,
+                  color: ink,
                   fontWeight: FontWeight.w800,
                   fontSize: 16,
                 ),
@@ -1095,13 +1104,31 @@ class _WardrobeSubtypeBar extends StatelessWidget {
                 onPressed: onToggleGrid,
                 icon: Icon(
                   showGrid ? Icons.view_carousel_outlined : Icons.grid_view,
-                  color: WardrobeAppearance.of(context).accent,
+                  color: onGlass ? ink : appearance.accent,
                 ),
               ),
             ],
           ),
         ],
       ),
+    );
+    if (!onGlass) return controls;
+    final glass = WardrobeGlassStagePainter.floorFrontColor(appearance);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [glass, Color.lerp(glass, appearance.spotlight, .18)!],
+        ),
+        border: Border(
+          bottom: BorderSide(
+            color: Colors.white.withValues(alpha: .75),
+            width: 1.5,
+          ),
+        ),
+      ),
+      child: controls,
     );
   }
 }
