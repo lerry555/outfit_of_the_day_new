@@ -18,6 +18,7 @@ import '../utils/wardrobe_disk_image.dart';
 import 'package:outfitofTheDay/utils/wardrobe_list_utils.dart';
 import 'package:outfitofTheDay/widgets/wardrobe_processing_spinner.dart';
 import 'package:outfitofTheDay/widgets/wardrobe_arc_cover_flow.dart';
+import '../widgets/showroom_icon.dart';
 
 bool _wardrobeV2MatchesSearch(
   Map<String, dynamic> data,
@@ -484,6 +485,35 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
     return wardrobeCompareItems(a, b, sortOption: _sortOption);
   }
 
+  void _openShowroomSearch() {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: WardrobeAppearance.of(context).surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      isScrollControlled: true,
+      builder: (context) => SafeArea(
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(
+            16,
+            16,
+            16,
+            16 + MediaQuery.viewInsetsOf(context).bottom,
+          ),
+          child: _WardrobeCompactControls(
+            searchQuery: _searchQuery,
+            sortValue: _sortOption,
+            sortOptions: _sortOptions,
+            searchController: _searchController,
+            onSearchChanged: (value) => setState(() => _searchQuery = value),
+            onSortChanged: (value) => setState(() => _sortOption = value),
+          ),
+        ),
+      ),
+    );
+  }
+
   // -----------------------------
   // UI
   // -----------------------------
@@ -510,23 +540,23 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
         backgroundColor: WardrobeAppearance.of(context).bottom,
         body: Stack(
           children: [
-            const Positioned.fill(child: WardrobeThemeBackdrop()),
+            const Positioned.fill(child: WardrobeThemeBackdrop(showroom: true)),
             SafeArea(
               child: Column(
                 children: [
                   // ✅ glass appbar
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-                    child: _GlassAppBar(
-                      title: 'Môj šatník',
-                      subtitle: 'OUTFIT OF THE DAY',
+                    padding: const EdgeInsets.fromLTRB(12, 2, 12, 6),
+                    child: _ShowroomHeader(
+                      groupKeys: mainGroupKeys,
+                      onSearch: _openShowroomSearch,
                     ),
                   ),
 
                   // ✅ tabs in glass pill
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-                    child: _GlassTabs(groupKeys: mainGroupKeys),
+                    padding: const EdgeInsets.fromLTRB(18, 0, 18, 8),
+                    child: _GlassTabs(groupKeys: mainGroupKeys, showroom: true),
                   ),
 
                   Expanded(
@@ -898,31 +928,54 @@ class _WardrobeCategoryRail extends StatelessWidget {
     required this.onSelected,
   });
 
-  IconData _iconFor(String categoryKey) {
-    if (categoryKey.contains('obuv') || categoryKey == 'tenisky') {
-      return Icons.directions_run_outlined;
-    }
-    if (categoryKey.contains('nohavice') || categoryKey.contains('rifle')) {
-      return Icons.straighten_outlined;
-    }
-    if (categoryKey.contains('bunda') || categoryKey.contains('kabat')) {
-      return Icons.checkroom_outlined;
-    }
-    if (categoryKey.contains('dopl') || categoryKey.contains('task')) {
-      return Icons.style_outlined;
-    }
-    return Icons.dry_cleaning_outlined;
-  }
+  ShowroomGlyph _iconFor(String key) => switch (key) {
+    'tricka_topy' => ShowroomGlyph.tee,
+    'kosele' => ShowroomGlyph.shirt,
+    'mikiny' => ShowroomGlyph.hoodie,
+    'svetre' => ShowroomGlyph.sweater,
+    'bundy_kabaty' => ShowroomGlyph.coat,
+    'nohavice_rifle' => ShowroomGlyph.trousers,
+    'sortky_sukne' || 'plavky' => ShowroomGlyph.shorts,
+    'saty_overaly' => ShowroomGlyph.dress,
+    'tenisky' ||
+    'elegantna_obuv' ||
+    'cizmy' ||
+    'letna_obuv' ||
+    'sport_obuv_doplnky' => ShowroomGlyph.shoe,
+    'dopl_hlava' => ShowroomGlyph.cap,
+    'dopl_saly_rukavice' => ShowroomGlyph.scarf,
+    'dopl_tasky' || 'dopl_ostatne' => ShowroomGlyph.bag,
+    _ => ShowroomGlyph.hanger,
+  };
+
+  String _shortLabel(String key) => switch (key) {
+    'tricka_topy' => 'Tričká',
+    'bundy_kabaty' => 'Bundy',
+    'sortky_sukne' => 'Šortky / sukne',
+    'saty_overaly' => 'Šaty / overaly',
+    'elegantna_obuv' => 'Elegantná',
+    'letna_obuv' => 'Letná',
+    'sport_obuv_doplnky' || 'sport_oblecenie' => 'Šport',
+    'dopl_hlava' => 'Pokrývky',
+    'dopl_saly_rukavice' => 'Šály / rukavice',
+    'dopl_tasky' => 'Tašky',
+    'dopl_ostatne' => 'Ostatné',
+    _ => categoryLabels[key] ?? key,
+  };
 
   @override
   Widget build(BuildContext context) {
+    final palette = WardrobeAppearance.of(context);
+    final width = ((MediaQuery.sizeOf(context).width - 24 - 5 * 4) / 6)
+        .clamp(48.0, 76.0)
+        .toDouble();
     return SizedBox(
-      height: 98,
+      height: 72,
       child: ListView.separated(
-        padding: const EdgeInsets.fromLTRB(12, 2, 12, 8),
+        padding: const EdgeInsets.fromLTRB(12, 2, 12, 4),
         scrollDirection: Axis.horizontal,
         itemCount: categoryKeys.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 10),
+        separatorBuilder: (_, _) => const SizedBox(width: 4),
         itemBuilder: (context, index) {
           final categoryKey = categoryKeys[index];
           final selected = categoryKey == selectedCategoryKey;
@@ -931,48 +984,36 @@ class _WardrobeCategoryRail extends StatelessWidget {
             selected: selected,
             label: categoryLabels[categoryKey] ?? categoryKey,
             child: InkWell(
-              borderRadius: BorderRadius.circular(22),
+              borderRadius: BorderRadius.circular(11),
               onTap: () => onSelected(categoryKey),
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 180),
                 curve: Curves.easeOut,
-                width: 92,
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
+                width: width,
+                padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
                 decoration: BoxDecoration(
                   color: selected
-                      ? WardrobeAppearance.of(context).accent.withOpacity(0.20)
-                      : WardrobeAppearance.of(context).ink.withOpacity(0.045),
-                  borderRadius: BorderRadius.circular(22),
+                      ? Color.lerp(palette.surface, palette.spotlight, .23)
+                      : Colors.transparent,
+                  borderRadius: BorderRadius.circular(11),
                   border: Border.all(
                     color: selected
-                        ? WardrobeAppearance.of(context).accent
-                        : WardrobeAppearance.of(context).ink.withOpacity(0.10),
-                    width: selected ? 1.5 : 1,
+                        ? palette.accent.withValues(alpha: .64)
+                        : Colors.transparent,
+                    width: .8,
                   ),
-                  boxShadow: selected
-                      ? [
-                          BoxShadow(
-                            color: WardrobeAppearance.of(
-                              context,
-                            ).accent.withOpacity(0.22),
-                            blurRadius: 18,
-                          ),
-                        ]
-                      : null,
                 ),
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Icon(
+                    ShowroomIcon(
                       _iconFor(categoryKey),
-                      color: selected
-                          ? WardrobeAppearance.of(context).accent
-                          : WardrobeAppearance.of(context).muted,
-                      size: 28,
+                      color: palette.text,
+                      size: 26,
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      categoryLabels[categoryKey] ?? categoryKey,
+                      _shortLabel(categoryKey),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       textAlign: TextAlign.center,
@@ -980,9 +1021,12 @@ class _WardrobeCategoryRail extends StatelessWidget {
                         color: selected
                             ? WardrobeAppearance.of(context).text
                             : WardrobeAppearance.of(context).muted,
-                        fontSize: 11.5,
+                        fontFamily: 'serif',
+                        fontSize: 10.5,
                         height: 1.1,
-                        fontWeight: FontWeight.w700,
+                        fontWeight: selected
+                            ? FontWeight.w700
+                            : FontWeight.w500,
                       ),
                     ),
                   ],
@@ -1031,12 +1075,20 @@ class _WardrobeSubtypeBar extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 10),
           decoration: BoxDecoration(
             color: selected
-                ? (onGlass ? ink : appearance.fillAccent)
+                ? (onGlass
+                      ? Color.lerp(
+                          WardrobeGlassStagePainter.floorFrontColor(appearance),
+                          appearance.spotlight,
+                          .33,
+                        )
+                      : appearance.fillAccent)
                 : (onGlass ? Colors.white38 : ink.withOpacity(0.055)),
             borderRadius: BorderRadius.circular(999),
             border: Border.all(
               color: selected
-                  ? (onGlass ? ink : appearance.fillAccent)
+                  ? (onGlass
+                        ? appearance.accent.withValues(alpha: .64)
+                        : appearance.fillAccent)
                   : ink.withOpacity(0.12),
             ),
           ),
@@ -1044,7 +1096,7 @@ class _WardrobeSubtypeBar extends StatelessWidget {
             label,
             style: TextStyle(
               color: selected
-                  ? (onGlass ? Colors.white : Colors.black)
+                  ? (onGlass ? ink : Colors.black)
                   : (onGlass ? ink : appearance.muted),
               fontWeight: FontWeight.w800,
               fontSize: 12.5,
@@ -1087,7 +1139,7 @@ class _WardrobeSubtypeBar extends StatelessWidget {
               IconButton(
                 tooltip: 'Hľadať a triediť',
                 onPressed: onOpenTools,
-                icon: Icon(Icons.tune_rounded, color: muted),
+                icon: ShowroomIcon(ShowroomGlyph.filters, color: muted),
               ),
               const Spacer(),
               Text(
@@ -1201,95 +1253,86 @@ class _WardrobeCategoryGrid extends StatelessWidget {
 /// ============================================================================
 /// GLASS UI pieces
 /// ============================================================================
-class _GlassAppBar extends StatelessWidget {
-  final String title;
-  final String subtitle;
+class _ShowroomHeader extends StatelessWidget {
+  const _ShowroomHeader({required this.groupKeys, required this.onSearch});
 
-  const _GlassAppBar({required this.title, required this.subtitle});
+  final List<String> groupKeys;
+  final VoidCallback onSearch;
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: 72,
-      child: Row(
-        children: [
-          _HeaderRoundIcon(
-            icon: Icons.arrow_back_ios_new_rounded,
-            onTap: () => Navigator.maybePop(context),
-          ),
-          Expanded(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(
-                  subtitle,
-                  style: TextStyle(
-                    color: WardrobeAppearance.of(context).accent,
-                    letterSpacing: 3.5,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w800,
+    final palette = WardrobeAppearance.of(context);
+    return Column(
+      children: [
+        Row(
+          children: [
+            PopupMenuButton<int>(
+              tooltip: 'Kategórie šatníka',
+              color: palette.surface,
+              icon: ShowroomIcon(
+                ShowroomGlyph.menu,
+                color: palette.text,
+                size: 21,
+              ),
+              onSelected: (index) =>
+                  DefaultTabController.of(context).animateTo(index),
+              itemBuilder: (context) => [
+                for (var index = 0; index < groupKeys.length; index++)
+                  PopupMenuItem(
+                    value: index,
+                    child: Text(
+                      mainCategoryGroups[groupKeys[index]] ?? groupKeys[index],
+                      style: TextStyle(color: palette.text),
+                    ),
                   ),
-                ),
-                const SizedBox(height: 3),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.checkroom_rounded,
-                      color: WardrobeAppearance.of(context).accent,
-                      size: 28,
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      title,
-                      style: TextStyle(
-                        color: WardrobeAppearance.of(context).text,
-                        fontSize: 29,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ],
-                ),
               ],
             ),
-          ),
-          const _HeaderRoundIcon(icon: Icons.info_outline_rounded),
-        ],
-      ),
-    );
-  }
-}
-
-class _HeaderRoundIcon extends StatelessWidget {
-  final IconData icon;
-  final VoidCallback? onTap;
-
-  const _HeaderRoundIcon({required this.icon, this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(999),
-      onTap: onTap,
-      child: Container(
-        width: 48,
-        height: 48,
-        decoration: BoxDecoration(
-          color: WardrobeAppearance.of(context).ink.withOpacity(0.055),
-          shape: BoxShape.circle,
-          border: Border.all(
-            color: WardrobeAppearance.of(context).ink.withOpacity(0.15),
+            Expanded(
+              child: Text(
+                'OUTFIT OF THE DAY',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: palette.text,
+                  fontFamily: 'serif',
+                  fontWeight: FontWeight.w600,
+                  fontSize: 11,
+                  letterSpacing: 2.8,
+                ),
+              ),
+            ),
+            IconButton(
+              tooltip: 'Hľadať v šatníku',
+              onPressed: onSearch,
+              icon: ShowroomIcon(
+                ShowroomGlyph.search,
+                color: palette.text,
+                size: 21,
+              ),
+            ),
+          ],
+        ),
+        Text(
+          'Môj šatník',
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            color: palette.text,
+            fontFamily: 'serif',
+            fontSize: 37,
+            height: 1.08,
+            letterSpacing: -.9,
+            fontWeight: FontWeight.w600,
           ),
         ),
-        child: Icon(icon, color: WardrobeAppearance.of(context).text, size: 24),
-      ),
+        const SizedBox(height: 8),
+      ],
     );
   }
 }
 
 class _GlassTabs extends StatelessWidget {
   final List<String> groupKeys;
-  const _GlassTabs({required this.groupKeys});
+  final bool showroom;
+  const _GlassTabs({required this.groupKeys, this.showroom = false});
 
   IconData _iconFor(String key) {
     switch (key) {
@@ -1308,10 +1351,14 @@ class _GlassTabs extends StatelessWidget {
       borderRadius: BorderRadius.circular(999),
       child: Container(
         decoration: BoxDecoration(
-          color: WardrobeAppearance.of(context).panel,
+          color: showroom
+              ? Colors.transparent
+              : WardrobeAppearance.of(context).panel,
           borderRadius: BorderRadius.circular(999),
           border: Border.all(
-            color: WardrobeAppearance.of(context).ink.withOpacity(0.10),
+            color: showroom
+                ? WardrobeAppearance.of(context).accent.withValues(alpha: .64)
+                : WardrobeAppearance.of(context).ink.withOpacity(0.10),
           ),
         ),
         child: TabBar(
@@ -1336,12 +1383,14 @@ class _GlassTabs extends StatelessWidget {
           tabs: groupKeys
               .map(
                 (key) => Tab(
-                  height: 54,
+                  height: showroom ? 38 : 54,
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Icon(_iconFor(key), size: 22),
-                      const SizedBox(width: 7),
+                      if (!showroom) ...[
+                        Icon(_iconFor(key), size: 22),
+                        const SizedBox(width: 7),
+                      ],
                       Text(mainCategoryGroups[key] ?? key),
                     ],
                   ),

@@ -21,13 +21,20 @@ WardrobeArcCoverFlowItem _item({
   onLongPress: onLongPress,
 );
 
-Widget _host({required List<WardrobeArcCoverFlowItem> items}) {
+Widget _host({
+  required List<WardrobeArcCoverFlowItem> items,
+  bool showroom = false,
+}) {
   return MaterialApp(
     home: Scaffold(
       body: SizedBox(
         width: 390,
         height: 600,
-        child: WardrobeArcCoverFlow(items: items, resetKey: 'hoodies'),
+        child: WardrobeArcCoverFlow(
+          items: items,
+          resetKey: 'hoodies',
+          extendGlassToFooter: showroom,
+        ),
       ),
     ),
   );
@@ -49,6 +56,34 @@ Widget _hostWithResetKey({
 }
 
 void main() {
+  testWidgets(
+    'showroom arrows turn opaque cover-flow pages in both directions',
+    (tester) async {
+      await tester.pumpWidget(
+        _host(
+          showroom: true,
+          items: [
+            for (final title in ['Prvý', 'Druhý', 'Tretí'])
+              _item(id: title, title: title, onOpen: () {}, onLongPress: () {}),
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Prvý'), findsOneWidget);
+      final carousel = find.byType(WardrobeArcCoverFlow);
+      expect(
+        find.descendant(of: carousel, matching: find.byType(Opacity)),
+        findsNothing,
+      );
+      await tester.tap(find.byTooltip('Nasledujúci kúsok'));
+      await tester.pumpAndSettle();
+      expect(find.text('Druhý'), findsOneWidget);
+      await tester.tap(find.byTooltip('Predchádzajúci kúsok'));
+      await tester.pumpAndSettle();
+      expect(find.text('Prvý'), findsOneWidget);
+    },
+  );
+
   testWidgets('failed catalogue photo shows a message without a spinner', (
     tester,
   ) async {

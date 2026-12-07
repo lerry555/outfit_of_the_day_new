@@ -12,6 +12,7 @@ import '../Services/fcm_service.dart';
 import '../Services/share_intent_service.dart';
 import '../Services/stylist_notification_intent.dart';
 import '../utils/wardrobe_image_url_priority.dart';
+import '../widgets/showroom_icon.dart';
 
 /// IndexedStack index of [StylistChatScreen] inside [MainNavigation].
 const int kStylistIndexedStackIndex = 2;
@@ -102,6 +103,7 @@ class _MainNavigationState extends State<MainNavigation> {
     final activeScreen = _ensureScreenCreated(_currentIndex);
     final appearance = WardrobeAppearance.of(context);
     final original = appearance.originalTheme;
+    final showroom = _currentIndex == 1;
     final navTop = original?.navigationTop ?? appearance.fillAccent;
     final navBottom =
         original?.navigationBottom ??
@@ -159,28 +161,60 @@ class _MainNavigationState extends State<MainNavigation> {
               selectedFontSize: 12,
               unselectedFontSize: 12,
               showUnselectedLabels: true,
-              items: const [
-                BottomNavigationBarItem(
-                  icon: Icon(Icons.home_outlined),
-                  activeIcon: Icon(Icons.home),
-                  label: 'Domov',
-                ),
-                BottomNavigationBarItem(
-                  icon: Icon(Icons.checkroom_outlined),
-                  activeIcon: Icon(Icons.checkroom),
-                  label: 'Šatník',
-                ),
-                BottomNavigationBarItem(
-                  icon: Icon(Icons.add_circle_outline_rounded),
-                  activeIcon: Icon(Icons.add_circle_rounded),
-                  label: 'Pridať',
-                ),
-                BottomNavigationBarItem(
-                  icon: Icon(Icons.face_retouching_natural_rounded),
-                  activeIcon: Icon(Icons.face_retouching_natural_rounded),
-                  label: 'AI Stylista',
-                ),
-              ],
+              items: showroom
+                  ? [
+                      const BottomNavigationBarItem(
+                        icon: ShowroomIcon(ShowroomGlyph.home),
+                        label: 'Domov',
+                      ),
+                      BottomNavigationBarItem(
+                        icon: const ShowroomIcon(ShowroomGlyph.hanger),
+                        activeIcon: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: navText.withValues(alpha: .10),
+                            borderRadius: BorderRadius.circular(9),
+                          ),
+                          child: const Padding(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 3,
+                            ),
+                            child: ShowroomIcon(ShowroomGlyph.hanger),
+                          ),
+                        ),
+                        label: 'Šatník',
+                      ),
+                      const BottomNavigationBarItem(
+                        icon: ShowroomIcon(ShowroomGlyph.add),
+                        label: 'Pridať',
+                      ),
+                      const BottomNavigationBarItem(
+                        icon: ShowroomIcon(ShowroomGlyph.stylist),
+                        label: 'AI Stylista',
+                      ),
+                    ]
+                  : const [
+                      BottomNavigationBarItem(
+                        icon: Icon(Icons.home_outlined),
+                        activeIcon: Icon(Icons.home),
+                        label: 'Domov',
+                      ),
+                      BottomNavigationBarItem(
+                        icon: Icon(Icons.checkroom_outlined),
+                        activeIcon: Icon(Icons.checkroom),
+                        label: 'Šatník',
+                      ),
+                      BottomNavigationBarItem(
+                        icon: Icon(Icons.add_circle_outline_rounded),
+                        activeIcon: Icon(Icons.add_circle_rounded),
+                        label: 'Pridať',
+                      ),
+                      BottomNavigationBarItem(
+                        icon: Icon(Icons.face_retouching_natural_rounded),
+                        activeIcon: Icon(Icons.face_retouching_natural_rounded),
+                        label: 'AI Stylista',
+                      ),
+                    ],
             ),
           ),
         ),

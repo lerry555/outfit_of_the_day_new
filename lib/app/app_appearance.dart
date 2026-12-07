@@ -283,11 +283,14 @@ class _AppAppearancePickerState extends State<AppAppearancePicker> {
 }
 
 class WardrobeThemeBackdrop extends StatelessWidget {
-  const WardrobeThemeBackdrop({super.key});
+  const WardrobeThemeBackdrop({super.key, this.showroom = false});
+
+  final bool showroom;
 
   @override
   Widget build(BuildContext context) {
     final colors = WardrobeAppearance.of(context);
+    final daylight = colors.isLight ? .48 : .19;
     return DecoratedBox(
       key: const ValueKey('wardrobe-theme-backdrop'),
       decoration: BoxDecoration(
@@ -300,16 +303,35 @@ class WardrobeThemeBackdrop extends StatelessWidget {
       child: IgnorePointer(
         child: DecoratedBox(
           decoration: BoxDecoration(
-            gradient: RadialGradient(
-              center: const Alignment(-0.1, -0.9),
-              radius: 1.08,
-              colors: [
-                colors.spotlight.withValues(alpha: colors.isLight ? .07 : .16),
-                colors.spotlight.withValues(alpha: colors.isLight ? .03 : .075),
-                colors.spotlight.withValues(alpha: 0),
-              ],
-              stops: const [0, .28, 1],
-            ),
+            gradient: showroom
+                ? LinearGradient(
+                    begin: const Alignment(-.92, -.60),
+                    end: const Alignment(.94, .64),
+                    colors: [
+                      Colors.transparent,
+                      Colors.white.withValues(alpha: daylight * .64),
+                      Colors.transparent,
+                      Colors.white.withValues(alpha: daylight),
+                      Colors.transparent,
+                      Colors.white.withValues(alpha: daylight * .33),
+                      Colors.transparent,
+                    ],
+                    stops: const [0, .23, .36, .51, .65, .76, 1],
+                  )
+                : RadialGradient(
+                    center: const Alignment(-0.1, -0.9),
+                    radius: 1.08,
+                    colors: [
+                      colors.spotlight.withValues(
+                        alpha: colors.isLight ? .07 : .16,
+                      ),
+                      colors.spotlight.withValues(
+                        alpha: colors.isLight ? .03 : .075,
+                      ),
+                      colors.spotlight.withValues(alpha: 0),
+                    ],
+                    stops: const [0, .28, 1],
+                  ),
           ),
           child: DecoratedBox(
             decoration: BoxDecoration(

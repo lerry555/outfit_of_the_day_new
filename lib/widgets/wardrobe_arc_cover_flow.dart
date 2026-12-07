@@ -228,7 +228,7 @@ class _WardrobeArcCoverFlowState extends State<WardrobeArcCoverFlow>
     _lastResetKey = widget.resetKey;
     _controller = PageController(
       initialPage: _pageForItem(widget.initialItemIndex),
-      viewportFraction: 0.51,
+      viewportFraction: 0.50,
     );
     _lastObservedPage = _controller.initialPage;
     _windDecay =
@@ -481,9 +481,6 @@ class _WardrobeArcCoverFlowState extends State<WardrobeArcCoverFlow>
                         final scale = (1 - distance * 0.30)
                             .clamp(0.64, 1.0)
                             .toDouble();
-                        final opacity = (1 - distance * 0.22)
-                            .clamp(0.52, 1.0)
-                            .toDouble();
                         // PageView's viewportFraction positions the neighboring
                         // pages along the arc. This tiny nudge keeps their edges
                         // separated without pushing them out of the viewport.
@@ -495,52 +492,54 @@ class _WardrobeArcCoverFlowState extends State<WardrobeArcCoverFlow>
                           ..translate(x, reducedMotion ? 0.0 : y)
                           ..rotateY(reducedMotion ? 0.0 : -offset * 0.34)
                           ..scale(scale);
+                        final garmentWidth =
+                            sceneWidth *
+                            (widget.extendGlassToFooter ? .63 : .50);
 
                         return Center(
-                          child: Opacity(
-                            opacity: opacity,
-                            child: Transform(
-                              alignment: Alignment.center,
-                              transform: matrix,
-                              child: SizedBox(
-                                width: sceneWidth * 0.55,
-                                height: sceneHeight * 0.78,
-                                child: GestureDetector(
-                                  behavior: HitTestBehavior.translucent,
-                                  onTap: () => isCentered
-                                      ? item.onOpen()
-                                      : _selectPage(pageIndex, reducedMotion),
-                                  onLongPress: item.onLongPress,
-                                  child: RepaintBoundary(
-                                    child: Stack(
-                                      fit: StackFit.expand,
-                                      children: [
-                                        _CoverFlowGarmentImage(
-                                          glowStrength: (1 - distance * .84)
-                                              .clamp(.15, 1.0)
-                                              .toDouble(),
-                                          imageUrl: item.imageUrl,
-                                          usesTransparentCutout:
-                                              item.usesTransparentCutout,
-                                          windStrength: isCentered
-                                              ? visibleWind
-                                              : 0,
-                                          windPhase: isCentered
-                                              ? visibleWindPhase
-                                              : 0,
-                                          glassHemFraction: hemOnCard,
-                                        ),
-                                        if (isCentered &&
-                                            (item.preparingCatalog ||
-                                                item.catalogFailed))
-                                          Align(
-                                            alignment: Alignment.topCenter,
-                                            child: _CatalogStatusLabel(
-                                              preparing: item.preparingCatalog,
-                                            ),
+                          child: Transform(
+                            alignment: Alignment.center,
+                            transform: matrix,
+                            child: OverflowBox(
+                              minWidth: garmentWidth,
+                              maxWidth: garmentWidth,
+                              minHeight: sceneHeight * .78,
+                              maxHeight: sceneHeight * .78,
+                              child: GestureDetector(
+                                behavior: HitTestBehavior.translucent,
+                                onTap: () => isCentered
+                                    ? item.onOpen()
+                                    : _selectPage(pageIndex, reducedMotion),
+                                onLongPress: item.onLongPress,
+                                child: RepaintBoundary(
+                                  child: Stack(
+                                    fit: StackFit.expand,
+                                    children: [
+                                      _CoverFlowGarmentImage(
+                                        glowStrength: (1 - distance * .84)
+                                            .clamp(.15, 1.0)
+                                            .toDouble(),
+                                        imageUrl: item.imageUrl,
+                                        usesTransparentCutout:
+                                            item.usesTransparentCutout,
+                                        windStrength: isCentered
+                                            ? visibleWind
+                                            : 0,
+                                        windPhase: isCentered
+                                            ? visibleWindPhase
+                                            : 0,
+                                        glassHemFraction: hemOnCard,
+                                      ),
+                                      if (isCentered &&
+                                          (item.preparingCatalog ||
+                                              item.catalogFailed))
+                                        Align(
+                                          alignment: Alignment.topCenter,
+                                          child: _CatalogStatusLabel(
+                                            preparing: item.preparingCatalog,
                                           ),
-                                      ],
-                                    ),
+                                        ),
+                                    ],
                                   ),
                                 ),
                               ),
@@ -553,6 +552,45 @@ class _WardrobeArcCoverFlowState extends State<WardrobeArcCoverFlow>
                 ),
               ),
             ),
+            if (widget.extendGlassToFooter && _itemCount > 1)
+              Align(
+                alignment: const Alignment(0, .20),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      for (final direction in [-1, 1])
+                        IconButton(
+                          tooltip: direction < 0
+                              ? 'Predchádzajúci kúsok'
+                              : 'Nasledujúci kúsok',
+                          onPressed: () {
+                            if (!_controller.hasClients) return;
+                            final page =
+                                _controller.page?.round() ??
+                                _controller.initialPage;
+                            _selectPage(page + direction, reducedMotion);
+                          },
+                          style: IconButton.styleFrom(
+                            foregroundColor: palette.text,
+                            backgroundColor: palette.surface.withValues(
+                              alpha: .85,
+                            ),
+                            side: BorderSide(color: palette.accent, width: .8),
+                            minimumSize: const Size.square(44),
+                          ),
+                          icon: Icon(
+                            direction < 0
+                                ? Icons.chevron_left
+                                : Icons.chevron_right,
+                            size: 19,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
             IgnorePointer(
               child: Align(
                 alignment: const Alignment(0, 0.97),
@@ -576,8 +614,11 @@ class _WardrobeArcCoverFlowState extends State<WardrobeArcCoverFlow>
                             color: widget.extendGlassToFooter
                                 ? WardrobeGlassStagePainter.ink
                                 : palette.text,
-                            fontWeight: FontWeight.w800,
-                            fontSize: 15,
+                            fontFamily: widget.extendGlassToFooter
+                                ? 'serif'
+                                : null,
+                            fontWeight: FontWeight.w700,
+                            fontSize: widget.extendGlassToFooter ? 19 : 15,
                           ),
                         ),
                         if (item.subtitle.trim().isNotEmpty)
@@ -686,19 +727,20 @@ class WardrobeGlassStagePainter extends CustomPainter {
     final floor = Rect.fromLTRB(0, horizon, size.width, front);
     final wall = Rect.fromLTWH(0, 0, size.width, horizon);
     // Broad light on the wall, not a halo attached to a moving garment.
-    canvas.drawRect(
-      wall,
-      Paint()
-        ..shader = RadialGradient(
-          center: const Alignment(.12, .45),
-          radius: .86,
-          colors: [
-            accent.withValues(alpha: appearance.isLight ? .13 : .21),
-            accent.withValues(alpha: 0),
-          ],
-        ).createShader(wall),
-    );
-    if (appearance.originalTheme?.glassTint != null) {
+    if (!extendsToFooter)
+      canvas.drawRect(
+        wall,
+        Paint()
+          ..shader = RadialGradient(
+            center: const Alignment(.12, .45),
+            radius: .86,
+            colors: [
+              accent.withValues(alpha: appearance.isLight ? .13 : .21),
+              accent.withValues(alpha: 0),
+            ],
+          ).createShader(wall),
+      );
+    if (!extendsToFooter && appearance.originalTheme?.glassTint != null) {
       final light = appearance.isLight ? .38 : .16;
       canvas.drawRect(
         wall,
