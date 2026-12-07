@@ -621,7 +621,8 @@ class _WardrobeArcCoverFlowState extends State<WardrobeArcCoverFlow>
                             fontSize: widget.extendGlassToFooter ? 19 : 15,
                           ),
                         ),
-                        if (item.subtitle.trim().isNotEmpty)
+                        if (!widget.extendGlassToFooter &&
+                            item.subtitle.trim().isNotEmpty)
                           Text(
                             item.subtitle,
                             maxLines: 1,

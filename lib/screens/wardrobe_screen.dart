@@ -1012,21 +1012,22 @@ class _WardrobeCategoryRail extends StatelessWidget {
                       size: 26,
                     ),
                     const SizedBox(height: 6),
-                    Text(
-                      _shortLabel(categoryKey),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: selected
-                            ? WardrobeAppearance.of(context).text
-                            : WardrobeAppearance.of(context).muted,
-                        fontFamily: 'serif',
-                        fontSize: 10.5,
-                        height: 1.1,
-                        fontWeight: selected
-                            ? FontWeight.w700
-                            : FontWeight.w500,
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        _shortLabel(categoryKey),
+                        maxLines: 1,
+                        softWrap: false,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: selected ? palette.text : palette.muted,
+                          fontFamily: 'serif',
+                          fontSize: 10.5,
+                          height: 1.1,
+                          fontWeight: selected
+                              ? FontWeight.w700
+                              : FontWeight.w500,
+                        ),
                       ),
                     ),
                   ],
