@@ -1547,9 +1547,15 @@ class _WardrobeTileGlass extends StatelessWidget {
   Widget build(BuildContext context) {
     final appearance = WardrobeAppearance.of(context);
     final image = pickWardrobeCoverFlowImageUrl(data);
+    final provider = image.url == null
+        ? null
+        : ResizeImage.resizeIfNeeded(
+            kWardrobeTileImageCacheWidth,
+            null,
+            wardrobeDiskImage(image.url!),
+          );
     // Both views use the same verified cutout. Do not retry with a legacy
     // opaque thumbnail if that cutout fails to load.
-    final imageUrl = image.url;
     final membership = data['setMembership'];
     final setId = membership is Map
         ? (membership['setId'] ?? '').toString()
@@ -1588,25 +1594,26 @@ class _WardrobeTileGlass extends StatelessWidget {
                           color: WardrobeGlassStagePainter.floorFrontColor(
                             appearance,
                           ),
-                          child: imageUrl == null
+                          child: provider == null
                               ? const SizedBox.expand()
                               : Padding(
                                   padding: const EdgeInsets.all(8),
-                                  child: Image(
-                                    image: ResizeImage.resizeIfNeeded(
-                                      kWardrobeTileImageCacheWidth,
-                                      null,
-                                      wardrobeDiskImage(imageUrl),
-                                    ),
-                                    fit: BoxFit.contain,
-                                    errorBuilder: (_, _, _) => Center(
-                                      child: Icon(
-                                        Icons.image_not_supported_outlined,
-                                        color:
-                                            WardrobeGlassStagePainter.mutedInk,
-                                      ),
-                                    ),
-                                  ),
+                                  child: image.isTransparentCutout
+                                      ? WardrobeWindMeshImage.thumbnail(
+                                          provider: provider,
+                                        )
+                                      : Image(
+                                          image: provider,
+                                          fit: BoxFit.contain,
+                                          errorBuilder: (_, _, _) => Center(
+                                            child: Icon(
+                                              Icons
+                                                  .image_not_supported_outlined,
+                                              color: WardrobeGlassStagePainter
+                                                  .mutedInk,
+                                            ),
+                                          ),
+                                        ),
                                 ),
                         ),
                       ),

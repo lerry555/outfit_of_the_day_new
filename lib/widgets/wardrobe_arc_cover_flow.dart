@@ -906,6 +906,7 @@ class WardrobeWindMeshImage extends StatefulWidget {
   final double windPhase;
   final double glowStrength;
   final double? glassHemFraction;
+  final bool _thumbnail;
 
   final WardrobeLightingCache? lightingCache;
 
@@ -917,7 +918,15 @@ class WardrobeWindMeshImage extends StatefulWidget {
     required this.windPhase,
     required this.glowStrength,
     this.glassHemFraction,
-  });
+  }) : _thumbnail = false;
+
+  const WardrobeWindMeshImage.thumbnail({super.key, required this.provider})
+    : windStrength = 0,
+      windPhase = 0,
+      glowStrength = 0,
+      glassHemFraction = null,
+      lightingCache = null,
+      _thumbnail = true;
 
   @override
   State<WardrobeWindMeshImage> createState() => _WardrobeWindMeshImageState();
@@ -1125,6 +1134,7 @@ class _WardrobeWindMeshImageState extends State<WardrobeWindMeshImage> {
         widget.glowStrength,
         _alphaBounds,
         glassHemFraction: widget.glassHemFraction,
+        thumbnail: widget._thumbnail,
       ),
       child: const SizedBox.expand(),
     );
@@ -1141,6 +1151,7 @@ class WardrobeWindMeshPainter extends CustomPainter {
   final double glowStrength;
   final Rect? alphaBounds;
   final double? glassHemFraction;
+  final bool thumbnail;
 
   bool get onGlassStage => glassHemFraction != null;
 
@@ -1152,21 +1163,42 @@ class WardrobeWindMeshPainter extends CustomPainter {
     this.glowStrength,
     this.alphaBounds, {
     this.glassHemFraction,
+    this.thumbnail = false,
   });
+
+  /// Fit the visible cutout, not the transparent margins in its PNG. A single
+  /// scale preserves the shape; a short, wide shoe stays short and wide.
+  Rect _fitSilhouette(Size source, Rect frame, Rect silhouette) {
+    final visible = Rect.fromLTRB(
+      silhouette.left * source.width,
+      silhouette.top * source.height,
+      silhouette.right * source.width,
+      silhouette.bottom * source.height,
+    );
+    final scale = math.min(
+      math.min(frame.width / visible.width, frame.height / visible.height),
+      2.5 * math.min(frame.width / source.width, frame.height / source.height),
+    );
+    final center = glassHemFraction == null || thumbnail
+        ? frame.center
+        : Offset(frame.center.dx, frame.bottom - visible.height * scale / 2);
+    return Rect.fromLTWH(
+      center.dx - visible.center.dx * scale,
+      center.dy - visible.center.dy * scale,
+      source.width * scale,
+      source.height * scale,
+    );
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (size.isEmpty) return;
+    if (size.isEmpty || (thumbnail && size.shortestSide <= 4)) return;
     final source = Size(image.width.toDouble(), image.height.toDouble());
     final stageBounds = onGlassStage ? alphaBounds : null;
-    final scale = math
-        .min(
-          size.width / source.width,
-          size.height *
-              (stageBounds == null ? 1 : glassHemFraction! + .10) /
-              source.height,
-        )
-        .toDouble();
+    final scale = math.min(
+      size.width / source.width,
+      size.height / source.height,
+    );
     final centered = Rect.fromCenter(
       center: size.center(
         alphaBounds == null ? Offset.zero : const Offset(0, -14),
@@ -1174,15 +1206,37 @@ class WardrobeWindMeshPainter extends CustomPainter {
       width: source.width * scale,
       height: source.height * scale,
     );
-    final destination = stageBounds == null
+    final destination = thumbnail
+        ? _fitSilhouette(
+            source,
+            Rect.fromLTRB(0, 0, size.width, size.height).deflate(2),
+            alphaBounds ?? const Rect.fromLTWH(0, 0, 1, 1),
+          )
+        : stageBounds == null
         ? centered
-        : centered.shift(
-            Offset(
-              0,
-              size.height * glassHemFraction! -
-                  (centered.top + centered.height * stageBounds.bottom),
+        : _fitSilhouette(
+            source,
+            Rect.fromLTRB(
+              size.width * .035,
+              size.height * .055,
+              size.width * .965,
+              size.height * glassHemFraction!,
             ),
+            stageBounds,
           );
+
+    if (thumbnail) {
+      canvas.save();
+      canvas.clipRect(Offset.zero & size);
+      canvas.drawImageRect(
+        image,
+        Offset.zero & source,
+        destination,
+        Paint()..filterQuality = FilterQuality.medium,
+      );
+      canvas.restore();
+      return;
+    }
 
     const columns = 6;
     const rows = 7;
@@ -1378,6 +1432,7 @@ class WardrobeWindMeshPainter extends CustomPainter {
         oldDelegate.glowColor != glowColor ||
         oldDelegate.glowStrength != glowStrength ||
         oldDelegate.glassHemFraction != glassHemFraction ||
-        oldDelegate.alphaBounds != alphaBounds;
+        oldDelegate.alphaBounds != alphaBounds ||
+        oldDelegate.thumbnail != thumbnail;
   }
 }

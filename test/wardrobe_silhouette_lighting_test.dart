@@ -301,7 +301,7 @@ void main() {
         int alpha(int x, int y) => pixels.getUint8((y * 140 + x) * 4 + 3);
         expect(alpha(70, 114), 255);
         expect(alpha(70, 121), inInclusiveRange(20, 120));
-        expect(alpha(41, 114), 0, reason: 'no rim light on the shared stage');
+        expect(alpha(2, 114), 0, reason: 'no rim light on the shared stage');
         expect(
           alpha(70, 137),
           0,
@@ -310,6 +310,92 @@ void main() {
         output.dispose();
         picture.dispose();
         garment.dispose();
+      }
+    },
+  );
+
+  test(
+    'transparent padding does not determine the garment display size',
+    () async {
+      Future<Rect> render(
+        Size sourceSize,
+        Rect garment, {
+        required bool thumbnail,
+      }) async {
+        final sourceRecorder = ui.PictureRecorder();
+        Canvas(
+          sourceRecorder,
+        ).drawRect(garment, Paint()..color = const Color(0xFF202020));
+        final sourcePicture = sourceRecorder.endRecording();
+        final image = await sourcePicture.toImage(
+          sourceSize.width.toInt(),
+          sourceSize.height.toInt(),
+        );
+        final recorder = ui.PictureRecorder();
+        WardrobeWindMeshPainter(
+          image,
+          0,
+          0,
+          Colors.transparent,
+          0,
+          Rect.fromLTRB(
+            garment.left / sourceSize.width,
+            garment.top / sourceSize.height,
+            garment.right / sourceSize.width,
+            garment.bottom / sourceSize.height,
+          ),
+          glassHemFraction: thumbnail ? null : .7,
+          thumbnail: thumbnail,
+        ).paint(Canvas(recorder), const Size(140, 180));
+        final picture = recorder.endRecording();
+        final output = await picture.toImage(140, 180);
+        final bytes = (await output.toByteData())!;
+        var left = 140, top = 180, right = -1, bottom = -1;
+        for (var y = 0; y < 180; y++) {
+          for (var x = 0; x < 140; x++) {
+            if (bytes.getUint8((y * 140 + x) * 4 + 3) < 128) continue;
+            if (x < left) left = x;
+            if (y < top) top = y;
+            if (x > right) right = x;
+            if (y > bottom) bottom = y;
+          }
+        }
+        output.dispose();
+        picture.dispose();
+        image.dispose();
+        sourcePicture.dispose();
+        return Rect.fromLTRB(
+          left.toDouble(),
+          top.toDouble(),
+          (right + 1).toDouble(),
+          (bottom + 1).toDouble(),
+        );
+      }
+
+      for (final thumbnail in [true, false]) {
+        final loose = await render(
+          const Size(180, 160),
+          const Rect.fromLTWH(10, 50, 80, 60),
+          thumbnail: thumbnail,
+        );
+        final tight = await render(
+          const Size(100, 100),
+          const Rect.fromLTWH(10, 20, 80, 60),
+          thumbnail: thumbnail,
+        );
+        expect(loose.width, closeTo(tight.width, 1));
+        expect(loose.height, closeTo(tight.height, 1));
+        expect(loose.center.dx, closeTo(70, 1));
+        expect(loose.width / loose.height, closeTo(4 / 3, .025));
+        expect(loose.bottom, closeTo(thumbnail ? tight.bottom : 126, 1));
+        final tall = await render(
+          const Size(120, 160),
+          const Rect.fromLTWH(30, 20, 60, 120),
+          thumbnail: thumbnail,
+        );
+        expect(tall.width / tall.height, closeTo(.5, .025));
+        expect(tall.width, lessThan(loose.width));
+        expect(tall.height, greaterThan(loose.height));
       }
     },
   );
