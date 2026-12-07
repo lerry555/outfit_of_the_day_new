@@ -5,6 +5,7 @@ double _heroOutfitImageScale(_HeroWearType type, {required bool compact}) {
   if (compact) {
     switch (type) {
       case _HeroWearType.top:
+      case _HeroWearType.midLayer:
         return 1.02;
       case _HeroWearType.bottom:
         return 0.94;
@@ -16,6 +17,7 @@ double _heroOutfitImageScale(_HeroWearType type, {required bool compact}) {
   }
   switch (type) {
     case _HeroWearType.top:
+    case _HeroWearType.midLayer:
       return 1.0;
     case _HeroWearType.bottom:
       return 0.92;

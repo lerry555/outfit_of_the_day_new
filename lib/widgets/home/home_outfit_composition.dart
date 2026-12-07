@@ -1,6 +1,14 @@
 import 'package:flutter/material.dart';
 
-enum HomeOutfitPiece { top, bottom, shoes, outerwear }
+enum HomeOutfitPiece { top, bottom, shoes, outerwear, midLayer }
+
+/// A conditional middle layer has its own slot. A mid-weight garment selected
+/// as the core upper piece (with no base top) still belongs in the top slot.
+bool isHomeOutfitMiddleLayer({
+  required String layer,
+  required String group,
+  required bool isCore,
+}) => group == 'layer_mid' || (layer == 'mid' && !isCore);
 
 /// One open canvas. The trousers balance the top and shoes; an extra layer
 /// sits above the top in the left column without covering its tap target.
@@ -24,23 +32,29 @@ class HomeOutfitComposition extends StatelessWidget {
             ),
           );
         }
-        final layered =
-            pieces.containsKey(HomeOutfitPiece.outerwear) &&
-            pieces.containsKey(HomeOutfitPiece.top);
+        final uppers = [
+          HomeOutfitPiece.outerwear,
+          HomeOutfitPiece.midLayer,
+          HomeOutfitPiece.top,
+        ].where(pieces.containsKey).toList(growable: false);
+        final layered = uppers.length > 1;
         final hasBottom = pieces.containsKey(HomeOutfitPiece.bottom);
+        final leftRight = hasBottom ? .55 : .78;
+        const left = .015;
+        const gap = .01;
+        final slotHeight = layered
+            ? (.755 - left - gap * (uppers.length - 1)) / uppers.length
+            : .485;
         final frames = <HomeOutfitPiece, Rect>{
-          HomeOutfitPiece.outerwear: Rect.fromLTRB(
-            .015,
-            layered ? .015 : .075,
-            hasBottom ? .55 : .78,
-            layered ? .39 : .56,
-          ),
-          HomeOutfitPiece.top: Rect.fromLTRB(
-            .015,
-            layered ? .40 : .075,
-            hasBottom ? .55 : .78,
-            layered ? .755 : .56,
-          ),
+          for (var i = 0; i < uppers.length; i++)
+            uppers[i]: Rect.fromLTWH(
+              left,
+              uppers.length == 2 && i == 1
+                  ? .40
+                  : (layered ? left + i * (slotHeight + gap) : .075),
+              leftRight - left,
+              uppers.length == 2 ? (i == 0 ? .375 : .355) : slotHeight,
+            ),
           HomeOutfitPiece.bottom: const Rect.fromLTRB(.555, .045, .99, .955),
           HomeOutfitPiece.shoes: Rect.fromLTRB(
             .025,

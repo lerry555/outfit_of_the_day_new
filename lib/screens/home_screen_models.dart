@@ -46,7 +46,7 @@ class _HeroTodayState {
   });
 }
 
-enum _HeroWearType { top, bottom, shoes, outerwear }
+enum _HeroWearType { top, bottom, shoes, outerwear, midLayer }
 
 class _TypedWardrobePick {
   final _HeroWearType type;

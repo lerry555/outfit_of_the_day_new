@@ -12,6 +12,7 @@ List<_HeroOutfitItem> _orderedHeroOutfitItems(List<_HeroOutfitItem> items) {
   }
 
   addByType(_HeroWearType.outerwear);
+  addByType(_HeroWearType.midLayer);
   addByType(_HeroWearType.top);
   addByType(_HeroWearType.bottom);
   addByType(_HeroWearType.shoes);
@@ -62,6 +63,8 @@ String _heroOutfitVisualSlotKey(String dayPrefix, _HeroWearType type) {
       return '${dayPrefix}_shoes_0';
     case _HeroWearType.outerwear:
       return '${dayPrefix}_outerwear_0';
+    case _HeroWearType.midLayer:
+      return '${dayPrefix}_midLayer_0';
   }
 }
 
@@ -101,6 +104,7 @@ class _HeroEditorialComposition extends StatelessWidget {
             _HeroWearType.bottom => HomeOutfitPiece.bottom,
             _HeroWearType.shoes => HomeOutfitPiece.shoes,
             _HeroWearType.outerwear => HomeOutfitPiece.outerwear,
+            _HeroWearType.midLayer => HomeOutfitPiece.midLayer,
           }: _HeroOutfitTileCard(
             heroDayKey: dayKey,
             visualSlotKey: _heroOutfitVisualSlotKey(dayKey, item.type),

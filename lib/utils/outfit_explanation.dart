@@ -32,6 +32,7 @@ enum OutfitExplanationKind {
   top,
   bottom,
   footwear,
+  midLayer,
   outerwear,
   weatherComfort,
   rainOutlook,
@@ -52,6 +53,8 @@ extension OutfitExplanationKindWire on OutfitExplanationKind {
         return 'bottom';
       case OutfitExplanationKind.footwear:
         return 'footwear';
+      case OutfitExplanationKind.midLayer:
+        return 'midLayer';
       case OutfitExplanationKind.outerwear:
         return 'outerwear';
       case OutfitExplanationKind.weatherComfort:
@@ -72,6 +75,7 @@ extension OutfitExplanationKindWire on OutfitExplanationKind {
       case OutfitExplanationKind.top:
       case OutfitExplanationKind.bottom:
       case OutfitExplanationKind.footwear:
+      case OutfitExplanationKind.midLayer:
       case OutfitExplanationKind.outerwear:
         return true;
       default:
@@ -332,7 +336,11 @@ class OutfitStylistNarrative {
     for (final item in items) {
       if (item.kind == OutfitExplanationKind.outerwear) continue;
       if (!_showsInfoOnTile(item, preview: preview)) continue;
-      segments.add(_optionalAccessoryNarrative(item));
+      segments.add(
+        item.kind == OutfitExplanationKind.midLayer
+            ? '${item.title} je medzivrstva. ${item.description}'
+            : _optionalAccessoryNarrative(item),
+      );
     }
 
     return segments.join(' ');
@@ -454,6 +462,8 @@ class OutfitStylistNarrative {
     required OutfitPreview preview,
   }) {
     switch (item.kind) {
+      case OutfitExplanationKind.midLayer:
+        return item.importance == ExplanationImportance.optional;
       case OutfitExplanationKind.outerwear:
         return preview.outerwear != null &&
             item.importance == ExplanationImportance.optional;
@@ -470,6 +480,8 @@ class OutfitStylistNarrative {
 
   static String? _wearTypeKeyForKind(OutfitExplanationKind kind) {
     switch (kind) {
+      case OutfitExplanationKind.midLayer:
+        return 'midLayer';
       case OutfitExplanationKind.outerwear:
         return 'outerwear';
       case OutfitExplanationKind.umbrella:
@@ -490,6 +502,7 @@ class OutfitStylistNarrative {
     if (item.kind == OutfitExplanationKind.outerwear) {
       return _optionalOuterHintText(item, weather);
     }
+    if (item.kind == OutfitExplanationKind.midLayer) return item.description;
     final desc = item.description.trim();
     if (desc.isEmpty) return '${item.title} je voliteľná.';
     final lower = desc.toLowerCase();
@@ -645,6 +658,7 @@ class OutfitExplanationBuilder {
 
   static OutfitExplanationResult build({
     required OutfitPreview? preview,
+    OutfitPreviewItem? middleLayer,
     required ComfortWeatherInput comfortWeather,
     required OutfitWeatherSnapshot weatherSnap,
     String dayOpener = 'Dnes',
@@ -674,6 +688,7 @@ class OutfitExplanationBuilder {
       preview: preview,
       comfortWeather: comfortWeather,
       weatherSnap: weatherSnap,
+      hasMiddleLayer: middleLayer != null,
     );
     _addBottom(
       clothingItems,
@@ -694,6 +709,25 @@ class OutfitExplanationBuilder {
       comfortWeather: comfortWeather,
       weatherSnap: weatherSnap,
     );
+    if (middleLayer != null) {
+      final morning = comfortWeather.morningTempC;
+      final evening = comfortWeather.eveningTempC;
+      final colderParts = [
+        if (morning != null) 'ráno okolo $morning °C',
+        if (evening != null) 'večer okolo $evening °C',
+      ];
+      clothingItems.add(
+        OutfitExplanationItem(
+          title: _itemTitle(middleLayer.label, fallback: 'Medzivrstva'),
+          description: colderParts.isEmpty
+              ? 'Je to ďalšia vrstva, ktorú môžeš odložiť, keď ti bude teplo.'
+              : 'Pridáva teplo najmä ${colderParts.join(' a ')}.',
+          importance: ExplanationImportance.optional,
+          kind: OutfitExplanationKind.midLayer,
+          reason: 'selected_middle_layer',
+        ),
+      );
+    }
 
     _addWeatherComfort(
       supplementalItems,
@@ -782,6 +816,7 @@ class OutfitExplanationBuilder {
     required OutfitPreview preview,
     required ComfortWeatherInput comfortWeather,
     required OutfitWeatherSnapshot weatherSnap,
+    required bool hasMiddleLayer,
   }) {
     final topItem = preview.top.item;
     final title = _itemTitle(preview.top.label, fallback: 'Vrchný diel');
@@ -813,7 +848,9 @@ class OutfitExplanationBuilder {
         reason = 'top_short_sleeve_mild_temp';
       }
     } else if (isShortSleeve && !isLongSleeve && main <= 5) {
-      description = preview.outerwear != null
+      description = hasMiddleLayer
+          ? 'Tričko s krátkym rukávom je spodná vrstva pod medzivrstvou.'
+          : preview.outerwear != null
           ? 'Tričko s krátkym rukávom je spodná vrstva pod bundou. '
                 'Ak budeš pri $main °C dlhšie vonku, zváž ešte teplejšiu medzivrstvu.'
           : 'Pri $main °C môže byť samotné tričko s krátkym rukávom vonku málo. '

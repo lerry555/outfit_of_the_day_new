@@ -84,4 +84,64 @@ void main() {
     expect(jacket.top, closeTo(canvas.top + canvas.height * .075, .001));
     expect(find.byKey(const ValueKey(HomeOutfitPiece.top)), findsNothing);
   });
+
+  test('only a selected conditional midlayer gets its own upper slot', () {
+    expect(
+      isHomeOutfitMiddleLayer(layer: 'mid', group: 'layer_mid', isCore: false),
+      isTrue,
+    );
+    expect(
+      isHomeOutfitMiddleLayer(
+        layer: 'mid',
+        group: 'upper_body_core',
+        isCore: true,
+      ),
+      isFalse,
+    );
+  });
+
+  testWidgets(
+    'a five-piece outfit keeps jacket, hoodie and tee separately tappable',
+    (tester) async {
+      const roles = [
+        HomeOutfitPiece.outerwear,
+        HomeOutfitPiece.midLayer,
+        HomeOutfitPiece.top,
+        HomeOutfitPiece.shoes,
+        HomeOutfitPiece.bottom,
+      ];
+      HomeOutfitPiece? tapped;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Center(
+            child: SizedBox(
+              height: 260,
+              width: 180,
+              child: HomeOutfitComposition(
+                pieces: {
+                  for (final role in roles)
+                    role: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => tapped = role,
+                      child: const SizedBox.expand(),
+                    ),
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+      var earlierBottom = -1.0;
+      for (final role in roles) {
+        final target = find.byKey(ValueKey(role));
+        final rect = tester.getRect(target);
+        if (role != HomeOutfitPiece.bottom) {
+          expect(rect.top, greaterThan(earlierBottom));
+          earlierBottom = rect.bottom;
+        }
+        await tester.tap(target);
+        expect(tapped, role);
+      }
+    },
+  );
 }

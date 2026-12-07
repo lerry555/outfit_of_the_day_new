@@ -69,6 +69,8 @@ import '../utils/home_user_facing_reason.dart';
 import '../utils/home_wardrobe_normalizer.dart';
 import '../domain/wardrobe_v2/flexible_candidate_matrix_v2.dart';
 import '../domain/wardrobe_v2/flexible_outfit_result_v2.dart';
+import '../domain/wardrobe_v2/outfit_composition_v2.dart';
+import '../utils/stylist_layer_filter.dart';
 import '../utils/wardrobe_image_url_priority.dart';
 import '../utils/wardrobe_image_processing.dart';
 
@@ -933,7 +935,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
     final patched = <Map<String, dynamic>>[];
     for (var i = 0; i < slotMaps.length; i++) {
-      patched.add(<String, dynamic>{...slotMaps[i], 'wardrobeItemId': ids[i]});
+      patched.add(<String, dynamic>{'wardrobeItemId': ids[i], ...slotMaps[i]});
     }
     return _heroItemsFromPersistedMaps(patched, wardrobe);
   }
@@ -948,18 +950,29 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       final id = OutfitGenerationService.wardrobeItemId(raw);
       if (id.isNotEmpty) byId[id] = raw;
     }
-    final orderedTypes = <_HeroWearType>[
-      _HeroWearType.top,
-      _HeroWearType.bottom,
-      _HeroWearType.shoes,
-      _HeroWearType.outerwear,
-    ];
+    // Older ID-only snapshots retained the legacy four-slot order and may
+    // lack usable category/layer metadata. Keep that recovery path intact.
+    // New five-piece snapshots are stored in the normalized Home order.
+    final orderedTypes = ids.length == 5
+        ? const [
+            _HeroWearType.outerwear,
+            _HeroWearType.midLayer,
+            _HeroWearType.top,
+            _HeroWearType.bottom,
+            _HeroWearType.shoes,
+          ]
+        : const [
+            _HeroWearType.top,
+            _HeroWearType.bottom,
+            _HeroWearType.shoes,
+            _HeroWearType.outerwear,
+          ];
     final out = <_HeroOutfitItem>[];
     for (var i = 0; i < ids.length && i < orderedTypes.length; i++) {
-      final id = ids[i].trim();
-      final raw = byId[id];
-      if (raw == null) continue;
-      out.add(_heroItemFromWardrobe(raw: raw, type: orderedTypes[i]));
+      final raw = byId[ids[i].trim()];
+      if (raw != null) {
+        out.add(_heroItemFromWardrobe(raw: raw, type: orderedTypes[i]));
+      }
     }
     return _orderedHeroOutfitItems(out);
   }
@@ -1475,8 +1488,26 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       items: items,
       wardrobe: wardrobeForGen,
     );
+    OutfitPreviewItem? middleLayer;
+    for (final item in items) {
+      if (item.type != _HeroWearType.midLayer) continue;
+      final id = item.wardrobeItemId?.trim();
+      if (id == null || id.isEmpty) continue;
+      for (final raw in wardrobeForGen) {
+        if (OutfitGenerationService.wardrobeItemId(raw) != id) continue;
+        middleLayer = OutfitPreviewItem(
+          type: OutfitWearType.top,
+          item: raw,
+          label: _heroLabelForWardrobeItem(raw, fallback: item.label),
+          imageUrl: null,
+        );
+        break;
+      }
+      if (middleLayer != null) break;
+    }
     return OutfitExplanationBuilder.build(
       preview: preview,
+      middleLayer: middleLayer,
       comfortWeather: _comfortWeatherInputFor(weather),
       weatherSnap: OutfitWeatherSnapshot(
         tempC: weather.tempC,
@@ -1505,6 +1536,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     for (final hint in explanations.optionalTileHints) {
       if (hint.wearTypeKey == 'outerwear') {
         hints[_HeroWearType.outerwear] = hint.hint;
+      } else if (hint.wearTypeKey == 'midLayer') {
+        hints[_HeroWearType.midLayer] = hint.hint;
       }
     }
     return hints;
@@ -7215,6 +7248,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         layer == 'shell') {
       return _HeroWearType.outerwear;
     }
+    if (isHomeOutfitMiddleLayer(
+      layer: layer,
+      group: group,
+      isCore: value.compositionRole == CompositionRoleV2.core,
+    )) {
+      return _HeroWearType.midLayer;
+    }
     return _HeroWearType.top;
   }
 
@@ -7264,7 +7304,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   IconData _heroIconForType(_HeroWearType type) {
-    if (type == _HeroWearType.top) return Icons.checkroom;
+    if (type == _HeroWearType.top || type == _HeroWearType.midLayer) {
+      return Icons.checkroom;
+    }
     if (type == _HeroWearType.bottom) return Icons.style;
     if (type == _HeroWearType.shoes) return Icons.directions_run;
     return Icons.umbrella;
@@ -7274,6 +7316,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (type == _HeroWearType.top) return 'Vrchný diel';
     if (type == _HeroWearType.bottom) return 'Spodný diel';
     if (type == _HeroWearType.shoes) return 'Obuv';
+    if (type == _HeroWearType.midLayer) return 'Medzivrstva';
     return 'Vrstva';
   }
 
@@ -7491,11 +7534,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           return layer == 'footwear';
         case _HeroWearType.outerwear:
           return layer == 'outer_layer' || layer == 'mid_layer';
+        case _HeroWearType.midLayer:
+          return layer == 'mid_layer';
       }
     }
     final b = _heroBlob(raw);
     bool has(List<String> needles) => needles.any((n) => b.contains(n));
     switch (type) {
+      case _HeroWearType.midLayer:
+        return StylistLayerFilter.resolveEffectiveLayerRole(raw) == 'mid_layer';
       case _HeroWearType.top:
         return has([
           'trič',
@@ -7646,6 +7693,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   List<_ManualCategoryOption> _manualOverrideOptions(_HeroWearType type) {
     switch (type) {
+      case _HeroWearType.midLayer:
+        return const [
+          _ManualCategoryOption(id: 'type_default', label: 'Medzivrstvy'),
+        ];
       case _HeroWearType.top:
       case _HeroWearType.outerwear:
         return const [
@@ -11261,6 +11312,8 @@ class _VibeRecreationWorkspaceScreenState
     final b = _heroBlobLocal(raw);
     bool has(List<String> needles) => needles.any((n) => b.contains(n));
     switch (type) {
+      case _HeroWearType.midLayer:
+        return StylistLayerFilter.resolveEffectiveLayerRole(raw) == 'mid_layer';
       case _HeroWearType.top:
         return has([
           'trič',
