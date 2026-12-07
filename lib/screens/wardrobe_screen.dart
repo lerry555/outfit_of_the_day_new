@@ -19,6 +19,7 @@ import 'package:outfitofTheDay/utils/wardrobe_list_utils.dart';
 import 'package:outfitofTheDay/widgets/wardrobe_processing_spinner.dart';
 import 'package:outfitofTheDay/widgets/wardrobe_arc_cover_flow.dart';
 import '../widgets/showroom_icon.dart';
+import '../widgets/wardrobe_search.dart';
 
 bool _wardrobeV2MatchesSearch(
   Map<String, dynamic> data,
@@ -359,8 +360,8 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
   final _firestore = FirebaseFirestore.instance;
   final _authUser = FirebaseAuth.instance.currentUser;
 
-  final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
+  bool _searchOpen = false;
 
   String _sortOption = 'Najnovšie';
   final List<String> _sortOptions = const [
@@ -370,12 +371,6 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
     'Farba',
     'Najčastejšie nosené',
   ];
-
-  @override
-  void dispose() {
-    _searchController.dispose();
-    super.dispose();
-  }
 
   // ---------------------------------------------------------------------------
   // ✅ DELETE helpers
@@ -485,33 +480,17 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
     return wardrobeCompareItems(a, b, sortOption: _sortOption);
   }
 
-  void _openShowroomSearch() {
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: WardrobeAppearance.of(context).surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-      ),
-      isScrollControlled: true,
-      builder: (context) => SafeArea(
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(
-            16,
-            16,
-            16,
-            16 + MediaQuery.viewInsetsOf(context).bottom,
-          ),
-          child: _WardrobeCompactControls(
-            searchQuery: _searchQuery,
-            sortValue: _sortOption,
-            sortOptions: _sortOptions,
-            searchController: _searchController,
-            onSearchChanged: (value) => setState(() => _searchQuery = value),
-            onSortChanged: (value) => setState(() => _sortOption = value),
-          ),
-        ),
-      ),
-    );
+  Future<void> _openShowroomSearch() async {
+    if (_searchOpen) return;
+    _searchOpen = true;
+    try {
+      final query = await showWardrobeSearch(context, _searchQuery);
+      if (mounted && _searchQuery != query) {
+        setState(() => _searchQuery = query);
+      }
+    } finally {
+      _searchOpen = false;
+    }
   }
 
   // -----------------------------
@@ -597,10 +576,9 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
                               mainGroupKey: mainGroupKey,
                               sortOption: _sortOption,
                               sortOptions: _sortOptions,
-                              searchController: _searchController,
                               searchQuery: _searchQuery,
-                              onSearchChanged: (v) =>
-                                  setState(() => _searchQuery = v),
+                              onClearSearch: () =>
+                                  setState(() => _searchQuery = ''),
                               onSortChanged: (v) =>
                                   setState(() => _sortOption = v),
                               normalizeKeysForDisplay: normalizeKeysForDisplay,
@@ -635,10 +613,9 @@ class _WardrobeTabBody extends StatefulWidget {
   final String sortOption;
   final List<String> sortOptions;
 
-  final TextEditingController searchController;
   final String searchQuery;
 
-  final ValueChanged<String> onSearchChanged;
+  final VoidCallback onClearSearch;
   final ValueChanged<String> onSortChanged;
 
   final Map<String, dynamic> Function(Map<String, dynamic> raw)
@@ -654,9 +631,8 @@ class _WardrobeTabBody extends StatefulWidget {
     required this.mainGroupKey,
     required this.sortOption,
     required this.sortOptions,
-    required this.searchController,
     required this.searchQuery,
-    required this.onSearchChanged,
+    required this.onClearSearch,
     required this.onSortChanged,
     required this.normalizeKeysForDisplay,
     required this.matchesSearch,
@@ -755,25 +731,11 @@ class _WardrobeTabBodyState extends State<_WardrobeTabBody> {
   }
 
   void _openTools() {
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: WardrobeAppearance.of(context).surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-      ),
-      builder: (sheetContext) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: _WardrobeCompactControls(
-            searchQuery: widget.searchQuery,
-            sortValue: widget.sortOption,
-            sortOptions: widget.sortOptions,
-            searchController: widget.searchController,
-            onSearchChanged: widget.onSearchChanged,
-            onSortChanged: widget.onSortChanged,
-          ),
-        ),
-      ),
+    _openWardrobeSortSheet(
+      context,
+      sortValue: widget.sortOption,
+      sortOptions: widget.sortOptions,
+      onSortChanged: widget.onSortChanged,
     );
   }
 
@@ -861,6 +823,17 @@ class _WardrobeTabBodyState extends State<_WardrobeTabBody> {
           selectedCategoryKey: selectedCategory,
           onSelected: _selectCategory,
         ),
+        if (widget.searchQuery.trim().isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: WardrobeSearchChip(
+                query: widget.searchQuery,
+                onClear: widget.onClearSearch,
+              ),
+            ),
+          ),
         Expanded(
           child: _showGrid
               ? _WardrobeCategoryGrid(
@@ -2634,227 +2607,46 @@ class _GlassChoiceChip extends StatelessWidget {
   }
 }
 
-class _WardrobeCompactControls extends StatelessWidget {
-  final String searchQuery;
-  final String sortValue;
-  final List<String> sortOptions;
-  final TextEditingController searchController;
-  final ValueChanged<String> onSearchChanged;
-  final ValueChanged<String> onSortChanged;
-
-  const _WardrobeCompactControls({
-    required this.searchQuery,
-    required this.sortValue,
-    required this.sortOptions,
-    required this.searchController,
-    required this.onSearchChanged,
-    required this.onSortChanged,
-  });
-
-  void _openSearchSheet(BuildContext context) {
-    searchController.text = searchQuery;
-    searchController.selection = TextSelection.fromPosition(
-      TextPosition(offset: searchController.text.length),
-    );
-
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: WardrobeAppearance.of(context).surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+void _openWardrobeSortSheet(
+  BuildContext context, {
+  required String sortValue,
+  required List<String> sortOptions,
+  required ValueChanged<String> onSortChanged,
+}) {
+  final palette = WardrobeAppearance.of(context);
+  showModalBottomSheet<void>(
+    context: context,
+    backgroundColor: palette.surface,
+    showDragHandle: true,
+    builder: (sheetContext) => SafeArea(
+      child: ListView(
+        shrinkWrap: true,
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+        children: [
+          for (final option in sortOptions)
+            ListTile(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+              selected: option == sortValue,
+              selectedTileColor: palette.accent.withValues(alpha: .12),
+              title: Text(
+                option,
+                style: TextStyle(
+                  color: option == sortValue ? palette.accent : palette.text,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              trailing: option == sortValue
+                  ? Icon(Icons.check, color: palette.accent)
+                  : null,
+              onTap: () {
+                onSortChanged(option);
+                Navigator.pop(sheetContext);
+              },
+            ),
+        ],
       ),
-      isScrollControlled: true,
-      builder: (sheetContext) {
-        return Padding(
-          padding: EdgeInsets.fromLTRB(
-            16,
-            14,
-            16,
-            MediaQuery.of(sheetContext).viewInsets.bottom + 18,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 44,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: WardrobeAppearance.of(context).border,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-              ),
-              const SizedBox(height: 14),
-              TextField(
-                controller: searchController,
-                autofocus: true,
-                style: TextStyle(color: WardrobeAppearance.of(context).text),
-                cursorColor: WardrobeAppearance.of(context).accent,
-                decoration: InputDecoration(
-                  hintText: 'Hľadať v šatníku...',
-                  hintStyle: TextStyle(
-                    color: WardrobeAppearance.of(context).faint,
-                  ),
-                  prefixIcon: Icon(
-                    Icons.search,
-                    color: WardrobeAppearance.of(context).muted,
-                  ),
-                  filled: true,
-                  fillColor: WardrobeAppearance.of(
-                    context,
-                  ).ink.withOpacity(0.06),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(16),
-                    borderSide: BorderSide.none,
-                  ),
-                ),
-                onChanged: onSearchChanged,
-              ),
-              const SizedBox(height: 12),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  void _openSortSheet(BuildContext context) {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: WardrobeAppearance.of(context).surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-      ),
-      builder: (sheetContext) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 44,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: WardrobeAppearance.of(context).border,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                ),
-                const SizedBox(height: 14),
-                for (final option in sortOptions) ...[
-                  ListTile(
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    tileColor: option == sortValue
-                        ? WardrobeAppearance.of(
-                            context,
-                          ).accent.withOpacity(0.12)
-                        : Colors.transparent,
-                    title: Text(
-                      option,
-                      style: TextStyle(
-                        color: option == sortValue
-                            ? WardrobeAppearance.of(context).accent
-                            : WardrobeAppearance.of(context).text,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    onTap: () {
-                      onSortChanged(option);
-                      Navigator.pop(sheetContext);
-                    },
-                  ),
-                  const SizedBox(height: 6),
-                ],
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final label = searchQuery.trim().isEmpty
-        ? 'Hľadať v šatníku...'
-        : searchQuery.trim();
-
-    return Row(
-      children: [
-        Expanded(
-          child: InkWell(
-            borderRadius: BorderRadius.circular(999),
-            onTap: () => _openSearchSheet(context),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-              decoration: BoxDecoration(
-                color: WardrobeAppearance.of(context).panel,
-                borderRadius: BorderRadius.circular(999),
-                border: Border.all(
-                  color: WardrobeAppearance.of(context).ink.withOpacity(0.10),
-                ),
-              ),
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.search,
-                    color: WardrobeAppearance.of(context).muted,
-                    size: 18,
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: searchQuery.trim().isEmpty
-                            ? WardrobeAppearance.of(context).faint
-                            : WardrobeAppearance.of(context).text,
-                        fontSize: 13,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(width: 10),
-        InkWell(
-          borderRadius: BorderRadius.circular(999),
-          onTap: () => _openSortSheet(context),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            decoration: BoxDecoration(
-              color: WardrobeAppearance.of(context).panel,
-              borderRadius: BorderRadius.circular(999),
-              border: Border.all(
-                color: WardrobeAppearance.of(context).ink.withOpacity(0.10),
-              ),
-            ),
-            child: Row(
-              children: [
-                Text(
-                  sortValue,
-                  style: TextStyle(
-                    color: WardrobeAppearance.of(context).text,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 13,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Icon(
-                  Icons.expand_more,
-                  color: WardrobeAppearance.of(context).muted,
-                  size: 18,
-                ),
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
-  }
+    ),
+  );
 }
