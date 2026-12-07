@@ -1032,20 +1032,7 @@ class _WardrobeCategoryGrid extends StatelessWidget {
       itemCount: items.length,
       itemBuilder: (context, index) {
         final data = items[index];
-        final processing = data['processing'];
-        final cutoutStatus = processing is Map
-            ? (processing['cutout'] ?? '').toString()
-            : '';
-        final productStatus = processing is Map
-            ? (processing['product'] ?? '').toString()
-            : '';
-        final inProgress =
-            wardrobeItemHasActiveProcessing(data) ||
-            cutoutStatus == 'queued' ||
-            cutoutStatus == 'running' ||
-            productStatus == 'queued' ||
-            productStatus == 'running' ||
-            wardrobeItemShowsImageProcessingBadge(data);
+        final status = wardrobeItemImageProcessingState(data);
         final title = (data['name'] as String?)?.trim().isNotEmpty == true
             ? data['name'] as String
             : (data['subCategoryLabel'] as String?) ?? 'Neznámy kúsok';
@@ -1053,10 +1040,8 @@ class _WardrobeCategoryGrid extends StatelessWidget {
           data: data,
           title: title,
           subtitle: ClothingKnowledgeBase.wardrobeDisplayCategoryLabel(data),
-          showSpinner: inProgress,
-          showError:
-              !inProgress &&
-              (cutoutStatus == 'error' || productStatus == 'error'),
+          showSpinner: status == WardrobeImageProcessingState.processing,
+          showError: status == WardrobeImageProcessingState.failed,
           onDelete: () => onDelete(data),
           onOpenDetail: () => onOpen(data),
         );
@@ -1368,23 +1353,6 @@ class _CategorySectionGlass extends StatelessWidget {
     required this.onDeleteItem,
   });
 
-  String _statusFromProcessing(Map<String, dynamic> data, String key) {
-    final p = data['processing'];
-    if (p is Map) {
-      final m = p.cast<String, dynamic>();
-      final v = (m[key] ?? '').toString().trim();
-      if (v.isNotEmpty) return v;
-    }
-    final dotted = data['processing.$key'];
-    if (dotted != null) {
-      final v = dotted.toString().trim();
-      if (v.isNotEmpty) return v;
-    }
-    return '';
-  }
-
-  bool _isUrlFilled(String? s) => s != null && s.trim().isNotEmpty;
-
   @override
   Widget build(BuildContext context) {
     // koľko zobrazíme v preview (scroll do strany)
@@ -1466,48 +1434,11 @@ class _CategorySectionGlass extends StatelessWidget {
                       separatorBuilder: (_, __) => const SizedBox(width: gap),
                       itemBuilder: (context, index) {
                         final data = preview[index];
-
-                        // Spinner logic
-                        final cutoutStatus = _statusFromProcessing(
-                          data,
-                          'cutout',
-                        );
-                        final productStatus = _statusFromProcessing(
-                          data,
-                          'product',
-                        );
-
-                        final String? cleanImage =
-                            data['cleanImageUrl'] as String?;
-                        final String? cutoutImage =
-                            data['cutoutImageUrl'] as String?;
-                        final String? productImage =
-                            data['productImageUrl'] as String?;
-
-                        final bool hasCutoutOrClean =
-                            _isUrlFilled(cleanImage) ||
-                            _isUrlFilled(cutoutImage);
-                        final bool hasProduct = _isUrlFilled(productImage);
-
-                        final bool cutoutInProgress =
-                            !hasCutoutOrClean &&
-                            (cutoutStatus == 'queued' ||
-                                cutoutStatus == 'running');
-
-                        final bool productInProgress =
-                            hasCutoutOrClean &&
-                            !hasProduct &&
-                            (productStatus == 'queued' ||
-                                productStatus == 'running');
-
-                        final bool showSpinner =
-                            cutoutInProgress ||
-                            productInProgress ||
-                            wardrobeItemShowsImageProcessingBadge(data);
-                        final bool showError =
-                            (!showSpinner) &&
-                            (cutoutStatus == 'error' ||
-                                productStatus == 'error');
+                        final status = wardrobeItemImageProcessingState(data);
+                        final showSpinner =
+                            status == WardrobeImageProcessingState.processing;
+                        final showError =
+                            status == WardrobeImageProcessingState.failed;
 
                         final name =
                             (data['name'] as String?)?.trim().isNotEmpty == true
@@ -1906,23 +1837,6 @@ class _WardrobeCategoryScreenState extends State<WardrobeCategoryScreen> {
     return wardrobeCompareItems(a, b, sortOption: _sortOption);
   }
 
-  String _statusFromProcessing(Map<String, dynamic> data, String key) {
-    final p = data['processing'];
-    if (p is Map) {
-      final m = p.cast<String, dynamic>();
-      final v = (m[key] ?? '').toString().trim();
-      if (v.isNotEmpty) return v;
-    }
-    final dotted = data['processing.$key'];
-    if (dotted != null) {
-      final v = dotted.toString().trim();
-      if (v.isNotEmpty) return v;
-    }
-    return '';
-  }
-
-  bool _isUrlFilled(String? s) => s != null && s.trim().isNotEmpty;
-
   void _openDetail(Map<String, dynamic> data) {
     final id = data['__id'] as String?;
     if (id == null || id.isEmpty) return;
@@ -2266,49 +2180,17 @@ class _WardrobeCategoryScreenState extends State<WardrobeCategoryScreen> {
                                     itemBuilder: (context, index) {
                                       final data = items[index];
 
-                                      final cutoutStatus =
-                                          _statusFromProcessing(data, 'cutout');
-                                      final productStatus =
-                                          _statusFromProcessing(
-                                            data,
-                                            'product',
-                                          );
-
-                                      final String? cleanImage =
-                                          data['cleanImageUrl'] as String?;
-                                      final String? cutoutImage =
-                                          data['cutoutImageUrl'] as String?;
-                                      final String? productImage =
-                                          data['productImageUrl'] as String?;
-
-                                      final bool hasCutoutOrClean =
-                                          _isUrlFilled(cleanImage) ||
-                                          _isUrlFilled(cutoutImage);
-                                      final bool hasProduct = _isUrlFilled(
-                                        productImage,
-                                      );
-
-                                      final bool cutoutInProgress =
-                                          !hasCutoutOrClean &&
-                                          (cutoutStatus == 'queued' ||
-                                              cutoutStatus == 'running');
-
-                                      final bool productInProgress =
-                                          hasCutoutOrClean &&
-                                          !hasProduct &&
-                                          (productStatus == 'queued' ||
-                                              productStatus == 'running');
-
-                                      final bool showSpinner =
-                                          cutoutInProgress ||
-                                          productInProgress ||
-                                          wardrobeItemShowsImageProcessingBadge(
+                                      final status =
+                                          wardrobeItemImageProcessingState(
                                             data,
                                           );
-                                      final bool showError =
-                                          (!showSpinner) &&
-                                          (cutoutStatus == 'error' ||
-                                              productStatus == 'error');
+                                      final showSpinner =
+                                          status ==
+                                          WardrobeImageProcessingState
+                                              .processing;
+                                      final showError =
+                                          status ==
+                                          WardrobeImageProcessingState.failed;
 
                                       final name =
                                           (data['name'] as String?)

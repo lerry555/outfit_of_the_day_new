@@ -26,11 +26,11 @@ const EdgeInsets wardrobeTileImagePadding = EdgeInsets.zero;
 /// Detail hero: same well, no extra inner box.
 const EdgeInsets wardrobeDetailImagePadding = EdgeInsets.zero;
 
-bool wardrobeItemShowsImageProcessingBadge(Map<String, dynamic> raw) {
-  final s = (raw['imageProcessingStatus'] ?? kImageProcessingStatusNone)
-      .toString();
-  return s == kImageProcessingStatusProcessing;
-}
+enum WardrobeImageProcessingState { idle, processing, ready, failed }
+
+bool wardrobeItemShowsImageProcessingBadge(Map<String, dynamic> raw) =>
+    wardrobeItemImageProcessingState(raw) ==
+    WardrobeImageProcessingState.processing;
 
 /// Same priority as [ClothingDetailScreen] / [getBestWardrobeImageUrl].
 String wardrobeTileDisplayImageUrl(Map<String, dynamic> data) {
@@ -38,19 +38,23 @@ String wardrobeTileDisplayImageUrl(Map<String, dynamic> data) {
 }
 
 /// Whether a confirmed catalogue upload ended without an approved photo.
-bool wardrobeItemCatalogPhotoFailed(Map<String, dynamic> data) {
-  if (data['catalogUploadMode'] != 'confirmed-catalog-v2' ||
-      isVerifiedCatalogCutout(data))
-    return false;
-  final processing = data['processing'];
-  final status = processing is Map
-      ? processing['catalogAi'] ?? data['processing.catalogAi']
-      : data['processing.catalogAi'];
-  return status == 'error';
-}
+bool wardrobeItemCatalogPhotoFailed(Map<String, dynamic> data) =>
+    data['catalogUploadMode'] == 'confirmed-catalog-v2' &&
+    wardrobeItemImageProcessingState(data) ==
+        WardrobeImageProcessingState.failed;
 
 /// True while this item still has active image processing.
-bool wardrobeItemHasActiveProcessing(Map<String, dynamic> data) {
+bool wardrobeItemHasActiveProcessing(Map<String, dynamic> data) =>
+    wardrobeItemShowsImageProcessingBadge(data);
+
+/// One status for tiles, carousel and other indicators. A validated cutout
+/// outranks stale flags left behind by either generation of the pipeline.
+WardrobeImageProcessingState wardrobeItemImageProcessingState(
+  Map<String, dynamic> data,
+) {
+  if (approvedOutfitCatalogImageUrl(data) != null) {
+    return WardrobeImageProcessingState.ready;
+  }
   String statusFromProcessing(String key) {
     final p = data['processing'];
     if (p is Map) {
@@ -66,31 +70,33 @@ bool wardrobeItemHasActiveProcessing(Map<String, dynamic> data) {
     return '';
   }
 
-  bool isUrlFilled(String? s) => s != null && s.trim().isNotEmpty;
-
-  final String? productImage = data['productImageUrl'] as String?;
-  final String? cleanImage = data['cleanImageUrl'] as String?;
-  final String? cutoutImage = data['cutoutImageUrl'] as String?;
+  bool hasUrl(String key) => (data[key] ?? '').toString().trim().isNotEmpty;
+  bool isActive(String status) => status == 'queued' || status == 'running';
 
   if (data['catalogUploadMode'] == 'confirmed-catalog-v2') {
     final catalogStatus = statusFromProcessing('catalogAi');
-    return catalogStatus == 'queued' || catalogStatus == 'running';
+    if (isActive(catalogStatus)) return WardrobeImageProcessingState.processing;
+    if (catalogStatus == 'error') return WardrobeImageProcessingState.failed;
+    // Confirmed uploads never borrow an old rembg or link-cleanup flag.
+    return WardrobeImageProcessingState.idle;
   }
   final cutoutStatus = statusFromProcessing('cutout');
   final productStatus = statusFromProcessing('product');
 
-  final hasCutoutOrClean = isUrlFilled(cleanImage) || isUrlFilled(cutoutImage);
-  final hasProduct = isUrlFilled(productImage);
-
-  final cutoutInProgress =
-      !hasCutoutOrClean &&
-      (cutoutStatus == 'queued' || cutoutStatus == 'running');
-  final productInProgress =
-      hasCutoutOrClean &&
-      !hasProduct &&
-      (productStatus == 'queued' || productStatus == 'running');
-
-  return cutoutInProgress || productInProgress;
+  final hasCutoutOrClean = hasUrl('cleanImageUrl') || hasUrl('cutoutImageUrl');
+  if ((!hasCutoutOrClean && isActive(cutoutStatus)) ||
+      (hasCutoutOrClean &&
+          !hasUrl('productImageUrl') &&
+          isActive(productStatus))) {
+    return WardrobeImageProcessingState.processing;
+  }
+  if (canUseProductImageUrl(data)) return WardrobeImageProcessingState.ready;
+  if (cutoutStatus == 'error' || productStatus == 'error') {
+    return WardrobeImageProcessingState.failed;
+  }
+  return data['imageProcessingStatus'] == kImageProcessingStatusProcessing
+      ? WardrobeImageProcessingState.processing
+      : WardrobeImageProcessingState.idle;
 }
 
 String? wardrobeTileImageFallbackUrl(
