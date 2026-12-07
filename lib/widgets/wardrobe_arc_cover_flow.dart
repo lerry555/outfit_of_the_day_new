@@ -934,7 +934,7 @@ class WardrobeWindMeshPainter extends CustomPainter {
         .toDouble();
     final destination = Rect.fromCenter(
       center: size.center(
-        alphaBounds == null ? Offset.zero : const Offset(0, -8),
+        alphaBounds == null ? Offset.zero : const Offset(0, -14),
       ),
       width: source.width * scale,
       height: source.height * scale,
@@ -1012,6 +1012,7 @@ class WardrobeWindMeshPainter extends CustomPainter {
         destination.top + bounds.bottom * destination.height,
       );
       _paintFloorLight(canvas, silhouette);
+      _paintGlassReflection(canvas, destination, silhouette, vertices, shader);
       // The exact same mesh and alpha as the photo; it follows the garment
       // even when the wind bends it. No rectangle or second image download.
       canvas.saveLayer(
@@ -1032,6 +1033,52 @@ class WardrobeWindMeshPainter extends CustomPainter {
       canvas.restore();
     }
     canvas.drawVertices(vertices, BlendMode.srcOver, Paint()..shader = shader);
+  }
+
+  void _paintGlassReflection(
+    Canvas canvas,
+    Rect destination,
+    Rect silhouette,
+    ui.Vertices vertices,
+    ui.Shader shader,
+  ) {
+    final depth = (silhouette.height * .18).clamp(12.0, 25.0).toDouble();
+    final surface = silhouette.bottom + 1.5;
+    final area = Rect.fromLTRB(
+      destination.left - 10,
+      surface,
+      destination.right + 10,
+      surface + depth,
+    );
+    canvas.save();
+    canvas.clipRect(area, doAntiAlias: false);
+    canvas.saveLayer(area, Paint());
+    canvas.save();
+    // Flip the exact same mesh and foreshorten it onto the floor plane.
+    const perspective = .55;
+    canvas.translate(0, surface + perspective * silhouette.bottom);
+    canvas.scale(1, -perspective);
+    canvas.drawVertices(vertices, BlendMode.srcOver, Paint()..shader = shader);
+    canvas.restore();
+    // Only the reflected pixels fade; the garment and floor light are outside
+    // this layer and retain their original colours.
+    canvas.drawRect(
+      area,
+      Paint()
+        ..blendMode = BlendMode.dstIn
+        ..shader = ui.Gradient.linear(
+          Offset(0, area.top),
+          Offset(0, area.bottom),
+          [
+            Colors.white.withValues(alpha: .44 * glowStrength),
+            Colors.white.withValues(alpha: .15 * glowStrength),
+            Colors.transparent,
+          ],
+          const [0, .53, 1],
+        ),
+    );
+    canvas.restore();
+    canvas.restore();
   }
 
   void _paintFloorLight(Canvas canvas, Rect silhouette) {

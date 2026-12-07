@@ -126,12 +126,12 @@ void main() {
       int alpha(int x, int y) => goldData.getUint8(index(x, y) + 3);
       expect(alpha(40, 65), greaterThan(20), reason: 'near the silhouette');
       expect(
-        alpha(70, 112),
-        greaterThan(alpha(97, 112)),
+        alpha(70, 103),
+        greaterThan(alpha(97, 103)),
         reason: 'floor light fades toward the sides',
       );
       expect(alpha(8, 24), 0, reason: 'empty image corner stays empty');
-      expect(alpha(70, 112), greaterThan(20), reason: 'soft light below hem');
+      expect(alpha(70, 102), greaterThan(20), reason: 'soft light below hem');
       expect(
         goldData.getUint8(index(70, 65)),
         32,
@@ -142,8 +142,8 @@ void main() {
         greaterThan(iceData.getUint8(index(40, 65))),
       );
       expect(
-        iceData.getUint8(index(70, 112) + 2),
-        greaterThan(goldData.getUint8(index(70, 112) + 2)),
+        iceData.getUint8(index(70, 103) + 2),
+        greaterThan(goldData.getUint8(index(70, 103) + 2)),
       );
       expect(noGlowData.getUint8(index(40, 65) + 3), 0);
 
@@ -153,4 +153,48 @@ void main() {
       garment.dispose();
     },
   );
+  test('glass mirrors garment texture below its hem and fades out', () async {
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder);
+    canvas.drawRect(
+      const Rect.fromLTRB(30, 20, 70, 80),
+      Paint()..color = const Color(0xFF202020),
+    );
+    canvas.drawRect(
+      const Rect.fromLTRB(39, 72, 49, 80),
+      Paint()..color = const Color(0xFFE53030),
+    );
+    final source = recorder.endRecording();
+    final garment = await source.toImage(100, 100);
+    source.dispose();
+    final result = ui.PictureRecorder();
+    WardrobeWindMeshPainter(
+      garment,
+      0,
+      0,
+      const Color(0xff55aaff),
+      1,
+      const Rect.fromLTRB(.30, .20, .70, .80),
+    ).paint(Canvas(result), const Size(140, 140));
+    final picture = result.endRecording();
+    final output = await picture.toImage(140, 140);
+    final data = (await output.toByteData())!;
+    int red(int x, int y) => data.getUint8((y * 140 + x) * 4);
+    int alpha(int x, int y) => data.getUint8((y * 140 + x) * 4 + 3);
+    expect(red(60, 94), 229, reason: 'original print, above the hem');
+    expect(
+      red(60, 102),
+      greaterThan(red(79, 102)),
+      reason: 'the same print appears on the glass',
+    );
+    expect(
+      alpha(60, 102),
+      greaterThan(alpha(60, 114)),
+      reason: 'disappears into the floor',
+    );
+    expect(alpha(60, 119), 0);
+    output.dispose();
+    picture.dispose();
+    garment.dispose();
+  });
 }
