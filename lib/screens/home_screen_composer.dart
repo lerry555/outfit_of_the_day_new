@@ -63,7 +63,10 @@ extension _HomeAiComposer on _HomeScreenState {
     for (final date in dates) {
       final weather = _forecastForReadyDate(date);
       final facts = _homeEvidence(date);
-      if (weather == null || facts?.fromForecast != true) continue;
+      if (weather == null ||
+          facts?.fromForecast != true ||
+          !_starterReadiness(date, eligible).complete)
+        continue;
       final context = _homeEverydayContext(weather);
       final key = _dateKey(date);
       final existing = _readyDays[key];

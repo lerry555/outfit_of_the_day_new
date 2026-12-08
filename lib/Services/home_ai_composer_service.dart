@@ -137,7 +137,7 @@ class HomeAiComposerService {
       final result = await FirebaseFunctions.instanceFor(region: 'us-east1')
           .httpsCallable(
             'composeHomeOutfitsV1',
-            options: HttpsCallableOptions(timeout: const Duration(seconds: 9)),
+            options: HttpsCallableOptions(timeout: const Duration(seconds: 55)),
           )
           .call({...request, 'requestId': requestId});
       final body = result.data;

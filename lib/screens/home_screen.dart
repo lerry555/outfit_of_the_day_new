@@ -17,6 +17,7 @@ import '../widgets/home/home_greeting_header.dart';
 import '../widgets/home/home_inspiration_carousel.dart';
 import '../widgets/home/home_luxury_palette.dart';
 import '../widgets/home/home_outfit_composition.dart';
+import '../widgets/home/home_starter_panel.dart';
 import '../widgets/home/home_quick_action_orb.dart';
 import '../widgets/wardrobe_arc_cover_flow.dart' show WardrobeWindMeshImage;
 
@@ -26,6 +27,7 @@ import 'premium_screen.dart';
 import 'profile_screen.dart';
 import 'calendar_outfit_screen.dart';
 import 'clothing_detail_screen.dart';
+import 'add_clothing_screen.dart';
 import 'trip_packing_screen.dart';
 import 'style_preferences_screen.dart';
 import 'wardrobe_analysis_screen.dart';
@@ -72,6 +74,7 @@ import '../domain/wardrobe_v2/flexible_candidate_matrix_v2.dart';
 import '../domain/wardrobe_v2/flexible_outfit_result_v2.dart';
 import '../domain/wardrobe_v2/home_everyday_candidates_v2.dart';
 import '../domain/wardrobe_v2/home_daily_plan_policy.dart';
+import '../domain/wardrobe_v2/home_starter_readiness.dart';
 import '../domain/wardrobe_v2/wardrobe_v2_resolver.dart' show ResolvedWardrobeItemV2;
 import '../domain/wardrobe_v2/outfit_composition_v2.dart';
 import '../domain/wardrobe_v2/wardrobe_ontology_v2.dart';
@@ -95,6 +98,9 @@ final Set<String> _heroImagePickLoggedMissKeys = <String>{};
 final Set<String> _homeHeroNetworkImageLoadedUrls = <String>{};
 final Set<String> _homeHeroImagePrecacheScheduled = <String>{};
 const int _homeDailyOutfitCacheSchemaVersion = 3;
+
+// A device-only, debug-only session override. Never written to the account.
+bool _previewEmptyHome = kDebugMode && const bool.fromEnvironment('HOME_EMPTY_PREVIEW');
 
 String _heroImagePickVersionKey(Map<String, dynamic> raw) {
   final id = OutfitGenerationService.wardrobeItemId(raw);
@@ -3241,7 +3247,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _handleNewOutfitPressed() async {
-    if (_newOutfitGenerating) return;
+    if (_newOutfitGenerating || _previewEmptyHome) return;
     final user = _auth.currentUser;
     if (user == null || !mounted) return;
 
@@ -7900,6 +7906,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     resolved,
     required List<_HeroOutfitItem> catalogItems,
     required List<Map<String, dynamic>> wardrobe,
+    HomeStarterReadiness? starter,
   }) {
     if (panelDayIndex == _dayIndex) {
       _editSpotlightVm = vm;
@@ -7915,7 +7922,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       weather: w,
       isTomorrow: cardIsTomorrow,
       onItemTap: (item) => _openHomeWardrobeItem(item, wardrobe),
-      displayItems: catalogItems,
+      displayItems: starter == null ? catalogItems : const [],
+      starterBody: starter == null ? null : _starterPanel(starter),
       loadingMode:
           resolved.renderHeroSource == 'loading' &&
           resolved.displayItems.isEmpty,
@@ -7927,7 +7935,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           : null,
     );
     final plan = _readyDays[_dateKey(activeDate)];
-    final notice = plan?.notice;
+    final notice = starter == null ? plan?.notice : null;
     if (notice == null || panelDayIndex != _dayIndex) return panel;
     return TweenAnimationBuilder<double>(
       key: ValueKey('home_weather_${_dateKey(activeDate)}_${plan!.savedAtMs}'),
@@ -7960,6 +7968,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     required DateTime todayDate,
     required DateTime tomorrowDate,
     required List<Map<String, dynamic>> wardrobe,
+    HomeStarterReadiness? todayStarter,
+    HomeStarterReadiness? tomorrowStarter,
   }) {
     final todayResolved = _getHeroPanelContent(
       panelDayIndex: 0,
@@ -7976,6 +7986,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       heroLoadingReason: tomorrowHero.loadingReason,
     );
     final activeResolved = _dayIndex == 0 ? todayResolved : tomorrowResolved;
+    final activeStarter = _dayIndex == 0 ? todayStarter : tomorrowStarter;
     final likeActive = _isCurrentOutfitLiked(activeResolved.effectiveItems);
     final todayCatalogItems = _visibleHomeEditorialOutfitItems(
       _outfitItemsForCatalogDisplay(todayResolved.displayItems, wardrobe, preparedDate: todayDate),
@@ -8003,6 +8014,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 resolved: todayResolved,
                 catalogItems: todayCatalogItems,
                 wardrobe: wardrobe,
+                starter: todayStarter,
               ),
             ),
             KeyedSubtree(
@@ -8017,10 +8029,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 resolved: tomorrowResolved,
                 catalogItems: tomorrowCatalogItems,
                 wardrobe: wardrobe,
+                starter: tomorrowStarter,
               ),
             ),
           ],
         ),
+        if (activeStarter == null) ...[
         const SizedBox(height: 22),
         _HeroOutfitActionBar(
           onNewOutfit: () {
@@ -8088,6 +8102,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           wardrobe: wardrobe,
           dayOpener: _dayIndex == 0 ? 'Dnes' : 'Zajtra',
         ),
+        ],
       ],
     );
   }
@@ -9013,6 +9028,35 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
 
     Widget scrollContent() {
+      if (_previewEmptyHome) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            greetingHeader(),
+            const SizedBox(height: 26),
+            _UnifiedHeroSurface(
+              dayIndex: _dayIndex,
+              heroDayKey: 'empty_home_preview',
+              onChangeDay: _setDayIndex,
+              vm: const _HeroBannerVM(description: 'Ukážka prázdneho šatníka'),
+              weather: _weatherForDate(activeDate),
+              isTomorrow: _isTomorrow,
+              outfitItems: const [],
+              starterBody: _starterPanel(HomeStarterReadiness.emptyPreview),
+            ),
+            const SizedBox(height: 16),
+            Center(
+              child: TextButton(
+                onPressed: () {
+                  setState(() => _previewEmptyHome = false);
+                  _scheduleReadyPlan();
+                },
+                child: const Text('Ukončiť ukážku'),
+              ),
+            ),
+          ],
+        );
+      }
       if (_isTomorrow && user == null) {
         final w = _weatherForDate(tomorrowDate);
         final vm = _HeroBannerVM(
@@ -9098,6 +9142,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   snap.data!.docs.isEmpty && !snap.data!.metadata.isFromCache;
               final todayHero = _readyHero(todayDate, emptyWardrobe: emptyWardrobe);
               final tomorrowHero = _readyHero(tomorrowDate, emptyWardrobe: emptyWardrobe);
+              final knownWardrobe = snap.hasData && !snap.data!.metadata.isFromCache;
+              final approved = knownWardrobe ? _starterApproved(wardrobe)
+                  : const <ResolvedWardrobeItemV2>[];
+              HomeStarterReadiness? starterFor(DateTime date, _HeroTodayState hero) {
+                if (!knownWardrobe || hero.outfitItems.isNotEmpty) return null;
+                final starter = _starterReadiness(date, approved);
+                return starter.complete ? null : starter;
+              }
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -9110,6 +9162,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     todayDate: todayDate,
                     tomorrowDate: tomorrowDate,
                     wardrobe: wardrobe,
+                    todayStarter: starterFor(todayDate, todayHero),
+                    tomorrowStarter: starterFor(tomorrowDate, tomorrowHero),
                   ),
                 ],
               );
@@ -9175,6 +9229,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       ),
     );
   }
+
+  Widget _starterPanel(HomeStarterReadiness starter) => HomeStarterPanel(
+    readiness: starter,
+    onAdd: () async {
+      await AddClothingScreen.openFromPicker(context);
+    },
+  );
 
   Drawer _buildDrawer(BuildContext context) {
     final user = _auth.currentUser;
@@ -10203,6 +10264,7 @@ class _HomeHeroDayPanel extends StatelessWidget {
     required this.displayItems,
     required this.loadingMode,
     required this.onItemTap,
+    this.starterBody,
     this.outfitSpotlightTargetKey,
     this.outfitSpotlightLink,
   });
@@ -10215,6 +10277,7 @@ class _HomeHeroDayPanel extends StatelessWidget {
   final _LocalWeather weather;
   final bool isTomorrow;
   final List<_HeroOutfitItem> displayItems;
+  final Widget? starterBody;
   final bool loadingMode;
   final ValueChanged<_HeroOutfitItem> onItemTap;
   final GlobalKey? outfitSpotlightTargetKey;
@@ -10231,6 +10294,7 @@ class _HomeHeroDayPanel extends StatelessWidget {
       isTomorrow: isTomorrow,
       outfitItems: displayItems,
       loadingMode: loadingMode,
+      starterBody: starterBody,
       editMode: false,
       focusedType: null,
       onItemTap: onItemTap,
@@ -10251,6 +10315,7 @@ class _UnifiedHeroSurface extends StatelessWidget {
     required this.isTomorrow,
     required this.outfitItems,
     this.loadingMode = false,
+    this.starterBody,
     this.editMode = false,
     this.focusedType,
     this.onItemTap,
@@ -10266,6 +10331,7 @@ class _UnifiedHeroSurface extends StatelessWidget {
   final _LocalWeather weather;
   final bool isTomorrow;
   final List<_HeroOutfitItem> outfitItems;
+  final Widget? starterBody;
   final bool loadingMode;
   final bool editMode;
   final _HeroWearType? focusedType;
@@ -10283,7 +10349,9 @@ class _UnifiedHeroSurface extends StatelessWidget {
     final sharedBodyH = _heroSharedBodyHeight(context);
 
     final Widget outfitBody;
-    if (hasOutfitTiles) {
+    if (starterBody case final starter?) {
+      outfitBody = starter;
+    } else if (hasOutfitTiles) {
       outfitBody = _HeroEditorialComposition(
         key: ValueKey('home_hero_grid_$heroDayKey'),
         dayKey: heroDayKey,

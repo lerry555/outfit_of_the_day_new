@@ -18,6 +18,29 @@ class _HomeReadyDay {
 }
 
 extension _HomeReadyPlan on _HomeScreenState {
+  List<ResolvedWardrobeItemV2> _starterApproved(
+    List<Map<String, dynamic>> wardrobe,
+  ) {
+    final approvedIds = {
+      for (final raw in wardrobe)
+        if (approvedOutfitCatalogImageUrl(raw) != null)
+          OutfitGenerationService.wardrobeItemId(raw),
+    };
+    return NativeWardrobeV2Runtime.resolveAll(wardrobe)
+        .where((entry) => approvedIds.contains(entry.itemId))
+        .toList(growable: false);
+  }
+
+  HomeStarterReadiness _starterReadiness(
+    DateTime date,
+    List<ResolvedWardrobeItemV2> eligible,
+  ) => HomeStarterReadiness.fromApproved(
+    eligible,
+    context: _hasRealReadyForecast(date)
+        ? _homeEverydayContext(_weatherForDate(date))
+        : const V2CandidateMatrixContext(),
+  );
+
   void _startReadyPlan() {
     _readyPlanUid = _auth.currentUser?.uid;
     final uid = _readyPlanUid;
@@ -240,6 +263,7 @@ extension _HomeReadyPlan on _HomeScreenState {
   void _scheduleReadyPlan() {
     _readyPlanRefreshRequested = true;
     if (!mounted ||
+        _previewEmptyHome ||
         _readyPlanRunning ||
         _lastWardrobeForCache.isEmpty ||
         !_weatherLoaded)
@@ -263,7 +287,7 @@ extension _HomeReadyPlan on _HomeScreenState {
 
   Future<void> _prepareReadyPlan() async {
     final uid = _auth.currentUser?.uid;
-    if (uid == null || uid != _readyPlanUid) return;
+    if (_previewEmptyHome || uid == null || uid != _readyPlanUid) return;
     final dates = HomeDailyPlanPolicy.window(DateTime.now());
     final start = _dateKey(dates.first);
     final wardrobe = _lastWardrobeForCache;
@@ -277,6 +301,7 @@ extension _HomeReadyPlan on _HomeScreenState {
         .toList(growable: false);
     bool active() =>
         mounted &&
+        !_previewEmptyHome &&
         uid == _auth.currentUser?.uid &&
         start == _dateKey(DateTime.now()) &&
         identical(wardrobe, _lastWardrobeForCache);
@@ -379,7 +404,8 @@ extension _HomeReadyPlan on _HomeScreenState {
       final key = _dateKey(date);
       final latest = _forecastForReadyDate(date);
       final old = _readyDays[key];
-      if (latest == null) continue;
+      if (latest == null || !_starterReadiness(date, eligible).complete)
+        continue;
       final context = _homeEverydayContext(latest);
       final restingTees = _restingTeeIds(date, resolved);
       final conflict =
