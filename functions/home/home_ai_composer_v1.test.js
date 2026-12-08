@@ -86,7 +86,10 @@ test("callable core reads only own wardrobe; one Luna request for two days, boun
   const calls = [];
   const paths = [];
   const results = {
-    tee: garment("tee"), other: garment("other"),
+    tee: garment("tee", {
+      visualStylingDescriptionV1: "Veľká biela potlač je iba na hrudi. Povrch je viditeľne matný.",
+      userOverrideFields: ["colorProfile", "unlisted"],
+    }), other: garment("other"),
     boots: garment("boots", {canonicalType: "winter_boots", bodySlots: ["feet"],
       canonicalFamily: "boots", layerPosition: "not_applicable", warmth: 9}),
   };
@@ -131,6 +134,12 @@ test("callable core reads only own wardrobe; one Luna request for two days, boun
   assert.deepEqual(input.style.preferredStyles, ["minimalist"]);
   assert.equal(input.style.shoeSize, undefined);
   assert.equal(input.days.length, 2);
+  assert.match(input.wardrobe[0].visualStylingDescriptionV1, /potlač.*Povrch/);
+  assert.deepEqual(input.wardrobe[0].userCorrected, ["colorProfile"]);
+  assert.equal(input.wardrobe[1].visualStylingDescriptionV1, undefined);
+  const instructions = calls[0].body.messages[0].content;
+  assert.match(instructions, /consider its concrete visual details in outfit selection/);
+  assert.match(instructions, /Use confirmed structured type, color and brand over any conflicting description/);
   assert.equal(content.filter((v) => v.type === "image_url").length, 2);
   assert.ok(paths.every((p) => p.startsWith("users/owner/")));
 });

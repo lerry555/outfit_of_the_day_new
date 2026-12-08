@@ -81,3 +81,28 @@ test("recognizes a confidently attributed logo without inventing unknown brands"
   assert.equal(observedBrand({...nike, brandName: "unknown"}), "");
   assert.equal(observedBrand({brandName: "New Balance", brandEvidence: "READABLE_LABEL", brandConfidence: 0.93}), "New Balance");
 });
+
+test("Gemini can report several directly visible facts without an extra call", () => {
+  const {getClothingAnalyzerGeminiPromptV2} = require("./prompts/clothing_analyzer_gemini_v2");
+  const {adaptAnalyzerV2ToClientResponse} = require("./production_response_adapter_v2");
+  const {prompt, responseSchema} = getClothingAnalyzerGeminiPromptV2();
+  const field = "visualStylingDescriptionV1";
+  assert.equal(responseSchema.properties[field].type, "string");
+  assert.match(prompt, /as many sentences as the visible facts need/);
+  assert.match(prompt, /Omit every uncertain detail/);
+  const caption = "Na bokoch sú úzke kontrastné pruhy. Nohavice majú rovný strih.";
+  const raw = transport({[field]: caption});
+  const result = adaptAnalyzerV2ToClientResponse(normalizeGeminiWardrobeAnalyzerV2Transport(raw));
+  assert.equal(result[field], caption);
+  assert.equal(result.wardrobeV2.canonicalType, raw.canonicalType);
+});
+
+test("old, oversized, malformed or url-bearing descriptions do not affect Add Clothing", () => {
+  const {adaptAnalyzerV2ToClientResponse} = require("./production_response_adapter_v2");
+  const field = "visualStylingDescriptionV1";
+  for (const bad of [undefined, "", {}, "d".repeat(801), "https://example.com"]) {
+    const parsed = normalizeGeminiWardrobeAnalyzerV2Transport(transport({[field]: bad}));
+    assert.equal(validateAnalyzerV2(parsed).ok, true);
+    assert.equal(adaptAnalyzerV2ToClientResponse(parsed)[field], undefined);
+  }
+});

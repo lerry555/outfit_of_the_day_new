@@ -714,7 +714,22 @@ Map<String, dynamic> _hiddenAiMetadataFromAnalysis(
     hidden[key] = v;
   }
 
+  if (_wardrobeV2PhotoDescription(m) case final String text) {
+    hidden['visualStylingDescriptionV1'] = text;
+  }
+
   return hidden;
+}
+
+String? _wardrobeV2PhotoDescription(Map<String, dynamic> response) {
+  final raw = response['visualStylingDescriptionV1'];
+  if (response['contractVersion'] != 'wardrobe-analyzer-v2' ||
+      response['wardrobeV2'] is! Map ||
+      raw is! String) {
+    return null;
+  }
+  final text = raw.trim();
+  return text.isEmpty || text.runes.length > 800 ? null : text;
 }
 
 int? _boundedLevel(dynamic value) {

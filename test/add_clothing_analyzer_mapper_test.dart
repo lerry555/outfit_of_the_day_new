@@ -147,6 +147,33 @@ void main() {
       expect(saved.containsKey('wardrobeV2'), isFalse);
     });
 
+    test('persists photographer description after questionnaire save', () {
+      const field = 'visualStylingDescriptionV1';
+      const text = 'Na hrudi je veľká kontrastná potlač. Golier je rebrovaný.';
+      final response = addClothingAnalyzerTShirtFixture();
+      final original = AddClothingAnalyzerMapper.characterizePostSaveDocument(
+        AddClothingAnalyzerMapper.map(response),
+      );
+      final mapped = AddClothingAnalyzerMapper.map({...response, field: text});
+      final saved = AddClothingAnalyzerMapper.characterizePostSaveDocument(
+        mapped,
+      );
+      expect(saved, {...original, field: text});
+      expect(mapped.suggestedName, original['name']);
+    });
+
+    test('missing or malformed optional description does not block save', () {
+      const field = 'visualStylingDescriptionV1';
+      final response = addClothingAnalyzerTShirtFixture();
+      for (final value in [null, 7, '', List.filled(801, 'x').join()]) {
+        final saved = AddClothingAnalyzerMapper.characterizePostSaveDocument(
+          AddClothingAnalyzerMapper.map({...response, field: value}),
+        );
+        expect(saved.containsKey(field), isFalse);
+        expect(saved['canonicalType'], 't_shirt');
+      }
+    });
+
     test('hoodie guard does not overwrite persisted V2 canonicalType', () {
       final mapped = AddClothingAnalyzerMapper.map(
         addClothingAnalyzerJacketHoodieGuardFixture(),

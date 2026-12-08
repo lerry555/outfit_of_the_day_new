@@ -1298,6 +1298,7 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
     'occasion_fit',
     'material_feel',
     'visual_description',
+    'visualStylingDescriptionV1',
     'visual_identity',
     'identity_confidence',
     'debug_reason',

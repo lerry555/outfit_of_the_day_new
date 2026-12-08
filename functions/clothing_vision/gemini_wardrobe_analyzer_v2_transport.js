@@ -1,6 +1,7 @@
 "use strict";
 
 const {artifact} = require("../wardrobe_ontology_v2");
+const {normalizeVisualStylingDescription} = require("../wardrobe_visual_styling_v1");
 
 const FIELD_CONFIDENCE_KEYS = [
   "canonicalType", "primaryColor", "pattern", "materialAppearance", "fit",
@@ -47,6 +48,7 @@ function buildGeminiWardrobeAnalyzerV2Schema() {
       materialAppearance: {type: "string"},
       fit: {type: "string"},
       visualScale: {type: "string"},
+      visualStylingDescriptionV1: {type: "string"},
       formality: {type: "integer"},
       warmth: {type: "integer", minimum: 1, maximum: 10},
       styles: stringArray,
@@ -76,7 +78,7 @@ function buildGeminiWardrobeAnalyzerV2Schema() {
       "contractVersion", "canonicalType", "candidateTypes",
       "identityConfidence", "brandName", "brandEvidence", "brandConfidence", "primaryColor", "secondaryColor", "accentColors",
       "metalTone", "hardwareTone", "patterns", "materialAppearance", "fit",
-      "visualScale", "formality", "warmth", "styles", "occasionFit",
+      "visualScale", "visualStylingDescriptionV1", "formality", "warmth", "styles", "occasionFit",
       "attributes", "visibleRegions", "fieldConfidence",
     ],
   };
@@ -128,6 +130,7 @@ function normalizeGeminiWardrobeAnalyzerV2Transport(raw, provenance = {}) {
       materialAppearance: String(raw?.materialAppearance || "").trim() || null,
       fit: String(raw?.fit || "").trim() || null,
       visualScale: String(raw?.visualScale || "").trim() || null,
+      visualStylingDescriptionV1: normalizeVisualStylingDescription(raw?.visualStylingDescriptionV1),
       attributes,
     },
     inferred: {

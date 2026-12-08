@@ -2,6 +2,7 @@
 const {validateAnalyzerV2}=require("../wardrobe_analyzer_v2_contract");
 const {enrichIdentity,applyAnalyzerResult,validateWardrobeItemV2,artifact}=require("../wardrobe_ontology_v2");
 const {deriveSeasonCompatibilityV2}=require("../season_compatibility_v2");
+const {normalizeVisualStylingDescription}=require("../wardrobe_visual_styling_v1");
 function adaptAnalyzerV2ToWardrobeItem(parsed,{existingItem={},provenance={}}={}){
   const checked=validateAnalyzerV2(parsed);if(!checked.ok){const e=new Error("analyzer_v2_invalid");e.code="analyzer_v2_invalid";e.details=checked.errors;throw e;}
   const identity=enrichIdentity(parsed.identity.canonicalType);
@@ -17,6 +18,7 @@ function adaptAnalyzerV2ToWardrobeItem(parsed,{existingItem={},provenance={}}={}
 }
 function adaptAnalyzerV2ToClientResponse(parsed,{provenance={}}={}){
   const wardrobeV2=adaptAnalyzerV2ToWardrobeItem(parsed,{provenance});
+  const visualStylingDescriptionV1=normalizeVisualStylingDescription(parsed.observed.visualStylingDescriptionV1);
   const colors=[wardrobeV2.colorProfile.primary,wardrobeV2.colorProfile.secondary]
     .filter(Boolean).map(x=>x.family).filter(Boolean);
   return {
@@ -33,6 +35,7 @@ function adaptAnalyzerV2ToClientResponse(parsed,{provenance={}}={}){
     formality:wardrobeV2.formality,
     occasion_fit:wardrobeV2.occasionFit,
     material_feel:parsed.observed.materialAppearance||"unknown",
+    ...(visualStylingDescriptionV1?{visualStylingDescriptionV1}:{}),
     warmth_level:wardrobeV2.warmth,
     confidence:Math.round(parsed.identity.confidence*100),
     identity_confidence:parsed.identity.confidence,
