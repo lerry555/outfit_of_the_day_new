@@ -75,33 +75,43 @@ void main() {
     },
   );
 
-  testWidgets('empty starter shows the real alpha asset and opens Add', (
-    tester,
-  ) async {
-    var addCount = 0;
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Center(
-          child: SizedBox(
-            width: 180,
-            height: 238,
-            child: HomeStarterPanel(
-              readiness: HomeStarterReadiness.emptyPreview,
-              onAdd: () => addCount++,
+  testWidgets(
+    'empty starter uses italic text with aligned steps and opens Add',
+    (tester) async {
+      var addCount = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Center(
+            child: SizedBox(
+              width: 180,
+              height: 238,
+              child: HomeStarterPanel(
+                readiness: HomeStarterReadiness.emptyPreview,
+                onAdd: () => addCount++,
+              ),
             ),
           ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('Ukážkový outfit'), findsOneWidget);
-    expect(find.text('Pridaj prvé kúsky'), findsOneWidget);
-    expect(find.byType(Image), findsOneWidget);
-    for (final label in ['Vrch', 'Spodok', 'Obuv']) {
-      expect(find.text(label), findsOneWidget);
-    }
-    await tester.tap(find.text('Pridať oblečenie'));
-    expect(addCount, 1);
-    expect(tester.takeException(), isNull);
-  });
+      );
+      await tester.pumpAndSettle();
+      final message = tester.widget<Text>(
+        find.byKey(const ValueKey('home_starter_message')),
+      );
+      expect(
+        message.data,
+        'Tu sa ti zobrazí outfit, keď pridáš prvé kúsky do šatníka.',
+      );
+      expect(message.style?.fontStyle, FontStyle.italic);
+      expect(find.byType(Image), findsNothing);
+      final left = tester.getTopLeft(find.text('Vrch')).dx;
+      expect(tester.getTopLeft(find.text('Spodok')).dx, left);
+      expect(tester.getTopLeft(find.text('Obuv')).dx, left);
+      for (final label in ['Vrch', 'Spodok', 'Obuv']) {
+        expect(find.text(label), findsOneWidget);
+      }
+      await tester.tap(find.text('Pridať oblečenie'));
+      expect(addCount, 1);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
