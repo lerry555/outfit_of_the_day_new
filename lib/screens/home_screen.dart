@@ -68,7 +68,9 @@ import '../utils/home_user_facing_reason.dart';
 import '../utils/home_wardrobe_normalizer.dart';
 import '../domain/wardrobe_v2/flexible_candidate_matrix_v2.dart';
 import '../domain/wardrobe_v2/flexible_outfit_result_v2.dart';
+import '../domain/wardrobe_v2/home_everyday_candidates_v2.dart';
 import '../domain/wardrobe_v2/outfit_composition_v2.dart';
+import '../domain/wardrobe_v2/wardrobe_ontology_v2.dart';
 import '../utils/stylist_layer_filter.dart';
 import '../utils/wardrobe_image_url_priority.dart';
 import '../utils/wardrobe_image_processing.dart';
@@ -3305,8 +3307,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
       if (selection == null) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Nepodarilo sa poskladať nový outfit z šatníka.'),
+          SnackBar(
+            content: Text(
+              effectiveItems.isEmpty
+                  ? 'V šatníku som nenašiel vhodný outfit na toto počasie.'
+                  : 'Ďalší vhodný outfit som nenašiel. Tento som nechal tak.',
+            ),
           ),
         );
         return;
@@ -5377,7 +5383,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         weather: request.weather,
         isPremiumUser: request.isPremiumUser,
       );
-      if (rec == null || rec.items.length < 3) {
+      if (rec == null ||
+          rec.items.length < 3 ||
+          !_homeServerOutfitAppropriate(rec, wardrobe, request.weather)) {
         debugPrint('[HOME_AI_OUTFIT] fallback reason=invalid_or_short_result');
         trace.finalReviewOutcome = 'invalid';
         trace.fallbackType = 'generate_home_outfit_invalid_result';
@@ -6976,6 +6984,58 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     return hydrated;
   }
 
+  bool _homeServerOutfitAppropriate(
+    _HeroOutfitRecommendation recommendation,
+    List<Map<String, dynamic>> wardrobe,
+    _LocalWeather weather,
+  ) {
+    if (WardrobeOntologyV2.cached == null) return true;
+    final resolved = NativeWardrobeV2Runtime.resolveAll(wardrobe);
+    final ids = recommendation.items.map((item) => item.wardrobeItemId).toSet();
+    final selected = resolved
+        .where((item) => ids.contains(item.itemId))
+        .toList();
+    final context = _homeEverydayContext(weather);
+    if (selected.any(
+      (value) =>
+          !HomeEverydayCandidatesV2.isWeatherEligible(value.item, context),
+    )) {
+      return false;
+    }
+    if (!selected.any(
+      (value) => HomeEverydayCandidatesV2.isSportBottom(value.item),
+    )) {
+      return true;
+    }
+    if (selected.any((value) => HomeEverydayCandidatesV2.isBoot(value.item))) {
+      return false;
+    }
+    final alternatives = HomeEverydayCandidatesV2.generate(
+      wardrobe: resolved,
+      context: context,
+    );
+    return alternatives.isEmpty ||
+        alternatives.first.outfit.items.any(
+          (value) => HomeEverydayCandidatesV2.isSportBottom(value.item),
+        );
+  }
+
+  V2CandidateMatrixContext _homeEverydayContext(_LocalWeather weather) =>
+      V2CandidateMatrixContext(
+        weatherProtectionRequired: weather.isRainy || weather.isWindy,
+        maxCandidates: HomeFinalReviewPayload.maxCandidates,
+        tempC: weather.tempC,
+        feelsLikeC: weather.tempC,
+        eveningTempC: weather.briefingEveningC,
+        seasonKey: weather.seasonKey,
+        isRainy: weather.isRainy,
+        isWindy: weather.isWindy,
+        styleTaste: _homeStyleTaste,
+        stylingPresentation: StylePreferencesRuntime.effectivePresentation(
+          _stylePreferences,
+        ),
+      );
+
   /// Rule-based candidate generation + AI stylist final review.
   Future<_StylistFinalReviewSelection?> _recommendOutfitWithStylistFinalReview({
     required List<Map<String, dynamic>> wardrobe,
@@ -6995,40 +7055,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     trace.logStart();
     trace.wardrobeItemCount = wardrobe.length;
     final resolveWatch = Stopwatch()..start();
-    final resolvedWardrobe = NativeWardrobeV2Runtime.resolveAll(wardrobe);
-    final strict = resolvedWardrobe
-        .where((item) => !excludedItemIds.contains(item.itemId))
-        .toList(growable: false);
+    final resolved = NativeWardrobeV2Runtime.resolveAll(wardrobe);
     trace.mark('WARDROBE_RESOLVE_MS', resolveWatch);
     final matrixWatch = Stopwatch()..start();
-    final matrixContext = V2CandidateMatrixContext(
-        weatherProtectionRequired: weather.isRainy || weather.isWindy,
-        maxCandidates: HomeFinalReviewPayload.maxCandidates,
-        tempC: weather.tempC,
-        feelsLikeC: weather.tempC,
-        eveningTempC: weather.briefingEveningC,
-        isRainy: weather.isRainy,
-        isWindy: weather.isWindy,
-        styleTaste: _homeStyleTaste,
-        stylingPresentation: StylePreferencesRuntime.effectivePresentation(
-          _stylePreferences,
-        ),
+    final matrix = HomeEverydayCandidatesV2.generate(
+      wardrobe: resolved,
+      context: _homeEverydayContext(weather),
+      rotationExcluded: excludedItemIds,
+      rejectedSignatures: rejectedCombinationSignatures,
+      allowReuse: forceDifferentOutfit,
     );
-    var matrix = V2FlexibleCandidateMatrix.generate(
-      wardrobe: strict,
-      context: matrixContext,
-    );
-    if (matrix.isEmpty && forceDifferentOutfit && weather.tempC <= 8) {
-      // Variety is secondary to weather. A cold-day refresh can reuse warm
-      // trousers or footwear when rotation excluded every suitable pair.
-      matrix = V2FlexibleCandidateMatrix.generate(
-        wardrobe: resolvedWardrobe.where((item) =>
-            !excludedItemIds.contains(item.itemId) ||
-            item.item.bodySlots.contains('lower_body') ||
-            item.item.bodySlots.contains('feet')),
-        context: matrixContext,
-      );
-    }
     trace.mark('CANDIDATE_MATRIX_MS', matrixWatch);
     trace.candidateCountBeforeDedup = matrix.length;
     trace.candidateCount = matrix.length;
@@ -7136,6 +7172,25 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     Set<String> previousOutfitItemIds = const {},
     bool forceDifferentOutfit = false,
   }) {
+    // Use the same Home rules for the fast local preview as for New outfit.
+    // Preserve legacy fallback only for wardrobes lacking complete V2 data.
+    if (WardrobeOntologyV2.cached != null) {
+      final resolved = NativeWardrobeV2Runtime.resolveAll(wardrobe);
+      final candidates = HomeEverydayCandidatesV2.generate(
+        wardrobe: resolved,
+        context: _homeEverydayContext(weather),
+        rotationExcluded: excludedItemIds,
+        rejectedSignatures: rejectedCombinationSignatures,
+        allowReuse: forceDifferentOutfit,
+      );
+      if (candidates.isNotEmpty) {
+        return _heroRecommendationFromFlexible(
+          flexible: candidates.first.outfit,
+          weather: weather,
+        );
+      }
+      if (resolved.length == wardrobe.length) return null;
+    }
     final snap = OutfitWeatherSnapshot(
       tempC: weather.tempC,
       isRainy: weather.isRainy,
