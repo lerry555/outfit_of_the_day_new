@@ -45,6 +45,7 @@ import '../Services/home_outfit_stylist_explanation_service.dart';
 import '../Services/native_wardrobe_v2_runtime.dart';
 import '../Services/home_daily_outfit_cache_service.dart';
 import '../Services/home_ready_plan_store.dart';
+import '../Services/home_ai_composer_service.dart';
 import '../Services/user_style_preferences_reader.dart';
 import '../domain/style_preferences/home_taste_cache_policy.dart';
 import '../domain/style_preferences/style_preference_taste.dart';
@@ -80,6 +81,7 @@ import '../utils/wardrobe_image_processing.dart';
 
 part 'home_screen_models.dart';
 part 'home_screen_ready_plan.dart';
+part 'home_screen_composer.dart';
 part 'home_screen_edit_widgets.dart';
 part 'home_screen_action_widgets.dart';
 part 'home_screen_hero_image_widgets.dart';
@@ -270,6 +272,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   bool _editSpotlightIsTomorrow = false;
 
   final _readyDays = <String, _HomeReadyDay>{};
+  final _aiReadyAttempts = <String>{};
   final _readyLikesByDate = <String, String>{};
   final _readyForecasts = <String, OutfitWeatherDaySnapshot>{};
   final _readyPlanNoOutfit = <String>{};
@@ -498,8 +501,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _loadWeatherOnce() async {
-    await UserLocationService.instance.ensureResolved(requestPermission: false);
-    final city = UserLocationService.instance.cityLabel;
+    final location = UserLocationService.instance;
+    await location.ensureResolved(requestPermission: false);
+    final city = location.cityLabel;
     final svc = HourlyWeatherService();
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
@@ -507,7 +511,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     try {
       final dates = HomeDailyPlanPolicy.window(today);
       final results = await Future.wait(
-        dates.map((date) => svc.getWeatherForCityAndDate(city: city, date: date)),
+        dates.map((date) => svc.getWeatherForCityAndDate(
+          city: city,
+          date: date,
+          latitude: location.latitude,
+          longitude: location.longitude,
+        )),
       );
       if (!mounted || _dateKey(today) != _dateKey(DateTime.now())) return;
       for (final snapshot in results) {
@@ -3330,6 +3339,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       }
 
       if (!mounted ||
+          _auth.currentUser?.uid != user.uid ||
           _dateKey(HomeDailyPlanPolicy.day(DateTime.now(), _dayIndex)) !=
               activeDateKey) return;
 
@@ -6616,7 +6626,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (items.isEmpty) return null;
     return _HeroOutfitRecommendation(
       items: items,
-      reason: _userFacingOutfitReason(items: items, weather: weather),
+      reason: _homeLocalReason(items, weather),
     );
   }
 
@@ -6925,21 +6935,24 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         );
   }
 
-  V2CandidateMatrixContext _homeEverydayContext(_LocalWeather weather) =>
-      V2CandidateMatrixContext(
-        weatherProtectionRequired: weather.isRainy || weather.isWindy,
-        maxCandidates: HomeFinalReviewPayload.maxCandidates,
-        tempC: weather.tempC,
-        feelsLikeC: weather.tempC,
-        eveningTempC: weather.briefingEveningC,
-        seasonKey: weather.seasonKey,
-        isRainy: weather.isRainy,
-        isWindy: weather.isWindy,
-        styleTaste: _homeStyleTaste,
-        stylingPresentation: StylePreferencesRuntime.effectivePresentation(
-          _stylePreferences,
-        ),
-      );
+  V2CandidateMatrixContext _homeEverydayContext(_LocalWeather weather) {
+    final evidence = _homeEvidence(weather.calendarDate);
+    return V2CandidateMatrixContext(
+      weatherProtectionRequired: evidence?.wet == true ||
+          evidence?.windy == true || weather.isRainy || weather.isWindy,
+      maxCandidates: HomeFinalReviewPayload.maxCandidates,
+      tempC: weather.tempC,
+      feelsLikeC: evidence?.coldestFeelsLike.floor() ?? weather.tempC,
+      eveningTempC: weather.briefingEveningC,
+      seasonKey: weather.seasonKey,
+      isRainy: evidence?.wet ?? weather.isRainy,
+      isWindy: evidence?.windy ?? weather.isWindy,
+      styleTaste: _homeStyleTaste,
+      stylingPresentation: StylePreferencesRuntime.effectivePresentation(
+        _stylePreferences,
+      ),
+    );
+  }
 
   /// Rule-based candidate generation + AI stylist final review.
   Future<_StylistFinalReviewSelection?> _recommendOutfitWithStylistFinalReview({
@@ -6963,9 +6976,20 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final resolved = NativeWardrobeV2Runtime.resolveAll(wardrobe);
     trace.mark('WARDROBE_RESOLVE_MS', resolveWatch);
     final matrixWatch = Stopwatch()..start();
-    final matrix = HomeDailyPlanPolicy.candidates(
+    final context = _homeEverydayContext(weather);
+    final composerManual = HomeAiComposerService.enabled && source == 'manual_refresh';
+    final composed = composerManual
+        ? await _composeHomeManualCandidate(
+            eligible: resolved,
+            weather: weather,
+            context: context,
+            previousIds: excludedItemIds,
+            rejectedSignatures: rejectedCombinationSignatures,
+          )
+        : null;
+    final matrix = composed != null ? [composed] : HomeDailyPlanPolicy.candidates(
       wardrobe: resolved,
-      context: _homeEverydayContext(weather),
+      context: context,
       recentTeeWeights: _recentReadyTeeWeights(weather.calendarDate),
       recentLayerWeights: _recentReadyLayerWeights(weather.calendarDate),
       rotationExcluded: excludedItemIds,
@@ -6991,7 +7015,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
     var selectedIndex = 0;
     String selectedReason = '';
-    if (matrix.length > 1) {
+    if (!composerManual && matrix.length > 1) {
       try {
         final pick = await const OutfitStylistFinalReviewRunner()
             .selectBestCandidateDetailed(

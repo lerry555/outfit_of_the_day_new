@@ -113,6 +113,7 @@ extension _HomeReadyPlan on _HomeScreenState {
       ].map(_dateKey).toSet();
       _readyDays.removeWhere((key, _) => !keep.contains(key));
       _checkedReadyServerDays.removeWhere((key) => !keep.contains(key));
+      _aiReadyAttempts.removeWhere((key) => !keep.contains(key));
       _recentReadyHistoryChecks.removeWhere((key, _) => !keep.contains(key));
       _readyPlanNoOutfit.removeWhere((key) => !keep.contains(key));
       _readyLikesByDate.removeWhere((key, _) => !keep.contains(key));
@@ -358,11 +359,9 @@ extension _HomeReadyPlan on _HomeScreenState {
       _readyDays[key] = _HomeReadyDay(
         items: approved,
         weather: weather,
-        reason: _userFacingOutfitReason(
-          items: approved,
-          weather: weather,
-          preferred: doc.reasonText,
-        ),
+        reason:
+            HomeUserFacingReason.forDisplay(doc.reasonText) ??
+            _homeLocalReason(approved, weather),
         pinned: pinned,
         savedAtMs: doc.clientUpdatedAtMs ?? 0,
       );
@@ -371,6 +370,9 @@ extension _HomeReadyPlan on _HomeScreenState {
     }
     if (!active()) return;
     _redrawReadyPlan();
+
+    final aiPicks = await _composeMissingHomeDays(dates, eligible);
+    if (!active()) return;
 
     for (final date in dates) {
       if (!active()) return;
@@ -388,20 +390,27 @@ extension _HomeReadyPlan on _HomeScreenState {
           old != null &&
           old.items.any((i) => !byId.containsKey(i.wardrobeItemId));
       if (old?.pinned == true && !missing) continue;
-      final change = old == null || !_hasRealReadyForecast(date)
-          ? null
-          : HomeDailyPlanPolicy.forecastChange(
-              beforeC: old.weather.briefingAfternoonC ?? old.weather.tempC,
-              latestC: latest.briefingAfternoonC ?? latest.tempC,
-              beforeRain: old.weather.isRainy,
-              latestRain: latest.isRainy,
-              beforeWind: old.weather.isWindy,
-              latestWind: latest.isWindy,
-            );
+      final change = old == null ? null : _readyForecastChange(old, latest);
+      final weatherRejectsOld =
+          old != null &&
+          _hasRealReadyForecast(date) &&
+          old.items.any(
+            (i) => resolved.any(
+              (r) =>
+                  r.itemId == i.wardrobeItemId &&
+                  !HomeEverydayCandidatesV2.isWeatherEligible(r.item, context),
+            ),
+          );
       final unsuitable =
           old != null &&
-          change != null &&
-          !_readyWardrobeFits(old.items, resolved, context, reason: change);
+          (weatherRejectsOld ||
+              (change != null &&
+                  !_readyWardrobeFits(
+                    old.items,
+                    resolved,
+                    context,
+                    reason: change,
+                  )));
       if (old != null && !conflict && !missing && !unsuitable) {
         // Refresh approved photo URLs, never swap the wardrobe item at midnight.
         if (old.items.any(
@@ -425,35 +434,43 @@ extension _HomeReadyPlan on _HomeScreenState {
         }
         continue;
       }
-      final candidate = HomeDailyPlanPolicy.choose(
-        wardrobe: eligible,
-        context: context,
-        excludedTees: restingTees,
-        recentTeeWeights: _recentReadyTeeWeights(date),
-        recentLayerWeights: _recentReadyLayerWeights(date),
-        adjacentShoes: _adjacentReadyIds(
-          date,
-          matches: (i) => i.type == _HeroWearType.shoes,
-        ),
-        adjacentSignatures: _adjacentReadySignatures(date),
-        accepts: unsuitable
-            ? (option) {
-                final next = _heroRecommendationFromFlexible(
-                  flexible: option.outfit,
-                  weather: latest,
-                );
-                return next != null &&
-                    _heroOutfitSignatureFromItems(old.items) !=
-                        _heroOutfitSignatureFromItems(next.items) &&
-                    _readyWardrobeFits(
-                      next.items,
-                      resolved,
-                      context,
-                      reason: change,
-                    );
-              }
-            : null,
-      );
+      bool accepts(V2FlexibleCandidate option) {
+        if (!unsuitable) return true;
+        final next = _heroRecommendationFromFlexible(
+          flexible: option.outfit,
+          weather: latest,
+        );
+        return next != null &&
+            _heroOutfitSignatureFromItems(old!.items) !=
+                _heroOutfitSignatureFromItems(next.items) &&
+            _readyWardrobeFits(next.items, resolved, context, reason: change);
+      }
+
+      final proposed = aiPicks[key];
+      final regenerated = proposed == null
+          ? null
+          : HomeDailyPlanPolicy.validateExactSelection(
+              proposed: proposed.itemIds,
+              wardrobe: eligible,
+              context: context,
+              excluded: restingTees,
+              rejectedSignatures: _adjacentReadySignatures(date),
+            );
+      final candidate = regenerated != null && accepts(regenerated)
+          ? regenerated
+          : HomeDailyPlanPolicy.choose(
+              wardrobe: eligible,
+              context: context,
+              excludedTees: restingTees,
+              recentTeeWeights: _recentReadyTeeWeights(date),
+              recentLayerWeights: _recentReadyLayerWeights(date),
+              adjacentShoes: _adjacentReadyIds(
+                date,
+                matches: (i) => i.type == _HeroWearType.shoes,
+              ),
+              adjacentSignatures: _adjacentReadySignatures(date),
+              accepts: accepts,
+            );
       if (candidate == null) {
         if (old == null || missing || conflict) {
           _readyDays.remove(key);
@@ -498,7 +515,11 @@ extension _HomeReadyPlan on _HomeScreenState {
         reason: rec.reason,
         pinned: false,
         savedAtMs: DateTime.now().millisecondsSinceEpoch,
-        notice: unsuitable ? _readyForecastNotice(change) : null,
+        notice: unsuitable
+            ? (change == null
+                  ? 'Tento outfit som upravil podľa aktuálneho počasia.'
+                  : _readyForecastNotice(change))
+            : null,
       );
       _syncedReadyDays.remove(key);
       _redrawReadyPlan();
@@ -554,10 +575,35 @@ extension _HomeReadyPlan on _HomeScreenState {
     }
   }
 
+  HomeForecastChange? _readyForecastChange(
+    _HomeReadyDay old,
+    _LocalWeather latest,
+  ) {
+    final date = latest.calendarDate;
+    if (!_hasRealReadyForecast(date)) return null;
+    final evidence = _homeEvidence(date);
+    return HomeDailyPlanPolicy.forecastChange(
+      beforeC: old.weather.briefingAfternoonC ?? old.weather.tempC,
+      latestC: latest.briefingAfternoonC ?? latest.tempC,
+      beforeRain: old.weather.isRainy,
+      latestRain: evidence?.wet ?? latest.isRainy,
+      beforeWind: old.weather.isWindy,
+      latestWind: evidence?.windy ?? latest.isWindy,
+    );
+  }
+
   _LocalWeather? _forecastForReadyDate(DateTime date) {
     final key = _dateKey(date);
     final snap = _readyForecasts[key];
-    return snap == null ? null : _LocalWeather.fromSnapshot(snap);
+    if (snap == null) return null;
+    final base = _LocalWeather.fromSnapshot(snap);
+    final facts = _homeEvidence(date);
+    if (facts == null || !facts.fromForecast) return base;
+    return _decodeReadyWeather(date, {
+      ..._encodeReadyWeather(base),
+      'rain': facts.wet,
+      'wind': facts.windy,
+    });
   }
 
   bool _hasRealReadyForecast(DateTime date) =>

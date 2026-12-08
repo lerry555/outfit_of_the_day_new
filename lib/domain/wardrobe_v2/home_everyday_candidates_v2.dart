@@ -110,17 +110,12 @@ abstract final class HomeEverydayCandidatesV2 {
         OutfitSuitabilityPolicyV2.isShorts(type)) {
       return false;
     }
-    if (temp != null && temp <= 2 && item.bodySlots.contains('feet')) {
-      final lightAthletic = const [
-        'running',
-        'training',
-        'athletic',
-      ].any(type.contains);
-      if ((lightAthletic && item.warmth <= 4) ||
-          (OutfitSuitabilityPolicyV2.isSneakerFootwear(type) &&
-              item.warmth <= 3)) {
-        return false;
-      }
+    if (item.bodySlots.contains('feet') && temp != null) {
+      final coldExposed =
+          temp <= 3 ||
+          (context.isRainy && temp <= 8) ||
+          (context.isWindy && temp <= 7);
+      if (coldExposed && isLightVentilatedFootwear(item)) return false;
     }
     return !OutfitSuitabilityPolicyV2.isPhysicallyUnsuitable(
       item,
@@ -128,6 +123,28 @@ abstract final class HomeEverydayCandidatesV2 {
       seasonKey: context.seasonKey,
       isRainy: context.isRainy,
     );
+  }
+
+  static bool isLightVentilatedFootwear(WardrobeItemV2 item) {
+    if (!item.bodySlots.contains('feet')) return false;
+    final type = item.canonicalType.toLowerCase();
+    final text = item.attributes.entries
+        .where((entry) => entry.value != null && entry.value != false)
+        .map((entry) => '${entry.key} ${entry.value}'.toLowerCase())
+        .join(' ');
+    final explicitlyVentilated = const [
+      'mesh',
+      'ventilat',
+      'sieťkov',
+    ].any((cue) => type.contains(cue) || text.contains(cue));
+    if (explicitlyVentilated) return true;
+    final athletic = const [
+      'running',
+      'training',
+      'athletic',
+    ].any(type.contains);
+    return (athletic && item.warmth <= 4) ||
+        (OutfitSuitabilityPolicyV2.isSneakerFootwear(type) && item.warmth <= 3);
   }
 
   static bool isSportBottom(WardrobeItemV2 item) {

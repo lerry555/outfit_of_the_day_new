@@ -61,6 +61,45 @@ abstract final class HomeDailyPlanPolicy {
   static String signature(Iterable<String> ids) =>
       (ids.toList()..sort()).join('|');
 
+  /// Use the normal outfit validator as a final check on exactly the model's
+  /// choices. Do not silently drop, replace or add an ID from its answer.
+  static V2FlexibleCandidate? validateExactSelection({
+    required List<String> proposed,
+    required List<ResolvedWardrobeItemV2> wardrobe,
+    required V2CandidateMatrixContext context,
+    Set<String> excluded = const {},
+    Set<String> rejectedSignatures = const {},
+  }) {
+    final ids = proposed.toSet();
+    if (ids.length != proposed.length ||
+        ids.length < 2 ||
+        ids.any(excluded.contains) ||
+        rejectedSignatures.contains(signature(ids))) {
+      return null;
+    }
+    final chosen = wardrobe.where((item) => ids.contains(item.itemId)).toList();
+    if (chosen.length != ids.length ||
+        chosen.any(
+          (item) =>
+              !HomeEverydayCandidatesV2.isWeatherEligible(item.item, context),
+        )) {
+      return null;
+    }
+    for (final option in HomeEverydayCandidatesV2.generate(
+      wardrobe: chosen,
+      context: context,
+    )) {
+      final rendered = option.outfit.items.map((item) => item.itemId).toSet();
+      if (rendered.length == ids.length &&
+          rendered.containsAll(ids) &&
+          (!context.weatherProtectionRequired ||
+              option.outfit.completeness.weatherComplete)) {
+        return option;
+      }
+    }
+    return null;
+  }
+
   static V2FlexibleCandidate? choose({
     required List<ResolvedWardrobeItemV2> wardrobe,
     required V2CandidateMatrixContext context,

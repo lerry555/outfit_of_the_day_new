@@ -9,6 +9,40 @@ import '../utils/home_debug_logging.dart';
 import 'date_weather_service.dart';
 import 'stylist_day_brief.dart';
 
+/// Weather figures for decisions, separate from the Home display labels.
+class OutfitWeatherHour {
+  const OutfitWeatherHour({
+    required this.hour,
+    this.temperatureC,
+    this.feelsLikeC,
+    this.windKmh,
+    this.gustKmh,
+    this.precipitationPercent,
+    this.precipitationMm,
+    this.rainMm,
+    this.snowCm,
+    this.weatherCode,
+  });
+
+  final int hour;
+  final double? temperatureC, feelsLikeC, windKmh, gustKmh;
+  final double? precipitationPercent, precipitationMm, rainMm, snowCm;
+  final int? weatherCode;
+
+  Map<String, num> toModelMap() => {
+    'hour': hour,
+    if (temperatureC != null) 'tempC': temperatureC!,
+    if (feelsLikeC != null) 'feelsLikeC': feelsLikeC!,
+    if (windKmh != null) 'windKmh': windKmh!,
+    if (gustKmh != null) 'gustKmh': gustKmh!,
+    if (precipitationPercent != null) 'precipitationPercent': precipitationPercent!,
+    if (precipitationMm != null) 'precipitationMm': precipitationMm!,
+    if (rainMm != null) 'rainMm': rainMm!,
+    if (snowCm != null) 'snowCm': snowCm!,
+    if (weatherCode != null) 'weatherCode': weatherCode!,
+  };
+}
+
 class OutfitWeatherDaySnapshot {
   final String cityName;
   final DateTime date;
@@ -45,6 +79,7 @@ class OutfitWeatherDaySnapshot {
   final List<int?>? hourlyTempCByLocalHour;
   /// Original WMO codes; presentation labels can hide snow/freezing precipitation.
   final List<int?>? hourlyWeatherCodeByLocalHour;
+  final List<OutfitWeatherHour> outfitHours;
 
   const OutfitWeatherDaySnapshot({
     required this.cityName,
@@ -72,6 +107,7 @@ class OutfitWeatherDaySnapshot {
     required this.briefingEveningCondition,
     this.hourlyTempCByLocalHour,
     this.hourlyWeatherCodeByLocalHour,
+    this.outfitHours = const [],
   });
 
   /// Presná (alebo najbližšia) teplota v danej lokálnej hodine.
@@ -97,6 +133,11 @@ class OutfitWeatherDaySnapshot {
 }
 
 class HourlyWeatherService {
+  HourlyWeatherService({Future<http.Response> Function(Uri)? forecastGet})
+      : _forecastGet = forecastGet ?? http.get;
+
+  final Future<http.Response> Function(Uri) _forecastGet;
+
   static const String _defaultCity = 'Martin, Slovakia';
   static const Duration _snapshotCacheTtl = Duration(minutes: 15);
   static final Map<String, _WeatherSnapshotCacheEntry> _snapshotCache =
@@ -152,11 +193,18 @@ class HourlyWeatherService {
   Future<OutfitWeatherDaySnapshot> getWeatherForCityAndDate({
     required String city,
     required DateTime date,
+    double? latitude,
+    double? longitude,
   }) async {
     final normalizedDate = DateTime(date.year, date.month, date.day);
     final resolvedCity = city.trim().isEmpty ? _defaultCity : city.trim();
     final normalizedCityKey = resolvedCity.toLowerCase().trim();
-    final cacheKey = _snapshotCacheKey(normalizedCityKey, normalizedDate);
+    final hasCoordinates = latitude != null && longitude != null &&
+        latitude.isFinite && longitude.isFinite &&
+        latitude.abs() <= 90 && longitude.abs() <= 180;
+    final locationKey = !hasCoordinates ? normalizedCityKey :
+        '${normalizedCityKey}|${latitude!.toStringAsFixed(3)},${longitude!.toStringAsFixed(3)}';
+    final cacheKey = _snapshotCacheKey(locationKey, normalizedDate);
     final cached = _readSnapshotCache(cacheKey);
     if (cached != null) {
       return cached;
@@ -170,6 +218,9 @@ class HourlyWeatherService {
       normalizedDate: normalizedDate,
       resolvedCity: resolvedCity,
       normalizedCityKey: normalizedCityKey,
+      coordinates: hasCoordinates
+          ? _GeoResult(latitude: latitude!, longitude: longitude!, displayName: resolvedCity)
+          : null,
     );
     _inFlightByCacheKey[cacheKey] = future;
     future.whenComplete(() => _inFlightByCacheKey.remove(cacheKey));
@@ -255,6 +306,7 @@ class HourlyWeatherService {
     required DateTime normalizedDate,
     required String resolvedCity,
     required String normalizedCityKey,
+    _GeoResult? coordinates,
   }) async {
     OutfitWeatherDaySnapshot rememberSnapshot(OutfitWeatherDaySnapshot snapshot) {
       _storeSnapshotCache(cacheKey, snapshot);
@@ -267,7 +319,9 @@ class HourlyWeatherService {
 
     try {
       _GeoResult? geo;
-      if (isFixedMartin) {
+      if (coordinates != null) {
+        geo = coordinates;
+      } else if (isFixedMartin) {
         logVerboseHome('WEATHER USING FIXED MARTIN SK COORDINATES');
         geo = const _GeoResult(
           latitude: _martinSkLat,
@@ -545,6 +599,7 @@ class HourlyWeatherService {
         briefingMorningCondition: briefingMorningCondition,
         briefingAfternoonCondition: briefingAfternoonCondition,
         briefingEveningCondition: briefingEveningCondition,
+        outfitHours: _outfitHours(weather.points),
         hourlyTempCByLocalHour: hourlyTempMap,
         hourlyWeatherCodeByLocalHour: _hourlyWeatherCodeMap(weather.points),
       );
@@ -833,13 +888,14 @@ class HourlyWeatherService {
       'longitude': longitude.toString(),
       'current': 'temperature_2m',
       'hourly':
-          'temperature_2m,precipitation_probability,precipitation,wind_speed_10m,weather_code',
+          'temperature_2m,apparent_temperature,precipitation_probability,precipitation,'
+          'rain,snowfall,wind_speed_10m,wind_gusts_10m,weather_code',
       'timezone': 'auto',
       'start_date': startLabel,
       'end_date': endLabel,
     });
-    logVerboseHome('WEATHER API URL: $uri');
-    final response = await http.get(uri);
+    logVerboseHome('WEATHER API range $startLabel through $endLabel');
+    final response = await _forecastGet(uri);
     if (response.statusCode != 200) {
       debugPrint(
         'WEATHER FALLBACK reason=http_${response.statusCode} body_head=${response.body.length > 160 ? response.body.substring(0, 160) : response.body}',
@@ -881,6 +937,13 @@ class HourlyWeatherService {
             .toList() ??
         const <int?>[];
 
+    double? hourlyNumber(String name, int index) {
+      final values = hourly[name];
+      if (values is! List || index >= values.length) return null;
+      final value = values[index];
+      return value is num && value.isFinite ? value.toDouble() : null;
+    }
+
     final len = times.length;
     final points = <_HourlyPoint>[];
 
@@ -907,6 +970,10 @@ class HourlyWeatherService {
           precipitationMm: i < precipitation.length ? precipitation[i] : null,
           windSpeedKmh: i < windSpeed.length ? windSpeed[i] : null,
           weatherCode: i < weatherCodes.length ? weatherCodes[i] : null,
+          feelsLikeC: hourlyNumber('apparent_temperature', i),
+          gustKmh: hourlyNumber('wind_gusts_10m', i),
+          rainMm: hourlyNumber('rain', i),
+          snowCm: hourlyNumber('snowfall', i),
         ),
       );
     }
@@ -1102,6 +1169,24 @@ class HourlyWeatherService {
     return false;
   }
 
+  static List<OutfitWeatherHour> _outfitHours(List<_HourlyPoint> points) =>
+      List.unmodifiable([
+        for (final p in points)
+          if (p.time case final t?)
+            OutfitWeatherHour(
+              hour: t.hour,
+              temperatureC: p.temperatureC,
+              feelsLikeC: p.feelsLikeC,
+              windKmh: p.windSpeedKmh,
+              gustKmh: p.gustKmh,
+              precipitationPercent: p.precipitationProbability,
+              precipitationMm: p.precipitationMm,
+              rainMm: p.rainMm,
+              snowCm: p.snowCm,
+              weatherCode: p.weatherCode,
+            ),
+      ]);
+
   OutfitWeatherDaySnapshot _snapshotForDestinationDay({
     required String locationLabel,
     required DateTime date,
@@ -1183,6 +1268,7 @@ class HourlyWeatherService {
           segment: BriefingDaySegment.evening,
         ),
       ),
+      outfitHours: _outfitHours(points),
       hourlyTempCByLocalHour: _hourlyTempMap(points),
       hourlyWeatherCodeByLocalHour: _hourlyWeatherCodeMap(points),
     );
@@ -1384,6 +1470,7 @@ class _HourlyPoint {
   final double? precipitationProbability;
   final double? precipitationMm;
   final double? windSpeedKmh;
+  final double? feelsLikeC, gustKmh, rainMm, snowCm;
   final int? weatherCode;
 
   const _HourlyPoint({
@@ -1393,6 +1480,10 @@ class _HourlyPoint {
     required this.precipitationMm,
     required this.windSpeedKmh,
     this.weatherCode,
+    this.feelsLikeC,
+    this.gustKmh,
+    this.rainMm,
+    this.snowCm,
   });
 
   bool get hasData => time != null;

@@ -12,6 +12,7 @@ const openAiConsumers = [
   "analyzeClothingImageV2Shadow",
   "generateHomeOutfit",
   "finalReviewHomeOutfitCandidates",
+  "composeHomeOutfitsV1",
   "generateHomeOutfitExplanation",
   "chatWithStylist",
   "analyzeWardrobeSmart",

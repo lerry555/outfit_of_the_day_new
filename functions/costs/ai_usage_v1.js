@@ -12,6 +12,7 @@ const PRICES = Object.freeze({
   "gpt-5.6-sol": {input: 4, cached: 0.4, write: 5, output: 20},
   "gpt-5.6-terra": {input: 2, cached: 0.2, write: 2.5, output: 12},
   "gpt-5.6-luna": {input: 0.2, cached: 0.02, write: 0.25, output: 1.2},
+  "gpt-6-luna": {input: 0.1, cached: 0.01, write: 0.125, output: 0.5},
   "gpt-4o-mini": {input: 0.15, cached: 0.075, write: 0.15, output: 0.6},
 });
 
@@ -32,7 +33,9 @@ function openAiUsageV1({model, usage, now = Date.now()}) {
   const outputTokens = tokenCount(usage?.output_tokens ?? usage?.completion_tokens);
   const details = usage?.input_tokens_details ?? usage?.prompt_tokens_details;
   const cachedInputTokens = tokenCount(details?.cached_tokens);
-  const explicitWrites = String(model).startsWith("gpt-5.6-");
+  const oldLaunchPricing = String(model).startsWith("gpt-5.6-");
+  const luna6 = /^(gpt-6-luna)(-|$)/.test(model);
+  const explicitWrites = oldLaunchPricing || luna6;
   const cacheWriteTokens = explicitWrites ? tokenCount(details?.cache_write_tokens) : 0;
   const reasoningTokens = tokenCount(
     usage?.output_tokens_details?.reasoning_tokens ??
@@ -42,7 +45,7 @@ function openAiUsageV1({model, usage, now = Date.now()}) {
     new RegExp(`^${key}-\\d{4}-\\d{2}-\\d{2}$`).test(model));
   // The 5.6 public launch rates are only promised through Nov 21. Do not keep
   // silently claiming these are current after that date.
-  const price = explicitWrites && now >= Date.parse("2026-11-22T00:00:00Z") ?
+  const price = oldLaunchPricing && now >= Date.parse("2026-11-22T00:00:00Z") ?
     null : PRICES[baseModel];
   let estimatedCostUsd = null;
   let estimatedCostUsdMin = null;
@@ -67,7 +70,7 @@ function openAiUsageV1({model, usage, now = Date.now()}) {
     inputTokens, outputTokens, cachedInputTokens, cacheWriteTokens, reasoningTokens,
     usageComplete: valid && cacheWriteTokens !== null,
     estimatedCostUsd, estimatedCostUsdMin, estimatedCostUsdMax,
-    priceVersion: PRICE_VERSION, currency: "USD",
+    priceVersion: luna6 ? "standard-usd-2026-12-08" : PRICE_VERSION, currency: "USD",
   };
 }
 

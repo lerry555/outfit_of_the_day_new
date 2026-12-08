@@ -1959,9 +1959,10 @@ exports.attachCleanImageOnWardrobeWrite = functions
     }
 
     const body = {
-      model: "gpt-4o-mini",
+      model: "gpt-6-luna",
       messages,
-      temperature: 0.7,
+      reasoning_effort: "none",
+      max_completion_tokens: 420,
     };
 
     const response = await meteredOpenAiFetchV1("https://api.openai.com/v1/chat/completions", {
@@ -2515,6 +2516,28 @@ exports.attachCleanImageOnWardrobeWrite = functions
           message: error?.message || String(error),
         });
         return fallbackHomeOutfit("Dnes dám radšej lokálny výber outfitu.", "unhandled_exception");
+      }
+    });
+
+  // Home-only item composer. Stylist Chat keeps its separate authority chain.
+  const composeHomeOutfits = require("./home/home_ai_composer_v1").createHomeAiComposer({
+    db, bucket: () => storage.bucket(), sharp, meteredFetch: meteredOpenAiFetchV1,
+    resolveKey: getOpenAiKey, runOnce: runAiTaskOnceV1,
+  });
+  exports.composeHomeOutfitsV1 = functions
+    .region("us-east1")
+    .runWith({timeoutSeconds: 20, memory: "512MB", secrets: [OPENAI_API_KEY_SECRET]})
+    .https.onCall(async (data, context) => {
+      const uid = context.auth?.uid;
+      if (!uid) throw new functions.https.HttpsError("unauthenticated", "auth_required");
+      try {
+        return await composeHomeOutfits({uid, data});
+      } catch (error) {
+        // Do not log prompts, photos, keys, provider bodies, or untrusted errors.
+        logger.warn("HOME_COMPOSER_FALLBACK", {kind: error.message === "home_daily_limit" ?
+          "daily_limit" : error.message === "home_provider_not_configured" ?
+            "configuration" : "unavailable"});
+        return {outfits: [], model: null, photos: 0};
       }
     });
 
