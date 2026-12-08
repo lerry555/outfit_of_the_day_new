@@ -108,10 +108,12 @@ extension _HomeReadyPlan on _HomeScreenState {
     try {
       final window = HomeDailyPlanPolicy.window(DateTime.now());
       final keep = [
-        HomeDailyPlanPolicy.day(window.first, -1),
+        ...HomeDailyPlanPolicy.recentDates(window.first),
         ...window,
       ].map(_dateKey).toSet();
       _readyDays.removeWhere((key, _) => !keep.contains(key));
+      _checkedReadyServerDays.removeWhere((key) => !keep.contains(key));
+      _recentReadyHistoryChecks.removeWhere((key, _) => !keep.contains(key));
       _readyPlanNoOutfit.removeWhere((key) => !keep.contains(key));
       _readyLikesByDate.removeWhere((key, _) => !keep.contains(key));
       await HomeReadyPlanStore.write(uid, {
@@ -170,19 +172,62 @@ extension _HomeReadyPlan on _HomeScreenState {
         if (matches(item) && item.wardrobeItemId != null) item.wardrobeItemId!,
   };
 
-  Set<String> _adjacentTeeIds(
+  List<_HeroOutfitItem> _readyItems(DateTime date) =>
+      _readyDays[_dateKey(date)]?.items ?? const [];
+
+  Set<String> _restingTeeIds(
     DateTime date,
-    List<Map<String, dynamic>> wardrobe,
-  ) {
-    final tees = NativeWardrobeV2Runtime.resolveAll(wardrobe)
+    List<ResolvedWardrobeItemV2> wardrobe, {
+    bool adjacentOnly = false,
+  }) {
+    final tees = wardrobe
         .where((r) => HomeDailyPlanPolicy.isTee(r.item.canonicalType))
         .map((r) => r.itemId)
         .toSet();
-    return _adjacentReadyIds(
-      date,
-      matches: (item) => tees.contains(item.wardrobeItemId),
-    );
+    final restDates = adjacentOnly
+        ? [HomeDailyPlanPolicy.day(date, -1), HomeDailyPlanPolicy.day(date, 1)]
+        : HomeDailyPlanPolicy.teeRestDates(date);
+    return {
+      for (final rest in restDates)
+        for (final item in _readyItems(rest))
+          if (tees.contains(item.wardrobeItemId)) item.wardrobeItemId!,
+    };
   }
+
+  Map<String, int> _recentReadyWeights(
+    DateTime date, {
+    required int days,
+    required bool Function(_HeroOutfitItem) matches,
+  }) {
+    final weights = <String, int>{};
+    for (var offset = 1; offset <= days; offset++) {
+      for (final item in _readyItems(HomeDailyPlanPolicy.day(date, -offset))) {
+        final id = item.wardrobeItemId;
+        if (id == null || !matches(item)) continue;
+        weights.update(
+          id,
+          (now) => now + days + 1 - offset,
+          ifAbsent: () => days + 1 - offset,
+        );
+      }
+    }
+    return weights;
+  }
+
+  Map<String, int> _recentReadyTeeWeights(DateTime date) => _recentReadyWeights(
+    date,
+    days: HomeDailyPlanPolicy.teeHistoryDays,
+    matches: (item) => item.type == _HeroWearType.top,
+  );
+
+  Map<String, int> _recentReadyLayerWeights(DateTime date) =>
+      _recentReadyWeights(
+        date,
+        days: HomeDailyPlanPolicy.layerHistoryDays,
+        matches: (item) =>
+            item.type == _HeroWearType.outerwear ||
+            item.type == _HeroWearType.midLayer,
+      );
 
   Set<String> _adjacentReadySignatures(DateTime date) => {
     for (final offset in [-1, 1])
@@ -237,18 +282,25 @@ extension _HomeReadyPlan on _HomeScreenState {
 
     // Adopt existing server outfits before selecting adjacent days. Reserve is
     // local until it enters the two visible days. Read in parallel, select in order.
-    final previous = HomeDailyPlanPolicy.day(dates.first, -1);
     final docs = await Future.wait(
-      [previous, ...dates.take(2)].map((date) async {
+      [...HomeDailyPlanPolicy.recentDates(dates.first), ...dates.take(2)].map((
+        date,
+      ) async {
         final key = _dateKey(date);
+        final history = date.isBefore(dates.first);
+        final checked = _recentReadyHistoryChecks[key];
         if (_readyDays.containsKey(key) ||
-            _checkedReadyServerDays.contains(key)) {
-          return (date, null as HomeDailyOutfitCacheDocument?);
+            _checkedReadyServerDays.contains(key) ||
+            (history &&
+                checked != null &&
+                DateTime.now().difference(checked) <
+                    const Duration(minutes: 5))) {
+          return (date, null as HomeDailyOutfitCacheDocument?, false);
         }
         final doc = await _dailyOutfitCacheService
             .load(uid, key)
             .timeout(const Duration(seconds: 4), onTimeout: () => null);
-        return (date, doc);
+        return (date, doc, history);
       }),
     );
     if (!active()) return;
@@ -275,16 +327,17 @@ extension _HomeReadyPlan on _HomeScreenState {
       return images;
     }
 
-    // Yesterday supplies rotation context even if the app was just installed.
-    for (final (date, doc) in docs) {
+    // Recent daily plans supply rotation context on a fresh install too.
+    for (final (date, doc, checkedHistory) in docs) {
       final key = _dateKey(date);
+      if (checkedHistory) _recentReadyHistoryChecks[key] = DateTime.now();
       if (doc == null) continue;
       _checkedReadyServerDays.add(key);
       final weather =
           _forecastForReadyDate(date) ?? _LocalWeather.fallbackFor(date);
       final items = _heroItemsFromPersistedMaps(doc.items, wardrobe);
       if (items.isEmpty) continue;
-      final isPast = date == previous;
+      final isPast = date.isBefore(dates.first);
       final pinned = HomeTasteCachePolicy.isUserPinned(
         userModified: doc.userModified,
         persistSource: doc.source,
@@ -326,11 +379,11 @@ extension _HomeReadyPlan on _HomeScreenState {
       final old = _readyDays[key];
       if (latest == null) continue;
       final context = _homeEverydayContext(latest);
-      final adjacentTees = _adjacentTeeIds(date, wardrobe);
+      final restingTees = _restingTeeIds(date, resolved);
       final conflict =
           old != null &&
           date != dates.first &&
-          _heroOutfitItemIds(old.items).any(adjacentTees.contains);
+          _heroOutfitItemIds(old.items).any(restingTees.contains);
       final missing =
           old != null &&
           old.items.any((i) => !byId.containsKey(i.wardrobeItemId));
@@ -375,7 +428,9 @@ extension _HomeReadyPlan on _HomeScreenState {
       final candidate = HomeDailyPlanPolicy.choose(
         wardrobe: eligible,
         context: context,
-        adjacentTees: adjacentTees,
+        excludedTees: restingTees,
+        recentTeeWeights: _recentReadyTeeWeights(date),
+        recentLayerWeights: _recentReadyLayerWeights(date),
         adjacentShoes: _adjacentReadyIds(
           date,
           matches: (i) => i.type == _HeroWearType.shoes,

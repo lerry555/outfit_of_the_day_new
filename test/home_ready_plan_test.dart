@@ -1,10 +1,32 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:outfitofTheDay/Services/home_ready_plan_store.dart';
+import 'package:outfitofTheDay/domain/wardrobe_v2/flexible_candidate_matrix_v2.dart';
 import 'package:outfitofTheDay/domain/wardrobe_v2/home_daily_plan_policy.dart';
+import 'package:outfitofTheDay/domain/wardrobe_v2/wardrobe_item_v2.dart';
+import 'package:outfitofTheDay/domain/wardrobe_v2/wardrobe_v2_resolver.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'home_everyday_candidates_v2_test.dart'
-    show shirtA, shirtB, jeans, boots, mesh, cold, piece, ids, signature;
+    show shirtA, shirtB, shirtC, jeans, boots, mesh, cold, piece, ids;
+
+ResolvedWardrobeItemV2 layer(
+  String id,
+  String type,
+  String role,
+  int warmth, {
+  List<String> functions = const [],
+}) {
+  final base = piece(id, type, 'upper_body', warmth);
+  return ResolvedWardrobeItemV2(
+    itemId: id,
+    item: WardrobeItemV2.fromMap({
+      ...base.item.toMap(),
+      'layerPosition': role,
+      'outfitFunctions': functions,
+    }),
+    raw: base.raw,
+  );
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -50,33 +72,117 @@ void main() {
   );
 
   test(
-    'two tees rotate A/B/A without throwing out good winter shoes or jeans',
+    'a ten-day gap starts again at the actual date, not the old reserve',
     () {
-      final wardrobe = [shirtA, shirtB, jeans, boots, mesh];
-      final first = HomeDailyPlanPolicy.choose(
-        wardrobe: wardrobe,
-        context: cold,
-      )!;
-      final firstTee = ids(first).firstWhere((id) => id.startsWith('shirt'));
-      final second = HomeDailyPlanPolicy.choose(
-        wardrobe: wardrobe,
-        context: cold,
-        adjacentTees: {firstTee},
-        adjacentShoes: {'boots'},
-        adjacentSignatures: {signature(first)},
-      )!;
-      final secondTee = ids(second).firstWhere((id) => id.startsWith('shirt'));
-      expect(secondTee, isNot(firstTee));
-      expect(ids(second), containsAll(['jeans', 'boots']));
-      expect(ids(second), isNot(contains('mesh')));
-      final third = HomeDailyPlanPolicy.choose(
-        wardrobe: wardrobe,
-        context: cold,
-        adjacentTees: {secondTee},
-      )!;
-      expect(ids(third), contains(firstTee));
+      final lastOpen = DateTime(2026, 12, 21);
+      final oldPlan = HomeDailyPlanPolicy.window(lastOpen);
+      final reopen = HomeDailyPlanPolicy.day(lastOpen, 10);
+      final newPlan = HomeDailyPlanPolicy.window(reopen);
+      expect(newPlan.first, DateTime(2026, 12, 31));
+      expect(newPlan.last, DateTime(2027, 1, 2));
+      expect(newPlan.toSet().intersection(oldPlan.toSet()), isEmpty);
+      expect(
+        HomeDailyPlanPolicy.teeRestDates(
+          reopen,
+        ).toSet().intersection(oldPlan.toSet()),
+        isEmpty,
+      );
     },
   );
+
+  test('Monday tee rests through Friday and can return Saturday', () {
+    final monday = DateTime(2026, 12, 28);
+    for (var offset = 1; offset <= 4; offset++) {
+      final rest = HomeDailyPlanPolicy.teeRestDates(
+        HomeDailyPlanPolicy.day(monday, offset),
+      );
+      expect(rest, contains(monday));
+    }
+    expect(
+      HomeDailyPlanPolicy.teeRestDates(HomeDailyPlanPolicy.day(monday, 5)),
+      isNot(contains(monday)),
+    );
+  });
+
+  test(
+    'six suitable tees do not repeat or automatically return on day five',
+    () {
+      final tees = [
+        shirtA,
+        shirtB,
+        shirtC,
+        piece('shirt-d', 't_shirt', 'upper_body', 3),
+        piece('shirt-e', 't_shirt', 'upper_body', 3),
+        piece('shirt-f', 't_shirt', 'upper_body', 3),
+      ];
+      final planned = <DateTime, String>{};
+      final monday = DateTime(2026, 12, 28);
+      for (var offset = 0; offset < 6; offset++) {
+        final date = HomeDailyPlanPolicy.day(monday, offset);
+        final blocked = HomeDailyPlanPolicy.teeRestDates(
+          date,
+        ).map((day) => planned[day]).whereType<String>().toSet();
+        final next = HomeDailyPlanPolicy.choose(
+          wardrobe: [...tees, jeans, boots, mesh],
+          context: cold,
+          excludedTees: blocked,
+          recentTeeWeights: {
+            for (final entry in planned.entries) entry.value: 1,
+          },
+          adjacentShoes: {'boots'},
+        )!;
+        expect(ids(next), containsAll(['jeans', 'boots']));
+        expect(ids(next), isNot(contains('mesh')));
+        planned[date] = ids(next).firstWhere((id) => id.startsWith('shirt'));
+      }
+      expect(planned.values.toSet(), hasLength(6));
+    },
+  );
+
+  test('prefers a different hoodie and jacket but keeps both layers', () {
+    final firstJacket = layer(
+      'jacket-a',
+      'winter_jacket',
+      'outer',
+      8,
+      functions: ['weather_protection'],
+    );
+    final otherJacket = layer(
+      'jacket-b',
+      'winter_jacket',
+      'outer',
+      8,
+      functions: ['weather_protection'],
+    );
+    final firstHoodie = layer('hoodie-a', 'hoodie', 'mid', 6);
+    final otherHoodie = layer('hoodie-b', 'hoodie', 'mid', 6);
+    const rain = V2CandidateMatrixContext(
+      tempC: -2,
+      isRainy: true,
+      weatherProtectionRequired: true,
+      optionalUpperLayerRequested: true,
+    );
+    final core = [shirtB, jeans, boots];
+    final first = HomeDailyPlanPolicy.choose(
+      wardrobe: [...core, firstJacket, firstHoodie],
+      context: rain,
+    )!;
+    expect(ids(first), containsAll(['hoodie-a', 'jacket-a']));
+    final rotated = HomeDailyPlanPolicy.choose(
+      wardrobe: [...core, firstJacket, firstHoodie, otherJacket, otherHoodie],
+      context: rain,
+      recentLayerWeights: {'hoodie-a': 2, 'jacket-a': 2},
+    )!;
+    expect(ids(rotated), containsAll(['hoodie-b', 'jacket-b']));
+    expect(rotated.outfit.completeness.weatherComplete, isTrue);
+    final only = HomeDailyPlanPolicy.choose(
+      wardrobe: [...core, firstJacket, firstHoodie, otherHoodie],
+      context: rain,
+      recentLayerWeights: {'hoodie-a': 2, 'jacket-a': 2},
+    )!;
+    expect(ids(only), containsAll(['jacket-a', 'hoodie-b']));
+    expect(only.outfit.completeness.weatherComplete, isTrue);
+  });
 
   test(
     'one tee cannot leak back through the fallback; a suitable shirt can win',
@@ -86,7 +192,7 @@ void main() {
         HomeDailyPlanPolicy.choose(
           wardrobe: wardrobe,
           context: cold,
-          adjacentTees: {'shirt-a'},
+          excludedTees: {'shirt-a'},
         ),
         isNull,
       );
@@ -96,7 +202,7 @@ void main() {
           HomeDailyPlanPolicy.choose(
             wardrobe: [...wardrobe, buttonUp],
             context: cold,
-            adjacentTees: {'shirt-a'},
+            excludedTees: {'shirt-a'},
           )!,
         ),
         contains('button-up'),

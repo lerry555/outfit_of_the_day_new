@@ -276,6 +276,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   final _syncedReadyDays = <String>{};
   final _syncingReadyDays = <String>{};
   final _checkedReadyServerDays = <String>{};
+  final _recentReadyHistoryChecks = <String, DateTime>{};
   Timer? _rolloverClock;
   Timer? _forecastRefreshClock;
   String? _readyPlanUid;
@@ -2066,11 +2067,21 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final weather = _weatherForDate(date);
     final weatherSig = _homeWeatherSignature(weather);
     final effectiveWardrobe = wardrobe ?? _lastWardrobeForCache;
-    if (_heroOutfitItemIds(normalized).any(
-        _adjacentTeeIds(date, effectiveWardrobe).contains)) {
+    final replacingManually =
+        reasonSource == 'replace_item' || reasonSource == 'swap';
+    final blockedTees = _restingTeeIds(
+      date,
+      NativeWardrobeV2Runtime.resolveAll(effectiveWardrobe),
+      adjacentOnly: replacingManually,
+    );
+    if (_heroOutfitItemIds(normalized).any(blockedTees.contains)) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Toto tričko už máš v outfite na susedný deň.'),
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(
+            replacingManually
+                ? 'Toto tričko už máš v outfite na susedný deň.'
+                : 'Toto tričko už máš v inom outfite v rámci piatich dní.',
+          ),
         ));
       }
       return;
@@ -3279,7 +3290,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         for (final it in effectiveItems)
           if ((it.wardrobeItemId ?? '').isNotEmpty) it.wardrobeItemId!,
       };
-      final peerClothingItemIds = _adjacentTeeIds(activeDate, wardrobe);
+      final peerClothingItemIds = _restingTeeIds(
+        activeDate,
+        NativeWardrobeV2Runtime.resolveAll(wardrobe),
+      );
       final effectiveExcluded = <String>{...excluded, ...peerClothingItemIds};
       final effectivePreviousItemIds = <String>{
         ...excluded,
@@ -6949,9 +6963,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final resolved = NativeWardrobeV2Runtime.resolveAll(wardrobe);
     trace.mark('WARDROBE_RESOLVE_MS', resolveWatch);
     final matrixWatch = Stopwatch()..start();
-    final matrix = HomeEverydayCandidatesV2.generate(
+    final matrix = HomeDailyPlanPolicy.candidates(
       wardrobe: resolved,
       context: _homeEverydayContext(weather),
+      recentTeeWeights: _recentReadyTeeWeights(weather.calendarDate),
+      recentLayerWeights: _recentReadyLayerWeights(weather.calendarDate),
       rotationExcluded: excludedItemIds,
       rejectedSignatures: rejectedCombinationSignatures,
       allowReuse: forceDifferentOutfit,
