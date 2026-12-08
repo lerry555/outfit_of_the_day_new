@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import '../constants/app_constants.dart';
 import '../data/clothing_knowledge_base.dart';
 import '../domain/wardrobe_v2/wardrobe_v1_retirement.dart';
@@ -64,7 +62,6 @@ abstract final class AddClothingAnalyzerMapper {
     String existingAutoName = '',
   }) {
     final m = response;
-    print('AI FULL RESPONSE: ${jsonEncode(m)}');
 
     final wardrobeV2Raw = m['wardrobeV2'];
     final wardrobeV2 = wardrobeV2Raw is Map<String, dynamic>
