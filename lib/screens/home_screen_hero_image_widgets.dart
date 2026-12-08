@@ -198,11 +198,7 @@ class _HeroOutfitTileCard extends StatelessWidget {
       final url = item.imageUrl?.trim();
       if (editorial && url != null && url.isNotEmpty) {
         return WardrobeWindMeshImage.thumbnail(
-          provider: ResizeImage.resizeIfNeeded(
-            kHomeHeroImageCacheWidth,
-            null,
-            NetworkImage(url),
-          ),
+          provider: HomeReadyPlanStore.image(url),
         );
       }
       return _HeroOutfitImageView(
@@ -460,12 +456,11 @@ class _HeroOutfitImageView extends StatelessWidget {
     }
 
     final slotKey = visualSlotKey?.trim();
-    final imageChild = Image.network(
-      normalizedImageUrl,
+    final imageChild = Image(
+      image: HomeReadyPlanStore.image(normalizedImageUrl),
       key: slotKey != null && slotKey.isNotEmpty ? ValueKey(slotKey) : null,
       fit: BoxFit.contain,
       filterQuality: FilterQuality.medium,
-      cacheWidth: kHomeHeroImageCacheWidth,
       gaplessPlayback: true,
       alignment: Alignment.center,
       errorBuilder: (context, error, stackTrace) => const SizedBox.shrink(),

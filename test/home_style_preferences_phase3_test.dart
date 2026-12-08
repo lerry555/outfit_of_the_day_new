@@ -355,8 +355,9 @@ void main() {
         expect(home.contains('UserStylePreferencesReader'), isTrue);
         expect(home.contains('stylePreferenceFingerprint'), isTrue);
         expect(home.contains('StylePreferencesRuntime'), isTrue);
-        expect(home.contains('tomorrow_deferred_until_zajtra'), isTrue);
-        expect(home.contains('ensure_today_only'), isTrue);
+        expect(home, contains('styleTaste: _homeStyleTaste'));
+        final plan = File('lib/screens/home_screen_ready_plan.dart').readAsStringSync();
+        expect(plan, contains('_homeEverydayContext(latest)'));
         final calendar = File(
           'lib/Services/calendar_outfit_service.dart',
         ).readAsStringSync();

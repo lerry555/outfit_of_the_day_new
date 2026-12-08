@@ -1,5 +1,6 @@
 // lib/main.dart
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -10,6 +11,7 @@ import 'package:timezone/data/latest.dart' as tz_data;
 
 import 'Services/color_naming_service.dart';
 import 'Services/fcm_service.dart';
+import 'Services/home_ready_plan_store.dart';
 import 'Services/firebase_app_check_bootstrap.dart';
 import 'app/app_router.dart';
 import 'app/app_appearance.dart';
@@ -44,9 +46,16 @@ Future<void> main() async {
   FirebaseMessaging.onBackgroundMessage(stylistFcmBackgroundHandler);
   await initializeDateFormatting('sk_SK', null);
   tz_data.initializeTimeZones();
-  final appearance = AppAppearanceController(
-    await SharedPreferences.getInstance(),
-  );
+  final preferences = await SharedPreferences.getInstance();
+  HomeReadyPlanStore.initialize(preferences);
+  final cachedHomeUid = FirebaseAuth.instance.currentUser?.uid;
+  if (cachedHomeUid != null) {
+    await HomeReadyPlanStore.warmVisibleImages(
+      cachedHomeUid,
+      DateTime.now(),
+    ).timeout(const Duration(milliseconds: 450), onTimeout: () {});
+  }
+  final appearance = AppAppearanceController(preferences);
   runApp(AppAppearance(controller: appearance, child: const MyApp()));
   if (smokeScheduled) {
     debugPrint('WARDROBE_AUTHORITY_DISABLED_SMOKE waiting_for_google_sign_in');

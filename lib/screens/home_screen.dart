@@ -44,6 +44,7 @@ import '../Services/outfit_stylist_final_review_runner.dart';
 import '../Services/home_outfit_stylist_explanation_service.dart';
 import '../Services/native_wardrobe_v2_runtime.dart';
 import '../Services/home_daily_outfit_cache_service.dart';
+import '../Services/home_ready_plan_store.dart';
 import '../Services/user_style_preferences_reader.dart';
 import '../domain/style_preferences/home_taste_cache_policy.dart';
 import '../domain/style_preferences/style_preference_taste.dart';
@@ -69,6 +70,8 @@ import '../utils/home_wardrobe_normalizer.dart';
 import '../domain/wardrobe_v2/flexible_candidate_matrix_v2.dart';
 import '../domain/wardrobe_v2/flexible_outfit_result_v2.dart';
 import '../domain/wardrobe_v2/home_everyday_candidates_v2.dart';
+import '../domain/wardrobe_v2/home_daily_plan_policy.dart';
+import '../domain/wardrobe_v2/wardrobe_v2_resolver.dart' show ResolvedWardrobeItemV2;
 import '../domain/wardrobe_v2/outfit_composition_v2.dart';
 import '../domain/wardrobe_v2/wardrobe_ontology_v2.dart';
 import '../utils/stylist_layer_filter.dart';
@@ -76,6 +79,7 @@ import '../utils/wardrobe_image_url_priority.dart';
 import '../utils/wardrobe_image_processing.dart';
 
 part 'home_screen_models.dart';
+part 'home_screen_ready_plan.dart';
 part 'home_screen_edit_widgets.dart';
 part 'home_screen_action_widgets.dart';
 part 'home_screen_hero_image_widgets.dart';
@@ -146,6 +150,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   static bool _sharedHomeWeatherFetchInFlight = false;
   static OutfitWeatherDaySnapshot? _sharedWeatherSnapToday;
   static OutfitWeatherDaySnapshot? _sharedWeatherSnapTomorrow;
+  static final _sharedReadyForecasts = <String, OutfitWeatherDaySnapshot>{};
   static bool _sharedWeatherLoaded = false;
   static DateTime? _sharedLastWeatherFetchAt;
   static const Duration _weatherFreshDuration = Duration(minutes: 15);
@@ -234,8 +239,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   final Set<String> _restoredFootwearValidatedKeys = {};
   final Set<String> _hydratedHomeCacheDateKeys = {};
   final Set<String> _hydratedDailyOutfitWithWardrobeDateKeys = {};
-  bool _homePreloadInFlight = false;
-  bool _homePreloadPassCompleted = false;
   bool _isRestoringHomeCache = false;
   final Set<String> _generatingDateKeys = {};
   final Set<String> _loggedHomeDayCacheCheckLines = {};
@@ -254,8 +257,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   final Set<String> _loggedHomeHeroImageMemoryHits = {};
   final Set<String> _loggedHomeHeroImageMemoryMisses = {};
   final Set<String> _loggedHomeHeroUsingCachedImages = {};
-  bool _homePreloadRanChecks = false;
-  bool _lastIsPremiumUser = false;
   bool _newOutfitGenerating = false;
   final Map<int, String> _likedOutfitKeyByDay = {};
   int _likePulseTick = 0;
@@ -268,6 +269,24 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   _LocalWeather? _editSpotlightWeather;
   bool _editSpotlightIsTomorrow = false;
 
+  final _readyDays = <String, _HomeReadyDay>{};
+  final _readyLikesByDate = <String, String>{};
+  final _readyForecasts = <String, OutfitWeatherDaySnapshot>{};
+  final _readyPlanNoOutfit = <String>{};
+  final _syncedReadyDays = <String>{};
+  final _syncingReadyDays = <String>{};
+  final _checkedReadyServerDays = <String>{};
+  Timer? _rolloverClock;
+  Timer? _forecastRefreshClock;
+  String? _readyPlanUid;
+  String? _readyPlanTodayKey;
+  bool _readyPlanRunning = false;
+  bool _readyPlanRefreshRequested = false;
+
+  void _redrawReadyPlan() {
+    if (mounted) setState(() {});
+  }
+
   // Real weather cache (loaded once on init, fallback to fake if API fails).
   OutfitWeatherDaySnapshot? _weatherSnapToday;
   OutfitWeatherDaySnapshot? _weatherSnapTomorrow;
@@ -279,6 +298,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _startReadyPlan();
     UserLocationService.instance.addListener(_onUserLocationCityChanged);
     unawaited(_bootstrapHomeWithGps());
   }
@@ -310,6 +330,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (_sharedWeatherSnapToday == null || _sharedWeatherSnapTomorrow == null) {
       return false;
     }
+    if (_dateKey(_sharedWeatherSnapToday!.date) != _dateKey(DateTime.now())) {
+      return false;
+    }
+    _readyForecasts.addAll(_sharedReadyForecasts);
     final alreadySynced =
         _weatherLoaded &&
         _weatherSnapToday == _sharedWeatherSnapToday &&
@@ -360,8 +384,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
     logVerboseHome('[HOME_WEATHER] assigned today=true tomorrow=true');
     _invalidateHomeHeroBuildCache();
-    _homePreloadPassCompleted = false;
-    _homePreloadRanChecks = false;
     _debugHomeBootState(force: true);
     if (mounted) {
       _tryScheduleHomeOutfitPreload();
@@ -382,6 +404,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _rolloverClock?.cancel();
+    _forecastRefreshClock?.cancel();
     UserLocationService.instance.removeListener(_onUserLocationCityChanged);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
@@ -402,13 +426,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      _rollReadyPlan();
       unawaited(_reloadStylePreferencesAndInvalidateIfNeeded());
-      if (_weatherLoaded &&
-          _lastWeatherFetchAt != null &&
-          DateTime.now().difference(_lastWeatherFetchAt!) <
-              _weatherFreshDuration) {
-        logVerboseHome('[HOME_WEATHER] skip reason=fresh');
-      }
+      unawaited(_loadWeather());
       _tryScheduleHomeOutfitPreload();
     }
   }
@@ -442,9 +462,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             if (!mounted) return;
             _tryScheduleHomeOutfitPreload();
           });
+          logVerboseHome('[HOME_WEATHER] skip reason=fresh');
+          return;
         }
-        logVerboseHome('[HOME_WEATHER] skip reason=fresh');
-        return;
       }
     }
     if (!force && _sharedHomeWeatherLoad != null) {
@@ -482,12 +502,22 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final svc = HourlyWeatherService();
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
-    final tomorrow = today.add(const Duration(days: 1));
+    final tomorrow = HomeDailyPlanPolicy.day(today, 1);
     try {
-      final results = await Future.wait([
-        svc.getWeatherForCityAndDate(city: city, date: today),
-        svc.getWeatherForCityAndDate(city: city, date: tomorrow),
-      ]);
+      final dates = HomeDailyPlanPolicy.window(today);
+      final results = await Future.wait(
+        dates.map((date) => svc.getWeatherForCityAndDate(city: city, date: date)),
+      );
+      if (!mounted || _dateKey(today) != _dateKey(DateTime.now())) return;
+      for (final snapshot in results) {
+        final key = _dateKey(snapshot.date);
+        if (snapshot.fromOpenMeteo || _readyForecasts[key] == null) {
+          _readyForecasts[key] = snapshot;
+        }
+      }
+      final keep = dates.map(_dateKey).toSet();
+      _readyForecasts.removeWhere((key, _) => !keep.contains(key));
+      _sharedReadyForecasts..clear()..addAll(_readyForecasts);
       _commitHomeWeatherSnapshots(
         todaySnapshot: results[0],
         tomorrowSnapshot: results[1],
@@ -506,11 +536,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         }
       }
       _scheduleHomeWeatherDebugLogAfterFrame(today, tomorrow);
-      if (mounted) {
-        unawaited(
-          _ensurePersistedDailyOutfitsHydrated(wardrobe: _lastWardrobeForCache),
-        );
-      }
     } catch (e) {
       final failedAt = DateTime.now();
       _sharedWeatherLoaded = true;
@@ -528,20 +553,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         applyError();
       }
       _invalidateHomeHeroBuildCache();
-      _homePreloadPassCompleted = false;
-      _homePreloadRanChecks = false;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         _tryScheduleHomeOutfitPreload();
       });
       debugPrint('[HOME_WEATHER_DEBUG][fallback_reason] load_exception: $e');
       _scheduleHomeWeatherDebugLogAfterFrame(today, tomorrow);
       _debugHomeBootState(force: true);
-      if (mounted) {
-        unawaited(
-          _ensurePersistedDailyOutfitsHydrated(wardrobe: _lastWardrobeForCache),
-        );
-      }
     } finally {
       _sharedHomeWeatherLoad = null;
     }
@@ -566,7 +584,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     if (dateKey == _dateKey(today)) return 0;
-    if (dateKey == _dateKey(today.add(const Duration(days: 1)))) return 1;
+    if (dateKey == _dateKey(HomeDailyPlanPolicy.day(today, 1))) return 1;
     return null;
   }
 
@@ -586,7 +604,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     if (d == today) return _weatherSnapToday;
-    if (d == today.add(const Duration(days: 1))) return _weatherSnapTomorrow;
+    if (d == HomeDailyPlanPolicy.day(today, 1)) return _weatherSnapTomorrow;
     return null;
   }
 
@@ -638,7 +656,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final now = DateTime.now();
     final todayNorm = DateTime(now.year, now.month, now.day);
     final isToday = norm == todayNorm;
-    final isTomorrow = norm == todayNorm.add(const Duration(days: 1));
+    final isTomorrow = norm == HomeDailyPlanPolicy.day(todayNorm, 1);
 
     final chipHour = snap?.mainChipHour;
     final chipBasis = snap?.mainChipBasis ?? 'n/a';
@@ -665,8 +683,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (_dayIndex == index) return;
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
-    final date = index == 1 ? today.add(const Duration(days: 1)) : today;
-    final dateKey = _dateKey(date);
+    final date = index == 1 ? HomeDailyPlanPolicy.day(today, 1) : today;
 
     setState(() {
       _dayIndex = index;
@@ -678,27 +695,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _logHomeWeatherDebug(contextTag: 'toggle_day', selectedDate: date);
-      debugPrint(
-        '[HOME_DAY] on_demand_ensure day=${index == 1 ? 'tomorrow' : 'today'}',
-      );
-      if (_lastWardrobeForCache.isNotEmpty && _weatherLoaded) {
-        _refreshMissingHomeImageUrlsInBackground(
-          dateKey: dateKey,
-          items:
-              _homeHydratedOutfitItemsByDateKey[dateKey] ??
-              _daySwitchPinnedHeroByDateKey[dateKey]?.outfitItems ??
-              const <_HeroOutfitItem>[],
-          wardrobe: _lastWardrobeForCache,
-        );
-        unawaited(
-          _ensureDailyOutfit(
-            date: date,
-            wardrobe: _lastWardrobeForCache,
-            isPremiumUser: _lastIsPremiumUser,
-          ),
-        );
-        _maybeRefreshPendingReasonForDate(date);
-      }
     });
   }
 
@@ -1354,7 +1350,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   OutfitWeatherSnapshot _outfitWeatherSnapshotForActiveDay() {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
-    final date = _dayIndex == 1 ? today.add(const Duration(days: 1)) : today;
+    final date = _dayIndex == 1 ? HomeDailyPlanPolicy.day(today, 1) : today;
     return _outfitWeatherSnapshotForDate(date);
   }
 
@@ -1955,7 +1951,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final today = DateTime(now.year, now.month, now.day);
     var anyChanged = false;
 
-    for (final date in [today, today.add(const Duration(days: 1))]) {
+    for (final date in [today, HomeDailyPlanPolicy.day(today, 1)]) {
       final dateKey = _dateKey(date);
       final dayIdx = _dayIndexForDate(date);
       final dayLabel = dayIdx == 0 ? 'today' : 'tomorrow';
@@ -2064,12 +2060,21 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final normalized = _orderedHeroOutfitItems(items);
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
-    final date = _dayIndex == 1 ? today.add(const Duration(days: 1)) : today;
+    final date = _dayIndex == 1 ? HomeDailyPlanPolicy.day(today, 1) : today;
     final dateKey = _dateKey(date);
     final dayLabel = _dayIndex == 0 ? 'today' : 'tomorrow';
     final weather = _weatherForDate(date);
     final weatherSig = _homeWeatherSignature(weather);
     final effectiveWardrobe = wardrobe ?? _lastWardrobeForCache;
+    if (_heroOutfitItemIds(normalized).any(
+        _adjacentTeeIds(date, effectiveWardrobe).contains)) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Toto tričko už máš v outfite na susedný deň.'),
+        ));
+      }
+      return;
+    }
     final reason = _userFacingOutfitReason(
       items: normalized,
       weather: weather,
@@ -2118,6 +2123,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         _focusedEditType = null;
       }
     });
+    if (markManual) {
+      unawaited(_saveManualReadyDay(date, normalized, reason, effectiveWardrobe));
+    }
     final persistFuture = _persistDailyOutfitCache(
       date: date,
       items: normalized,
@@ -2345,7 +2353,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   bool _hasRestoredDailyOutfitCacheForBoot() {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
-    final tomorrow = today.add(const Duration(days: 1));
+    final tomorrow = HomeDailyPlanPolicy.day(today, 1);
     for (final date in [today, tomorrow]) {
       final dateKey = _dateKey(date);
       final cache = _homeDayHeroCacheByDateKey[dateKey];
@@ -2372,7 +2380,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _loggedHomeBootSnapshot = true;
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
-    final tomorrow = today.add(const Duration(days: 1));
+    final tomorrow = HomeDailyPlanPolicy.day(today, 1);
     final weatherReady =
         _weatherLoaded &&
         _weatherSnapToday != null &&
@@ -2401,7 +2409,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _isRestoringHomeCache = true;
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
-    final dates = [today, today.add(const Duration(days: 1))];
+    final dates = [today, HomeDailyPlanPolicy.day(today, 1)];
     var anyRestored = false;
 
     try {
@@ -2757,7 +2765,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (wardrobe.isEmpty) return;
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
-    for (final date in [today, today.add(const Duration(days: 1))]) {
+    for (final date in [today, HomeDailyPlanPolicy.day(today, 1)]) {
       final dateKey = _dateKey(date);
       final cache = _homeDayHeroCacheByDateKey[dateKey];
       if (cache == null || !_heroStateHasValidOutfit(cache.state)) continue;
@@ -2993,7 +3001,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   bool _isCurrentOutfitLiked(List<_HeroOutfitItem> items) {
     if (items.isEmpty) return false;
-    return _likedOutfitKeyByDay[_dayIndex] == _outfitFeedbackKey(items);
+    final dateKey = _dateKey(HomeDailyPlanPolicy.day(DateTime.now(), _dayIndex));
+    return (_readyLikesByDate[dateKey] ?? _likedOutfitKeyByDay[_dayIndex]) ==
+        _outfitFeedbackKey(items);
   }
 
   void _handleLikeTap(List<_HeroOutfitItem> items) {
@@ -3007,14 +3017,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     });
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
-    final date = _dayIndex == 1 ? today.add(const Duration(days: 1)) : today;
+    final date = _dayIndex == 1 ? HomeDailyPlanPolicy.day(today, 1) : today;
     final dateKey = _dateKey(date);
+    _readyLikesByDate[dateKey] = key;
+    unawaited(_saveReadyWindow());
+
     final cache = _homeDayHeroCacheByDateKey[dateKey];
-    final persistSource =
-        cache?.persistSource ??
-        (_editedManuallyByDay[_dayIndex] == true
-            ? 'manual_replaced'
-            : 'ai_generated');
+    final isManual = _editedManuallyByDay[_dayIndex] == true ||
+        _readyDays[dateKey]?.pinned == true;
+    final persistSource = isManual
+        ? 'manual_replaced'
+        : cache?.persistSource ?? 'home_ready_plan';
     final reason =
         cache?.state.vm.description ??
         _regenerateStylistReason(
@@ -3029,7 +3042,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         items: items,
         reasonText: reason,
         persistSource: persistSource,
-        userModified: _editedManuallyByDay[_dayIndex] ?? false,
+        userModified: isManual,
         wardrobe: _lastWardrobeForCache,
         likedOutfitKey: key,
       ),
@@ -3188,7 +3201,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final peerIdx = dayIdx == 0 ? 1 : 0;
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
-    final peerDate = peerIdx == 1 ? today.add(const Duration(days: 1)) : today;
+    final peerDate = peerIdx == 1 ? HomeDailyPlanPolicy.day(today, 1) : today;
     final peerDateKey = _dateKey(peerDate);
     final items = _heroOutfitItemsForNewOutfitBaseline(
       dayIndex: peerIdx,
@@ -3215,7 +3228,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final now = DateTime.now();
     final todayDate = DateTime(now.year, now.month, now.day);
     final activeDate = _isTomorrow
-        ? todayDate.add(const Duration(days: 1))
+        ? HomeDailyPlanPolicy.day(todayDate, 1)
         : todayDate;
     final activeDateKey = _dateKey(activeDate);
     _clearDaySwitchPinnedHero(activeDateKey);
@@ -3266,10 +3279,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         for (final it in effectiveItems)
           if ((it.wardrobeItemId ?? '').isNotEmpty) it.wardrobeItemId!,
       };
-      final peerClothingItemIds = _peerDayOutfitItemIdsForDate(
-        activeDate,
-        clothingOnly: true,
-      );
+      final peerClothingItemIds = _adjacentTeeIds(activeDate, wardrobe);
       final effectiveExcluded = <String>{...excluded, ...peerClothingItemIds};
       final effectivePreviousItemIds = <String>{
         ...excluded,
@@ -3290,7 +3300,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       _StylistFinalReviewSelection? selection;
       try {
         selection = await _recommendOutfitWithStylistFinalReview(
-          wardrobe: wardrobe,
+          wardrobe: wardrobe.where((item) =>
+              !peerClothingItemIds.contains(OutfitGenerationService.wardrobeItemId(item)) &&
+              approvedOutfitCatalogImageUrl(item) != null).toList(growable: false),
           weather: w,
           isPremiumUser: isPremiumUser,
           excludedItemIds: effectiveExcluded,
@@ -3303,7 +3315,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         _currentHeroBuildDateKey = prevBuildDateKey;
       }
 
-      if (!mounted) return;
+      if (!mounted ||
+          _dateKey(HomeDailyPlanPolicy.day(DateTime.now(), _dayIndex)) !=
+              activeDateKey) return;
 
       if (selection == null) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -4007,19 +4021,21 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   _LocalWeather _weatherForDate(DateTime date) {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final normalizedDate = DateTime(date.year, date.month, date.day);
-    OutfitWeatherDaySnapshot? snap;
-    if (normalizedDate == today) {
-      snap = _weatherSnapToday;
-    } else if (normalizedDate == today.add(const Duration(days: 1))) {
-      snap = _weatherSnapTomorrow;
+    final today = HomeDailyPlanPolicy.day(DateTime.now());
+    final day = HomeDailyPlanPolicy.day(date);
+    final fresh = _forecastForReadyDate(day);
+    if (_readyPlanUid == _auth.currentUser?.uid) {
+      final ready = _readyDays[_dateKey(day)];
+      if (ready != null) {
+        return _hasRealReadyForecast(day) && fresh != null ? fresh : ready.weather;
+      }
     }
-    if (snap != null) {
-      return _LocalWeather.fromSnapshot(snap);
+    if (fresh != null) return fresh;
+    final snapshot = day == today ? _weatherSnapToday : _weatherSnapTomorrow;
+    if (snapshot != null && _dateKey(snapshot.date) == _dateKey(day)) {
+      return _LocalWeather.fromSnapshot(snapshot);
     }
-    return _LocalWeather.fallbackFor(date);
+    return _LocalWeather.fallbackFor(day);
   }
 
   String _emptyHeroOutfitDescription(_LocalWeather w) {
@@ -4186,20 +4202,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   void _tryScheduleHomeOutfitPreload() {
-    unawaited(_tryScheduleHomeOutfitPreloadAfterPrefs());
-  }
-
-  Future<void> _tryScheduleHomeOutfitPreloadAfterPrefs() async {
-    await _reloadStylePreferencesAndInvalidateIfNeeded();
-    if (!_weatherLoaded) return;
-    unawaited(
-      _ensurePersistedDailyOutfitsHydrated(wardrobe: _lastWardrobeForCache),
-    );
-    if (_lastWardrobeForCache.isEmpty) return;
-    _scheduleHomeOutfitPreloadOnce(
-      wardrobe: _lastWardrobeForCache,
-      isPremiumUser: _lastIsPremiumUser,
-    );
+    _scheduleReadyPlan();
   }
 
   Future<void> _reloadStylePreferencesAndInvalidateIfNeeded() async {
@@ -4265,115 +4268,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   StylePreferenceTaste get _homeStyleTaste =>
       StylePreferencesRuntime.effectiveTaste(_stylePreferences);
-
-  void _scheduleHomeOutfitPreloadOnce({
-    required List<Map<String, dynamic>> wardrobe,
-    required bool isPremiumUser,
-  }) {
-    if (wardrobe.isEmpty || !_weatherLoaded) return;
-    if (_homePreloadPassCompleted || _homePreloadInFlight) return;
-    _homePreloadInFlight = true;
-    _lastIsPremiumUser = isPremiumUser;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      unawaited(
-        _runHomeOutfitPreload(
-          wardrobe: wardrobe,
-          isPremiumUser: isPremiumUser,
-        ).whenComplete(() {
-          _homePreloadInFlight = false;
-          if (_homePreloadRanChecks) {
-            _homePreloadPassCompleted = true;
-          }
-        }),
-      );
-    });
-  }
-
-  Future<void> _runHomeOutfitPreload({
-    required List<Map<String, dynamic>> wardrobe,
-    required bool isPremiumUser,
-  }) async {
-    if (!mounted) return;
-    await _ensurePersistedDailyOutfitsHydrated(wardrobe: wardrobe);
-    if (!mounted) return;
-    await _validateRestoredFootwearForTodayAndTomorrow(wardrobe: wardrobe);
-    if (!mounted) return;
-    await _ensureDailyOutfitsForTodayAndTomorrow(
-      wardrobe: wardrobe,
-      isPremiumUser: isPremiumUser,
-    );
-  }
-
-  Future<void> _ensureDailyOutfitsForTodayAndTomorrow({
-    required List<Map<String, dynamic>> wardrobe,
-    required bool isPremiumUser,
-  }) async {
-    if (!_weatherLoaded || wardrobe.isEmpty) return;
-    _homePreloadRanChecks = true;
-    logVerboseHome('[HOME_PRELOAD] ensure_today_only started');
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    await _ensureDailyOutfitChecked(
-      date: today,
-      wardrobe: wardrobe,
-      isPremiumUser: isPremiumUser,
-    );
-    // Tomorrow is not on screen at cold start. Do not generate it until the
-    // user opens Zajtra (_setDayIndex). Hydration of an already-persisted
-    // tomorrow cache still happens in _ensurePersistedDailyOutfitsHydrated.
-    logVerboseHome('[HOME_PRELOAD] tomorrow_deferred_until_zajtra');
-  }
-
-  Future<void> _ensureDailyOutfitChecked({
-    required DateTime date,
-    required List<Map<String, dynamic>> wardrobe,
-    required bool isPremiumUser,
-  }) async {
-    if (!_weatherLoaded || wardrobe.isEmpty) return;
-    final dateKey = _dateKey(date);
-    final dayLabel = _dayIndexForDate(date) == 0 ? 'today' : 'tomorrow';
-    final weather = _weatherForDate(date);
-    final weatherSignature = _homeWeatherSignature(weather);
-    final wardrobeSignature = _wardrobeSignature(wardrobe);
-
-    _logHomeDayCacheCheckOnce(dayLabel, dateKey);
-    if (_hasValidDailyOutfitForDate(
-      dateKey: dateKey,
-      weatherSignature: weatherSignature,
-      wardrobeSignature: wardrobeSignature,
-    )) {
-      _logHomeDayCacheHitOnce(dayLabel);
-    } else {
-      _logHomeDayCacheMissOnce(dayLabel);
-    }
-
-    await _ensureDailyOutfit(
-      date: date,
-      wardrobe: wardrobe,
-      isPremiumUser: isPremiumUser,
-    );
-
-    if (dayLabel == 'today') {
-      logVerboseHome('[HOME_PRELOAD] ensure_today done');
-    } else {
-      logVerboseHome('[HOME_PRELOAD] ensure_tomorrow done');
-    }
-  }
-
-  Future<void> _ensureDailyOutfit({
-    required DateTime date,
-    required List<Map<String, dynamic>> wardrobe,
-    required bool isPremiumUser,
-  }) async {
-    if (!_weatherLoaded || wardrobe.isEmpty) return;
-    final weather = _weatherForDate(date);
-    _maybeTriggerHomeAiRecommendation(
-      date: date,
-      wardrobe: wardrobe,
-      weather: weather,
-      isPremiumUser: isPremiumUser,
-    );
-  }
 
   String _dayLabelForDateKey(String dateKey) {
     final now = DateTime.now();
@@ -5642,7 +5536,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       weather.calendarDate.month,
       weather.calendarDate.day,
     );
-    final isTomorrowDay = d == today.add(const Duration(days: 1));
+    final isTomorrowDay = d == HomeDailyPlanPolicy.day(today, 1);
     final localReason = OutfitReasonBuilder.build(
       tempC: weather.tempC,
       isRainy: weather.isRainy,
@@ -5759,13 +5653,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }).toList();
     _normalizedWardrobeForHomeBrain =
         HomeWardrobeNormalizer.normalizeWardrobeForHome(_lastWardrobeForCache);
-    _lastIsPremiumUser = isPremiumUser;
     _invalidateHomeHeroBuildCache();
     if (!hadWardrobe && _lastWardrobeForCache.isNotEmpty) {
       _persistedDailyHydrationDone = false;
-      _homePreloadPassCompleted = false;
-      _homePreloadRanChecks = false;
-    }
+        }
     _debugHomeBootState(force: true);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -5874,7 +5765,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final d = DateTime(date.year, date.month, date.day);
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
-    if (d == today.add(const Duration(days: 1))) return 1;
+    if (d == HomeDailyPlanPolicy.day(today, 1)) return 1;
     return 0;
   }
 
@@ -7769,6 +7660,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     required _HeroTodayState hero,
     String? heroLoadingReason,
   }) {
+    if (hero.source.startsWith('ready_plan') || hero.source == 'loading') {
+      final items = hero.source == 'ready_plan' &&
+              _editedManuallyByDay[panelDayIndex] == true
+          ? _editedOutfitByDay[panelDayIndex] ?? hero.outfitItems
+          : hero.outfitItems;
+      _syncEditableOutfitFromSourceIfNeeded(items, dayIndex: panelDayIndex);
+      return (displayItems: items, effectiveItems: items, renderHeroSource: hero.source);
+    }
     final sig = _heroPanelContentSignature(
       panelDayIndex: panelDayIndex,
       hero: hero,
@@ -7902,21 +7801,30 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   List<_HeroOutfitItem> _outfitItemsForCatalogDisplay(
     List<_HeroOutfitItem> items,
-    List<Map<String, dynamic>> wardrobe,
-  ) {
+    List<Map<String, dynamic>> wardrobe, {
+    DateTime? preparedDate,
+  }) {
     final byId = {
       for (final item in wardrobe)
         OutfitGenerationService.wardrobeItemId(item): item,
     };
-    return items
-        .map((item) {
-          final current = byId[item.wardrobeItemId];
-          return _heroItemWithDisplayImageUrl(
-            item,
-            current == null ? null : approvedOutfitCatalogImageUrl(current),
-          );
-        })
-        .toList(growable: false);
+    final prepared = preparedDate == null || _readyPlanUid != _auth.currentUser?.uid
+        ? null : _readyDays[_dateKey(preparedDate)];
+    final readyUrls = {
+      for (final item in prepared?.items ?? const <_HeroOutfitItem>[])
+        item.wardrobeItemId: item.imageUrl,
+    };
+    return items.map((item) {
+      final current = byId[item.wardrobeItemId];
+      final ready = readyUrls[item.wardrobeItemId];
+      final approved = current == null ? null : approvedOutfitCatalogImageUrl(current);
+      // A prepared URL comes only from the verified catalogue path. Use it
+      // at boot before Wardrobe resolves, or while a newer version is warming.
+      final url = current == null
+          ? (wardrobe.isEmpty ? ready : null)
+          : (approved == null ? null : ready ?? approved);
+      return _heroItemWithDisplayImageUrl(item, url);
+    }).toList(growable: false);
   }
 
   void _openHomeWardrobeItem(
@@ -7958,7 +7866,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       _editSpotlightWeather = w;
       _editSpotlightIsTomorrow = cardIsTomorrow;
     }
-    return _HomeHeroDayPanel(
+    final panel = _HomeHeroDayPanel(
       panelDayIndex: panelDayIndex,
       selectedDayIndex: _dayIndex,
       heroPanelId: heroPanelId,
@@ -7978,6 +7886,30 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           ? _editSpotlightLink
           : null,
     );
+    final plan = _readyDays[_dateKey(activeDate)];
+    final notice = plan?.notice;
+    if (notice == null || panelDayIndex != _dayIndex) return panel;
+    return TweenAnimationBuilder<double>(
+      key: ValueKey('home_weather_${_dateKey(activeDate)}_${plan!.savedAtMs}'),
+      duration: const Duration(milliseconds: 320),
+      curve: Curves.easeOutCubic,
+      tween: Tween(begin: 0, end: 1),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          panel,
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
+            child: Semantics(liveRegion: true, child: Text(notice)),
+          ),
+        ],
+      ),
+      builder: (context, amount, child) => Transform.translate(
+        offset: Offset(0, -5 * (1 - amount)),
+        child: child,
+      ),
+    );
+
   }
 
   /// Both hero panels stay mounted; Dnes/Zajtra only changes [IndexedStack] index.
@@ -8006,10 +7938,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final activeResolved = _dayIndex == 0 ? todayResolved : tomorrowResolved;
     final likeActive = _isCurrentOutfitLiked(activeResolved.effectiveItems);
     final todayCatalogItems = _visibleHomeEditorialOutfitItems(
-      _outfitItemsForCatalogDisplay(todayResolved.displayItems, wardrobe),
+      _outfitItemsForCatalogDisplay(todayResolved.displayItems, wardrobe, preparedDate: todayDate),
     );
     final tomorrowCatalogItems = _visibleHomeEditorialOutfitItems(
-      _outfitItemsForCatalogDisplay(tomorrowResolved.displayItems, wardrobe),
+      _outfitItemsForCatalogDisplay(tomorrowResolved.displayItems, wardrobe, preparedDate: tomorrowDate),
     );
 
     return Column(
@@ -9026,7 +8958,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
     final now = DateTime.now();
     final todayDate = DateTime(now.year, now.month, now.day);
-    final tomorrowDate = todayDate.add(const Duration(days: 1));
+    final tomorrowDate = HomeDailyPlanPolicy.day(todayDate, 1);
     final activeDate = _isTomorrow ? tomorrowDate : todayDate;
 
     Widget greetingHeader() {
@@ -9122,43 +9054,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 isPremiumUser: isPremiumUser,
               );
               final wardrobe = _lastWardrobeForCache;
-              final todayDateKey = _dateKey(todayDate);
-              final tomorrowDateKey = _dateKey(tomorrowDate);
-              final hasCachedOutfitToday =
-                  (_homeDayHeroCacheByDateKey[todayDateKey] != null &&
-                      _heroStateHasValidOutfit(
-                        _homeDayHeroCacheByDateKey[todayDateKey]!.state,
-                      )) ||
-                  ((_homeHydratedOutfitItemsByDateKey[todayDateKey]?.length ??
-                          0) >=
-                      3);
-              final hasCachedOutfitTomorrow =
-                  (_homeDayHeroCacheByDateKey[tomorrowDateKey] != null &&
-                      _heroStateHasValidOutfit(
-                        _homeDayHeroCacheByDateKey[tomorrowDateKey]!.state,
-                      )) ||
-                  ((_homeHydratedOutfitItemsByDateKey[tomorrowDateKey]
-                              ?.length ??
-                          0) >=
-                      3);
-              final wardrobeReady = wardrobe.isNotEmpty || snap.hasData;
-              final dataReadyToday =
-                  _weatherLoaded && (wardrobeReady || hasCachedOutfitToday);
-              final dataReadyTomorrow =
-                  _weatherLoaded && (wardrobeReady || hasCachedOutfitTomorrow);
-              _debugHomeBootState();
-              final todayHero = _resolveHomeHero(
-                activeDate: todayDate,
-                wardrobe: wardrobe,
-                isPremiumUser: isPremiumUser,
-                dataReady: dataReadyToday,
-              );
-              final tomorrowHero = _resolveHomeHero(
-                activeDate: tomorrowDate,
-                wardrobe: wardrobe,
-                isPremiumUser: isPremiumUser,
-                dataReady: dataReadyTomorrow,
-              );
+              final emptyWardrobe = snap.hasData &&
+                  snap.data!.docs.isEmpty && !snap.data!.metadata.isFromCache;
+              final todayHero = _readyHero(todayDate, emptyWardrobe: emptyWardrobe);
+              final tomorrowHero = _readyHero(tomorrowDate, emptyWardrobe: emptyWardrobe);
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [

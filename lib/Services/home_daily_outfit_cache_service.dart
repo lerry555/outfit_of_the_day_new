@@ -103,6 +103,33 @@ class HomeDailyOutfitCacheService {
     }
   }
 
+  /// A locally prepared automatic outfit must not replace a manual outfit
+  /// saved from another device while this device was offline.
+  Future<bool> savePreparedDay({
+    required String uid,
+    required HomeDailyOutfitCacheDocument document,
+  }) async {
+    final ref = _docRef(uid, document.dateKey);
+    try {
+      return await _firestore.runTransaction((transaction) async {
+        final snapshot = await transaction.get(ref);
+        final data = snapshot.data();
+        final source = data?['source']?.toString() ?? '';
+        if (data?['userModified'] == true ||
+            source.startsWith('manual_') ||
+            source == 'pinned')
+          return false;
+        final remoteMs = _readInt(data?['clientUpdatedAtMs']) ?? 0;
+        if (remoteMs > (document.clientUpdatedAtMs ?? 0)) return false;
+        transaction.set(ref, _toFirestore(document));
+        return true;
+      });
+    } catch (error) {
+      debugPrint('[HOME_DAY_CACHE] ready plan sync failed: $error');
+      return false;
+    }
+  }
+
   static HomeDailyOutfitCacheDocument? parseDocument(
     String dateKey,
     Map<String, dynamic> data,
@@ -174,8 +201,8 @@ class HomeDailyOutfitCacheService {
       reasonText: (data['reasonText'] ?? data['reason'] ?? '').toString(),
       weatherSignature: (data['weatherSignature'] ?? '').toString(),
       wardrobeSignature: (data['wardrobeSignature'] ?? '').toString(),
-      stylePreferenceFingerprint:
-          (data['stylePreferenceFingerprint'] ?? '').toString(),
+      stylePreferenceFingerprint: (data['stylePreferenceFingerprint'] ?? '')
+          .toString(),
       source: (data['source'] ?? 'ai_generated').toString(),
       userModified: data['userModified'] == true,
       likedOutfitKey:

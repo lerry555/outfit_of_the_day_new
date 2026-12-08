@@ -175,14 +175,12 @@ void main() {
   });
 
   group('Home control flow', () {
-    test('Tomorrow stays lazy and late final-review replace is skipped', () {
+    test('Home reads a prepared date plan and skips late legacy swaps', () {
       final home = File('lib/screens/home_screen.dart').readAsStringSync();
-      expect(home.contains('[HOME_PRELOAD] ensure_today_only started'), isTrue);
-      expect(
-        home.contains('[HOME_PRELOAD] tomorrow_deferred_until_zajtra'),
-        isTrue,
-      );
-      expect(home.contains('_deferTomorrowDailyOutfitEnsure'), isFalse);
+      final plan = File('lib/screens/home_screen_ready_plan.dart').readAsStringSync();
+      expect(home, contains('final tomorrowHero = _readyHero(tomorrowDate,'));
+      expect(plan, contains('HomeDailyPlanPolicy.window(DateTime.now())'));
+      expect(home, isNot(contains('tomorrow_deferred_until_zajtra')));
       expect(
         home.contains(
           '[HOME_FINAL_REVIEW] skip_late_replace reason=keep_visible_local_fallback',
@@ -211,7 +209,9 @@ void main() {
       final hero = File(
         'lib/screens/home_screen_hero_image_widgets.dart',
       ).readAsStringSync();
-      expect(hero.contains('cacheWidth: kHomeHeroImageCacheWidth'), isTrue);
+      expect(hero, contains('HomeReadyPlanStore.image('));
+      final store = File('lib/Services/home_ready_plan_store.dart').readAsStringSync();
+      expect(store, contains('ResizeImage.resizeIfNeeded'));
       expect(hero.contains('BackdropFilter'), isFalse);
       expect(hero.contains('FilterQuality.high'), isFalse);
     });

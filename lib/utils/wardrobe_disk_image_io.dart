@@ -16,6 +16,19 @@ Future<void> prefetchWardrobeDiskImage(String url) async {
   await _load(url);
 }
 
+String _fileKey(String url) =>
+    sha256.convert(Uri.encodeFull(url).codeUnits).toString();
+
+Future<bool> hasWardrobeDiskImage(String url) async {
+  try {
+    final dir = await (_directory ??= _openCache());
+    final size = await File('${dir.path}/${_fileKey(url)}').length();
+    return size > 0 && size <= _limit;
+  } on FileSystemException {
+    return false;
+  }
+}
+
 Future<Directory> _openCache() async {
   final temp = await getTemporaryDirectory();
   final dir = await Directory('${temp.path}/wardrobe-catalog-v1').create();
@@ -44,7 +57,7 @@ Future<Uint8List> _load(String url) => _inFlight.putIfAbsent(url, () async {
     File? file;
     try {
       final dir = await (_directory ??= _openCache());
-      final key = sha256.convert(Uri.encodeFull(url).codeUnits);
+      final key = _fileKey(url);
       file = File('${dir.path}/$key');
       if (await file.exists()) {
         final bytes = await file.readAsBytes();
