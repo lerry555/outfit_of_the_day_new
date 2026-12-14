@@ -42,6 +42,9 @@ const SKIP_DIRECTIVE_RE = /\b(neviem|netusim|je mi to jedno|preskoc|preskocme|ne
 const EXPLICIT_BEST_EFFORT_RE = /\b(je mi to jedno|preskoc|preskocme|neries|nechaj tak|nechajme to|kasli na to|zrus to|zabudni na to|bez pocasia|daj mi proste|proste mi daj|vyber proste)\b/;
 const PENDING_REPLY_DISPOSITIONS = new Set(["none", "answer", "skip", "meta", "unrelated"]);
 const SELECTION_ACTIONS = new Set(["generate_outfit", "edit_outfit"]);
+const REMOTE_LOCATION_FIELDS = ["eventLocation", "destination"];
+const KNOWN_WEATHER_WINDOWS = new Set(["morning", "noon", "afternoon", "evening", "night"]);
+const SCHEDULED_EVENT_ACTIVITY_V2 = /^(?:theatr(?:e|er)|divadlo|koncert|concert|festival|circus|cirkus|wedding|svadba|pohovor|interview|gala|ples|oslava|ceremony)(?: |$)/;
 
 function normalizeConversationTextV2(value) {
   return String(value || "")
@@ -93,6 +96,79 @@ function pendingLocationQueryV2(value) {
     .replace(/\s*[:;]-?[dDpP)]+\s*$/u, "")
     .trim()
     .slice(0, 160);
+}
+
+function userClockWindowV2(value) {
+  const text = String(value || "");
+  const match = text.match(/\b([01]?\d|2[0-3]):([0-5]\d)\b/u) ||
+    text.match(/\b(?:o|okolo|cca)\s+([01]?\d|2[0-3])\.([0-5]\d)\b/iu);
+  if (!match) return null;
+  const hour = Number(match[1]);
+  const key = hour < 6 || hour >= 23 ? "night" : hour < 12 ? "morning" :
+    hour < 17 ? "afternoon" : "evening";
+  return {key, label: `${match[1]}:${match[2]}`, source: "deterministic_user_time"};
+}
+
+function departureClockV2(value) {
+  if (!userClockWindowV2(value)) return false;
+  const text = normalizeConversationTextV2(value);
+  return /\b(?:odchod|odchadzam\w*|odideme|vyrazam\w*)\b/.test(text) ||
+    /^(?:(?:ideme|pojdeme|idem|pojdem) )?z [\p{L}\s]+ (?:okolo |o |cca )?\d/iu.test(text);
+}
+
+function broadConversationLocationV2(value) {
+  return /^(?:(?:v|vo|do) )?amerik[aeuy]$/.test(normalizeConversationTextV2(value)) ? {
+    providerId: "local-continent:america",
+    label: "Amerika",
+    source: "user_broad_location",
+    granularity: "continent",
+  } : localCountryLocationHintV2(value);
+}
+
+function specificRemoteLocationV2(location, field) {
+  return location && !locationIsTooBroadForWeatherV2(location) &&
+    !(field === "eventLocation" && location.granularity === "region") &&
+    location.lat != null && location.lng != null &&
+    Number.isFinite(Number(location.lat)) && Number.isFinite(Number(location.lng));
+}
+
+function remoteOutfitClarificationV2(state, field, resumeAction) {
+  const context = state.context;
+  const location = context[field];
+  const knownUnknown = state.conversationMemory.answeredClarificationFields;
+  let question, missingField;
+  if (!specificRemoteLocationV2(location, field)) {
+    missingField = field;
+    if (location?.granularity === "continent") {
+      question = "V ktorej krajine a meste to bude?";
+    } else if (location?.granularity === "ambiguous") {
+      question = `Ktoré miesto myslíš pod „${location.label}“? Dopíš mesto alebo oblasť, aby som zobral správne počasie.`;
+    } else if (field === "eventLocation") {
+      question = !location && !KNOWN_WEATHER_WINDOWS.has(context.timeWindow?.key) ?
+        "V ktorom meste sa to koná a o koľkej približne?" : "V ktorom meste sa to koná?";
+    } else {
+      question = "Kam presne ideš? Stačí konkrétne miesto, vrchol alebo trasa.";
+    }
+  } else if (!context.date?.dateKey && knownUnknown.date?.status !== "unknown") {
+    missingField = "date";
+    question = field === "eventLocation" ? "V ktorý deň sa to koná?" : "V ktorý deň tam ideš?";
+  } else if ((field === "eventLocation" || context.timeWindow?.source === "departure_only" ||
+       (context.activity?.id === "hiking" && location.granularity === "poi")) &&
+       !KNOWN_WEATHER_WINDOWS.has(context.timeWindow?.key) &&
+       knownUnknown.timeWindow?.status !== "unknown") {
+    missingField = "timeWindow";
+    question = field === "eventLocation" ? "O koľkej približne sa to začína?" :
+      "O koľkej približne začneš túru? Stačí ráno, dopoludnia alebo poobede.";
+  }
+  if (!missingField) return null;
+  return {
+    action: "clarify",
+    assistantText: question,
+    clarification: {
+      field: missingField, question, actionId: `clarify_${missingField}`, resumeAction,
+    },
+    display: {kind: "none", itemIds: []},
+  };
 }
 
 function explicitStylingDestinationCandidateV2(value) {
@@ -533,7 +609,8 @@ function broadLocationClarificationDecisionV2(locationRequest, toolResults, resu
 }
 
 async function executeRequestedToolsV2({envelope, state, wardrobeTool, locationResolver, weatherTool,
-  knownWardrobeItems = null, trustedExplicitLocation = null, pendingLocationParent = null}) {
+  knownWardrobeItems = null, trustedExplicitLocation = null, pendingLocationParent = null,
+  requiredRemoteField = null, resumeAction = null, skipWeather = false}) {
   let workingState = applyBrainStatePatchV2(state, envelope.statePatch);
   workingState = restoreTrustedExplicitLocationV2(workingState, trustedExplicitLocation);
   const preloadedWardrobe = Array.isArray(knownWardrobeItems) ? clone(knownWardrobeItems) : null;
@@ -551,7 +628,8 @@ async function executeRequestedToolsV2({envelope, state, wardrobeTool, locationR
   if (locationRequest) {
     let resolved = null;
     try {
-      resolved = await locationResolver.resolve(locationRequest.query);
+      resolved = broadConversationLocationV2(locationRequest.query) ||
+        await locationResolver.resolve(locationRequest.query);
     } catch (_) {
       resolved = null;
     }
@@ -587,6 +665,17 @@ async function executeRequestedToolsV2({envelope, state, wardrobeTool, locationR
     }
   }
 
+  if (requiredRemoteField) {
+    const clarification = remoteOutfitClarificationV2(workingState, requiredRemoteField, resumeAction);
+    if (clarification) {
+      workingState.context.weather = null;
+      workingState.context.groundingRequirements = {
+        weatherRequired: true, weatherLocationField: requiredRemoteField, terrainRequiredFields: [],
+      };
+      return {workingState, toolResults, wardrobeItems, clarification};
+    }
+  }
+
   const loadWardrobe = async () => {
     const wardrobeRequest = envelope.requests.find((entry) => entry.tool === "wardrobe");
     if (wardrobeRequest) {
@@ -603,12 +692,15 @@ async function executeRequestedToolsV2({envelope, state, wardrobeTool, locationR
   };
 
   const loadWeather = async () => {
+    if (skipWeather) {
+      workingState = disableWeatherGroundingV2(workingState);
+      return;
+    }
     workingState = applyDayDefaultV2(workingState);
-    const specificWeatherField = ["eventLocation", "destination"].find((field) => {
-      const location = workingState.context[field];
-      return location && !locationIsTooBroadForWeatherV2(location) &&
-        Number.isFinite(Number(location.lat)) && Number.isFinite(Number(location.lng));
-    }) || null;
+    const preferred = requiredRemoteField || workingState.context.groundingRequirements?.weatherLocationField;
+    const specificWeatherField = [...new Set([preferred, ...REMOTE_LOCATION_FIELDS])]
+      .find((field) => REMOTE_LOCATION_FIELDS.includes(field) &&
+        specificRemoteLocationV2(workingState.context[field], field)) || null;
     if (workingState.context.date && workingState.context.timeWindow && specificWeatherField) {
       workingState.context.groundingRequirements = {
         ...(workingState.context.groundingRequirements || {}),
@@ -620,8 +712,7 @@ async function executeRequestedToolsV2({envelope, state, wardrobeTool, locationR
     const grounding = workingState.context.groundingRequirements || {};
     if (grounding.weatherRequired) {
       const location = grounding.weatherLocationField ? workingState.context[grounding.weatherLocationField] : null;
-      const usableLocation = location && !locationIsTooBroadForWeatherV2(location) &&
-        Number.isFinite(Number(location.lat)) && Number.isFinite(Number(location.lng));
+      const usableLocation = specificRemoteLocationV2(location, grounding.weatherLocationField);
       if (usableLocation && workingState.context.date && workingState.context.timeWindow) {
         const cached = workingState.context.weather;
         if (cached && cached.locationProviderId === location.providerId &&
@@ -770,6 +861,8 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
       workingState = applyDayDefaultV2(workingState);
 
       const pendingQuestion = workingState.conversationMemory.pendingQuestion;
+      const providedClock = userClockWindowV2(request.latestUserInput);
+      const isDepartureClock = departureClockV2(request.latestUserInput);
       const clarificationExplanation = explainPendingWeatherQuestionV2(
         request.latestUserInput, pendingQuestion, workingState,
       );
@@ -787,6 +880,9 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
         (!hadPendingQuestion && userExplicitlyRequestsBestEffortV2(request.latestUserInput));
       if (pendingSkipDirective) {
       workingState = applySkipToPendingQuestionV2(workingState);
+      if (pendingQuestion.field === "timeWindow" && !userExplicitlyRequestsBestEffortV2(request.latestUserInput)) {
+        workingState.context.timeWindow = {key: "day", label: "cez deň", source: "user_time_unknown"};
+      }
     }
     const pendingQuestionAtBrain = clone(workingState.conversationMemory.pendingQuestion);
 
@@ -906,7 +1002,7 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
           // external geocoder is unavailable or cannot understand an inflected
           // Slovak form such as "Švajčiarska". Resolve a local ISO/ICU country
           // hint first; use the network resolver only for more specific places.
-          let resolvedExplicitDestination = localCountryLocationHintV2(explicitDestination.query);
+          let resolvedExplicitDestination = broadConversationLocationV2(explicitDestination.query);
           if (!resolvedExplicitDestination) {
             try {
               resolvedExplicitDestination = await locationResolver.resolve(explicitDestination.query);
@@ -1007,7 +1103,7 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
     // runtime only guarantees continuation after an acknowledged location answer.
     let effectiveToolEnvelope = toolEnvelope;
     if (pendingQuestionAtBrain && pendingDisposition === "answer" &&
-        ["destination", "eventLocation"].includes(pendingQuestionAtBrain.field)) {
+        REMOTE_LOCATION_FIELDS.includes(pendingQuestionAtBrain.field)) {
       const requests = Array.isArray(toolEnvelope.requests) ? clone(toolEnvelope.requests) : [];
       if (!requests.some((entry) => entry?.tool === "location" &&
           entry.targetField === pendingQuestionAtBrain.field)) {
@@ -1026,6 +1122,18 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
         {...runtimeConstraints, pendingQuestion: pendingQuestionAtBrain});
     }
 
+    // A valid time/date answer must continue the original request, even if
+    // planning just acknowledged it. Do not treat the departure as start time.
+    if (effectiveToolEnvelope.kind === "final" && effectiveToolEnvelope.result.action === "chat" &&
+        pendingDisposition === "answer" && pendingQuestionAtBrain?.resumeAction === "generate_outfit" &&
+        (pendingQuestionAtBrain.field === "timeWindow" && (providedClock ||
+          KNOWN_WEATHER_WINDOWS.has(effectiveToolEnvelope.statePatch?.context?.timeWindow?.key)) ||
+         pendingQuestionAtBrain.field === "date" && (workingState.context.date?.dateKey ||
+          effectiveToolEnvelope.statePatch?.context?.date?.dateKey))) {
+      effectiveToolEnvelope = {...effectiveToolEnvelope, kind: "tool_request",
+        requests: [{tool: "wardrobe", scope: "full_relevant", category: null, editScope: null}]};
+    }
+
     let preservePendingQuestion = false;
     if (pendingQuestionAtBrain) {
       if (pendingDisposition === "skip") {
@@ -1036,8 +1144,20 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
         preservePendingQuestion = true;
       }
     }
+    const previousWindow = workingState.context.timeWindow;
     workingState = applyBrainStatePatchV2(workingState, effectiveToolEnvelope.statePatch);
     workingState = restoreTrustedExplicitLocationV2(workingState, trustedExplicitLocation);
+    if (pendingDisposition === "answer" || !pendingQuestionAtBrain) {
+      if (isDepartureClock) {
+        workingState.context.timeWindow = KNOWN_WEATHER_WINDOWS.has(previousWindow?.key) ?
+          previousWindow : {key: "day", source: "departure_only"};
+      } else if (providedClock) {
+        workingState.context.timeWindow = providedClock;
+      } else if (previousWindow?.source === "deterministic_user_time" &&
+          !["new", "restore"].includes(effectiveToolEnvelope.statePatch?.scenarioMode)) {
+        workingState.context.timeWindow = previousWindow;
+      }
+    }
 
     if (effectiveToolEnvelope.kind === "final") {
       return commitResultV2({
@@ -1060,8 +1180,21 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
             explicitCountryCode: localCountryLocationHintV2(request.latestUserInput)?.countryCode || null,
           }
           : null;
+      const plannedLocationField = effectiveToolEnvelope.requests.find((item) => item?.tool === "location")?.targetField;
+      const groundedField = plannedLocationField || workingState.context.groundingRequirements?.weatherLocationField ||
+        (pendingDisposition === "answer" && (REMOTE_LOCATION_FIELDS.includes(parentField) ? parentField :
+          REMOTE_LOCATION_FIELDS.find((field) => workingState.context[field]))) ||
+        (workingState.context.eventLocation || SCHEDULED_EVENT_ACTIVITY_V2.test(
+          normalizeConversationTextV2(workingState.context.activity?.id),
+        ) ? "eventLocation" : null);
+      const continuation = pendingDisposition === "answer" ? runtimeConstraints.pendingResumeAction : null;
+      const plannedSelection = resolveSelectionHandoffV2(effectiveToolEnvelope, continuation);
+      const skipWeather = (pendingSkipDirective && pendingQuestion.field !== "timeWindow") ||
+        /\bbez pocasia\b/.test(normalizeConversationTextV2(request.latestUserInput));
+      const requiredRemoteField = !bestEffortDirective && pendingDisposition !== "skip" &&
+        plannedSelection === "generate_outfit" && REMOTE_LOCATION_FIELDS.includes(groundedField) ? groundedField : null;
       const executed = await executeRequestedToolsV2({
-        envelope: effectiveToolEnvelope,
+        envelope: {...effectiveToolEnvelope, statePatch: {}},
         state: workingState,
         wardrobeTool,
         locationResolver,
@@ -1069,8 +1202,17 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
         knownWardrobeItems,
         trustedExplicitLocation,
         pendingLocationParent,
+        requiredRemoteField,
+        resumeAction: plannedSelection,
+        skipWeather,
       });
       workingState = executed.workingState;
+      if (executed.clarification) {
+        return commitResultV2({
+          durableRepository, uid, request, originalState, workingState,
+          decision: executed.clarification, wardrobeItems: [], authorizedEditScope: null,
+        });
+      }
       if (executed.toolResults.locationStatus === "pending_country_unresolved") {
         const {field, location} = pendingLocationParent;
         const question = `Toto miesto sa mi nepodarilo priradiť ku krajine, ktorú si uviedol: ${location.label}. Myslíš miesto v tejto krajine, alebo chceš zmeniť cieľ? Ak meníš cieľ, napíš aj krajinu.`;
@@ -1107,17 +1249,17 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
       const terrain = workingState.context.terrain || {};
       const explicitSafetyTerrain = ["wet", "muddy", "snow", "ice"].includes(terrain.condition) ||
         ["steep", "technical"].includes(terrain.difficulty) || terrain.surface === "rock";
-      const requiredAnswerAction = runtimeConstraints.pendingResumeAction === "generate_outfit" &&
+      const requiredAnswerAction = continuation === "generate_outfit" &&
         !explicitSafetyTerrain && Array.isArray(executed.toolResults.wardrobeItems) &&
         executed.toolResults.wardrobeItems.length > 0 ? "generate_outfit" :
-        runtimeConstraints.pendingResumeAction === "edit_outfit" &&
+        continuation === "edit_outfit" &&
         executed.toolResults.authorizedEditScope && Array.isArray(executed.toolResults.wardrobeItems) &&
         executed.toolResults.wardrobeItems.length > 0 ? "edit_outfit" : null;
       const selectionResumeAction = selectionPipeline &&
-        runtimeConstraints.pendingResumeAction === "generate_outfit" &&
+        continuation === "generate_outfit" &&
         Array.isArray(executed.toolResults.wardrobeItems) &&
         executed.toolResults.wardrobeItems.length > 0 ? "generate_outfit" : selectionPipeline &&
-        runtimeConstraints.pendingResumeAction === "edit_outfit" &&
+        continuation === "edit_outfit" &&
         executed.toolResults.authorizedEditScope && Array.isArray(executed.toolResults.wardrobeItems) &&
         executed.toolResults.wardrobeItems.length > 0 ? "edit_outfit" : null;
       const requestedSelectionAction = resolveSelectionHandoffV2(

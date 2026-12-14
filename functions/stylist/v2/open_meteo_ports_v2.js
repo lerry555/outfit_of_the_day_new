@@ -219,6 +219,8 @@ function locationQueryCandidatesV2(query) {
 
 function openMeteoGranularityV2(result) {
   const featureCode = String(result?.feature_code || result?.featureCode || "").trim().toUpperCase();
+  if (featureCode === "CONT") return "continent";
+  if (["MTS", "HLLS"].includes(featureCode)) return "range";
   if (/^PCL/.test(featureCode)) return "country";
   if (/^ADM1/.test(featureCode)) return "region";
   if (/^ADM[2-5]/.test(featureCode)) return "locality";
@@ -227,7 +229,9 @@ function openMeteoGranularityV2(result) {
 
 function nominatimGranularityV2(result) {
   const type = String(result?.addresstype || result?.type || "").trim().toLowerCase();
-  if (["country"].includes(type)) return "country";
+  if (type === "continent") return "continent";
+  if (["mountain_range", "massif"].includes(type)) return "range";
+  if (type === "country") return "country";
   if (["state", "region", "province"].includes(type)) return "region";
   if (["city", "town", "village", "municipality", "borough", "suburb", "quarter", "neighbourhood"].includes(type)) return "locality";
   if (["house", "building", "amenity", "attraction", "tourism", "hut", "hotel", "station", "peak", "trailhead"].includes(type)) return "poi";
@@ -237,7 +241,8 @@ function nominatimGranularityV2(result) {
 }
 
 function locationIsTooBroadForWeatherV2(location) {
-  return String(location?.granularity || "").trim().toLowerCase() === "country";
+  return ["country", "continent", "range", "ambiguous"]
+    .includes(String(location?.granularity || "").trim().toLowerCase());
 }
 
 function openMeteoLocationFromJsonV2(json) {

@@ -153,7 +153,24 @@ async function resolveRankedOpenMeteoLocationV2(fetchImpl, query, countryCode = 
   if (!response.ok) throw new Error(`open_meteo_geocoding_http_${response.status}`);
   const json = await response.json();
   const best = bestOpenMeteoResultV2(json, query, expectedCountryCode);
-  return best ? openMeteoLocationFromJsonV2({results: [best]}) : null;
+  if (!best) return null;
+  const exactName = normalizeLocationIntentTextV2(query);
+  const exact = (Array.isArray(json?.results) ? json.results : []).filter((hit) =>
+    normalizeLocationIntentTextV2(hit.name) === exactName &&
+    String(hit.country_code || "").toUpperCase() === String(best.country_code || "").toUpperCase());
+  const region = exact.find((hit) => /^ADM1/i.test(hit.feature_code || ""));
+  const otherRegionCity = exact.find((hit) => /^PPL/i.test(hit.feature_code || "") &&
+    hit.admin1 && normalizeLocationIntentTextV2(hit.admin1) !== exactName);
+  if (region && otherRegionCity) {
+    return {
+      providerId: `ambiguous:${region.id}:${otherRegionCity.id}`,
+      label: region.name,
+      source: "open-meteo-geocoding",
+      countryCode: String(region.country_code || "").toUpperCase(),
+      granularity: "ambiguous",
+    };
+  }
+  return openMeteoLocationFromJsonV2({results: [best]});
 }
 
 async function resolveCountryScopedNominatimLocationV2(fetchImpl, query, countryCode) {
@@ -182,7 +199,11 @@ function createGuardedOpenMeteoLocationResolverV2({fetchImpl = fetch} = {}) {
     async resolve(query) {
       const scoped = effectiveCountryLocationScopeV2(query);
       if (isActivityOnlyLocationQueryV2(scoped.query)) return null;
-      const candidates = semanticLocationQueryCandidatesV2(scoped.query);
+      const isDistrictAbbreviation = scoped.countryCode === "US" &&
+        /^(?:dc|d c)$/.test(normalizeLocationIntentTextV2(scoped.query));
+      const candidates = semanticLocationQueryCandidatesV2(
+        isDistrictAbbreviation ? "Washington DC" : scoped.query,
+      );
       for (const fallbackQuery of countryScopedLocativeFallbackQueriesV2(scoped.query, scoped.countryCode)) {
         for (const fallbackCandidate of semanticLocationQueryCandidatesV2(fallbackQuery)) {
           if (!candidates.includes(fallbackCandidate)) candidates.push(fallbackCandidate);

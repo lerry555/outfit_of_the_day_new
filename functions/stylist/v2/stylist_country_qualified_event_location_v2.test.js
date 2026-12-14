@@ -120,3 +120,28 @@ test("a real city name ending in e is not stripped when the original resolves", 
   assert.match(result.label, /Nice/iu);
   assert.deepEqual(calls, ["Nice"]);
 });
+
+test("a region and a city with the same name are returned as ambiguous, not as forecast coordinates", async () => {
+  const calls = [];
+  const resolver = createGuardedOpenMeteoLocationResolverV2({
+    async fetchImpl(url) {
+      const parsed = new URL(url);
+      calls.push(parsed.searchParams.get("name"));
+      assert.equal(parsed.searchParams.get("countryCode"), "US");
+      return {ok: true, async json() {
+        return {results: [
+          {id: 1, name: "Washington", admin1: "District of Columbia", country_code: "US",
+            feature_code: "PPLC", latitude: 38.9, longitude: -77, population: 700000},
+          {id: 2, name: "Washington", admin1: "Washington", country_code: "US",
+            feature_code: "ADM1", latitude: 47.4, longitude: -120.7, population: 7000000},
+        ]};
+      }};
+    },
+  });
+  const result = await resolver.resolve("__ootd_country__:US|Washington");
+  assert.equal(result.granularity, "ambiguous");
+  assert.equal(result.label, "Washington");
+  assert.equal(result.countryCode, "US");
+  assert.equal(result.lat, undefined);
+  assert.deepEqual(calls, ["Washington"]);
+});

@@ -1069,3 +1069,153 @@ test("hardening review: hoodie edit stays isolated when current outfit also cont
   assert.equal(result.action, "edit_outfit");
   assert.deepEqual(result.resultingOutfit.itemIds, ["jacket", "hoodie2", "tee", "pants", "shoes"]);
 });
+
+function remoteEventPlan(disposition, field, query = null) {
+  return {
+    ...wardrobeToolRequestEnvelope(disposition),
+    statePatch: {
+      context: {
+        activity: {id: "theatre", label: "divadlo", source: "user"},
+        groundingRequirements: {weatherRequired: true, weatherLocationField: field, terrainRequiredFields: []},
+      },
+    },
+    selectionAction: "generate_outfit",
+    requests: [
+      ...(query ? [{tool: "location", query, targetField: field}] : []),
+      {tool: "wardrobe", scope: "full_relevant", category: null, editScope: null},
+    ],
+  };
+}
+
+test("production bridge: America → USA → Washington state → DC preserves 16:00 and waits for a city", async () => {
+  const repository = createMemoryStylistSessionRepositoryV2({now: () => NOW});
+  const forecasts = [];
+  let wardrobeReads = 0;
+  let answerCalls = 0;
+  const handler = createGroundedStylistChatV2Handler({
+    sessionRepository: repository,
+    clock: () => NOW, db: {}, admin: {}, logger: {},
+    resolveOpenAISecret: () => { throw new Error("model provider must stay mocked"); },
+    brainFactory: ({turnId}) => ({
+      async brainTurn({stage}) {
+        if (stage === "answer") {
+          answerCalls += 1;
+          return simpleOutfitEnvelope();
+        }
+        // Deliberately attempts selection even while none of these are a city.
+        const plan = remoteEventPlan(turnId === "e1" ? "none" : "answer", "eventLocation", {
+          e2: "Amerika",
+          e3: "USA",
+          e4: "Washington",
+          e5: "Washington DC",
+        }[turnId]);
+        if (turnId === "e1") delete plan.statePatch.context.groundingRequirements;
+        return plan;
+      },
+    }),
+    wardrobeToolFactory: () => ({
+      async retrieve() { wardrobeReads += 1; return wardrobeItems(); },
+      async materialize(ids) { return ids.map((id) => ({id})); },
+    }),
+    locationResolver: {
+      async resolve(raw) {
+        const {query} = parseCountryScopedLocationQueryV2(raw);
+        if (query === "Washington" || query === "Washington DC") {
+          return {
+            providerId: `test:${query}`, label: query, countryCode: "US", lat: 38.9, lng: -77,
+            source: "fixture", granularity: query === "Washington" ? "region" : "locality",
+          };
+        }
+        return null;
+      },
+    },
+    weatherTool: {async getForecast({location, date, timeWindow}) {
+      forecasts.push({location: location.label, date: date.dateKey, time: timeWindow.key});
+      return {
+        locationProviderId: location.providerId, dateKey: date.dateKey, timeWindowKey: timeWindow.key,
+        fetchedAt: new Date(NOW).toISOString(), source: "fixture", snapshot: {},
+      };
+    }},
+    shoppingToolFactory: () => ({async search() { throw new Error("shopping must not run"); }}),
+  });
+  const auth = {auth: {uid: "theatre-user"}};
+  const data = {v2SessionId: "theatre-dc", clientContext: {todayDateKey: "2026-09-10"}, history: []};
+  for (const [index, message] of [
+    "Zajtra idem do divadla, vyber mi outfit", "bude to v Amerike okolo 16:00",
+    "USA", "bude to vo Washingtone", "DC",
+  ].entries()) {
+    const result = await handler({...data, turnId: `e${index + 1}`, message}, auth);
+    const state = (await repository.get({uid: "theatre-user", chatId: "theatre-dc"})).state;
+    if (index < 4) {
+      assert.equal(result.action, "clarify", message);
+      assert.equal(state.conversationMemory.pendingQuestion.field, "eventLocation");
+      assert.deepEqual(result.displayItemIds, []);
+      assert.equal(wardrobeReads, 0);
+      assert.equal(answerCalls, 0);
+      assert.deepEqual(forecasts, []);
+    } else {
+      assert.equal(result.action, "generate_outfit");
+      assert.deepEqual(result.displayItemIds, ["tee", "pants", "shoes"]);
+      assert.equal(wardrobeReads, 1);
+      assert.equal(answerCalls, 1);
+    }
+    if (index >= 1) assert.equal(state.context.timeWindow.key, "afternoon", message);
+  }
+  assert.deepEqual(forecasts, [{location: "Washington DC", date: "2026-09-11", time: "afternoon"}]);
+});
+
+test("One Brain: destination change preserves Monday; Vienna departure is not the start of the hike", async () => {
+  const repository = createMemoryStylistSessionRepositoryV2({now: () => NOW});
+  const calls = {};
+  const ports = fakePorts({calls, brain: {async brainTurn({stage, request: turn}) {
+    if (stage === "answer") return simpleOutfitEnvelope();
+    const [disposition, query] = ({
+      h1: ["none", null],
+      h2: ["answer", "Rakúsko"],
+      h3: ["answer", "Pyreneje"],
+      h4: ["answer", "Alpy"],
+      h5: ["answer", "Grossglockner"],
+      h6: ["answer", "Klosterwappen Schneeberg"],
+      h7: ["answer", null],
+      h8: ["none", null],
+    })[turn.turnId];
+    const plan = remoteEventPlan(disposition, "destination", query);
+    plan.statePatch.context.activity = {id: "hiking", label: "túra", source: "user"};
+    // Even if planning mistakes the departure hour for the start.
+    if (turn.turnId === "h7") plan.statePatch.context.timeWindow = {key: "morning", source: "user"};
+    return plan;
+  }}});
+  ports.locationResolver = {async resolve(query) {
+    return ({
+      Pyreneje: {providerId: "pyrenees", label: query, countryCode: "FR", source: "fixture", granularity: "range"},
+      Alpy: {providerId: "alps", label: query, countryCode: "AT", source: "fixture", granularity: "range"},
+      Grossglockner: {providerId: "glockner", label: query, countryCode: "AT", source: "fixture", granularity: "poi", lat: 47.07, lng: 12.69},
+      "Klosterwappen Schneeberg": {providerId: "klosterwappen", label: query, countryCode: "AT", source: "fixture", granularity: "poi", lat: 47.77, lng: 15.8},
+    })[query] || null;
+  }};
+  const engine = createStylistOneBrainEngineV2({sessionRepository: repository, ...ports, clock: () => NOW, logger: {}});
+  const uid = "hike-user", chatId = "hike-schneeberg";
+  for (const [index, message] of [
+    "Ahoj v pondelok pôjdem na túru potrebujem outfit",
+    "vieš čo bude to v Rakúsku", "Pyreneje", "pardon myslel som alpy", "grobglockner",
+    "tak nakoniec ideme sem Klosterwappen Schneeberg", "z Viedne okolo 7:00", "ja neviem",
+  ].entries()) {
+    const result = await engine.resolveTurn({
+      uid, request: request({chatId, turnId: `h${index + 1}`, revision: index, message}),
+    });
+    const state = (await repository.get({uid, chatId})).state;
+    assert.equal(state.context.date.dateKey, "2026-09-14");
+    if (index < 7) {
+      assert.equal(result.action, "clarify", message);
+      assert.equal(state.conversationMemory.pendingQuestion.field, index < 4 ? "destination" : "timeWindow");
+      assert.equal(calls.wardrobe || 0, 0);
+      assert.equal(calls.weather || 0, 0);
+    } else {
+      assert.equal(result.action, "generate_outfit");
+      assert.equal(calls.wardrobe, 1);
+      assert.equal(calls.weather, 1);
+      assert.equal(state.context.weather.locationProviderId, "klosterwappen");
+      assert.equal(state.context.weather.timeWindowKey, "day");
+    }
+  }
+});
