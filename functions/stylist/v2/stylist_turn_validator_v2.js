@@ -51,14 +51,20 @@ function validateWeatherAuthority(state) {
   }
 }
 
-function validateSafetyCriticalFootwear(state, resultingIds, wardrobeItems) {
+function requiresHikingTechnicalFootwearV2(state) {
   const {terrain, activity} = state.context;
-  if (activity?.id !== "hiking") return;
-  const requiresTechnicalFootwear = ["steep", "technical"].includes(terrain.difficulty) ||
-    ["wet", "muddy", "snow", "ice"].includes(terrain.condition) || terrain.surface === "rock";
-  if (!requiresTechnicalFootwear) return;
+  return activity?.id === "hiking" && (["steep", "technical"].includes(terrain.difficulty) ||
+    ["wet", "muddy", "snow", "ice"].includes(terrain.condition) || terrain.surface === "rock");
+}
+
+function isHikingTechnicalFootwearV2(item) {
+  return item.category === "footwear" && item.safety?.hikingTechnical === true;
+}
+
+function validateSafetyCriticalFootwear(state, resultingIds, wardrobeItems) {
+  if (!requiresHikingTechnicalFootwearV2(state)) return;
   const selected = wardrobeItems.filter((item) => resultingIds.includes(item.id));
-  if (!selected.some((item) => item.category === "footwear" && item.safety?.hikingTechnical === true)) {
+  if (!selected.some(isHikingTechnicalFootwearV2)) {
     throw new SafetyCriticalTurnError("unsafe footwear violates the terrain hard constraint", {
       canClarify: false,
       field: "footwear",
@@ -177,5 +183,7 @@ module.exports = {
   RepairableStructuralTurnError,
   SafetyCriticalTurnError,
   VALIDATOR_BOUNDARIES_V2,
+  isHikingTechnicalFootwearV2,
+  requiresHikingTechnicalFootwearV2,
   validateAuthoritativeTurnV2,
 };

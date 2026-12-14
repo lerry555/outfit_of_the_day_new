@@ -1296,3 +1296,38 @@ test("a model-expanded city qualifier does not replace the user's plain place an
   assert.equal((await send(2, "DC")).action, "generate_outfit");
   assert.deepEqual(calls, ["Washington", "Washington DC"]);
 });
+
+test("unknown peak start returns a specific safe response when wardrobe footwear is unsuitable", async () => {
+  const repository = createMemoryStylistSessionRepositoryV2({now: () => NOW});
+  const calls = {};
+  const ports = fakePorts({calls,
+    location: {providerId: "test-klosterwappen", label: "Klosterwappen, Rakúsko", countryCode: "AT",
+      lat: 47.77, lng: 15.8, source: "fixture", granularity: "poi"},
+    brain: {async brainTurn({stage, request: turn}) {
+      assert.equal(stage, "tools", "unsafe selection must not start another model call");
+      const plan = remoteEventPlan("none", "destination", turn.turnId === "hike-safe-1" ? "Klosterwappen" : null);
+      plan.statePatch.context.activity = {id: "hiking", label: "túra", source: "user"};
+      plan.statePatch.context.terrain = {surface: null, difficulty: null, condition: "snow"};
+      return plan;
+    }},
+  });
+  const engine = createStylistOneBrainEngineV2({sessionRepository: repository, ...ports, clock: () => NOW, logger: {}});
+  const uid = "safety-user", chatId = "hike-safety";
+  const send = (index, message) => engine.resolveTurn({
+    uid, request: request({chatId, turnId: `hike-safe-${index + 1}`, revision: index, message}),
+  });
+  const first = await send(0, "Zajtra na zasnežený Klosterwappen chcem outfit na túru");
+  assert.equal(first.clarification.field, "timeWindow");
+  assert.equal(calls.wardrobe || 0, 0);
+  const response = await send(1, "Ja neviem");
+  assert.equal(response.action, "stop");
+  assert.match(response.assistantText, /Klosterwappen.*obuv/);
+  assert.deepEqual(response.display.itemIds, []);
+  assert.equal(calls.wardrobe, 1);
+  const state = (await repository.get({uid, chatId})).state;
+  assert.equal(state.context.weather.locationProviderId, "test-klosterwappen");
+  assert.equal(state.context.weather.timeWindowKey, "day");
+  assert.equal(state.context.date.dateKey, "2026-09-11");
+  assert.equal(state.conversationMemory.pendingQuestion, null);
+  assert.deepEqual(state.currentOutfit.itemIds, []);
+});
