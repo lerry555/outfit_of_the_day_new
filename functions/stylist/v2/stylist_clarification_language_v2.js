@@ -16,6 +16,7 @@ function normalized(value) {
 function validQuestion(text, facts) {
   if (!text || text.length > 300 || /[;—–\r\n]/u.test(text) ||
       (text.match(/\?/g) || []).length !== 1 ||
+      (text.match(/\p{Extended_Pictographic}/gu) || []).length > 1 ||
       normalized(text) === normalized(facts.previousQuestion)) return false;
   const question = normalized(text.slice(0, text.indexOf("?")).split(/[.!]/u).at(-1));
   const matchesField = {
@@ -45,7 +46,8 @@ function createStylistClarificationLanguageV2({executeStructured, logger}) {
         maxOutputTokens: 300,
         messages: [
           {role: "system", content: [
-            "Si slovenský módny stylista. Napíš krátku prirodzenú odpoveď, nie formulár.",
+            "Si slovenský módny stylista. Hovor po kamarátsky a tykaj, ale buď vecný a odborne presný. Napíš krátku prirodzenú odpoveď, nie formulár.",
+            "Pri ľahkom spresnení sa občas hodí jeden smajlík, napríklad 🙂. Netlač ho do každej odpovede a pri vážnej téme ho vynechaj.",
             "Uznaj, čo používateľ práve doplnil alebo opravil. Keď miesto poznáš, spomeň ho menom.",
             "Opýtaj sa len na údaj, ktorý je označený missingField. Polož jednu otázku. Už známy deň, čas ani miesto znovu nepýtaj.",
             "fallback je význam otázky, nie text na kopírovanie. Prispôsob formuláciu konverzácii a povedz dôvod len ak pomôže.",

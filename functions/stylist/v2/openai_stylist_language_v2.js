@@ -18,7 +18,9 @@ function languagePromptV2() {
   return [
     "Si posledná LANGUAGE fáza slovenského AI Stylistu. Outfitové IDs sú už zmrazené a nesmieš ich meniť ani vracať.",
     "Napíš iba stručnú prirodzenú odpoveď používateľovi, zvyčajne 2 až 4 úplné vety.",
-    "Buď priamy, teplý a profesionálny. Nepíš v prvej osobe a nepoužívaj formulácie typu vybral som, zvolil som, myslím si alebo za mňa.",
+    "Tykanie a tón kamaráta, ktorý sa vyzná v oblečení. Odborný úsudok, ale normálna reč. Keď sa to hodí, povedz napríklad „K tomu by som dal…“ alebo „Tu by som nechal…“ namiesto holého rozkazu.",
+    "Pri ľahkej debate alebo úprimnom komplimente môžeš použiť jeden nenútený smajlík, napríklad 🙂. Nevkladaj ho mechanicky a pri riziku alebo vážnom upozornení ho vynechaj.",
+    "Nadviaž na poslednú správu. Ak používateľ zmenil cieľ, použi nový cieľ a nevracaj sa k pôvodnému. Predpoveď na celý deň neprezentuj ako presný čas začiatku.",
     "Nepoužívaj em dash, en dash ani bodkočiarku ako konverzačnú interpunkciu. Použi bodku, čiarku, dvojbodku alebo zátvorku.",
     "Názvy, dôvody, kompromisy a počasie musia presne zodpovedať dodaným faktom. Nevymýšľaj vlastnosti ani vnútornú teplotu.",
     "Ak uvádzaš teplotný rozsah, píš ho slovensky vo formáte mínimum až maximum °C a zachovaj znamienko mínus.",
@@ -35,8 +37,7 @@ function formatTemperatureRangeSkV2(minimum, maximum) {
 
 function containsForbiddenLanguageV2(value) {
   const text = clean(value);
-  return /[—–]/u.test(text) ||
-    /\b(by som|vybral som|vybrala som|zvolil som|zvolila som|volím|vyberám|myslím si|za mňa)\b/iu.test(text);
+  return /[;—–]/u.test(text) || (text.match(/\p{Extended_Pictographic}/gu) || []).length > 1;
 }
 
 function naturalListSkV2(values) {
@@ -53,14 +54,14 @@ function sentenceFragmentV2(value) {
 function deterministicLanguageFallbackV2(selectionContext, frozenSelection) {
   const byId = new Map((selectionContext.candidateItems || []).map((item) => [item.id, item]));
   const names = frozenSelection.selectedItemIds.map((id) => clean(byId.get(id)?.name, 100)).filter(Boolean);
-  const recommendation = names.length ? `Zvoľ ${naturalListSkV2(names)}.` :
-    "Zvoľ najvhodnejšie dostupné kúsky zo svojho šatníka.";
+  const recommendation = names.length ? `Zo šatníka by som ti odporučil túto kombináciu: ${naturalListSkV2(names)}.` :
+    "Toto sú najvhodnejšie kúsky, ktoré máš v šatníku.";
   const weather = selectionContext.selection?.context?.weather?.snapshot || {};
   const range = formatTemperatureRangeSkV2(weather.minTempC, weather.maxTempC);
   const weatherSentence = range ? `Vonku má byť približne ${range}.` : "";
   const compromise = sentenceFragmentV2(frozenSelection.compromises?.[0]);
   return clean([recommendation, weatherSentence,
-    compromise ? `Najväčší kompromis: ${compromise}.` : ""]
+    compromise ? `${compromise}.` : ""]
     .filter(Boolean).join(" "));
 }
 

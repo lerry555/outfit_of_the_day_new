@@ -808,8 +808,8 @@ test("One Brain model contract classifies pending replies and uses Terra medium"
   assert.ok(specs[0].schema.required.includes("pendingReplyDisposition"));
   assert.deepEqual(specs[0].schema.properties.pendingReplyDisposition.enum, ["none", "answer", "skip", "meta", "unrelated"]);
   const systemPrompt = specs[0].messages[0].content;
-  assert.match(systemPrompt, /priateľský profesionál/);
-  assert.match(systemPrompt, /nezačínaj holým rozkazom/);
+  assert.match(systemPrompt, /kamoš, ktorý sa vyzná v oblečení/);
+  assert.match(systemPrompt, /nezačínaj holým rozkazom/iu);
   assert.match(systemPrompt, /Emoji používaj striedmo/);
   assert.match(systemPrompt, /silno pokazený alebo preklepový/);
   assert.equal(envelope.pendingReplyDisposition, "unrelated");

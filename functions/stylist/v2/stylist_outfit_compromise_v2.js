@@ -89,7 +89,7 @@ function buildHikingWardrobeCompromiseV2(state, field, wardrobeItems) {
     const upgrade = footwear && isHikingTechnicalFootwearV2(footwear) ?
       "Pred túrou si over, či tvoja turistická obuv zvládne podmienky. Ak nie, zvoľ vhodnejšiu." :
       "Dokúp vhodnú turistickú obuv s priľnavou podrážkou podľa terénu.";
-    reply = `Toto je najlepšia dostupná zostava z tvojho šatníka, nie výbava na túto túru. ${shoes}` +
+    reply = `Z toho, čo máš v šatníku, by som ti poskladal toto. Je to kompromis, nie výbava do náročného terénu. ${shoes}` +
       `Na ${target} ju v náročných podmienkach neodporúčam. ${upgrade}`;
   } else {
     reply = `Ukazujem najbližšiu dostupnú zostavu zo šatníka. Pre ${target} nemám overenú predpoveď, takže ju neber ako odporúčanie na túto trasu. Pred odchodom si over podmienky a podľa nich doplň výbavu.`;

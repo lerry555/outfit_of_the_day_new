@@ -303,6 +303,9 @@ test("I and J: production-enabled non-mutating turns bypass every selection stag
 test("K and L: deterministic Slovak fallback is direct for weather, negatives, compromises and missing weather", () => {
   assert.equal(formatTemperatureRangeSkV2(-5, 1), "-5 až 1 °C");
   assert.equal(containsForbiddenLanguageV2("Jasné — vybral som túto bundu."), true);
+  assert.equal(containsForbiddenLanguageV2("K tomu by som dal tmavé rifle 🙂"), false);
+  assert.equal(containsForbiddenLanguageV2("Perfektné 🙂🔥"), true);
+  assert.equal(containsForbiddenLanguageV2("Vybral som bundu; tú budeš potrebovať."), true);
   assert.doesNotMatch(languagePromptV2(), /Jasné —/u);
   const wardrobe = [
     item("top", "t_shirt"), item("bottom", "jeans"), item("shoes", "sneakers"),
@@ -317,14 +320,14 @@ test("K and L: deterministic Slovak fallback is direct for weather, negatives, c
   const withoutWeather = buildSelectionContextV2(inputFor(wardrobe));
   const selection = output(["top", "bottom", "shoes"]);
   assert.equal(deterministicLanguageFallbackV2(ordinary, selection),
-    "Zvoľ top, bottom a shoes. Vonku má byť približne 11 až 16 °C.");
+    "Zo šatníka by som ti odporučil túto kombináciu: top, bottom a shoes. Vonku má byť približne 11 až 16 °C.");
   assert.equal(deterministicLanguageFallbackV2(negative, selection),
-    "Zvoľ top, bottom a shoes. Vonku má byť približne -5 až 1 °C.");
+    "Zo šatníka by som ti odporučil túto kombináciu: top, bottom a shoes. Vonku má byť približne -5 až 1 °C.");
   assert.equal(deterministicLanguageFallbackV2(withoutWeather, selection),
-    "Zvoľ top, bottom a shoes.");
+    "Zo šatníka by som ti odporučil túto kombináciu: top, bottom a shoes.");
   assert.equal(deterministicLanguageFallbackV2(withoutWeather,
     output(["top", "bottom", "shoes"], null, ["Dostupná obuv je menej formálna."])),
-  "Zvoľ top, bottom a shoes. Najväčší kompromis: Dostupná obuv je menej formálna.");
+  "Zo šatníka by som ti odporučil túto kombináciu: top, bottom a shoes. Dostupná obuv je menej formálna.");
   for (const text of [deterministicLanguageFallbackV2(ordinary, selection),
     deterministicLanguageFallbackV2(negative, selection)]) {
     assert.doesNotMatch(text, /[—–]|by som zvolil|ja by som si dal/iu);
@@ -337,7 +340,7 @@ test("Language provider failure and forbidden generated prose use the exact huma
   ], {session: {...inputFor([]).session, context: {...inputFor([]).session.context,
     weather: {snapshot: {minTempC: 11, maxTempC: 16}}}}}));
   const selection = output(["top", "bottom", "shoes"]);
-  const expected = "Zvoľ top, bottom a shoes. Vonku má byť približne 11 až 16 °C.";
+  const expected = "Zo šatníka by som ti odporučil túto kombináciu: top, bottom a shoes. Vonku má byť približne 11 až 16 °C.";
   const failed = createOpenAiStylistLanguageV2({
     executeStructured: async () => { throw new Error("provider_unavailable"); },
     logger: {warn() {}, info() {}},
@@ -348,6 +351,12 @@ test("Language provider failure and forbidden generated prose use the exact huma
   });
   assert.equal(await failed.render(context, selection), expected);
   assert.equal(await forbidden.render(context, selection), expected);
+  const conversational = "K tomu by som dal aj tmavé rifle. Pekne to celé spojí 🙂";
+  const friendly = createOpenAiStylistLanguageV2({
+    executeStructured: async () => ({assistantText: conversational}),
+    logger: {warn() {}, info() {}},
+  });
+  assert.equal(await friendly.render(context, selection), conversational);
 });
 
 test("M: ontology contradiction is diagnosed and only the in-memory projection changes", () => {
