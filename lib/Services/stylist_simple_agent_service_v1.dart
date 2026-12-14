@@ -69,9 +69,15 @@ class StylistSimpleAgentResultV1 {
     if (resultIds == null || displayIds == null || resultById == null || displayById == null || data['outfitChanged'] is! bool) {
       throw const FormatException('simple_agent_contract_invalid');
     }
+    // A wardrobe comparison/compromise can display authorized pieces
+    // without replacing the current outfit. Mutating replies stay strict.
+    final independentWardrobeDisplay =
+        data['v2'] == true &&
+        data['action'] == 'show_items' &&
+        data['outfitChanged'] == false;
     if (resultById.keys.toSet().length != resultIds.length || !resultIds.every(resultById.containsKey) ||
         displayById.keys.toSet().length != displayIds.length || !displayIds.every(displayById.containsKey) ||
-        !displayIds.every(resultIds.contains)) {
+        (!independentWardrobeDisplay && !displayIds.every(resultIds.contains))) {
       throw const FormatException('simple_agent_id_materialization_mismatch');
     }
     final quickReplyPromptRaw = (data['quickReplyPrompt'] ?? '').toString().trim();
@@ -251,6 +257,7 @@ class StylistSimpleAgentServiceV1 {
           : 'turn_${DateTime.now().microsecondsSinceEpoch}_${_turnCounter++}';
       final payload = <String, dynamic>{
         'message': message,
+        'supportsIndependentDisplayItems': true,
         'history': history,
         'currentOutfitItemIds': currentOutfitItemIds,
         if (currentSelectionReasons.isNotEmpty) 'currentSelectionReasons': currentSelectionReasons,

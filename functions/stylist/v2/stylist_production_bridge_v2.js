@@ -184,7 +184,7 @@ async function sendPushBestEffort({db, admin, uid, notifyJobId, chatId, result})
   } catch (_) {}
 }
 
-function legacyCompatibleResponse({result, sessionId, wardrobeTool}) {
+function legacyCompatibleResponse({result, sessionId, wardrobeTool, supportsIndependentDisplayItems = false}) {
   return wardrobeTool.materialize(result.resultingOutfit?.itemIds || [], result.resultingOutfit?.selectionReasonsByItemId || {})
     .then(async (resultingItems) => {
       if (result.action === "shop" && result.shoppingResult?.legacyResponse) {
@@ -194,7 +194,7 @@ function legacyCompatibleResponse({result, sessionId, wardrobeTool}) {
       const rawDisplayIds = ["outfit", "items"].includes(result.display?.kind) ? uniqueIds(result.display.itemIds, 12) : [];
       // A compromise is a separate set of suggested cards. It must not
       // become the persisted outfit or borrow its item reasons.
-      const displaySource = result.action === "show_items" && rawDisplayIds.length ?
+      const displaySource = supportsIndependentDisplayItems && result.action === "show_items" && rawDisplayIds.length ?
         await wardrobeTool.materialize(rawDisplayIds, result.display.selectionReasonsByItemId || {}) :
         orderedResultingItems;
       const byId = new Map(displaySource.map((item) => [item.id, item]));
@@ -364,7 +364,8 @@ function createStylistChatV2Handler({db, admin, logger = console, fetchImpl = fe
       });
       const engineMs = Date.now() - engineStartedAt;
       const materializeStartedAt = Date.now();
-      const response = await legacyCompatibleResponse({result, sessionId, wardrobeTool});
+      const response = await legacyCompatibleResponse({result, sessionId, wardrobeTool,
+        supportsIndependentDisplayItems: data?.supportsIndependentDisplayItems === true});
       logger?.info?.("STYLIST_V2_TURN_LATENCY", {
         path: "agent",
         totalMs: Date.now() - turnStartedAt,

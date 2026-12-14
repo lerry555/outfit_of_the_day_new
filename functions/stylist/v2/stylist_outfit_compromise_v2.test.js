@@ -58,6 +58,7 @@ test("compromise cards reach Flutter separately and do not replace the active ou
     previousState: state, proposedState: state, wardrobeItems: wardrobe,
   });
   const result = await legacyCompatibleResponse({result: validated, sessionId: "test-session",
+    supportsIndependentDisplayItems: true,
     wardrobeTool: {async materialize(ids, reasons) {
       return ids.map((id) => ({id, stylistSelectionReason: reasons[id]}));
     }}});
@@ -66,4 +67,17 @@ test("compromise cards reach Flutter separately and do not replace the active ou
   assert.equal(result.resultingOutfitItems[0].stylistSelectionReason, "Pôvodný outfit");
   assert.deepEqual([...result.displayItemIds].sort(), [...suggested.display.itemIds].sort());
   assert.match(result.displayItems.find((card) => card.id === "boots").stylistSelectionReason, /priľnavosť/);
+});
+
+test("older clients get the compromise explanation without incompatible separate card IDs", async () => {
+  const suggested = buildHikingWardrobeCompromiseV2(state, "footwear", wardrobe);
+  const result = await legacyCompatibleResponse({
+    result: {...suggested, resultingSessionRevision: 2, resultingOutfit: state.currentOutfit},
+    sessionId: "old-client",
+    wardrobeTool: {async materialize(ids) { return ids.map((id) => ({id})); }},
+  });
+  assert.match(result.reply, /Dokúp vhodnú turistickú obuv/);
+  assert.equal(result.outfitChanged, false);
+  assert.deepEqual(result.resultingOutfitItemIds, ["retained"]);
+  assert.deepEqual(result.displayItemIds, []);
 });

@@ -362,4 +362,49 @@ void main() {
       expect(scope, isNot(contains('_handleAssistantResponse(')));
     },
   );
+
+
+  test('nonmutating server wardrobe cards are shown without replacing the outfit', () {
+    final data = <String, dynamic>{
+      'v2': true,
+      'simpleAgent': true,
+      'failClosed': false,
+      'action': 'show_items',
+      'stylistComment': 'Najbližšia dostupná zostava. Dokúp vhodnú turistickú obuv.',
+      'resultingOutfitItemIds': ['retained-top'],
+      'resultingOutfitItems': [_item('retained-top', 'pôvodný vrch')],
+      'displayItemIds': ['boots'],
+      'displayItems': [
+        {
+          ..._item('boots', 'Zimné čižmy'),
+          'stylistSelectionReason': 'Najbližšia voľba, nie na túto trasu.',
+        },
+      ],
+      'outfitChanged': false,
+    };
+
+    final response = StylistSimpleAgentResultV1.fromCallableData(data);
+    expect(response.outfitChanged, isFalse);
+    expect(response.resultingOutfitItemIds, ['retained-top']);
+    expect(response.displayItemIds, ['boots']);
+    expect(response.displayItems.single['stylistSelectionReason'],
+        contains('nie na túto trasu'));
+    final job = StylistSimpleAgentServiceV1.normalizeJobResult(data);
+    expect(job['failClosed'], isFalse);
+    expect(job['displayItemIds'], ['boots']);
+    expect(job['resultingOutfitItemIds'], ['retained-top']);
+
+    expect(() => StylistSimpleAgentResultV1.fromCallableData({
+      ...data,
+      'outfitChanged': true,
+    }), throwsFormatException);
+    expect(() => StylistSimpleAgentResultV1.fromCallableData({
+      ...data,
+      'action': 'generate_outfit',
+    }), throwsFormatException);
+    expect(() => StylistSimpleAgentResultV1.fromCallableData({
+      ...data,
+      'displayItems': [_item('wrong-id', 'iný kus')],
+    }), throwsFormatException);
+  });
 }

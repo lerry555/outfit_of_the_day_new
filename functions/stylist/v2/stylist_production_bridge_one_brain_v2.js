@@ -370,7 +370,10 @@ function createStylistChatV2Handler({
       });
       const engineMs = Date.now() - engineStartedAt;
       const materializeStartedAt = Date.now();
-      const materialized = await legacyCompatibleResponse({result, sessionId, wardrobeTool});
+      const materialized = await legacyCompatibleResponse({
+        result, sessionId, wardrobeTool,
+        supportsIndependentDisplayItems: data?.supportsIndependentDisplayItems === true,
+      });
       let finalState = null;
       try { finalState = (await repository.get({uid, chatId: sessionId}))?.state || null; } catch (_) {}
       const weather = finalState?.context?.weather || null;
