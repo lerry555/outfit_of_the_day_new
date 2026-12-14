@@ -161,12 +161,21 @@ async function resolveRankedOpenMeteoLocationV2(fetchImpl, query, countryCode = 
   const region = exact.find((hit) => /^ADM1/i.test(hit.feature_code || ""));
   const otherRegionCity = exact.find((hit) => /^PPL/i.test(hit.feature_code || "") &&
     hit.admin1 && normalizeLocationIntentTextV2(hit.admin1) !== exactName);
-  if (region && otherRegionCity) {
+  // A state may be absent from the provider's first page even when it shares
+  // a name with several populated localities. Ignore duplicate labels within
+  // an admin area and tiny hamlets, but do not silently select a major city.
+  const substantialCities = exact.filter((hit) =>
+    /^PPL/i.test(hit.feature_code || "") && hit.admin1 && Number(hit.population) >= 5000);
+  const primary = region && otherRegionCity ? region : substantialCities[0];
+  const alternative = region && otherRegionCity ? otherRegionCity :
+    substantialCities.find((hit) => normalizeLocationIntentTextV2(hit.admin1) !==
+      normalizeLocationIntentTextV2(primary?.admin1));
+  if (primary && alternative) {
     return {
-      providerId: `ambiguous:${region.id}:${otherRegionCity.id}`,
-      label: region.name,
+      providerId: `ambiguous:${primary.id}:${alternative.id}`,
+      label: primary.name,
       source: "open-meteo-geocoding",
-      countryCode: String(region.country_code || "").toUpperCase(),
+      countryCode: String(primary.country_code || "").toUpperCase(),
       granularity: "ambiguous",
     };
   }

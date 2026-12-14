@@ -1261,3 +1261,37 @@ test("live regression: answer to time question cannot replace America with Pragu
   assert.equal(calls.weather || 0, 0);
   assert.equal(calls.wardrobe || 0, 0);
 });
+
+test("a model-expanded city qualifier does not replace the user's plain place answer", async () => {
+  const repository = createMemoryStylistSessionRepositoryV2({now: () => NOW});
+  const calls = [];
+  const ports = fakePorts({brain: {async brainTurn({stage, request: turn}) {
+    if (stage === "answer") return simpleOutfitEnvelope();
+    if (turn.turnId === "raw1") {
+      const {statePatch} = remoteEventPlan("none", "eventLocation");
+      const question = "V ktorom meste sa to koná?";
+      return {kind: "final", pendingReplyDisposition: "none", statePatch,
+        result: {action: "clarify", assistantText: question, display: {kind: "none", itemIds: []},
+          clarification: {field: "eventLocation", question, actionId: "clarify_eventLocation",
+            resumeAction: "generate_outfit"}}};
+    }
+    return remoteEventPlan("answer", "eventLocation", "Washington DC");
+  }}});
+  ports.locationResolver = {async resolve(query) {
+    calls.push(query);
+    if (query === "Washington") return {providerId: "ambiguity", label: query, source: "fixture",
+      countryCode: "US", granularity: "ambiguous"};
+    return {providerId: "capital", label: query, source: "fixture",
+      countryCode: "US", granularity: "locality", lat: 38.9, lng: -77};
+  }};
+  const engine = createStylistOneBrainEngineV2({sessionRepository: repository, ...ports, clock: () => NOW, logger: {}});
+  const uid = "raw-place", chatId = "raw-washington";
+  const send = (index, message) => engine.resolveTurn({
+    uid, request: request({chatId, turnId: `raw${index + 1}`, revision: index, message}),
+  });
+  await send(0, "Zajtra idem do divadla o 16:00 a potrebujem outfit");
+  assert.equal((await send(1, "bude to vo Washington")).action, "clarify");
+  assert.deepEqual(calls, ["Washington"]);
+  assert.equal((await send(2, "DC")).action, "generate_outfit");
+  assert.deepEqual(calls, ["Washington", "Washington DC"]);
+});

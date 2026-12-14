@@ -145,3 +145,23 @@ test("a region and a city with the same name are returned as ambiguous, not as f
   assert.equal(result.lat, undefined);
   assert.deepEqual(calls, ["Washington"]);
 });
+
+test("same-name cities remain ambiguous when the geocoder omits the state", async () => {
+  const resolver = createGuardedOpenMeteoLocationResolverV2({
+    async fetchImpl() {
+      return {ok: true, async json() {
+        return {results: [
+          {id: 4140963, name: "Washington", admin1: "Federal District of Columbia", country_code: "US",
+            feature_code: "PPLC", latitude: 38.9, longitude: -77, population: 689545},
+          {id: 5218069, name: "Washington", admin1: "Pennsylvania", country_code: "US",
+            feature_code: "PPLA2", latitude: 40.2, longitude: -80.2, population: 13497},
+        ]};
+      }};
+    },
+  });
+  const result = await resolver.resolve("__ootd_country__:US|Washington");
+  assert.equal(result.granularity, "ambiguous");
+  assert.equal(result.label, "Washington");
+  assert.equal(result.countryCode, "US");
+  assert.equal(result.lat, undefined);
+});

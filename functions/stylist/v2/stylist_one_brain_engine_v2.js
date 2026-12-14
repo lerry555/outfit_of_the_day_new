@@ -149,6 +149,21 @@ function broadPlaceFromUserTextV2(value) {
   return broadConversationLocationV2(normalized);
 }
 
+function preserveUserPlaceQualifierV2(userInput, proposedQuery) {
+  const spoken = pendingLocationQueryV2(userInput)
+    .replace(/^(?:(?:bude to|je to|kona sa to)\s+)?(?:v|vo|na|do)\s+/iu, "")
+    .replace(/[.,!?]+$/u, "").trim();
+  if (!/^[\p{L}\p{M}][\p{L}\p{M}.'’\-\s]{2,100}$/u.test(spoken)) return proposedQuery;
+  const actual = normalizeConversationTextV2(spoken);
+  const proposed = normalizeConversationTextV2(proposedQuery);
+  if (proposed.startsWith(actual + " ")) return spoken;
+  // Slovak locative often appends e ("vo Washingtone"). Do not convert an
+  // added model qualifier such as DC into something the user confirmed.
+  if (actual.length >= 5 && actual.endsWith("e") &&
+      proposed.startsWith(actual.slice(0, -1) + " ")) return spoken.slice(0, -1);
+  return proposedQuery;
+}
+
 function specificRemoteLocationV2(location, field) {
   return location && !locationIsTooBroadForWeatherV2(location) &&
     !(field === "eventLocation" && location.granularity === "region") &&
@@ -204,7 +219,8 @@ function explicitStylingDestinationCandidateV2(value) {
   const outfitRequestSignal = /\b(?:outfit|oblecen\w*|obliec\w*|na seba|vyber mi|navrhni mi|zostav mi)\b/.test(normalized);
 
   const travel = raw.match(/\b(?:idem|ideme|pojdem|pojdeme|chystam\s+sa|chystám\s+sa|chystame\s+sa|chystáme\s+sa|cestujem|cestujeme|letim|letím|letime|letíme|vyrazam|vyrážam|vyrazame|vyrážame)\s+(?:do|na|v|vo)\s+(.+?)(?=\s+(?:na|za)\s+(?:turu|túru|turistiku|vylet|výlet|vikend|víkend|dovolenku|koncert|festival|svadbu|pohovor|ples|lyzovacku|lyžovačku)\b|\s+(?:a\s+)?(?:ja\s+)?(?:neviem|netusim|netuším|chcem|potrebujem|co|čo)\b|[,!?]|$)/iu);
-  const query = String(travel?.[1] || "").trim().replace(/[.]+$/g, "");
+  const query = String(travel?.[1] || "").trim().replace(/[.]+$/g, "")
+    .replace(/\s+(?:o|okolo|cca)\s+(?:[01]?\d|2[0-3])(?::[0-5]\d)?(?:\s*hod\w*)?$/iu, "");
   if (!query || query.length > 160 || isActivityOnlyLocationQueryV2(query)) return null;
   const eventLike = /\b(?:koncert\w*|festival\w*|svadb\w*|pohovor\w*|ples\w*|ceremoni\w*|oslava\w*|divadl\w*|kino|kina|kine|cirkus\w*)\b/.test(normalized);
   return {
@@ -1155,8 +1171,11 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
     if (pendingQuestionAtBrain && pendingDisposition === "answer" &&
         REMOTE_LOCATION_FIELDS.includes(pendingQuestionAtBrain.field)) {
       const requests = Array.isArray(toolEnvelope.requests) ? clone(toolEnvelope.requests) : [];
-      if (!requests.some((entry) => entry?.tool === "location" &&
-          entry.targetField === pendingQuestionAtBrain.field)) {
+      const plannedLocation = requests.find((entry) => entry?.tool === "location" &&
+        entry.targetField === pendingQuestionAtBrain.field);
+      if (plannedLocation) {
+        plannedLocation.query = preserveUserPlaceQualifierV2(request.latestUserInput, plannedLocation.query);
+      } else {
         requests.push({
           tool: "location",
           query: pendingLocationQueryV2(request.latestUserInput),
