@@ -20,6 +20,7 @@ const {createOpenAiOneBrainModelPortV2} = require("./openai_one_brain_model_port
 const {createOpenAiOutfitSelectorV2} = require("./openai_outfit_selector_v2");
 const {createOpenAiOutfitQualityJudgeV2} = require("./openai_outfit_quality_judge_v2");
 const {createOpenAiStylistLanguageV2} = require("./openai_stylist_language_v2");
+const {createStylistClarificationLanguageV2} = require("./stylist_clarification_language_v2");
 const {createStylistOneBrainEngineV2} = require("./stylist_one_brain_engine_v2");
 const {createStylistSelectionPipelineV2} = require("./stylist_selection_pipeline_v2");
 const {deterministicRemoteOutfitClarificationV2} = require("./stylist_turn_coordinator_v2");
@@ -339,6 +340,9 @@ function createStylistChatV2Handler({
         stylistBrain,
         selectionPipeline,
         languageGenerator,
+        clarificationLanguage: brainFactory ? null : createStylistClarificationLanguageV2({
+          executeStructured: executeForStage("stylist_v2_clarification_language"), logger,
+        }),
         userStylePreferences: safeMap(data?.userStylePreferences),
         clock,
         logger,

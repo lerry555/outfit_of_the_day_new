@@ -867,7 +867,7 @@ function createOpenAiSimpleAgentExecutorV1({
   if (typeof fetchImpl !== "function" || typeof resolveOpenAISecret !== "function") {
     throw new Error("simple_agent_transport_dependencies_missing");
   }
-  return async function executeModel(input, {modelAttempt = 1} = {}) {
+  return async function executeModel(input, {modelAttempt = 1, signal, maxProviderAttempts = 2} = {}) {
     const requestBody = JSON.stringify({
       model: input.model,
       ...(Array.isArray(input.input) ? {input: input.input} :
@@ -888,7 +888,7 @@ function createOpenAiSimpleAgentExecutorV1({
       },
       store: false,
     });
-    for (let providerAttempt = 1; providerAttempt <= 2; providerAttempt += 1) {
+    for (let providerAttempt = 1; providerAttempt <= maxProviderAttempts; providerAttempt += 1) {
       const eventId = randomUUID();
       const started = Date.now();
       async function report(response, json) {
@@ -915,6 +915,7 @@ function createOpenAiSimpleAgentExecutorV1({
           Authorization: `Bearer ${resolveOpenAISecret()}`,
         },
         body: requestBody,
+          ...(signal ? {signal} : {}),
         });
       } catch (error) {
         await report(null, null);
@@ -937,7 +938,7 @@ function createOpenAiSimpleAgentExecutorV1({
           details.providerStatus === 409 ||
           (details.providerStatus === 429 && !permanentQuotaFailure) ||
           (details.providerStatus != null && details.providerStatus >= 500);
-        if (providerAttempt === 1 && retryable) {
+        if (providerAttempt < maxProviderAttempts && retryable) {
           safeLog(logger, "warn", "SIMPLE_AGENT_PROVIDER_RETRY", {
             providerAttempt,
             ...details,

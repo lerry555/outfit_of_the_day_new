@@ -1164,26 +1164,31 @@ test("production bridge: America → USA → Washington state → DC preserves 1
   assert.deepEqual(forecasts, [{location: "Washington DC", date: "2026-09-11", time: "afternoon"}]);
 });
 
-test("One Brain: destination change preserves Monday; Vienna departure is not the start of the hike", async () => {
+for (const [lastMessage, expectedPlace, expectedWindow] of [
+  ["tak nakoniec ideme sem Klosterwappen Schneeberg", "klosterwappen", "day"],
+  ["z Viedne okolo 7:00", "glockner", "day"],
+  ["začneme o 9:00", "glockner", "morning"],
+  ["ja neviem", "glockner", "day"],
+]) test(`One Brain: advance hike without repeating a question after "${lastMessage}"`, async () => {
   const repository = createMemoryStylistSessionRepositoryV2({now: () => NOW});
   const calls = {};
+  const phrased = [];
   const ports = fakePorts({calls, brain: {async brainTurn({stage, request: turn}) {
     if (stage === "answer") return simpleOutfitEnvelope();
-    assert.ok(!["h3", "h4", "h7"].includes(turn.turnId), "Known broad geography or departure is handled before planning");
+    assert.ok(!["h2", "h3", "h4"].includes(turn.turnId) &&
+      !(turn.turnId === "h6" && lastMessage.startsWith("z Viedne")),
+    "Known broad geography or departure is handled before planning");
     const [disposition, query] = ({
       h1: ["none", null],
       h2: ["answer", "Rakúsko"],
       h3: ["answer", "Pyreneje"],
       h4: ["answer", "Ötztalské Alpy"],
       h5: ["answer", "Grossglockner"],
-      h6: ["answer", "Klosterwappen Schneeberg"],
-      h7: ["answer", null],
-      h8: ["none", null],
+      h6: [lastMessage === "ja neviem" ? "none" : "answer",
+        expectedPlace === "klosterwappen" ? "Klosterwappen Schneeberg" : null],
     })[turn.turnId];
     const plan = remoteEventPlan(disposition, "destination", query);
     plan.statePatch.context.activity = {id: "hiking", label: "túra", source: "user"};
-    // Even if planning mistakes the departure hour for the start.
-    if (turn.turnId === "h7") plan.statePatch.context.timeWindow = {key: "morning", source: "user"};
     return plan;
   }}});
   ports.locationResolver = {async resolve(query) {
@@ -1194,31 +1199,49 @@ test("One Brain: destination change preserves Monday; Vienna departure is not th
       "Klosterwappen Schneeberg": {providerId: "klosterwappen", label: query, countryCode: "AT", source: "fixture", granularity: "poi", lat: 47.77, lng: 15.8},
     })[query] || null;
   }};
-  const engine = createStylistOneBrainEngineV2({sessionRepository: repository, ...ports, clock: () => NOW, logger: {}});
+  const engine = createStylistOneBrainEngineV2({
+    sessionRepository: repository, ...ports, clock: () => NOW, logger: {},
+    clarificationLanguage: async (facts) => {
+      phrased.push(facts);
+      return facts.place === "Alpy" ? "Jasné, Alpy. Na ktorý vrchol máte namierené?" : null;
+    },
+  });
   const uid = "hike-user", chatId = "hike-schneeberg";
+  const clarifications = [];
   for (const [index, message] of [
     "Ahoj v pondelok pôjdem na túru potrebujem outfit",
     "vieš čo bude to v Rakúsku", "Pyreneje", "pardon myslel som alpy", "grobglockner",
-    "tak nakoniec ideme sem Klosterwappen Schneeberg", "z Viedne okolo 7:00", "ja neviem",
+    lastMessage,
   ].entries()) {
     const result = await engine.resolveTurn({
       uid, request: request({chatId, turnId: `h${index + 1}`, revision: index, message}),
     });
     const state = (await repository.get({uid, chatId})).state;
     assert.equal(state.context.date.dateKey, "2026-09-14");
-    if (index < 7) {
+    if (index < 5) {
       assert.equal(result.action, "clarify", message);
       assert.equal(state.conversationMemory.pendingQuestion.field, index < 4 ? "destination" : "timeWindow");
+      clarifications.push(result.assistantText);
       assert.equal(calls.wardrobe || 0, 0);
       assert.equal(calls.weather || 0, 0);
     } else {
       assert.equal(result.action, "generate_outfit");
       assert.equal(calls.wardrobe, 1);
       assert.equal(calls.weather, 1);
-      assert.equal(state.context.weather.locationProviderId, "klosterwappen");
-      assert.equal(state.context.weather.timeWindowKey, "day");
+      assert.equal(state.context.weather.locationProviderId, expectedPlace);
+      assert.equal(state.context.weather.timeWindowKey, expectedWindow);
+      assert.equal(state.conversationMemory.pendingQuestion, null);
     }
   }
+  assert.match(clarifications[1], /Rakúsko/);
+  assert.equal(clarifications[3], "Jasné, Alpy. Na ktorý vrchol máte namierené?");
+  assert.notEqual(clarifications[1], clarifications[3]);
+  assert.match(clarifications[4], /Grossglockner/);
+  assert.deepEqual(phrased.map(({place, missingField, date}) => [place, missingField, date]), [
+    ["Rakúsko", "destination", "2026-09-14"],
+    ["Alpy", "destination", "2026-09-14"],
+    ["Grossglockner", "timeWindow", "2026-09-14"],
+  ]);
 });
 
 test("live regression: answer to time question cannot replace America with Prague", async () => {

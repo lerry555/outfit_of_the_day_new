@@ -190,6 +190,16 @@ function remoteOutfitClarificationV2(state, field, resumeAction) {
       question = "V ktorej krajine a meste to bude?";
     } else if (location?.granularity === "ambiguous") {
       question = `Ktoré miesto myslíš pod „${location.label}“? Dopíš mesto alebo oblasť, aby som zobral správne počasie.`;
+    } else if (location?.granularity === "range") {
+      question = field === "eventLocation" ?
+        `Rozumiem, ${location.label}. Kde presne v tej oblasti sa to koná?` :
+        `Jasné, ${location.label}. Ktorý vrchol alebo trasu máš na mysli? Tak pozriem počasie na správnom mieste.`;
+    } else if (location?.granularity === "country") {
+      question = field === "eventLocation" ?
+        `${location.label}, rozumiem. V ktorom meste sa to koná?` :
+        context.activity?.id === "hiking" ?
+          `${location.label}, rozumiem. V ktorej časti krajiny bude túra? Stačí obec alebo názov trasy.` :
+          `${location.label}, rozumiem. Kam v tej krajine máš namierené?`;
     } else if (field === "eventLocation") {
       question = !location && !KNOWN_WEATHER_WINDOWS.has(context.timeWindow?.key) ?
         "V ktorom meste sa to koná a o koľkej približne?" : "V ktorom meste sa to koná?";
@@ -202,10 +212,13 @@ function remoteOutfitClarificationV2(state, field, resumeAction) {
   } else if ((field === "eventLocation" || context.timeWindow?.source === "departure_only" ||
        (context.activity?.id === "hiking" && location.granularity === "poi")) &&
        !KNOWN_WEATHER_WINDOWS.has(context.timeWindow?.key) &&
+       context.timeWindow?.source !== "hike_full_day_after_followup" &&
        knownUnknown.timeWindow?.status !== "unknown") {
     missingField = "timeWindow";
     question = field === "eventLocation" ? "O koľkej približne sa to začína?" :
-      "O koľkej približne začneš túru? Stačí ráno, dopoludnia alebo poobede.";
+      location.granularity === "poi" ?
+        `Beriem cieľ: ${location.label}. Kedy približne začneš túru? Ak ešte nevieš, pozriem predpoveď na celý deň.` :
+        "O koľkej približne začneš túru? Stačí ráno, dopoludnia alebo poobede.";
   }
   if (!missingField) return null;
   return {
@@ -315,6 +328,10 @@ function applyDayDefaultV2(state) {
     next.context.timeWindow = {key: "day", label: "cez deň", source: "one_brain_default"};
   }
   return next;
+}
+
+function fullDayAfterHikeFollowupV2() {
+  return {key: "day", label: "cez deň", source: "hike_full_day_after_followup"};
 }
 
 function disableWeatherGroundingV2(state) {
@@ -658,7 +675,8 @@ function broadLocationClarificationDecisionV2(locationRequest, toolResults, resu
 
 async function executeRequestedToolsV2({envelope, state, wardrobeTool, locationResolver, weatherTool,
   knownWardrobeItems = null, trustedExplicitLocation = null, pendingLocationParent = null,
-  requiredRemoteField = null, resumeAction = null, skipWeather = false}) {
+  requiredRemoteField = null, resumeAction = null, skipWeather = false,
+  previousHikeDestinationWhileAskingTime = null}) {
   let workingState = applyBrainStatePatchV2(state, envelope.statePatch);
   workingState = restoreTrustedExplicitLocationV2(workingState, trustedExplicitLocation);
   const preloadedWardrobe = Array.isArray(knownWardrobeItems) ? clone(knownWardrobeItems) : null;
@@ -714,6 +732,17 @@ async function executeRequestedToolsV2({envelope, state, wardrobeTool, locationR
   }
 
   if (requiredRemoteField) {
+    const updatedDestination = workingState.context.destination;
+    if (requiredRemoteField === "destination" && previousHikeDestinationWhileAskingTime &&
+        workingState.context.activity?.id === "hiking" &&
+        toolResults.resolvedLocations.some((entry) => entry.targetField === "destination") &&
+        specificRemoteLocationV2(updatedDestination, "destination") &&
+        updatedDestination.providerId !== previousHikeDestinationWhileAskingTime &&
+        !KNOWN_WEATHER_WINDOWS.has(workingState.context.timeWindow?.key)) {
+      // The corrected destination is useful on its own. Use a day forecast
+      // instead of blocking the same outfit request on the same optional time.
+      workingState.context.timeWindow = fullDayAfterHikeFollowupV2();
+    }
     const clarification = remoteOutfitClarificationV2(workingState, requiredRemoteField, resumeAction);
     if (clarification) {
       workingState.context.weather = null;
@@ -873,6 +902,7 @@ async function selectionDecisionV2({selectionPipeline, languageGenerator, action
 
 function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locationResolver,
   weatherTool, shoppingTool, stylistBrain, selectionPipeline = null, languageGenerator = null,
+  clarificationLanguage = null,
   userStylePreferences = null, clock = () => Date.now(), logger = console}) {
   const durableRepository = requirePort(sessionRepository, "sessionRepository");
   for (const method of ["ensure", "ensureFromLegacy", "get", "commitTurn"]) {
@@ -917,6 +947,27 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
       workingState = applyDayDefaultV2(workingState);
 
       const pendingQuestion = workingState.conversationMemory.pendingQuestion;
+      async function phraseGroundedQuestion(decision, placeField, callsRemaining = 1) {
+        const missingField = decision?.clarification?.field;
+        if (!clarificationLanguage || !missingField || callsRemaining < 1 ||
+            decision.clarification.acceptsYesNo) return decision;
+        const place = workingState.context[placeField];
+        if (!place?.label) return decision;
+        const reply = await clarificationLanguage({
+          latestMessage: request.latestUserInput.slice(0, 360),
+          previousQuestion: pendingQuestion?.question || null,
+          activity: workingState.context.activity?.label || null,
+          date: workingState.context.date?.dateKey || null,
+          time: KNOWN_WEATHER_WINDOWS.has(workingState.context.timeWindow?.key) ?
+            workingState.context.timeWindow.label || workingState.context.timeWindow.key : null,
+          place: place.label,
+          placeType: place.granularity || null,
+          missingField,
+          fallback: decision.clarification.question,
+        });
+        return reply ? {...decision, assistantText: reply,
+          clarification: {...decision.clarification, question: reply}} : decision;
+      }
       const providedClock = userClockWindowV2(request.latestUserInput);
       const isDepartureClock = departureClockV2(request.latestUserInput);
       const clarificationExplanation = explainPendingWeatherQuestionV2(
@@ -967,25 +1018,17 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
         if (providedClock && !isDepartureClock) workingState.context.timeWindow = providedClock;
         return commitResultV2({
           durableRepository, uid, request, originalState, workingState,
-          decision: remoteOutfitClarificationV2(workingState, field,
-            pendingQuestion.resumeAction || "generate_outfit"),
+          decision: await phraseGroundedQuestion(remoteOutfitClarificationV2(workingState, field,
+            pendingQuestion.resumeAction || "generate_outfit"), field),
           wardrobeItems: [], authorizedEditScope: null,
         });
       }
 
-      if (pendingWeatherField === "timeWindow" && isDepartureClock &&
+      const hikeDepartureUsesFullDay = pendingWeatherField === "timeWindow" &&
+          pendingQuestion.resumeAction === "generate_outfit" && isDepartureClock &&
           (String(request.latestUserInput).match(/\b\d{1,2}[:.]\d{2}\b/g) || []).length === 1 &&
-          specificRemoteLocationV2(workingState.context.destination, "destination")) {
-        const question = "Rozumiem, to je čas odchodu. O koľkej približne začneš samotnú túru?";
-        return commitResultV2({
-          durableRepository, uid, request, originalState, workingState,
-          decision: {action: "clarify", assistantText: question,
-            clarification: {field: "timeWindow", question, actionId: pendingQuestion.actionId,
-              resumeAction: pendingQuestion.resumeAction || "generate_outfit"},
-            display: {kind: "none", itemIds: []}},
-          wardrobeItems: [], authorizedEditScope: null,
-        });
-      }
+          workingState.context.activity?.id === "hiking" && Boolean(workingState.context.date?.dateKey) &&
+          specificRemoteLocationV2(workingState.context.destination, "destination");
 
       const hadPendingQuestion = Boolean(pendingQuestion);
       const pendingSkipDirective = hadPendingQuestion && userRequestsBestEffortV2(request.latestUserInput);
@@ -1168,9 +1211,20 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
         authorizedEditScope: null,
       };
 
-      let toolEnvelope = await callBrainV2(stylistBrain,
-        brainInputV2(request, workingState, "tools", emptyToolResults, runtimeConstraints));
-      runtimeConstraints.modelCallsRemaining -= 1;
+      let toolEnvelope;
+      if (hikeDepartureUsesFullDay) {
+        // A departure is useful context, not a local start time. Continue the
+        // existing outfit request against the full day at the trail location.
+        toolEnvelope = {
+          kind: "tool_request",
+          pendingReplyDisposition: "answer",
+          requests: [{tool: "wardrobe", scope: "full_relevant", category: null, editScope: null}],
+        };
+      } else {
+        toolEnvelope = await callBrainV2(stylistBrain,
+          brainInputV2(request, workingState, "tools", emptyToolResults, runtimeConstraints));
+        runtimeConstraints.modelCallsRemaining -= 1;
+      }
       try {
         validateToolDecisionEnvelopeV2(toolEnvelope, {...runtimeConstraints, pendingQuestion: pendingQuestionAtBrain});
       } catch (error) {
@@ -1204,7 +1258,8 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
       workingState = restoreTrustedBroadLocationV2(workingState, forcedBroadClarification);
       return commitResultV2({
         durableRepository, uid, request, originalState, workingState,
-        decision: forcedBroadClarification.decision,
+        decision: await phraseGroundedQuestion(forcedBroadClarification.decision,
+          forcedBroadClarification.field, runtimeConstraints.modelCallsRemaining),
         wardrobeItems: [], authorizedEditScope: null,
       });
     }
@@ -1266,7 +1321,8 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
     if (pendingDisposition === "answer" || !pendingQuestionAtBrain) {
       if (isDepartureClock) {
         workingState.context.timeWindow = KNOWN_WEATHER_WINDOWS.has(previousWindow?.key) ?
-          previousWindow : {key: "day", source: "departure_only"};
+          previousWindow : hikeDepartureUsesFullDay ? fullDayAfterHikeFollowupV2() :
+            {key: "day", source: "departure_only"};
       } else if (providedClock) {
         workingState.context.timeWindow = providedClock;
       } else if (previousWindow?.source === "deterministic_user_time" &&
@@ -1321,12 +1377,18 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
         requiredRemoteField,
         resumeAction: plannedSelection,
         skipWeather,
+        previousHikeDestinationWhileAskingTime: parentField === "timeWindow" &&
+          pendingDisposition === "answer" &&
+          !["new", "restore"].includes(effectiveToolEnvelope.statePatch?.scenarioMode) ?
+          originalState.context.destination?.providerId : null,
       });
       workingState = executed.workingState;
       if (executed.clarification) {
         return commitResultV2({
           durableRepository, uid, request, originalState, workingState,
-          decision: executed.clarification, wardrobeItems: [], authorizedEditScope: null,
+          decision: await phraseGroundedQuestion(executed.clarification, requiredRemoteField,
+            runtimeConstraints.modelCallsRemaining),
+          wardrobeItems: [], authorizedEditScope: null,
         });
       }
       if (executed.toolResults.locationStatus === "pending_country_unresolved") {
@@ -1355,7 +1417,10 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
           runtimeConstraints.allowClarification &&
           broadLocationRequest &&
           executed.toolResults.locationStatus === "broad") {
-        const decision = broadLocationClarificationDecisionV2(broadLocationRequest, executed.toolResults);
+        const decision = await phraseGroundedQuestion(
+          broadLocationClarificationDecisionV2(broadLocationRequest, executed.toolResults),
+          broadLocationRequest.targetField, runtimeConstraints.modelCallsRemaining,
+        );
         return commitResultV2({
           durableRepository, uid, request, originalState, workingState, decision,
           wardrobeItems: executed.wardrobeItems,
