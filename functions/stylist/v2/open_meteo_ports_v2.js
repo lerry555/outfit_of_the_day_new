@@ -221,6 +221,7 @@ function openMeteoGranularityV2(result) {
   const featureCode = String(result?.feature_code || result?.featureCode || "").trim().toUpperCase();
   if (featureCode === "CONT") return "continent";
   if (["MTS", "HLLS"].includes(featureCode)) return "range";
+  if (["MT", "PK", "PKS", "HLL", "PASS"].includes(featureCode)) return "poi";
   if (/^PCL/.test(featureCode)) return "country";
   if (/^ADM1/.test(featureCode)) return "region";
   if (/^ADM[2-5]/.test(featureCode)) return "locality";

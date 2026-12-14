@@ -26,7 +26,7 @@ const {
 } = require("./stylist_scenario_memory_v2");
 const {locationIsTooBroadForWeatherV2, localCountryLocationHintV2} = require("./open_meteo_ports_v2");
 const {categoryMatches} = require("./firestore_wardrobe_tool_v2");
-const {isActivityOnlyLocationQueryV2} = require("./guarded_location_resolver_v2");
+const {broadGeographicRangeHintV2, isActivityOnlyLocationQueryV2} = require("./guarded_location_resolver_v2");
 const {ONE_BRAIN_MAX_MODEL_CALLS} = require("./openai_one_brain_model_port_v2");
 const {
   applyDeterministicDateFromTextV2,
@@ -151,9 +151,12 @@ function broadPlaceFromUserTextV2(value) {
 
 function preserveUserPlaceQualifierV2(userInput, proposedQuery) {
   const spoken = pendingLocationQueryV2(userInput)
+    .replace(/^(?:(?:pardon|sorry|prepáč)[, ]+)?(?:myslel(?:a)?\s+som\s+)?/iu, "")
     .replace(/^(?:(?:bude to|je to|kona sa to)\s+)?(?:v|vo|na|do)\s+/iu, "")
     .replace(/[.,!?]+$/u, "").trim();
   if (!/^[\p{L}\p{M}][\p{L}\p{M}.'’\-\s]{2,100}$/u.test(spoken)) return proposedQuery;
+  const namedRange = broadGeographicRangeHintV2(spoken);
+  if (namedRange) return namedRange.label;
   const actual = normalizeConversationTextV2(spoken);
   const proposed = normalizeConversationTextV2(proposedQuery);
   if (proposed.startsWith(actual + " ")) return spoken;

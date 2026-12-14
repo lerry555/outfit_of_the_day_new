@@ -9,6 +9,13 @@ const {
 } = require("./open_meteo_ports_v2");
 
 const COUNTRY_SCOPE_PREFIX_V2 = "__ootd_country__:";
+const BROAD_RANGES_V2 = [
+  ["alps", "Alpy", /^(?:alp|alpy|alpach|alps|alpen|austrian alps|rakuske alpy)$/, ["AT", "CH", "DE", "FR", "IT", "LI", "MC", "SI"]],
+  ["pyrenees", "Pyreneje", /^(?:pyreneje|pyrenejach|pyrenej|pyrenees|pirineos)$/, ["AD", "ES", "FR"]],
+  ["dolomites", "Dolomity", /^(?:dolomity|dolomitov|dolomitoch|dolomites|dolomiti)$/, ["IT"]],
+  ["carpathians", "Karpaty", /^(?:karpaty|karpat|karpatoch|carpathians)$/, ["AT", "CZ", "HU", "PL", "RO", "RS", "SK", "UA"]],
+  ["himalayas", "Himaláje", /^(?:himalaje|himalajach|himalaj|himalayas)$/, ["BT", "CN", "IN", "NP", "PK"]],
+];
 
 function normalizeLocationIntentTextV2(value) {
   return String(value || "")
@@ -18,6 +25,17 @@ function normalizeLocationIntentTextV2(value) {
     .replace(/[^a-z0-9\s]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+// undefined: not a recognized range; null: known range outside the chosen
+// country. A range is a useful context but never a forecast coordinate.
+function broadGeographicRangeHintV2(value, countryCode = null) {
+  const name = normalizeLocationIntentTextV2(value).replace(/^(?:v |vo |do |na )/, "");
+  const range = BROAD_RANGES_V2.find(([, , pattern]) => pattern.test(name));
+  if (!range) return undefined;
+  if (countryCode && !range[3].includes(countryCode)) return null;
+  return {providerId: `local-range:${range[0]}`, label: range[1], countryCode,
+    source: "user_broad_location", granularity: "range"};
 }
 
 function isActivityOnlyLocationQueryV2(value) {
@@ -208,6 +226,8 @@ function createGuardedOpenMeteoLocationResolverV2({fetchImpl = fetch} = {}) {
     async resolve(query) {
       const scoped = effectiveCountryLocationScopeV2(query);
       if (isActivityOnlyLocationQueryV2(scoped.query)) return null;
+      const broadRange = broadGeographicRangeHintV2(scoped.query, scoped.countryCode);
+      if (broadRange !== undefined) return broadRange;
       const isDistrictAbbreviation = scoped.countryCode === "US" &&
         /^(?:dc|d c)$/.test(normalizeLocationIntentTextV2(scoped.query));
       const candidates = semanticLocationQueryCandidatesV2(
@@ -233,6 +253,7 @@ function createGuardedOpenMeteoLocationResolverV2({fetchImpl = fetch} = {}) {
 
 module.exports = {
   bestOpenMeteoResultV2,
+  broadGeographicRangeHintV2,
   countryScopedLocativeFallbackQueriesV2,
   createGuardedOpenMeteoLocationResolverV2,
   effectiveCountryLocationScopeV2,

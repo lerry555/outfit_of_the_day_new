@@ -165,3 +165,26 @@ test("same-name cities remain ambiguous when the geocoder omits the state", asyn
   assert.equal(result.countryCode, "US");
   assert.equal(result.lat, undefined);
 });
+
+test("known large ranges cannot turn into a nearby point forecast, while a named peak can", async () => {
+  const calls = [];
+  const resolver = createGuardedOpenMeteoLocationResolverV2({
+    async fetchImpl(url) {
+      const parsed = new URL(url);
+      calls.push(parsed.searchParams.get("name"));
+      return {ok: true, async json() {
+        return {results: [{id: 2777697, name: "Grossglockner", admin1: "Tirol",
+          country_code: "AT", feature_code: "MT", latitude: 47.0744, longitude: 12.694}]};
+      }};
+    },
+  });
+  const alps = await resolver.resolve("__ootd_country__:AT|Alpy");
+  assert.equal(alps.granularity, "range");
+  assert.equal(alps.lat, undefined);
+  assert.equal(await resolver.resolve("__ootd_country__:AT|Pyreneje"), null);
+  assert.deepEqual(calls, []);
+  const peak = await resolver.resolve("__ootd_country__:AT|Grossglockner");
+  assert.equal(peak.granularity, "poi");
+  assert.equal(peak.lat, 47.0744);
+  assert.deepEqual(calls, ["Grossglockner"]);
+});

@@ -762,7 +762,7 @@ test("One Brain: classified destination answer may resolve the pending location 
   });
   assert.equal(result.action, "generate_outfit");
   assert.equal(calls.location, 1);
-  assert.equal(calls.lastLocationQuery, "Alpy, Rakúsko");
+  assert.equal(calls.lastLocationQuery, "Alpy");
   assert.equal(calls.brainInputs[1].runtimeConstraints.pendingReplyRequired, true);
   assert.equal(calls.brainInputs[2].runtimeConstraints.allowClarification, false);
   assert.equal(calls.brainInputs[2].runtimeConstraints.requiredAnswerAction, "generate_outfit");
@@ -1173,7 +1173,7 @@ test("One Brain: destination change preserves Monday; Vienna departure is not th
       h1: ["none", null],
       h2: ["answer", "Rakúsko"],
       h3: ["answer", "Pyreneje"],
-      h4: ["answer", "Alpy"],
+      h4: ["answer", "Ötztalské Alpy"],
       h5: ["answer", "Grossglockner"],
       h6: ["answer", "Klosterwappen Schneeberg"],
       h7: ["answer", null],
