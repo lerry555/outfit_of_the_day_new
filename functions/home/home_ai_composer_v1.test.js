@@ -52,13 +52,15 @@ test("photo must be a verified cutout in authenticated user's exact item tree", 
 });
 
 test("reuses confirmed palette and recognized metadata, no storage link or name", () => {
-  const piece = describeItem(garment("tee"), "tee");
+  const piece = describeItem(garment("tee", {seasons: ["summer"]}), "tee");
   assert.deepEqual(piece.primary.family, "blue");
   assert.equal(piece.primary.hex, "#173055");
   assert.deepEqual(piece.accents.map((c) => c.family), ["white"]);
   assert.deepEqual(piece.pattern, ["striped"]);
   assert.equal(piece.fit, "regular");
   assert.equal(piece.materialAppearance, "cotton-like");
+  assert.equal(piece.season, undefined);
+  assert.equal(piece.seasons, undefined);
   assert.equal(piece.storagePath, undefined);
   assert.equal(piece.name, undefined);
 });
@@ -92,6 +94,14 @@ test("callable core reads only own wardrobe; one Luna request for two days, boun
     }), other: garment("other"),
     boots: garment("boots", {canonicalType: "winter_boots", bodySlots: ["feet"],
       canonicalFamily: "boots", layerPosition: "not_applicable", warmth: 9}),
+    jeans: garment("jeans", {canonicalType: "jeans", bodySlots: ["lower_body"],
+      canonicalFamily: "bottom", layerPosition: "outer", warmth: 5}),
+    coat: garment("coat", {canonicalType: "winter_jacket", bodySlots: ["upper_body"],
+      canonicalFamily: "outerwear", layerPosition: "outer", warmth: 8}),
+    hoodie: garment("hoodie", {canonicalType: "hoodie", bodySlots: ["upper_body"],
+      canonicalFamily: "top", layerPosition: "mid", warmth: 6}),
+    zip: garment("zip", {canonicalType: "zip_hoodie", bodySlots: ["upper_body"],
+      canonicalFamily: "top", layerPosition: "outer", warmth: 5}),
   };
   const doc = (path) => ({path, id: path.split("/").at(-1),
     collection: (segment) => ({doc: (id) => doc(path + "/" + segment + "/" + id)})});
@@ -118,19 +128,24 @@ test("callable core reads only own wardrobe; one Luna request for two days, boun
     meteredFetch: async (target, call, usage) => {
       calls.push({target, body: JSON.parse(call.body), usage});
       return new Response(JSON.stringify({model: MODEL, choices: [{message: {content:
-        JSON.stringify({outfits: [{date: posted.days[0].date, status: "ok", itemIds: ["tee", "boots"],
-          reason: "Test"}, {date: posted.days[1].date, status: "ok", itemIds: ["other", "boots"], reason: "Test"}]})
+        JSON.stringify({outfits: calls[0].body.messages[1].content[0].text.includes('"zip"') ?
+          (calls.length === 1 ?
+            [{date: posted.days[0].date, status: "ok", itemIds: ["tee", "jeans", "boots", "hoodie", "zip"]},
+             {date: posted.days[1].date, status: "ok", itemIds: ["other", "jeans", "boots"]}] :
+            [{date: posted.days[0].date, status: "ok", itemIds: ["tee", "jeans", "boots", "hoodie", "coat"]}]) :
+          [{date: posted.days[0].date, status: "ok", itemIds: ["tee", "jeans", "boots", "coat"], reason: "Test"},
+           {date: posted.days[1].date, status: "ok", itemIds: ["other", "jeans", "boots"], reason: "Test"}]})
       }}]}));
     },
   });
-  const result = await run({uid: "owner", data: posted});
+  const result = await run({uid: "owner", data: {...posted, itemIds: [...posted.itemIds, "jeans", "coat"]}});
   assert.equal(calls.length, 1);
   assert.equal(calls[0].body.model, "gpt-6-luna");
   assert.equal(calls[0].body.reasoning_effort, "none");
   assert.equal(result.outfits.length, 2);
   const content = calls[0].body.messages[1].content;
   const input = JSON.parse(content[0].text);
-  assert.deepEqual(input.wardrobe.map((i) => i.id), ["tee", "other", "boots"]);
+  assert.deepEqual(input.wardrobe.map((i) => i.id), ["tee", "other", "boots", "jeans", "coat"]);
   assert.deepEqual(input.style.preferredStyles, ["minimalist"]);
   assert.equal(input.style.shoeSize, undefined);
   assert.equal(input.days.length, 2);
@@ -142,6 +157,20 @@ test("callable core reads only own wardrobe; one Luna request for two days, boun
   assert.match(instructions, /Use confirmed structured type, color and brand over any conflicting description/);
   assert.equal(content.filter((v) => v.type === "image_url").length, 2);
   assert.ok(paths.every((p) => p.startsWith("users/owner/")));
+
+  calls.length = 0;
+  const repaired = await run({uid: "owner", data: {...posted,
+    itemIds: [...posted.itemIds, "jeans", "coat", "hoodie", "zip"]}});
+  assert.equal(calls.length, 2);
+  const retry = JSON.parse(calls[1].body.messages[1].content[0].text);
+  assert.deepEqual(retry.days.map((d) => d.date), [posted.days[0].date]);
+  assert.ok(retry.days[0].forbidden.includes("other"));
+  assert.match(retry.corrections[0].reasons[0], /at most one sweatshirt/);
+  assert.equal(calls[1].body.messages[1].content.length, 1, "repair does not resend images");
+  assert.deepEqual(repaired.outfits.map((x) => x.itemIds), [
+    ["tee", "jeans", "boots", "hoodie", "coat"],
+    ["other", "jeans", "boots"],
+  ]);
 });
 
 test("without auth or valid wardrobe input nothing calls the provider", async () => {

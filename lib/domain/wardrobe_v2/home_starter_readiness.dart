@@ -5,67 +5,92 @@ import 'outfit_suitability_policy_v2.dart';
 import 'wardrobe_v2_resolver.dart';
 
 enum HomeStarterSlot {
-  top('Vrch'),
-  bottom('Spodok'),
-  onePiece('Šaty alebo overal'),
-  shoes('Obuv'),
-  outer('Vrchná vrstva');
+  top('Vrch', 5),
+  bottom('Spodok', 2),
+  onePiece('Šaty alebo overal', 5),
+  shoes('Obuv', 2),
+  outer('Vrchná vrstva', 1);
 
-  const HomeStarterSlot(this.label);
+  const HomeStarterSlot(this.label, this.minimum);
+
   final String label;
+  final int minimum;
 }
 
 class HomeStarterReadiness {
-  const HomeStarterReadiness(this.steps, this.readySlots);
+  const HomeStarterReadiness._(this.steps, this.counts, this.suitableSlots);
 
-  static const emptyPreview = HomeStarterReadiness([
-    HomeStarterSlot.top,
-    HomeStarterSlot.bottom,
-    HomeStarterSlot.shoes,
-  ], {});
+  static const emptyPreview = HomeStarterReadiness._(
+    [HomeStarterSlot.top, HomeStarterSlot.bottom, HomeStarterSlot.shoes],
+    {},
+    {},
+  );
 
   final List<HomeStarterSlot> steps;
-  final Set<HomeStarterSlot> readySlots;
+  final Map<HomeStarterSlot, int> counts;
+  final Set<HomeStarterSlot> suitableSlots;
 
-  bool get complete => steps.every(readySlots.contains);
+  int count(HomeStarterSlot slot) => counts[slot] ?? 0;
+  bool hasMinimum(HomeStarterSlot slot) => count(slot) >= slot.minimum;
+  bool isReady(HomeStarterSlot slot) =>
+      hasMinimum(slot) && suitableSlots.contains(slot);
+  int progress(HomeStarterSlot slot) =>
+      hasMinimum(slot) ? slot.minimum : count(slot);
+
+  Set<HomeStarterSlot> get readySlots => steps.where(isReady).toSet();
+  bool get complete => steps.every(isReady);
+  bool get needsWeatherSuitableItem =>
+      steps.any((slot) => hasMinimum(slot) && !suitableSlots.contains(slot));
 
   HomeStarterSlot? get onlyMissing {
-    final missing = steps.where((slot) => !readySlots.contains(slot)).toList();
+    final missing = steps.where((slot) => !isReady(slot)).toList();
     return missing.length == 1 ? missing.single : null;
   }
 
   /// Caller provides only items with approved catalog images.
+  /// The minimum is about wardrobe variety. Weather can still rule out an
+  /// outfit, but it doesn't make off-season garments vanish from the count.
   factory HomeStarterReadiness.fromApproved(
     Iterable<ResolvedWardrobeItemV2> approved, {
     V2CandidateMatrixContext context = const V2CandidateMatrixContext(),
   }) {
-    final eligible = approved
-        .where(
-          (entry) =>
-              FunctionalSuitabilityEvaluatorV1.presentationAllowed(
-                entry,
-                context.stylingPresentation,
-              ) &&
-              HomeEverydayCandidatesV2.isWeatherEligible(entry.item, context),
-        )
-        .map((entry) => entry.item)
-        .toList(growable: false);
-    final full = eligible.any((item) => item.bodySlots.contains('full_body'));
-    bool separates(String slot, Set<String> excluded) => eligible.any(
-      (item) =>
-          !item.bodySlots.contains('full_body') &&
-          item.bodySlots.contains(slot) &&
-          !excluded.contains(item.layerPosition),
-    );
-    final top = separates('upper_body', {'outer', 'shell', 'skin_base'});
-    final bottom = separates('lower_body', {'skin_base'});
-    final shoes = eligible.any((item) => item.bodySlots.contains('feet'));
-    final outer = eligible.any(
-      (item) =>
-          item.bodySlots.contains('upper_body') &&
-          !item.bodySlots.contains('full_body') &&
-          const {'outer', 'shell'}.contains(item.layerPosition),
-    );
+    final bySlot = <HomeStarterSlot, Set<String>>{};
+    final suitableSlots = <HomeStarterSlot>{};
+    for (final entry in approved) {
+      if (entry.itemId.isEmpty ||
+          !FunctionalSuitabilityEvaluatorV1.presentationAllowed(
+            entry,
+            context.stylingPresentation,
+          )) {
+        continue;
+      }
+      final item = entry.item;
+      final fullBody = item.bodySlots.contains('full_body');
+      final outer = const {'outer', 'shell'}.contains(item.layerPosition);
+      final core = item.layerPosition != 'skin_base';
+      final slots = [
+        if (fullBody) HomeStarterSlot.onePiece,
+        if (!fullBody && core && item.bodySlots.contains('upper_body'))
+          (outer ? HomeStarterSlot.outer : HomeStarterSlot.top),
+        // The resolver tags ordinary jeans and trousers as outer. That
+        // does not make them jackets or exclude them from the bottom total.
+        if (!fullBody && core && item.bodySlots.contains('lower_body'))
+          HomeStarterSlot.bottom,
+        if (item.bodySlots.contains('feet')) HomeStarterSlot.shoes,
+      ];
+      final suitable = HomeEverydayCandidatesV2.isWeatherEligible(
+        item,
+        context,
+      );
+      for (final slot in slots) {
+        bySlot.putIfAbsent(slot, () => {}).add(entry.itemId);
+        if (suitable) suitableSlots.add(slot);
+      }
+    }
+    final counts = {
+      for (final entry in bySlot.entries) entry.key: entry.value.length,
+    };
+
     final apparent = OutfitSuitabilityPolicyV2.effectiveTempC(
       tempC: context.tempC,
       feelsLikeC: context.feelsLikeC,
@@ -73,26 +98,27 @@ class HomeStarterReadiness {
     final needsOuter =
         context.weatherProtectionRequired ||
         (apparent != null && apparent <= 8);
-    final onePiecePath = full && !(top && bottom);
+    const separates = [HomeStarterSlot.top, HomeStarterSlot.bottom];
+    const fullBody = [HomeStarterSlot.onePiece];
 
-    return HomeStarterReadiness(
+    int missingFor(List<HomeStarterSlot> path) => path.fold(0, (total, slot) {
+      final missing = slot.minimum - (counts[slot] ?? 0);
+      if (missing > 0) return total + missing;
+      return total + (suitableSlots.contains(slot) ? 0 : 1);
+    });
+
+    final prefersOnePiece =
+        (counts[HomeStarterSlot.onePiece] ?? 0) > 0 &&
+        missingFor(fullBody) < missingFor(separates);
+
+    return HomeStarterReadiness._(
       [
-        if (onePiecePath)
-          HomeStarterSlot.onePiece
-        else ...[
-          HomeStarterSlot.top,
-          HomeStarterSlot.bottom,
-        ],
+        ...prefersOnePiece ? fullBody : separates,
         HomeStarterSlot.shoes,
         if (needsOuter) HomeStarterSlot.outer,
       ],
-      {
-        if (full) HomeStarterSlot.onePiece,
-        if (top) HomeStarterSlot.top,
-        if (bottom) HomeStarterSlot.bottom,
-        if (shoes) HomeStarterSlot.shoes,
-        if (outer) HomeStarterSlot.outer,
-      },
+      counts,
+      suitableSlots,
     );
   }
 }

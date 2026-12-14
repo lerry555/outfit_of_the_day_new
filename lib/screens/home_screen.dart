@@ -6918,9 +6918,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         .toList();
     final context = _homeEverydayContext(weather);
     if (selected.any(
-      (value) =>
-          !HomeEverydayCandidatesV2.isWeatherEligible(value.item, context),
-    )) {
+          (value) =>
+              !HomeEverydayCandidatesV2.isWeatherEligible(value.item, context),
+        ) ||
+        !HomeEverydayCandidatesV2.meetsWeatherProtection(
+          selected.map((value) => value.item),
+          context,
+        )) {
       return false;
     }
     if (!selected.any(
@@ -6943,16 +6947,27 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   V2CandidateMatrixContext _homeEverydayContext(_LocalWeather weather) {
     final evidence = _homeEvidence(weather.calendarDate);
+    final rainy = evidence?.wet ?? weather.isRainy;
+    final windy = evidence?.windy ?? weather.isWindy;
+    final typical = evidence?.typicalFeelsLike.round() ?? weather.tempC;
+    final lowest = evidence?.coldestFeelsLike.floor() ?? weather.tempC;
+    final snow = evidence?.snow ?? false;
     return V2CandidateMatrixContext(
-      weatherProtectionRequired: evidence?.wet == true ||
-          evidence?.windy == true || weather.isRainy || weather.isWindy,
+      weatherProtectionRequired: typical <= 7 && (rainy || windy || snow),
+      homeWeatherFirst: true,
+      homeSnow: snow,
+      homeLowestFeelsLikeC: lowest,
+      optionalUpperLayerRequested:
+          (lowest <= 13 && typical > lowest + 5 && typical <= 24) ||
+          ((rainy || windy) && typical <= 18),
       maxCandidates: HomeFinalReviewPayload.maxCandidates,
       tempC: weather.tempC,
-      feelsLikeC: evidence?.coldestFeelsLike.floor() ?? weather.tempC,
+      feelsLikeC: typical,
       eveningTempC: weather.briefingEveningC,
-      seasonKey: weather.seasonKey,
-      isRainy: evidence?.wet ?? weather.isRainy,
-      isWindy: evidence?.windy ?? weather.isWindy,
+      // The calendar month is not a Home ranking signal.
+      // Keep using the actual forecast and thermal evidence for each layer.
+      isRainy: rainy,
+      isWindy: windy,
       styleTaste: _homeStyleTaste,
       stylingPresentation: StylePreferencesRuntime.effectivePresentation(
         _stylePreferences,
@@ -10396,67 +10411,73 @@ class _UnifiedHeroSurface extends StatelessWidget {
               _kHeroGapBeforeGrid
         : toggleWeatherBandHeight;
 
-    final heroBodyColumn = Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    final leftHeader = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
       children: [
-        Expanded(
-          flex: 15,
-          child: Padding(
-            padding: const EdgeInsets.only(right: 10),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _HeroSegmentedDay(
-                      index: dayIndex,
-                      onChange: onChangeDay,
-                      compact: compact,
-                    ),
-                    const SizedBox(height: _kHeroGapAfterToggle),
-                  ],
-                ),
-                _HeroInlineWeather(weather: weather, compact: compact),
-                const SizedBox(height: _kHeroGapBeforeGrid),
-                SizedBox(
-                  height: sharedBodyH,
-                  width: double.infinity,
-                  child: hasOutfitTiles
-                      ? outfitSwitcher
-                      : ConstrainedBox(
-                          constraints: const BoxConstraints(
-                            minHeight: minGridEmpty,
-                          ),
-                          child: outfitSwitcher,
-                        ),
-                ),
-              ],
-            ),
-          ),
+        _HeroSegmentedDay(
+          index: dayIndex,
+          onChange: onChangeDay,
+          compact: compact,
         ),
-        Expanded(
-          flex: 7,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SizedBox(height: rightColumnTopInset),
-              if (editMode)
-                const _UnifiedHeroBriefingGlassPanel(
-                  gapBeforeGrid: _kHeroGapBeforeGrid,
-                  sectionTitle: null,
-                  briefing: _EditHelperPanel(),
-                )
-              else
-                _HomeEditorialWeather(weather: weather),
-            ],
-          ),
-        ),
+        const SizedBox(height: _kHeroGapAfterToggle),
+        _HeroInlineWeather(weather: weather, compact: compact),
+        const SizedBox(height: _kHeroGapBeforeGrid),
       ],
     );
+    final showStarter = starterBody != null && !editMode;
+    final rightColumn = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox(height: rightColumnTopInset),
+        if (editMode)
+          const _UnifiedHeroBriefingGlassPanel(
+            gapBeforeGrid: _kHeroGapBeforeGrid,
+            sectionTitle: null,
+            briefing: _EditHelperPanel(),
+          )
+        else
+          _HomeEditorialWeather(weather: weather, trimTrailingGap: showStarter),
+      ],
+    );
+    final heroBodyColumn = showStarter
+        ? HomeStarterForecastLayout(
+            header: leftHeader,
+            starter: outfitSwitcher,
+            forecast: rightColumn,
+          )
+        : Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                flex: 15,
+                child: Padding(
+                  padding: const EdgeInsets.only(right: 10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      leftHeader,
+                      SizedBox(
+                        height: sharedBodyH,
+                        width: double.infinity,
+                        child: hasOutfitTiles
+                            ? outfitSwitcher
+                            : ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  minHeight: minGridEmpty,
+                                ),
+                                child: outfitSwitcher,
+                              ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              Expanded(flex: 7, child: rightColumn),
+            ],
+          );
 
     final heroShell = Container(
       padding: const EdgeInsets.fromLTRB(16, 16, 14, 14),
@@ -10490,9 +10511,13 @@ class _UnifiedHeroSurface extends StatelessWidget {
 }
 
 class _HomeEditorialWeather extends StatelessWidget {
-  const _HomeEditorialWeather({required this.weather});
+  const _HomeEditorialWeather({
+    required this.weather,
+    this.trimTrailingGap = false,
+  });
 
   final _LocalWeather weather;
+  final bool trimTrailingGap;
 
   @override
   Widget build(BuildContext context) {
@@ -10525,7 +10550,7 @@ class _HomeEditorialWeather extends StatelessWidget {
         children: [
           Text('Prehľad dňa', style: homeUnifiedHeroPrehladTitleStyle(context)),
           const SizedBox(height: 8),
-          for (final (label, temp, condition) in dayparts) ...[
+          for (final (i, (label, temp, condition)) in dayparts.indexed) ...[
             Divider(color: palette.border, height: 14),
             Text(
               label,
@@ -10564,7 +10589,8 @@ class _HomeEditorialWeather extends StatelessWidget {
                 height: 1.15,
               ),
             ),
-            const SizedBox(height: 8),
+            if (!trimTrailingGap || i != dayparts.length - 1)
+              const SizedBox(height: 8),
           ],
         ],
       ),

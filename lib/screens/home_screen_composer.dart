@@ -87,6 +87,7 @@ extension _HomeAiComposer on _HomeScreenState {
           ids.isEmpty ||
           !stillAvailable ||
           ids.any(kept.contains) ||
+          !_readyWeatherFits(existing.items, eligible, context) ||
           (weatherChange != null &&
               !_readyWardrobeFits(
                 existing.items,

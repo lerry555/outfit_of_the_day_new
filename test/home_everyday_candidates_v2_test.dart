@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:outfitofTheDay/domain/wardrobe_v2/flexible_candidate_matrix_v2.dart';
+import 'package:outfitofTheDay/domain/wardrobe_v2/home_daily_plan_policy.dart';
 import 'package:outfitofTheDay/domain/wardrobe_v2/home_everyday_candidates_v2.dart';
 import 'package:outfitofTheDay/domain/wardrobe_v2/wardrobe_item_v2.dart';
 import 'package:outfitofTheDay/domain/wardrobe_v2/wardrobe_v2_resolver.dart';
@@ -65,7 +66,242 @@ Set<String> ids(V2FlexibleCandidate candidate) =>
 String signature(V2FlexibleCandidate candidate) =>
     (ids(candidate).toList()..sort()).join('|');
 
+ResolvedWardrobeItemV2 layered(
+  String id,
+  String type,
+  String position,
+  int warmth, {
+  List<String> seasons = const [],
+  List<String> functions = const [],
+  Map<String, Object> attributes = const {},
+}) {
+  final base = piece(id, type, 'upper_body', warmth);
+  return _resolved(
+    id,
+    WardrobeItemV2.fromMap({
+      ...base.item.toMap(),
+      'layerPosition': position,
+      'seasons': seasons,
+      'outfitFunctions': functions,
+      'attributes': attributes,
+    }),
+  );
+}
+
 void main() {
+  test('a summer tee can be a base layer in cold rain', () {
+    final tee = layered('summer-tee', 't_shirt', 'base', 3, seasons: ['leto']);
+    final fleece = layered('fleece', 'fleece', 'mid', 7);
+    final shell = layered('rain-shell', 'rain_shell', 'shell', 4);
+    final track = layered(
+      'track',
+      'track_jacket',
+      'outer',
+      4,
+      seasons: ['jar', 'leto', 'jeseň'],
+      functions: ['weather_protection'],
+      attributes: {'material_feel': 'light polyester'},
+    );
+    const wet = V2CandidateMatrixContext(
+      tempC: 0,
+      feelsLikeC: -3,
+      isRainy: true,
+      weatherProtectionRequired: true,
+      optionalUpperLayerRequested: true,
+    );
+    final core = [tee, fleece, jeans, boots];
+    final wardrobe = [...core, shell, track];
+    final candidates = HomeEverydayCandidatesV2.generate(
+      wardrobe: wardrobe,
+      context: wet,
+    );
+    expect(candidates, isNotEmpty);
+    for (final candidate in candidates) {
+      expect(
+        ids(candidate),
+        containsAll(['summer-tee', 'fleece', 'rain-shell']),
+      );
+      expect(ids(candidate), isNot(contains('track')));
+    }
+    expect(
+      HomeDailyPlanPolicy.validateExactSelection(
+        proposed: [...core.map((item) => item.itemId), track.itemId],
+        wardrobe: wardrobe,
+        context: wet,
+      ),
+      isNull,
+    );
+    expect(
+      HomeDailyPlanPolicy.validateExactSelection(
+        proposed: [...core.map((item) => item.itemId), shell.itemId],
+        wardrobe: wardrobe,
+        context: wet,
+      ),
+      isNotNull,
+    );
+    expect(
+      HomeEverydayCandidatesV2.generate(
+        wardrobe: [...core, track],
+        context: wet,
+      ),
+      isEmpty,
+    );
+    expect(
+      HomeEverydayCandidatesV2.isWeatherEligible(
+        track.item,
+        const V2CandidateMatrixContext(tempC: 16),
+      ),
+      isTrue,
+      reason: 'A track jacket is still useful in dry mild weather',
+    );
+  });
+
+  test('generic tags do not make absorbent outer layers weatherproof', () {
+    final taggedKnit = layered(
+      'knit',
+      'jacket',
+      'outer',
+      7,
+      functions: ['weather_protection'],
+      attributes: {'materialAppearance': 'hladký športový úplet'},
+    );
+    final windbreaker = layered(
+      'windbreaker',
+      'windbreaker',
+      'shell',
+      4,
+      functions: ['weather_protection'],
+    );
+    final rainTreated = layered(
+      'treated',
+      'track_jacket',
+      'outer',
+      5,
+      attributes: {'waterResistance': 'water resistant'},
+    );
+    const wet = V2CandidateMatrixContext(isRainy: true);
+    const windy = V2CandidateMatrixContext(isWindy: true);
+    expect(
+      HomeEverydayCandidatesV2.canProtectFromWeather(taggedKnit.item, wet),
+      isFalse,
+    );
+    expect(
+      HomeEverydayCandidatesV2.canProtectFromWeather(windbreaker.item, wet),
+      isFalse,
+    );
+    expect(
+      HomeEverydayCandidatesV2.canProtectFromWeather(windbreaker.item, windy),
+      isTrue,
+    );
+    expect(
+      HomeEverydayCandidatesV2.canProtectFromWeather(rainTreated.item, wet),
+      isTrue,
+    );
+  });
+
+  test('Home blocks two real sweat layers even if one is stored as outer', () {
+    final hoodie = layered('hoodie', 'hoodie', 'mid', 6);
+    final second = layered('zip', 'zip_hoodie', 'outer', 5);
+    final jacket = layered('jacket', 'bomber_jacket', 'outer', 5);
+    final trainers = piece('trainers', 'sneakers', 'feet', 4);
+    final wardrobe = [shirtA, jeans, trainers, hoodie, second, jacket];
+    const mild = V2CandidateMatrixContext(tempC: 12, homeWeatherFirst: true);
+    final candidates = HomeEverydayCandidatesV2.generate(
+      wardrobe: wardrobe,
+      context: mild,
+    );
+    expect(candidates, isNotEmpty);
+    expect(
+      candidates.every(
+        (candidate) => !ids(candidate).containsAll(['hoodie', 'zip']),
+      ),
+      isTrue,
+    );
+    expect(
+      HomeDailyPlanPolicy.validateExactSelection(
+        proposed: ['shirt-a', 'jeans', 'trainers', 'hoodie', 'zip'],
+        wardrobe: wardrobe,
+        context: mild,
+      ),
+      isNull,
+    );
+    expect(
+      HomeDailyPlanPolicy.validateExactSelection(
+        proposed: ['shirt-a', 'jeans', 'trainers', 'jacket'],
+        wardrobe: wardrobe,
+        context: mild,
+      ),
+      isNotNull,
+    );
+  });
+
+  test(
+    'near freezing Chelsea yields to real winter insulation, not its generic tag',
+    () {
+      final hoodie = layered('hoodie', 'hoodie', 'mid', 6);
+      final track = layered(
+        'chelsea',
+        'track_jacket',
+        'outer',
+        4,
+        functions: ['weather_protection'],
+        attributes: {'material_feel': 'hladký športový úplet'},
+      );
+      final hiTec = layered(
+        'hi-tec',
+        'winter_jacket',
+        'outer',
+        8,
+        functions: ['weather_protection'],
+      );
+      final wardrobe = [shirtA, jeans, boots, hoodie, track, hiTec];
+      const wet = V2CandidateMatrixContext(
+        tempC: 0,
+        feelsLikeC: -2,
+        isRainy: true,
+        weatherProtectionRequired: true,
+        homeWeatherFirst: true,
+      );
+      final candidate = HomeDailyPlanPolicy.choose(
+        wardrobe: wardrobe,
+        context: wet,
+      );
+      expect(candidate, isNotNull);
+      expect(ids(candidate!), containsAll(['hi-tec', 'hoodie']));
+      expect(ids(candidate), isNot(contains('chelsea')));
+      expect(
+        HomeDailyPlanPolicy.validateExactSelection(
+          proposed: ['shirt-a', 'jeans', 'boots', 'hoodie', 'chelsea'],
+          wardrobe: wardrobe,
+          context: wet,
+        ),
+        isNull,
+      );
+    },
+  );
+
+  test('mild rain and one cold hour do not require heavy winter gear', () {
+    final hoodie = layered('hoodie', 'hoodie', 'mid', 6);
+    final hiTec = layered('hi-tec', 'winter_jacket', 'outer', 8);
+    final trainers = piece('trainers', 'sneakers', 'feet', 4);
+    final wardrobe = [shirtA, jeans, trainers, boots, hoodie, hiTec];
+    const mildWet = V2CandidateMatrixContext(
+      tempC: 12,
+      feelsLikeC: 12,
+      homeLowestFeelsLikeC: 1,
+      isRainy: true,
+      isWindy: true,
+      homeWeatherFirst: true,
+    );
+    final candidate = HomeDailyPlanPolicy.choose(
+      wardrobe: wardrobe,
+      context: mildWet,
+    );
+    expect(candidate, isNotNull);
+    expect(ids(candidate!), containsAll(['hoodie', 'trainers']));
+    expect(ids(candidate), isNot(contains(anyOf('hi-tec', 'boots'))));
+  });
+
   test('Home favors everyday jeans and boots over warm sportswear', () {
     final results = HomeEverydayCandidatesV2.generate(
       wardrobe: [shirtA, sweats, shorts, mesh, boots, jeans],

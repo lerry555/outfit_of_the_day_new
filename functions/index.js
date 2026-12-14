@@ -2526,7 +2526,7 @@ exports.attachCleanImageOnWardrobeWrite = functions
   });
   exports.composeHomeOutfitsV1 = functions
     .region("us-east1")
-    .runWith({timeoutSeconds: 20, memory: "512MB", secrets: [OPENAI_API_KEY_SECRET]})
+    .runWith({timeoutSeconds: 30, memory: "512MB", secrets: [OPENAI_API_KEY_SECRET]})
     .https.onCall(async (data, context) => {
       const uid = context.auth?.uid;
       if (!uid) throw new functions.https.HttpsError("unauthenticated", "auth_required");

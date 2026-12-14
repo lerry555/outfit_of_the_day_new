@@ -17,10 +17,13 @@ class NativeOutfitRequestV2 {
     this.formalityFloor,
     this.forbiddenCanonicalTypes = const {},
     this.optionalUpperLayerRequested = false,
+    this.homeWeatherFirst = false,
+    this.honorSelectedUpperLayers = false,
   });
   final bool weatherProtectionRequired,
       preferOnePiece,
       optionalUpperLayerRequested;
+  final bool homeWeatherFirst, honorSelectedUpperLayers;
   final int minimumFormality;
   final int? tempC, feelsLikeC, eveningTempC, formalityFloor;
   final String seasonKey;
@@ -36,6 +39,13 @@ class NativeOutfitRequestV2 {
     feelsLikeC: feelsLikeC,
   );
 }
+
+bool isHomeSweatLayerType(String canonicalType) => const {
+  'hoodie',
+  'zip_hoodie',
+  'sweatshirt',
+  'crewneck_sweatshirt',
+}.contains(canonicalType.toLowerCase());
 
 /// Provider/UI-independent native V2 composition engine.
 abstract final class NativeOutfitEngineV2 {
@@ -112,6 +122,11 @@ abstract final class NativeOutfitEngineV2 {
       if (layer == 'skin_base') {
         return temp != null && temp <= 6;
       }
+      // A checked Home selection already contains exactly the layers Luna
+      // chose. Do not silently drop a light layer for a mild, windy day.
+      if (request.homeWeatherFirst && request.honorSelectedUpperLayers) {
+        return true;
+      }
       if (layer == 'mid') {
         if (temp == null) return true;
         if (request.eveningTempC != null &&
@@ -157,7 +172,7 @@ abstract final class NativeOutfitEngineV2 {
             : 8;
         rank += (value.item.warmth - target).abs();
       }
-      if (request.weatherProtectionRequired) {
+      if (request.weatherProtectionRequired && !request.homeWeatherFirst) {
         final rainCapable =
             type.contains('rain') ||
             value.item.outfitFunctions.contains('weather_protection');
@@ -261,11 +276,17 @@ abstract final class NativeOutfitEngineV2 {
       'core_foot_support',
     );
 
+    bool duplicatesHomeSweatLayer(ResolvedWardrobeItemV2 entry) =>
+        request.homeWeatherFirst &&
+        isHomeSweatLayerType(entry.item.canonicalType) &&
+        selected.any((piece) => isHomeSweatLayerType(piece.item.canonicalType));
+
     for (final layer in ['skin_base', 'mid', 'outer', 'shell']) {
       final candidate = pick(
         (x) =>
             x.item.layerPosition == layer &&
             !isSelected(selected, x.itemId) &&
+            !duplicatesHomeSweatLayer(x) &&
             (layer == 'skin_base' || isUpperLayer(x)),
         rank: layerWarmthRank,
       );
@@ -297,7 +318,8 @@ abstract final class NativeOutfitEngineV2 {
         (x) =>
             const {'mid', 'outer', 'shell'}.contains(x.item.layerPosition) &&
             isUpperLayer(x) &&
-            !isSelected(selected, x.itemId),
+            !isSelected(selected, x.itemId) &&
+            !duplicatesHomeSweatLayer(x),
         rank: layerWarmthRank,
         allowUnsafeFallback: false,
       );

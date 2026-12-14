@@ -34,6 +34,9 @@ class V2CandidateMatrixContext {
     this.terrain = '',
     this.wetGroundRisk = false,
     this.optionalUpperLayerRequested = false,
+    this.homeWeatherFirst = false,
+    this.homeSnow = false,
+    this.homeLowestFeelsLikeC,
   });
   final bool weatherProtectionRequired,
       preferOnePiece,
@@ -43,6 +46,8 @@ class V2CandidateMatrixContext {
   final int minimumFormality, maxCandidates;
   final int? tempC, feelsLikeC, eveningTempC, scoringFormalityFloor;
   final int? activityDurationMinutes;
+  final bool homeWeatherFirst, homeSnow;
+  final int? homeLowestFeelsLikeC;
   final String seasonKey;
   final String activityType, occasionId;
   final String terrain;
@@ -77,6 +82,7 @@ abstract final class V2FlexibleCandidateMatrix {
   static List<V2FlexibleCandidate> generate({
     required Iterable<ResolvedWardrobeItemV2> wardrobe,
     required V2CandidateMatrixContext context,
+    bool honorSelectedUpperLayers = false,
   }) {
     final eligible = wardrobe
         .where(
@@ -142,6 +148,8 @@ abstract final class V2FlexibleCandidateMatrix {
             requestedItemIds: context.requestedItemIds,
             forbiddenCanonicalTypes: context.forbiddenCanonicalTypes,
             optionalUpperLayerRequested: context.optionalUpperLayerRequested,
+            homeWeatherFirst: context.homeWeatherFirst,
+            honorSelectedUpperLayers: honorSelectedUpperLayers,
             formalityFloor: [
               context.decisionFormalityFloor,
               OutfitSuitabilityPolicyV2.formalityFloor(

@@ -68,16 +68,37 @@ class HomeAiWeatherEvidence {
     return values.isEmpty ? tempC.toDouble() : values.reduce(min);
   }
 
+  double get typicalFeelsLike {
+    final values =
+        hours
+            .map((h) => h.feelsLikeC ?? h.temperatureC)
+            .whereType<double>()
+            .toList()
+          ..sort();
+    if (values.isEmpty) return tempC.toDouble();
+    final mid = values.length ~/ 2;
+    return values.length.isOdd
+        ? values[mid]
+        : (values[mid - 1] + values[mid]) / 2;
+  }
+
+  bool get snow => hours.any(
+    (h) =>
+        (h.snowCm ?? 0) > 0 ||
+        const {71, 73, 75, 77, 85, 86}.contains(h.weatherCode),
+  );
+
   bool get wet => hours.isEmpty
       ? _rain
-      : hours.any(
-          (h) =>
-              (h.precipitationMm ?? 0) >= 0.3 ||
-              (h.rainMm ?? 0) >= 0.3 ||
-              (h.snowCm ?? 0) > 0 ||
-              ((h.precipitationPercent ?? 0) >= 65 &&
-                  (h.weatherCode ?? 0) >= 51),
-        );
+      : snow ||
+            hours.any(
+              (h) =>
+                  (h.precipitationMm ?? 0) >= 0.3 ||
+                  (h.rainMm ?? 0) >= 0.3 ||
+                  (h.snowCm ?? 0) > 0 ||
+                  ((h.precipitationPercent ?? 0) >= 65 &&
+                      (h.weatherCode ?? 0) >= 51),
+            );
 
   bool get windy => hours.isEmpty
       ? _wind

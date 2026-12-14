@@ -420,13 +420,7 @@ extension _HomeReadyPlan on _HomeScreenState {
       final weatherRejectsOld =
           old != null &&
           _hasRealReadyForecast(date) &&
-          old.items.any(
-            (i) => resolved.any(
-              (r) =>
-                  r.itemId == i.wardrobeItemId &&
-                  !HomeEverydayCandidatesV2.isWeatherEligible(r.item, context),
-            ),
-          );
+          !_readyWeatherFits(old.items, resolved, context);
       final unsuitable =
           old != null &&
           (weatherRejectsOld ||
@@ -467,7 +461,7 @@ extension _HomeReadyPlan on _HomeScreenState {
           weather: latest,
         );
         return next != null &&
-            _heroOutfitSignatureFromItems(old!.items) !=
+            _heroOutfitSignatureFromItems(old.items) !=
                 _heroOutfitSignatureFromItems(next.items) &&
             _readyWardrobeFits(next.items, resolved, context, reason: change);
       }
@@ -498,7 +492,7 @@ extension _HomeReadyPlan on _HomeScreenState {
               accepts: accepts,
             );
       if (candidate == null) {
-        if (old == null || missing || conflict) {
+        if (old == null || missing || conflict || weatherRejectsOld) {
           _readyDays.remove(key);
           _readyPlanNoOutfit.add(key);
           _redrawReadyPlan();
@@ -635,6 +629,23 @@ extension _HomeReadyPlan on _HomeScreenState {
   bool _hasRealReadyForecast(DateTime date) =>
       _readyForecasts[_dateKey(date)]?.fromOpenMeteo == true;
 
+  bool _readyWeatherFits(
+    List<_HeroOutfitItem> items,
+    List<ResolvedWardrobeItemV2> wardrobe,
+    V2CandidateMatrixContext context,
+  ) {
+    final ids = _heroOutfitItemIds(items).toSet();
+    final selected = wardrobe
+        .where((entry) => ids.contains(entry.itemId))
+        .map((entry) => entry.item)
+        .toList(growable: false);
+    return selected.length == ids.length &&
+        selected.every(
+          (item) => HomeEverydayCandidatesV2.isWeatherEligible(item, context),
+        ) &&
+        HomeEverydayCandidatesV2.acceptsLayers(selected, context);
+  }
+
   bool _readyWardrobeFits(
     List<_HeroOutfitItem> items,
     List<ResolvedWardrobeItemV2> wardrobe,
@@ -645,25 +656,11 @@ extension _HomeReadyPlan on _HomeScreenState {
     final selected = wardrobe
         .where((value) => ids.contains(value.itemId))
         .toList();
-    if (selected.length != ids.length ||
-        selected.any(
-          (r) => !HomeEverydayCandidatesV2.isWeatherEligible(r.item, context),
-        )) {
-      return false;
-    }
+    if (!_readyWeatherFits(items, wardrobe, context)) return false;
     if (items.any((i) => i.type == _HeroWearType.bottom) &&
         selected.any((r) => HomeEverydayCandidatesV2.isSportBottom(r.item)) &&
-        selected.any((r) => HomeEverydayCandidatesV2.isBoot(r.item)))
+        selected.any((r) => HomeEverydayCandidatesV2.isBoot(r.item))) {
       return false;
-    if (reason == HomeForecastChange.rain ||
-        reason == HomeForecastChange.wind) {
-      return selected.any((entry) {
-        final item = entry.item;
-        return const {'outer', 'shell'}.contains(item.layerPosition) &&
-            (item.outfitFunctions.contains('weather_protection') ||
-                item.canonicalType == 'rain_shell' ||
-                item.canonicalType == 'windbreaker');
-      });
     }
     if (reason == HomeForecastChange.colder && (context.tempC ?? 99) <= 8) {
       return items.any(

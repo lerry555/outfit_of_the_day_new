@@ -79,6 +79,10 @@ abstract final class HomeDailyPlanPolicy {
     }
     final chosen = wardrobe.where((item) => ids.contains(item.itemId)).toList();
     if (chosen.length != ids.length ||
+        !HomeEverydayCandidatesV2.acceptsLayers(
+          chosen.map((item) => item.item),
+          context,
+        ) ||
         chosen.any(
           (item) =>
               !HomeEverydayCandidatesV2.isWeatherEligible(item.item, context),
@@ -88,6 +92,7 @@ abstract final class HomeDailyPlanPolicy {
     for (final option in HomeEverydayCandidatesV2.generate(
       wardrobe: chosen,
       context: context,
+      honorSelectedUpperLayers: true,
     )) {
       final rendered = option.outfit.items.map((item) => item.itemId).toSet();
       if (rendered.length == ids.length &&
