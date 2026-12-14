@@ -1176,16 +1176,15 @@ for (const [lastMessage, expectedPlace, expectedWindow] of [
   const ports = fakePorts({calls, brain: {async brainTurn({stage, request: turn}) {
     if (stage === "answer") return simpleOutfitEnvelope();
     assert.ok(!["h2", "h3", "h4"].includes(turn.turnId) &&
-      !(turn.turnId === "h6" && lastMessage.startsWith("z Viedne")),
-    "Known broad geography or departure is handled before planning");
+      !(turn.turnId === "h6" && (lastMessage.startsWith("z Viedne") || expectedPlace === "klosterwappen")),
+    "Known broad geography, a clear destination correction and departure are handled before planning");
     const [disposition, query] = ({
       h1: ["none", null],
       h2: ["answer", "Rakúsko"],
       h3: ["answer", "Pyreneje"],
       h4: ["answer", "Ötztalské Alpy"],
       h5: ["answer", "Grossglockner"],
-      h6: [lastMessage === "ja neviem" ? "none" : "answer",
-        expectedPlace === "klosterwappen" ? "Klosterwappen Schneeberg" : null],
+      h6: [lastMessage === "ja neviem" ? "none" : "answer", null],
     })[turn.turnId];
     const plan = remoteEventPlan(disposition, "destination", query);
     plan.statePatch.context.activity = {id: "hiking", label: "túra", source: "user"};

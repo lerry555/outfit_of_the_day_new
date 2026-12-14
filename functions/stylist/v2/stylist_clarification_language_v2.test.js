@@ -41,3 +41,13 @@ test("provider failure keeps the known-good question instead of blocking the cha
   });
   assert.equal(await render(facts), null);
 });
+
+test("the local start time is not a request for departure, even in natural phrasing", async () => {
+  const atPeak = {...facts, place: "Grossglockner", missingField: "timeWindow"};
+  const render = (reply) => createStylistClarificationLanguageV2({
+    executeStructured: async () => ({reply}),
+  })(atPeak);
+  assert.equal(await render("Ideš na Grossglockner. Kedy chceš vyraziť?"), null);
+  const start = "Ideš na Grossglockner. Kedy približne začneš túru?";
+  assert.equal(await render(start), start);
+});

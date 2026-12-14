@@ -4,6 +4,7 @@ const {
   MAX_HISTORY,
   bounded,
   clone,
+  emptyTerrain,
   validateStylistSessionStateV2,
 } = require("./stylist_session_state_v2");
 const {validateTurnRequestV2} = require("./stylist_turn_contract_v2");
@@ -128,6 +129,16 @@ function departureClockV2(value) {
     /^(?:(?:ideme|pojdeme|idem|pojdem) )?z [\p{L}\s]+ (?:okolo |o |cca )?\d/iu.test(text);
 }
 
+function explicitTripDestinationCorrectionV2(value) {
+  const raw = String(value || "").trim();
+  const match = raw.match(/^(?:tak\s+)?(?:nakoniec|vlastne|rad[sš]ej|zmena\s+pl[aá]nu)[,:]?\s+(?:(?:idem|ideme|p[oô]jdem|p[oô]jdeme)\s+(?:sem|do|na|v|vo|k|ku)|(?:cie[ľl]|miesto)\s+je)\s+([^,!?\d]{3,100})[.!?]?$/iu);
+  const place = match?.[1]?.trim().replace(/\.$/u, "");
+  const words = normalizeConversationTextV2(place);
+  if (!words || words.split(" ").length > 5 ||
+      /\b(?:dnes|zajtra|v sobotu|v nedelu|v pondelok|v utorok|v stredu|vo stvrtok|v piatok|na koncert|na turu|na vylet|do divadla|na svadbu|na pohovor|vecer|rano)\b/.test(words)) return null;
+  return place;
+}
+
 function broadConversationLocationV2(value) {
   const place = normalizeConversationTextV2(value).replace(/^(?:v |vo |do )/, "");
   const continent = BROAD_CONTINENT_NAMES_V2.find(([, , pattern]) => pattern.test(place));
@@ -217,7 +228,7 @@ function remoteOutfitClarificationV2(state, field, resumeAction) {
     missingField = "timeWindow";
     question = field === "eventLocation" ? "O koľkej približne sa to začína?" :
       location.granularity === "poi" ?
-        `Beriem cieľ: ${location.label}. Kedy približne začneš túru? Ak ešte nevieš, pozriem predpoveď na celý deň.` :
+        `Takže ${location.label.split(",")[0]}. Kedy približne začneš túru? Ak ešte nevieš, pozriem predpoveď na celý deň.` :
         "O koľkej približne začneš túru? Stačí ráno, dopoludnia alebo poobede.";
   }
   if (!missingField) return null;
@@ -997,7 +1008,7 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
           broadGeographicRangeHintV2(explicitBroadPlace.label, country) : explicitBroadPlace;
         if (!scopedPlace) {
           const label = workingState.context[field].label;
-          const question = `„${explicitBroadPlace.label}“ nesedí k miestu ${label}. Chceš zmeniť cieľ, alebo ostáva ${label}?`;
+          const question = `${explicitBroadPlace.label} a ${label} mi nesedia dokopy. Ktorý cieľ platí?`;
           return commitResultV2({
             durableRepository, uid, request, originalState, workingState,
             decision: {
@@ -1029,6 +1040,29 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
           (String(request.latestUserInput).match(/\b\d{1,2}[:.]\d{2}\b/g) || []).length === 1 &&
           workingState.context.activity?.id === "hiking" && Boolean(workingState.context.date?.dateKey) &&
           specificRemoteLocationV2(workingState.context.destination, "destination");
+      const hikeCorrectionQuery = pendingWeatherField === "timeWindow" &&
+        pendingQuestion.resumeAction === "generate_outfit" && workingState.context.activity?.id === "hiking" &&
+        workingState.context.date?.dateKey &&
+        specificRemoteLocationV2(workingState.context.destination, "destination") ?
+        explicitTripDestinationCorrectionV2(request.latestUserInput) : null;
+      let confirmedHikeCorrection = null;
+      if (hikeCorrectionQuery && !userRequestsBestEffortV2(request.latestUserInput)) {
+        try {
+          const place = await locationResolver.resolve(hikeCorrectionQuery);
+          if (specificRemoteLocationV2(place, "destination")) {
+            confirmedHikeCorrection = {field: "destination", location: place};
+            if (place.providerId !== workingState.context.destination.providerId) {
+              workingState.context.terrain = emptyTerrain();
+            }
+            if (!KNOWN_WEATHER_WINDOWS.has(workingState.context.timeWindow?.key)) {
+              workingState.context.timeWindow = fullDayAfterHikeFollowupV2();
+            }
+            workingState = restoreTrustedExplicitLocationV2(workingState, confirmedHikeCorrection);
+          }
+        } catch (_) {
+          // Unresolved correction still goes through ordinary conversational planning.
+        }
+      }
 
       const hadPendingQuestion = Boolean(pendingQuestion);
       const pendingSkipDirective = hadPendingQuestion && userRequestsBestEffortV2(request.latestUserInput);
@@ -1150,7 +1184,7 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
       // We therefore let the Brain parse explicit activity/date/environment into
       // statePatch, then deterministically commit the one useful location question.
       let forcedBroadClarification = null;
-      let trustedExplicitLocation = null;
+      let trustedExplicitLocation = confirmedHikeCorrection;
       if (!pendingQuestionAtBrain && !bestEffortDirective) {
         const explicitDestination = explicitStylingDestinationCandidateV2(request.latestUserInput);
         if (explicitDestination) {
@@ -1212,9 +1246,10 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
       };
 
       let toolEnvelope;
-      if (hikeDepartureUsesFullDay) {
-        // A departure is useful context, not a local start time. Continue the
-        // existing outfit request against the full day at the trail location.
+      if (hikeDepartureUsesFullDay || confirmedHikeCorrection) {
+        // A confirmed change of place modifies this trip, not its date or
+        // purpose. A departure clock is not the start. In either case we
+        // can continue the existing request with a day forecast.
         toolEnvelope = {
           kind: "tool_request",
           pendingReplyDisposition: "answer",
