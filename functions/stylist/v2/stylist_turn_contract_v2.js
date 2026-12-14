@@ -78,6 +78,15 @@ function validateTurnResultContractV2(rawResult, previousState) {
   if (!Array.isArray(result.display.itemIds) || !Array.isArray(result.quickReplies || [])) {
     throw new TypeError("display IDs and typed quick replies must be arrays");
   }
+  if (result.display.selectionReasonsByItemId != null) {
+    const reasons = result.display.selectionReasonsByItemId;
+    if (result.action !== "show_items" || result.display.kind !== "items" ||
+        typeof reasons !== "object" || Array.isArray(reasons) ||
+        Object.entries(reasons).some(([id, reason]) =>
+          !result.display.itemIds.includes(id) || typeof reason !== "string" || !reason.trim())) {
+      throw new TypeError("independent card reasons must describe the shown wardrobe items");
+    }
+  }
   if (result.display.kind === "none" && result.display.itemIds.length !== 0) {
     throw new TypeError("display none cannot contain item IDs");
   }

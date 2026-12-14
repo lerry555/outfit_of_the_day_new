@@ -29,6 +29,7 @@ const {
 } = require("./stylist_scenario_memory_v2");
 const {locationIsTooBroadForWeatherV2, localCountryLocationHintV2} = require("./open_meteo_ports_v2");
 const {categoryMatches} = require("./firestore_wardrobe_tool_v2");
+const {buildHikingWardrobeCompromiseV2} = require("./stylist_outfit_compromise_v2");
 const {broadGeographicRangeHintV2, isActivityOnlyLocationQueryV2} = require("./guarded_location_resolver_v2");
 const {ONE_BRAIN_MAX_MODEL_CALLS} = require("./openai_one_brain_model_port_v2");
 const {
@@ -793,18 +794,6 @@ async function executeRequestedToolsV2({envelope, state, wardrobeTool, locationR
   return {workingState, toolResults, wardrobeItems};
 }
 
-function hikingSafetyReplyV2(state, field, wardrobeItems) {
-  const target = String(state.context.destination?.label || "").split(",")[0].trim().slice(0, 100);
-  const place = target ? ` s cieľom ${target}` : "";
-  const available = wardrobeItems.some(isHikingTechnicalFootwearV2);
-  const assistantText = field === "weather" ?
-    `Pre túru${place} nemám spoľahlivú predpoveď pre správne miesto a deň. Do hôr ti preto neodporučím výbavu naslepo.` :
-    available ?
-      `Na túru${place} ti vybranú obuv neodporučím. Nemá overenú priľnavosť do náročného terénu.` :
-      `Na túru${place} ti z tvojho šatníka neviem odporučiť vhodnú obuv. Nemáš tam topánky s overenou priľnavosťou na takýto terén. V bežnej obuvi by som na túto trasu nešiel.`;
-  return {action: "stop", assistantText, display: {kind: "none", itemIds: []}};
-}
-
 async function commitResultV2({durableRepository, uid, request, originalState, workingState, decision,
   wardrobeItems, authorizedEditScope, preservePendingQuestion = false}) {
   const validate = (candidate) => validateAuthoritativeTurnV2({
@@ -821,7 +810,7 @@ async function commitResultV2({durableRepository, uid, request, originalState, w
     const field = error?.details?.field;
     if (!(error instanceof SafetyCriticalTurnError) || workingState.context.activity?.id !== "hiking" ||
         !["footwear", "weather"].includes(field)) throw error;
-    validatedResult = validate(hikingSafetyReplyV2(workingState, field, wardrobeItems));
+    validatedResult = validate(buildHikingWardrobeCompromiseV2(workingState, field, wardrobeItems));
   }
   const nextState = applyAcceptedResultV2(workingState, validatedResult, {preservePendingQuestion});
   try {
@@ -1405,7 +1394,7 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
           !executed.wardrobeItems.some(isHikingTechnicalFootwearV2)) {
         return commitResultV2({
           durableRepository, uid, request, originalState, workingState,
-          decision: hikingSafetyReplyV2(workingState, "footwear", executed.wardrobeItems),
+          decision: buildHikingWardrobeCompromiseV2(workingState, "footwear", executed.wardrobeItems),
           wardrobeItems: executed.wardrobeItems, authorizedEditScope: null,
         });
       }

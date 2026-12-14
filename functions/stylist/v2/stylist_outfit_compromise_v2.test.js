@@ -1,0 +1,69 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const test = require("node:test");
+const {buildHikingWardrobeCompromiseV2} = require("./stylist_outfit_compromise_v2");
+const {legacyCompatibleResponse} = require("./stylist_production_bridge_v2");
+const {validateAuthoritativeTurnV2} = require("./stylist_turn_validator_v2");
+
+function item(id, type, bodySlot, warmth, layerPosition = "") {
+  return {id, name: id === "boots" ? "Zimné čižmy" : id, canonicalType: type,
+    category: bodySlot === "feet" ? "footwear" : "clothes",
+    bodySlots: [bodySlot], warmth, layerPosition};
+}
+
+const wardrobe = [
+  item("tee", "t_shirt", "upper_body", 2, "base"),
+  item("fleece", "fleece", "upper_body", 4, "mid"),
+  item("outer", "winter_jacket", "upper_body", 5, "outer"),
+  item("shorts", "shorts", "lower_body", 0),
+  item("jeans", "jeans", "lower_body", 3),
+  item("heels", "high_heels", "feet", 3),
+  item("sneakers", "sneakers", "feet", 1),
+  item("boots", "winter_boots", "feet", 4),
+];
+const state = {
+  revision: 1,
+  context: {
+    destination: {label: "Klosterwappen, Rakúsko"}, terrain: {condition: "snow"},
+    weather: {snapshot: {representativeTempC: -5, willSnow: true}},
+  },
+  currentOutfit: {itemIds: ["retained"], selectionReasonsByItemId: {retained: "Pôvodný outfit"}},
+};
+
+test("a risky hike shows the best available wardrobe layers and shoes without endorsing them for the hike", () => {
+  const suggested = buildHikingWardrobeCompromiseV2(state, "footwear", wardrobe);
+  assert.equal(suggested.action, "show_items");
+  assert.deepEqual(suggested.display.itemIds, ["tee", "fleece", "outer", "jeans", "boots"]);
+  assert.match(suggested.assistantText, /Zimné čižmy/);
+  assert.match(suggested.assistantText, /Na Klosterwappen ju v náročných podmienkach neodporúčam/);
+  assert.match(suggested.assistantText, /Dokúp vhodnú turistickú obuv/);
+  assert.match(suggested.display.selectionReasonsByItemId.boots, /nemáš overenú priľnavosť/);
+});
+
+test("incomplete wardrobe shows what exists without inventing footwear, and an empty wardrobe has no cards", () => {
+  const partial = buildHikingWardrobeCompromiseV2(state, "footwear", wardrobe.slice(0, 1));
+  assert.deepEqual(partial.display.itemIds, ["tee"]);
+  assert.match(partial.assistantText, /Obuv v šatníku chýba/);
+  const empty = buildHikingWardrobeCompromiseV2(state, "footwear", []);
+  assert.equal(empty.action, "stop");
+  assert.deepEqual(empty.display.itemIds, []);
+});
+
+test("compromise cards reach Flutter separately and do not replace the active outfit", async () => {
+  const suggested = buildHikingWardrobeCompromiseV2(state, "footwear", wardrobe);
+  const validated = validateAuthoritativeTurnV2({
+    rawResult: {...suggested, turnId: "test", resultingSessionRevision: 2,
+      resultingOutfit: state.currentOutfit},
+    previousState: state, proposedState: state, wardrobeItems: wardrobe,
+  });
+  const result = await legacyCompatibleResponse({result: validated, sessionId: "test-session",
+    wardrobeTool: {async materialize(ids, reasons) {
+      return ids.map((id) => ({id, stylistSelectionReason: reasons[id]}));
+    }}});
+  assert.equal(result.outfitChanged, false);
+  assert.deepEqual(result.resultingOutfitItemIds, ["retained"]);
+  assert.equal(result.resultingOutfitItems[0].stylistSelectionReason, "Pôvodný outfit");
+  assert.deepEqual([...result.displayItemIds].sort(), [...suggested.display.itemIds].sort());
+  assert.match(result.displayItems.find((card) => card.id === "boots").stylistSelectionReason, /priľnavosť/);
+});

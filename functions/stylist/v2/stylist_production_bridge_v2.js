@@ -191,10 +191,16 @@ function legacyCompatibleResponse({result, sessionId, wardrobeTool}) {
         return {...clone(result.shoppingResult.legacyResponse), v2: true, sessionId, sessionRevision: result.resultingSessionRevision};
       }
       const orderedResultingItems = sortStylistItemsV2(resultingItems);
-      const byId = new Map(orderedResultingItems.map((item) => [item.id, item]));
       const rawDisplayIds = ["outfit", "items"].includes(result.display?.kind) ? uniqueIds(result.display.itemIds, 12) : [];
-      const displayIds = sortStylistItemIdsV2(rawDisplayIds, orderedResultingItems);
-      const displayItems = displayIds.map((id) => byId.get(id)).filter(Boolean);
+      // A compromise is a separate set of suggested cards. It must not
+      // become the persisted outfit or borrow its item reasons.
+      const displaySource = result.action === "show_items" && rawDisplayIds.length ?
+        await wardrobeTool.materialize(rawDisplayIds, result.display.selectionReasonsByItemId || {}) :
+        orderedResultingItems;
+      const byId = new Map(displaySource.map((item) => [item.id, item]));
+      const displayItems = sortStylistItemIdsV2(rawDisplayIds, displaySource)
+        .map((id) => byId.get(id)).filter(Boolean);
+      const displayIds = displayItems.map((item) => item.id);
       const currentIds = sortStylistItemIdsV2(result.resultingOutfit?.itemIds || [], orderedResultingItems);
       const quickLabels = (result.quickReplies || []).map((entry) => String(entry.label || "").toLocaleLowerCase("sk-SK"));
       const yesNo = quickLabels.includes("áno") && quickLabels.includes("nie");

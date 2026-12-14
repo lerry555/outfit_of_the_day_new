@@ -1297,7 +1297,7 @@ test("a model-expanded city qualifier does not replace the user's plain place an
   assert.deepEqual(calls, ["Washington", "Washington DC"]);
 });
 
-test("unknown peak start returns a specific safe response when wardrobe footwear is unsuitable", async () => {
+test("unknown peak start shows owned items as a separate compromise when footwear is unsuitable", async () => {
   const repository = createMemoryStylistSessionRepositoryV2({now: () => NOW});
   const calls = {};
   const ports = fakePorts({calls,
@@ -1320,9 +1320,10 @@ test("unknown peak start returns a specific safe response when wardrobe footwear
   assert.equal(first.clarification.field, "timeWindow");
   assert.equal(calls.wardrobe || 0, 0);
   const response = await send(1, "Ja neviem");
-  assert.equal(response.action, "stop");
-  assert.match(response.assistantText, /Klosterwappen.*obuv/);
-  assert.deepEqual(response.display.itemIds, []);
+  assert.equal(response.action, "show_items");
+  assert.match(response.assistantText, /Klosterwappen.*Dokúp vhodnú turistickú obuv/);
+  assert.deepEqual(response.display.itemIds, ["tee", "pants", "shoes"]);
+  assert.match(response.display.selectionReasonsByItemId.shoes, /priľnavosť/);
   assert.equal(calls.wardrobe, 1);
   const state = (await repository.get({uid, chatId})).state;
   assert.equal(state.context.weather.locationProviderId, "test-klosterwappen");
