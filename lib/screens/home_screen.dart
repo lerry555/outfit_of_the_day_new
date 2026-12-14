@@ -7001,7 +7001,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final composerManual = HomeAiComposerService.enabled && source == 'manual_refresh';
     final composed = composerManual
         ? await _composeHomeManualCandidate(
-            eligible: resolved,
+            eligible: _starterApproved(wardrobe),
             weather: weather,
             context: context,
             previousIds: excludedItemIds,

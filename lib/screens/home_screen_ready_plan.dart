@@ -136,7 +136,9 @@ extension _HomeReadyPlan on _HomeScreenState {
       ].map(_dateKey).toSet();
       _readyDays.removeWhere((key, _) => !keep.contains(key));
       _checkedReadyServerDays.removeWhere((key) => !keep.contains(key));
-      _aiReadyAttempts.removeWhere((key) => !keep.contains(key));
+      _aiReadyAttempts.removeWhere(
+        (key) => !keep.contains(key.split(':').last),
+      );
       _recentReadyHistoryChecks.removeWhere((key, _) => !keep.contains(key));
       _readyPlanNoOutfit.removeWhere((key) => !keep.contains(key));
       _readyLikesByDate.removeWhere((key, _) => !keep.contains(key));
@@ -431,7 +433,22 @@ extension _HomeReadyPlan on _HomeScreenState {
                     context,
                     reason: change,
                   )));
-      if (old != null && !conflict && !missing && !unsuitable) {
+      final adjacent = _adjacentReadySignatures(date);
+      final baseExcluded = _composerForbidden(date, eligible, context);
+      final oldRotation = old == null
+          ? null
+          : _homeVisibleRotation(
+              date,
+              eligible,
+              context,
+              excluded: baseExcluded,
+              rejected: adjacent,
+            );
+      if (old != null &&
+          !conflict &&
+          !missing &&
+          !unsuitable &&
+          oldRotation == null) {
         // Refresh approved photo URLs, never swap the wardrobe item at midnight.
         if (old.items.any(
           (i) =>
@@ -467,30 +484,52 @@ extension _HomeReadyPlan on _HomeScreenState {
       }
 
       final proposed = aiPicks[key];
+      final proposedRotation = proposed == null
+          ? null
+          : _homeVisibleRotation(
+              date,
+              eligible,
+              context,
+              proposed: proposed.itemIds,
+              excluded: baseExcluded,
+              rejected: adjacent,
+            );
+      final rotation = proposedRotation ?? oldRotation;
+      final repeated = rotation?.repeated ?? const <String>{};
       final regenerated = proposed == null
           ? null
           : HomeDailyPlanPolicy.validateExactSelection(
               proposed: proposed.itemIds,
               wardrobe: eligible,
               context: context,
-              excluded: restingTees,
-              rejectedSignatures: _adjacentReadySignatures(date),
+              excluded: {...restingTees, ...repeated},
+              rejectedSignatures: adjacent,
             );
-      final candidate = regenerated != null && accepts(regenerated)
-          ? regenerated
-          : HomeDailyPlanPolicy.choose(
-              wardrobe: eligible,
-              context: context,
-              excludedTees: restingTees,
-              recentTeeWeights: _recentReadyTeeWeights(date),
-              recentLayerWeights: _recentReadyLayerWeights(date),
-              adjacentShoes: _adjacentReadyIds(
-                date,
-                matches: (i) => i.type == _HeroWearType.shoes,
-              ),
-              adjacentSignatures: _adjacentReadySignatures(date),
-              accepts: accepts,
-            );
+      final repair = proposedRotation == null || regenerated != null
+          ? null
+          : await _retryHomeVisibleRotation(date, eligible, context, repeated);
+      if (!active() || !identical(old, _readyDays[key])) return;
+      final replacement = rotation?.candidate;
+      final fresh = [
+        regenerated,
+        repair,
+        replacement,
+      ].whereType<V2FlexibleCandidate>().where(accepts).firstOrNull;
+      final candidate =
+          fresh ??
+          HomeDailyPlanPolicy.choose(
+            wardrobe: eligible,
+            context: context,
+            excludedTees: restingTees,
+            recentTeeWeights: _recentReadyTeeWeights(date),
+            recentLayerWeights: _recentReadyLayerWeights(date),
+            adjacentShoes: _adjacentReadyIds(
+              date,
+              matches: (i) => i.type == _HeroWearType.shoes,
+            ),
+            adjacentSignatures: _adjacentReadySignatures(date),
+            accepts: accepts,
+          );
       if (candidate == null) {
         if (old == null || missing || conflict || weatherRejectsOld) {
           _readyDays.remove(key);

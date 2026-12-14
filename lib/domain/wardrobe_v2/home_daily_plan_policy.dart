@@ -1,5 +1,7 @@
 import 'flexible_candidate_matrix_v2.dart';
 import 'home_everyday_candidates_v2.dart';
+import 'outfit_suitability_policy_v2.dart';
+import 'wardrobe_item_v2.dart';
 import 'wardrobe_v2_resolver.dart';
 
 enum HomeForecastChange { rain, wind, colder, warmer }
@@ -100,6 +102,123 @@ abstract final class HomeDailyPlanPolicy {
           (!context.weatherProtectionRequired ||
               option.outfit.completeness.weatherComplete)) {
         return option;
+      }
+    }
+    return null;
+  }
+
+  static String? _visibleRotationRole(WardrobeItemV2 i) {
+    if (i.bodySlots.contains('full_body')) return null;
+    if (i.bodySlots.contains('upper_body') && i.layerPosition == 'mid') {
+      return 'mid';
+    }
+    if (i.bodySlots.contains('lower_body') &&
+        i.layerPosition != 'skin_base' &&
+        !HomeEverydayCandidatesV2.isSportBottom(i)) {
+      return 'bottom';
+    }
+    return null;
+  }
+
+  /// Hard-exclude a repeated mid layer or bottom only when a complete fit
+  /// with the replacement actually passes. Never force a different jacket or
+  /// shoes, downgrade to shorts/sweats, or remove a needed layer for variety.
+  static ({Set<String> repeated, V2FlexibleCandidate candidate})?
+  planVisibleRotation({
+    required List<String> proposed,
+    required Set<String> priorDayIds,
+    required List<ResolvedWardrobeItemV2> wardrobe,
+    required V2CandidateMatrixContext context,
+    Set<String> excluded = const {},
+    Set<String> rejectedSignatures = const {},
+  }) {
+    final byId = {for (final entry in wardrobe) entry.itemId: entry};
+    final original = proposed.toSet();
+    if (original.length != proposed.length ||
+        original.any((id) => !byId.containsKey(id)))
+      return null;
+
+    final targets = <(String, List<String>)>[];
+    final restingTops = <(String, List<String>)>[];
+    for (final id in proposed) {
+      final item = byId[id]!.item;
+      final role = _visibleRotationRole(item);
+      final isRestingTee = excluded.contains(id) && isTee(item.canonicalType);
+      if (!isRestingTee && (role == null || !priorDayIds.contains(id))) {
+        continue;
+      }
+      final options =
+          wardrobe.where((other) {
+            final next = other.item;
+            if (original.contains(other.itemId) ||
+                excluded.contains(other.itemId) ||
+                priorDayIds.contains(other.itemId) ||
+                !HomeEverydayCandidatesV2.isWeatherEligible(next, context)) {
+              return false;
+            }
+            if (isRestingTee) {
+              return next.bodySlots.contains('upper_body') &&
+                  (isTee(next.canonicalType) ||
+                      next.canonicalFamily == 'top' &&
+                          next.layerPosition == 'base');
+            }
+            return _visibleRotationRole(next) == role &&
+                (item.warmth - next.warmth).abs() <= 2 &&
+                (item.formality - next.formality).abs() <= 2 &&
+                (role != 'bottom' ||
+                    OutfitSuitabilityPolicyV2.isShorts(item.canonicalType) ==
+                        OutfitSuitabilityPolicyV2.isShorts(next.canonicalType));
+          }).toList()..sort((a, b) {
+            final warmth = (a.item.warmth - item.warmth).abs().compareTo(
+              (b.item.warmth - item.warmth).abs(),
+            );
+            if (warmth != 0) return warmth;
+            final color = item.colorProfile.primary.family;
+            final aSame = a.item.colorProfile.primary.family == color ? 1 : 0;
+            final bSame = b.item.colorProfile.primary.family == color ? 1 : 0;
+            return aSame.compareTo(bSame);
+          });
+      if (options.isEmpty) continue;
+      final entry = (id, options.take(6).map((o) => o.itemId).toList());
+      (isRestingTee ? restingTops : targets).add(entry);
+    }
+    if (targets.isEmpty) return null;
+    // A Home outfit normally has no more than one middle and one bottom.
+    // Keep the search bounded even if a stale cache contains a malformed plan.
+    final visible = targets.take(2).toList();
+    for (final swaps in [
+      if (visible.length > 1) visible,
+      for (final target in visible) [target],
+    ]) {
+      final changes = [...swaps, ...restingTops.take(1)];
+      final resolved = <String, String>{};
+      V2FlexibleCandidate? find(int index) {
+        if (index >= changes.length) {
+          return validateExactSelection(
+            proposed: proposed.map((id) => resolved[id] ?? id).toList(),
+            wardrobe: wardrobe,
+            context: context,
+            excluded: excluded,
+            rejectedSignatures: rejectedSignatures,
+          );
+        }
+        final (id, alternatives) = changes[index];
+        for (final replacement in alternatives) {
+          if (resolved.containsValue(replacement)) continue;
+          resolved[id] = replacement;
+          final candidate = find(index + 1);
+          if (candidate != null) return candidate;
+        }
+        resolved.remove(id);
+        return null;
+      }
+
+      final candidate = find(0);
+      if (candidate != null) {
+        return (
+          repeated: swaps.map((change) => change.$1).toSet(),
+          candidate: candidate,
+        );
       }
     }
     return null;

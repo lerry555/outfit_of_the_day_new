@@ -42,6 +42,78 @@ extension _HomeAiComposer on _HomeScreenState {
         item.itemId,
   };
 
+  ({Set<String> repeated, V2FlexibleCandidate candidate})? _homeVisibleRotation(
+    DateTime date,
+    List<ResolvedWardrobeItemV2> wardrobe,
+    V2CandidateMatrixContext context, {
+    List<String>? proposed,
+    required Set<String> excluded,
+    Set<String> rejected = const {},
+  }) {
+    // At midnight the user keeps the outfit they already saw under Tomorrow.
+    if (!HomeDailyPlanPolicy.day(
+      date,
+    ).isAfter(HomeDailyPlanPolicy.day(DateTime.now())))
+      return null;
+    final prior = _heroOutfitItemIds(
+      _readyItems(HomeDailyPlanPolicy.day(date, -1)),
+    );
+    if (prior.isEmpty) return null;
+    final current = _heroOutfitItemIds(_readyItems(date));
+    return HomeDailyPlanPolicy.planVisibleRotation(
+      proposed: proposed ?? (current.isEmpty ? prior : current),
+      priorDayIds: prior.toSet(),
+      wardrobe: wardrobe,
+      context: context,
+      excluded: excluded,
+      rejectedSignatures: rejected,
+    );
+  }
+
+  /// A multi-day response can arrive before Today's choices are known to the
+  /// client. When processing its next day, repair that day only if needed.
+  Future<V2FlexibleCandidate?> _retryHomeVisibleRotation(
+    DateTime date,
+    List<ResolvedWardrobeItemV2> wardrobe,
+    V2CandidateMatrixContext context,
+    Set<String> repeatIds,
+  ) async {
+    final key = _dateKey(date);
+    final facts = _homeEvidence(date);
+    if (!HomeAiComposerService.enabled ||
+        facts?.fromForecast != true ||
+        repeatIds.isEmpty ||
+        !_aiReadyAttempts.add('rotation:$key'))
+      return null;
+    final forbidden = {
+      ..._composerForbidden(date, wardrobe, context),
+      ...repeatIds,
+    };
+    final out = await const HomeAiComposerService().compose(
+      dates: [
+        HomeAiDayInput(
+          date: date,
+          forecast: facts!,
+          forbiddenIds: forbidden,
+          recentIds: _recentReadyLayerWeights(date).keys.toSet(),
+          avoidExactIds: _heroOutfitItemIds(_readyItems(date)).toSet(),
+        ),
+      ],
+      wardrobeIds: _homeComposerIds(wardrobe),
+      reuseSamePlan: true,
+    );
+    final pick = out[key];
+    return pick == null
+        ? null
+        : HomeDailyPlanPolicy.validateExactSelection(
+            proposed: pick.itemIds,
+            wardrobe: wardrobe,
+            context: context,
+            excluded: forbidden,
+            rejectedSignatures: _adjacentReadySignatures(date),
+          );
+  }
+
   String _homeLocalReason(List<_HeroOutfitItem> items, _LocalWeather weather) =>
       HomeUserFacingReason.fromLocalSelection(
         tempC: weather.tempC,
@@ -73,6 +145,13 @@ extension _HomeAiComposer on _HomeScreenState {
       if (existing?.pinned == true) continue;
       final ids = _heroOutfitItemIds(existing?.items ?? const []).toSet();
       final forbidden = _composerForbidden(date, eligible, context);
+      final rotation = _homeVisibleRotation(
+        date,
+        eligible,
+        context,
+        excluded: forbidden,
+      );
+      forbidden.addAll(rotation?.repeated ?? const <String>{});
       final kept = date == dates.first
           ? forbidden.difference(_restingTeeIds(date, eligible))
           : forbidden;
@@ -138,6 +217,14 @@ extension _HomeAiComposer on _HomeScreenState {
         eligible.length < 2)
       return null;
     final forbidden = _composerForbidden(date, eligible, context);
+    final rotation = _homeVisibleRotation(
+      date,
+      eligible,
+      context,
+      excluded: forbidden,
+      rejected: rejectedSignatures,
+    );
+    forbidden.addAll(rotation?.repeated ?? const <String>{});
     final request = HomeAiDayInput(
       date: date,
       forecast: facts!,
@@ -154,13 +241,19 @@ extension _HomeAiComposer on _HomeScreenState {
       wardrobeIds: _homeComposerIds(eligible),
     );
     final pick = response[request.key];
-    if (pick == null) return null;
-    return HomeDailyPlanPolicy.validateExactSelection(
-      proposed: pick.itemIds,
-      wardrobe: eligible,
-      context: context,
-      excluded: forbidden,
-      rejectedSignatures: rejectedSignatures,
+    final validated = pick == null
+        ? null
+        : HomeDailyPlanPolicy.validateExactSelection(
+            proposed: pick.itemIds,
+            wardrobe: eligible,
+            context: context,
+            excluded: forbidden,
+            rejectedSignatures: rejectedSignatures,
+          );
+    debugPrint(
+      '[HOME_ROTATION] requestExclusions=${rotation?.repeated.length ?? 0} '
+      'acceptedByLuna=${validated != null}',
     );
+    return validated ?? rotation?.candidate;
   }
 }

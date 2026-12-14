@@ -212,6 +212,112 @@ void main() {
     },
   );
 
+  group('material variety between consecutive Home days', () {
+    const frost = V2CandidateMatrixContext(
+      tempC: -2,
+      homeWeatherFirst: true,
+      optionalUpperLayerRequested: true,
+    );
+    final jacket = layer('one-jacket', 'winter_jacket', 'outer', 8);
+    final hoodieA = layer('hoodie-a', 'hoodie', 'mid', 6);
+    final hoodieB = layer('hoodie-b', 'hoodie', 'mid', 6);
+    final jeansB = piece('second-jeans', 'jeans', 'lower_body', 5);
+    final thinMid = layer('thin-mid', 'sweater', 'mid', 2);
+    final shorts = piece('shorts-alt', 'denim_shorts', 'lower_body', 2);
+    final sports = piece('sweats-alt', 'sweatpants', 'lower_body', 6);
+    final same = ['shirt-a', 'hoodie-a', 'one-jacket', 'jeans', 'boots'];
+    final closet = [
+      shirtA,
+      shirtB,
+      hoodieA,
+      hoodieB,
+      jacket,
+      jeans,
+      jeansB,
+      boots,
+      shorts,
+      sports,
+      thinMid,
+    ];
+
+    test('a different tee alone is not enough when both roles can rotate', () {
+      final result = HomeDailyPlanPolicy.planVisibleRotation(
+        proposed: ['shirt-b', ...same.skip(1)],
+        priorDayIds: same.toSet(),
+        wardrobe: closet,
+        context: frost,
+        excluded: {'shirt-a'},
+      )!;
+      expect(result.repeated, {'hoodie-a', 'jeans'});
+      expect(ids(result.candidate), {
+        'shirt-b',
+        'hoodie-b',
+        'one-jacket',
+        'second-jeans',
+        'boots',
+      });
+    });
+
+    test('plans the next day before Luna sees it, respecting tee rest', () {
+      final result = HomeDailyPlanPolicy.planVisibleRotation(
+        proposed: same,
+        priorDayIds: same.toSet(),
+        wardrobe: closet,
+        context: frost,
+        excluded: {'shirt-a'},
+      )!;
+      expect(result.repeated, {'hoodie-a', 'jeans'});
+      expect(ids(result.candidate), contains('shirt-b'));
+    });
+
+    test('does not rotate into thin layers, shorts or sportswear', () {
+      final result = HomeDailyPlanPolicy.planVisibleRotation(
+        proposed: ['shirt-b', ...same.skip(1)],
+        priorDayIds: same.toSet(),
+        wardrobe: closet
+            .where((entry) => entry != hoodieB && entry != jeansB)
+            .toList(),
+        context: frost,
+        excluded: {'shirt-a'},
+      );
+      expect(result, isNull);
+    });
+
+    test('a single good alternate is used without dropping other layers', () {
+      final result = HomeDailyPlanPolicy.planVisibleRotation(
+        proposed: ['shirt-b', ...same.skip(1)],
+        priorDayIds: same.toSet(),
+        wardrobe: closet.where((entry) => entry != jeansB).toList(),
+        context: frost,
+        excluded: {'shirt-a'},
+      )!;
+      expect(result.repeated, {'hoodie-a'});
+      expect(
+        ids(result.candidate),
+        containsAll(['one-jacket', 'jeans', 'boots']),
+      );
+    });
+
+    test('an already varied outfit is not shuffled again', () {
+      expect(
+        HomeDailyPlanPolicy.planVisibleRotation(
+          proposed: [
+            'shirt-b',
+            'hoodie-b',
+            'one-jacket',
+            'second-jeans',
+            'boots',
+          ],
+          priorDayIds: same.toSet(),
+          wardrobe: closet,
+          context: frost,
+          excluded: {'shirt-a'},
+        ),
+        isNull,
+      );
+    });
+  });
+
   test('only useful forecast changes can request another outfit', () {
     HomeForecastChange? change({
       int c = 15,
