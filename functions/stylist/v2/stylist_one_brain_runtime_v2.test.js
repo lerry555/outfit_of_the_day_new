@@ -88,7 +88,7 @@ function fakePorts({brain, location = null, calls = {}}) {
   };
 }
 
-test("One Brain: Austria hike -> Alps answer cannot trigger a second clarification", async () => {
+test("One Brain: Austria hike -> confirmed Innsbruck answer cannot trigger a second clarification", async () => {
   const repository = createMemoryStylistSessionRepositoryV2({now: () => NOW});
   const calls = {brainInputs: []};
   const scripts = [
@@ -130,7 +130,7 @@ test("One Brain: Austria hike -> Alps answer cannot trigger a second clarificati
         },
       },
       requests: [
-        {tool: "location", query: "Alpy, Rakúsko", targetField: "destination"},
+        {tool: "location", query: "Innsbruck, Rakúsko", targetField: "destination"},
         {tool: "wardrobe", scope: "full_relevant", category: null, editScope: null},
       ],
     },
@@ -164,12 +164,12 @@ test("One Brain: Austria hike -> Alps answer cannot trigger a second clarificati
     brain,
     calls,
     location: {
-      providerId: "openmeteo:alps",
-      label: "Alpy, Rakúsko",
+      providerId: "openmeteo:innsbruck",
+      label: "Innsbruck, Rakúsko",
       lat: 47.2,
       lng: 12.2,
       source: "fake-location",
-      granularity: "region",
+      granularity: "locality",
     },
   });
   const engine = createStylistOneBrainEngineV2({sessionRepository: repository, ...ports, clock: () => NOW});
@@ -193,7 +193,7 @@ test("One Brain: Austria hike -> Alps answer cannot trigger a second clarificati
 
   const second = await engine.resolveTurn({
     uid: "u1",
-    request: request({chatId: "chat_alps", turnId: "t2", revision: 1, message: "do Álp"}),
+    request: request({chatId: "chat_alps", turnId: "t2", revision: 1, message: "do Innsbrucku"}),
   });
   assert.equal(second.action, "generate_outfit");
   assert.deepEqual(second.resultingOutfit.itemIds, ["tee", "pants", "shoes"]);
@@ -572,7 +572,7 @@ test("production bridge: Andorra followed by do Álp asks for clarification inst
   assert.match(second.reply, /Andorra/);
   assert.match(second.reply, /cieľ/);
   assert.deepEqual(second.displayItemIds, []);
-  assert.deepEqual(seenQueries, [{query: "Alpy", countryCode: "AD"}]);
+  assert.deepEqual(seenQueries, [], "known incompatible range does not go to the geocoder");
   assert.equal(forecastCalls, 0);
   assert.equal(wardrobeReads, 0);
   const stored = await sessionRepository.get({uid: "andorra_user", chatId: "andorra_chat"});
@@ -584,7 +584,7 @@ test("production bridge: Andorra followed by do Álp asks for clarification inst
   assert.equal(third.action, "generate_outfit");
   assert.equal(third.resolvedContext.weatherAvailable, true);
   assert.equal(forecastCalls, 1);
-  assert.deepEqual(seenQueries[1], {query: "Comapedrosa", countryCode: "AD"});
+  assert.deepEqual(seenQueries[0], {query: "Comapedrosa", countryCode: "AD"});
 });
 
 test("One Brain: 'nechaj tak' can never be consumed as a pending destination", async () => {
@@ -739,7 +739,7 @@ test("One Brain: classified destination answer may resolve the pending location 
       pendingReplyDisposition: "answer",
       statePatch: {context: {groundingRequirements: {weatherRequired: true, weatherLocationField: "destination", terrainRequiredFields: []}}},
       requests: [
-        {tool: "location", query: "Alpy, Rakúsko", targetField: "destination"},
+        {tool: "location", query: "Innsbruck, Rakúsko", targetField: "destination"},
         {tool: "wardrobe", scope: "full_relevant", category: null, editScope: null},
       ],
     },
@@ -747,7 +747,7 @@ test("One Brain: classified destination answer may resolve the pending location 
   ];
   const ports = fakePorts({
     calls,
-    location: {providerId: "openmeteo:alps", label: "Alpy, Rakúsko", lat: 47.2, lng: 12.2, source: "test", granularity: "region"},
+    location: {providerId: "openmeteo:innsbruck", label: "Innsbruck, Rakúsko", lat: 47.2, lng: 12.2, source: "test", granularity: "locality"},
     brain: {async brainTurn(input) { calls.brainInputs.push(JSON.parse(JSON.stringify(input))); return scripts.shift(); }},
   });
   const engine = createStylistOneBrainEngineV2({sessionRepository: repository, ...ports, clock: () => NOW});
@@ -758,11 +758,11 @@ test("One Brain: classified destination answer may resolve the pending location 
   });
   const result = await engine.resolveTurn({
     uid: "u_answer",
-    request: request({chatId: "answer", turnId: "a2", revision: 1, message: "do Álp"}),
+    request: request({chatId: "answer", turnId: "a2", revision: 1, message: "do Innsbrucku"}),
   });
   assert.equal(result.action, "generate_outfit");
   assert.equal(calls.location, 1);
-  assert.equal(calls.lastLocationQuery, "Alpy");
+  assert.equal(calls.lastLocationQuery, "Innsbruck, Rakúsko");
   assert.equal(calls.brainInputs[1].runtimeConstraints.pendingReplyRequired, true);
   assert.equal(calls.brainInputs[2].runtimeConstraints.allowClarification, false);
   assert.equal(calls.brainInputs[2].runtimeConstraints.requiredAnswerAction, "generate_outfit");
@@ -1169,6 +1169,7 @@ test("One Brain: destination change preserves Monday; Vienna departure is not th
   const calls = {};
   const ports = fakePorts({calls, brain: {async brainTurn({stage, request: turn}) {
     if (stage === "answer") return simpleOutfitEnvelope();
+    assert.ok(!["h3", "h4", "h7"].includes(turn.turnId), "Known broad geography or departure is handled before planning");
     const [disposition, query] = ({
       h1: ["none", null],
       h2: ["answer", "Rakúsko"],

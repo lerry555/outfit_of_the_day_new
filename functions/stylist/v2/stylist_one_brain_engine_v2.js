@@ -141,12 +141,13 @@ function broadConversationLocationV2(value) {
 function broadPlaceFromUserTextV2(value) {
   const raw = String(value || "").trim();
   const normalized = normalizeConversationTextV2(raw)
-    .replace(/^(?:vies co |inak |pardon )?/, "")
+    .replace(/^(?:vies co |inak |pardon |tak nakoniec |nakoniec )?/, "")
+    .replace(/^(?:myslel som |myslela som )?/, "")
     .replace(/^(?:bude to |je to |kona sa to |kona sa |idem |ideme |pojdem |pojdeme )/, "")
-    .replace(/^(?:v |vo |do |na )/, "")
+    .replace(/^(?:v |vo |do |na |sem )/, "")
     .replace(/\s+(?:(?:o|okolo|cca|priblizne)\s+)?(?:[01]?\d|2[0-3])\s+[0-5]\d(?:\s+hod\w*)?$/, "");
   if (normalized.length < 3 && !/^[A-Z]{2}$/.test(raw)) return null;
-  return broadConversationLocationV2(normalized);
+  return broadGeographicRangeHintV2(normalized) || broadConversationLocationV2(normalized);
 }
 
 function preserveUserPlaceQualifierV2(userInput, proposedQuery) {
@@ -928,9 +929,26 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
           workingState.context.eventLocation || SCHEDULED_EVENT_ACTIVITY_V2.test(
             normalizeConversationTextV2(workingState.context.activity?.id),
           ) ? "eventLocation" : "destination";
-        workingState.context[field] = explicitBroadPlace;
+        const country = workingState.context[field]?.countryCode || null;
+        const scopedPlace = explicitBroadPlace.granularity === "range" && country ?
+          broadGeographicRangeHintV2(explicitBroadPlace.label, country) : explicitBroadPlace;
+        if (!scopedPlace) {
+          const label = workingState.context[field].label;
+          const question = `„${explicitBroadPlace.label}“ nesedí k miestu ${label}. Chceš zmeniť cieľ, alebo ostáva ${label}?`;
+          return commitResultV2({
+            durableRepository, uid, request, originalState, workingState,
+            decision: {
+              action: "clarify", assistantText: question,
+              clarification: {field, question,
+                actionId: `clarify_${field}`, resumeAction: pendingQuestion.resumeAction || "generate_outfit"},
+              display: {kind: "none", itemIds: []},
+            },
+            wardrobeItems: [], authorizedEditScope: null,
+          });
+        }
+        workingState.context[field] = scopedPlace;
         workingState.context.weather = null;
-        workingState.conversationMemory.answeredClarificationFields[field] = explicitBroadPlace;
+        workingState.conversationMemory.answeredClarificationFields[field] = scopedPlace;
         workingState.context.groundingRequirements = {
           weatherRequired: true, weatherLocationField: field, terrainRequiredFields: [],
         };
@@ -939,6 +957,20 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
           durableRepository, uid, request, originalState, workingState,
           decision: remoteOutfitClarificationV2(workingState, field,
             pendingQuestion.resumeAction || "generate_outfit"),
+          wardrobeItems: [], authorizedEditScope: null,
+        });
+      }
+
+      if (pendingWeatherField === "timeWindow" && isDepartureClock &&
+          (String(request.latestUserInput).match(/\b\d{1,2}[:.]\d{2}\b/g) || []).length === 1 &&
+          specificRemoteLocationV2(workingState.context.destination, "destination")) {
+        const question = "Rozumiem, to je čas odchodu. O koľkej približne začneš samotnú túru?";
+        return commitResultV2({
+          durableRepository, uid, request, originalState, workingState,
+          decision: {action: "clarify", assistantText: question,
+            clarification: {field: "timeWindow", question, actionId: pendingQuestion.actionId,
+              resumeAction: pendingQuestion.resumeAction || "generate_outfit"},
+            display: {kind: "none", itemIds: []}},
           wardrobeItems: [], authorizedEditScope: null,
         });
       }
