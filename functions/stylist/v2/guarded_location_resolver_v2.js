@@ -23,7 +23,7 @@ function normalizeLocationIntentTextV2(value) {
 function isActivityOnlyLocationQueryV2(value) {
   const normalized = normalizeLocationIntentTextV2(value);
   if (!normalized) return false;
-  return /^(?:tura|turu|turistika|turistiku|hiking|trek|treking|vylet|vyletu|dovolenka|dovolenku|koncert|koncertu|festival|festivalu|svadba|svadbu|pohovor|ples|lyzovacka|lyzovacku)$/.test(normalized);
+  return /^(?:tura|turu|turistika|turistiku|hiking|trek|treking|vylet|vyletu|dovolenka|dovolenku|koncert|koncertu|festival|festivalu|svadba|svadbu|pohovor|ples|lyzovacka|lyzovacku|divadlo|divadla|divadle|kino|kina|kine|cirkus|cirkusu|cirkuse)$/.test(normalized);
 }
 
 function scopedLocationQueryV2(query, countryCode) {

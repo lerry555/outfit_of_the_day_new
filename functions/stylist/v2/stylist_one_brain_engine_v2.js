@@ -26,6 +26,7 @@ const {
 } = require("./stylist_scenario_memory_v2");
 const {locationIsTooBroadForWeatherV2, localCountryLocationHintV2} = require("./open_meteo_ports_v2");
 const {categoryMatches} = require("./firestore_wardrobe_tool_v2");
+const {isActivityOnlyLocationQueryV2} = require("./guarded_location_resolver_v2");
 const {ONE_BRAIN_MAX_MODEL_CALLS} = require("./openai_one_brain_model_port_v2");
 const {
   applyDeterministicDateFromTextV2,
@@ -45,6 +46,13 @@ const SELECTION_ACTIONS = new Set(["generate_outfit", "edit_outfit"]);
 const REMOTE_LOCATION_FIELDS = ["eventLocation", "destination"];
 const KNOWN_WEATHER_WINDOWS = new Set(["morning", "noon", "afternoon", "evening", "night"]);
 const SCHEDULED_EVENT_ACTIVITY_V2 = /^(?:theatr(?:e|er)|divadlo|koncert|concert|festival|circus|cirkus|wedding|svadba|pohovor|interview|gala|ples|oslava|ceremony)(?: |$)/;
+const BROAD_CONTINENT_NAMES_V2 = [
+  ["america", "Amerika", /^(?:(?:severn\w*|juzn\w*|stredn\w*) )?amerik[aeuy]$|^(?:(?:north|south|central) )?americas?$/],
+  ["europe", "Európa", /^(?:europ[aeuy]|europe)$/],
+  ["asia", "Ázia", /^(?:azi[aeiu]|asia)$/],
+  ["africa", "Afrika", /^(?:afrik[aeuy]|africa)$/],
+  ["oceania", "Oceánia", /^(?:oceani[aeiu])$/],
+];
 
 function normalizeConversationTextV2(value) {
   return String(value || "")
@@ -117,12 +125,28 @@ function departureClockV2(value) {
 }
 
 function broadConversationLocationV2(value) {
-  return /^(?:(?:v|vo|do) )?amerik[aeuy]$/.test(normalizeConversationTextV2(value)) ? {
-    providerId: "local-continent:america",
-    label: "Amerika",
+  const place = normalizeConversationTextV2(value).replace(/^(?:v |vo |do )/, "");
+  const continent = BROAD_CONTINENT_NAMES_V2.find(([, , pattern]) => pattern.test(place));
+  return continent ? {
+    providerId: `local-continent:${continent[0]}`,
+    label: continent[1],
     source: "user_broad_location",
     granularity: "continent",
   } : localCountryLocationHintV2(value);
+}
+
+// Extract only complete, explicit broad place answers. This authorizes a
+// clarification, not a forecast location. "America at 16:00" cannot become
+// a more specific city just because the model can propose one.
+function broadPlaceFromUserTextV2(value) {
+  const raw = String(value || "").trim();
+  const normalized = normalizeConversationTextV2(raw)
+    .replace(/^(?:vies co |inak |pardon )?/, "")
+    .replace(/^(?:bude to |je to |kona sa to |kona sa |idem |ideme |pojdem |pojdeme )/, "")
+    .replace(/^(?:v |vo |do |na )/, "")
+    .replace(/\s+(?:(?:o|okolo|cca|priblizne)\s+)?(?:[01]?\d|2[0-3])\s+[0-5]\d(?:\s+hod\w*)?$/, "");
+  if (normalized.length < 3 && !/^[A-Z]{2}$/.test(raw)) return null;
+  return broadConversationLocationV2(normalized);
 }
 
 function specificRemoteLocationV2(location, field) {
@@ -181,8 +205,8 @@ function explicitStylingDestinationCandidateV2(value) {
 
   const travel = raw.match(/\b(?:idem|ideme|pojdem|pojdeme|chystam\s+sa|chystám\s+sa|chystame\s+sa|chystáme\s+sa|cestujem|cestujeme|letim|letím|letime|letíme|vyrazam|vyrážam|vyrazame|vyrážame)\s+(?:do|na|v|vo)\s+(.+?)(?=\s+(?:na|za)\s+(?:turu|túru|turistiku|vylet|výlet|vikend|víkend|dovolenku|koncert|festival|svadbu|pohovor|ples|lyzovacku|lyžovačku)\b|\s+(?:a\s+)?(?:ja\s+)?(?:neviem|netusim|netuším|chcem|potrebujem|co|čo)\b|[,!?]|$)/iu);
   const query = String(travel?.[1] || "").trim().replace(/[.]+$/g, "");
-  if (!query || query.length > 160) return null;
-  const eventLike = /\b(?:koncert\w*|festival\w*|svadb\w*|pohovor\w*|ples\w*|ceremoni\w*|oslava\w*)\b/.test(normalized);
+  if (!query || query.length > 160 || isActivityOnlyLocationQueryV2(query)) return null;
+  const eventLike = /\b(?:koncert\w*|festival\w*|svadb\w*|pohovor\w*|ples\w*|ceremoni\w*|oslava\w*|divadl\w*|kino|kina|kine|cirkus\w*)\b/.test(normalized);
   return {
     query,
     targetField: eventLike ? "eventLocation" : "destination",
@@ -871,6 +895,32 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
           durableRepository, uid, request, originalState, workingState,
           decision: clarificationExplanation, wardrobeItems: [], authorizedEditScope: null,
           preservePendingQuestion: true,
+        });
+      }
+
+      const pendingWeatherField = pendingQuestion?.field;
+      const isResolvingTrip = [...REMOTE_LOCATION_FIELDS, "date", "timeWindow"].includes(pendingWeatherField);
+      const explicitBroadPlace = isResolvingTrip && !userRequestsBestEffortV2(request.latestUserInput) &&
+        broadPlaceFromUserTextV2(request.latestUserInput);
+      if (explicitBroadPlace) {
+        const requestedField = workingState.context.groundingRequirements?.weatherLocationField;
+        const field = REMOTE_LOCATION_FIELDS.includes(pendingWeatherField) ? pendingWeatherField :
+          REMOTE_LOCATION_FIELDS.includes(requestedField) ? requestedField :
+          workingState.context.eventLocation || SCHEDULED_EVENT_ACTIVITY_V2.test(
+            normalizeConversationTextV2(workingState.context.activity?.id),
+          ) ? "eventLocation" : "destination";
+        workingState.context[field] = explicitBroadPlace;
+        workingState.context.weather = null;
+        workingState.conversationMemory.answeredClarificationFields[field] = explicitBroadPlace;
+        workingState.context.groundingRequirements = {
+          weatherRequired: true, weatherLocationField: field, terrainRequiredFields: [],
+        };
+        if (providedClock && !isDepartureClock) workingState.context.timeWindow = providedClock;
+        return commitResultV2({
+          durableRepository, uid, request, originalState, workingState,
+          decision: remoteOutfitClarificationV2(workingState, field,
+            pendingQuestion.resumeAction || "generate_outfit"),
+          wardrobeItems: [], authorizedEditScope: null,
         });
       }
 

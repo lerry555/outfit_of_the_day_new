@@ -1219,3 +1219,45 @@ test("One Brain: destination change preserves Monday; Vienna departure is not th
     }
   }
 });
+
+test("live regression: answer to time question cannot replace America with Prague", async () => {
+  const repository = createMemoryStylistSessionRepositoryV2({now: () => NOW});
+  const calls = {brain: 0};
+  const ports = fakePorts({calls,
+    location: {providerId: "prague", label: "Praha", countryCode: "CZ",
+      lat: 50.08, lng: 14.42, source: "fixture", granularity: "locality"},
+    brain: {async brainTurn({stage, request: turn}) {
+      calls.brain += 1;
+      if (stage === "answer") return simpleOutfitEnvelope();
+      if (turn.turnId === "mobile1") {
+        const {statePatch} = remoteEventPlan("none", "eventLocation");
+        const question = "Približne o koľkej predstavenie začína?";
+        return {kind: "final", pendingReplyDisposition: "none", statePatch,
+          result: {action: "clarify", assistantText: question, display: {kind: "none", itemIds: []},
+            clarification: {field: "timeWindow", question, actionId: "clarify_timeWindow"}}};
+      }
+      // Exact wrong place observed in the real app. Even a geocoder that
+      // successfully resolves the invented city must not make it user input.
+      return remoteEventPlan("answer", "eventLocation", "Praha");
+    }},
+  });
+  const engine = createStylistOneBrainEngineV2({sessionRepository: repository, ...ports, clock: () => NOW, logger: {}});
+  const uid = "mobile-live-repro", chatId = "mobile-time-first";
+  await engine.resolveTurn({uid, request: request({
+    chatId, turnId: "mobile1", revision: 0, message: "Zajtra idem do divadla. Co si mam obliect",
+  })});
+  const result = await engine.resolveTurn({uid, request: request({
+    chatId, turnId: "mobile2", revision: 1, message: "Bude to v Amerike okolo 16:00",
+  })});
+  const state = (await repository.get({uid, chatId})).state;
+  assert.equal(result.action, "clarify");
+  assert.match(result.assistantText, /krajin.*mest/i);
+  assert.deepEqual(result.display.itemIds, []);
+  assert.equal(state.context.eventLocation?.label, "Amerika", JSON.stringify(state.context));
+  assert.equal(state.context.date.dateKey, "2026-09-11");
+  assert.equal(state.context.timeWindow.key, "afternoon");
+  assert.equal(calls.brain, 1, "broad follow-up requires no model call");
+  assert.equal(calls.location || 0, 0);
+  assert.equal(calls.weather || 0, 0);
+  assert.equal(calls.wardrobe || 0, 0);
+});
