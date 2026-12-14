@@ -888,6 +888,15 @@ async function selectionDecisionV2({selectionPipeline, languageGenerator, action
     userStylePreferences,
   });
   const selection = resolved.selection;
+  const previousIds = workingState.currentOutfit.itemIds;
+  let orderedIds = [...selection.selectedItemIds];
+  if (action === "edit_outfit" && previousIds.length === orderedIds.length) {
+    const removed = previousIds.filter((id) => !orderedIds.includes(id));
+    const added = orderedIds.filter((id) => !previousIds.includes(id));
+    if (removed.length === 1 && added.length === 1) {
+      orderedIds = previousIds.map((id) => id === removed[0] ? added[0] : id);
+    }
+  }
   const reasons = Object.fromEntries(selection.selectionReasons.map((entry) =>
     [entry.itemId, entry.reason]));
   for (const id of selection.selectedItemIds) {
@@ -901,12 +910,12 @@ async function selectionDecisionV2({selectionPipeline, languageGenerator, action
     action,
     assistantText,
     resultingOutfit: {
-      itemIds: [...selection.selectedItemIds],
+      itemIds: orderedIds,
       selectionReasonsByItemId: reasons,
       compromises: [...selection.compromises],
       missingWardrobeNeeds: [...selection.missingWardrobeNeeds],
     },
-    display: {kind: "outfit", itemIds: [...selection.selectedItemIds]},
+    display: {kind: "outfit", itemIds: [...orderedIds]},
     ...(action === "edit_outfit" ? {editScope: clone(toolResults.authorizedEditScope)} : {}),
   };
 }
@@ -1110,6 +1119,18 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
       const deterministicEdit = !pendingQuestionAtBrain && !bestEffortDirective ?
         detectDeterministicEditScopeV2(request.latestUserInput, workingState, knownWardrobeItems) : null;
       if (deterministicEdit) {
+        if (!deterministicEdit.replacementItemIds.length) {
+          return commitResultV2({
+            durableRepository, uid, request, originalState, workingState,
+            decision: {
+              action: "chat",
+              assistantText: "V šatníku nevidím vhodnú náhradu za tento kúsok. Outfit nechávam tak.",
+              display: {kind: "none", itemIds: []},
+            },
+            wardrobeItems: [], authorizedEditScope: null,
+          });
+        }
+        const exactItemIds = new Set([...workingState.currentOutfit.itemIds, ...deterministicEdit.replacementItemIds]);
         const editEnvelope = {
           kind: "tool_request",
           statePatch: {},
@@ -1126,7 +1147,7 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
           wardrobeTool,
           locationResolver,
           weatherTool,
-          knownWardrobeItems,
+          knownWardrobeItems: knownWardrobeItems.filter((item) => exactItemIds.has(item.id)),
         });
         workingState = executed.workingState;
         if (selectionPipeline) {

@@ -233,7 +233,7 @@ const EDIT_TERMS = Object.freeze([
   {category: "full_body", kind: "jumpsuit", re: /\b(overal|overalu)\b/},
 ]);
 const STRONG_EDIT_VERB_RE = /\b(zmen|zmenit|vymen|vymenit|nahrad|nahradit)\b/;
-const REQUEST_ALTERNATIVE_RE = /\b(?:skus|daj|chcem)\s+(?:mi\s+)?(?:ine|iny|inu|inych|nieco ine)\b/;
+const REQUEST_ALTERNATIVE_RE = /\b(?:skus|skusit|daj|das|dat|dal|dala|chcem|vyber|vybrat|navrhni|navrhnut)\s+(?:(?:mi|k tomu|prosim|radsej|este|tam)\s+){0,5}(?:ine|iny|inu|inych|nieco ine)\b/;
 
 function itemDescriptorV2(item) {
   return normalizeShellTextV2([
@@ -269,13 +269,20 @@ function itemMatchesEditKindV2(item, kind) {
 
 function detectDeterministicEditScopeV2(message, state, wardrobeItems) {
   const normalized = normalizeShellTextV2(message);
-  if (!STRONG_EDIT_VERB_RE.test(normalized) && !REQUEST_ALTERNATIVE_RE.test(normalized)) return null;
+  const asksForAnother = REQUEST_ALTERNATIVE_RE.test(normalized);
+  if (!STRONG_EDIT_VERB_RE.test(normalized) && !asksForAnother) return null;
   const currentIds = Array.isArray(state?.currentOutfit?.itemIds) ? state.currentOutfit.itemIds : [];
   if (!currentIds.length || !Array.isArray(wardrobeItems) || !wardrobeItems.length) return null;
   const currentItems = wardrobeItems.filter((item) => currentIds.includes(item.id));
-  const term = EDIT_TERMS.find((entry) => entry.re.test(normalized)) || null;
+  const mentioned = EDIT_TERMS.filter((entry) => entry.re.test(normalized));
+  if (mentioned.length > 1) return null;
+  const term = mentioned[0] || null;
+  const namedLayer = ["hoodie", "sweater", "jacket", "coat"].includes(term?.kind);
+  const matchesGroup = (item, group) => categoryMatches(item, group) ||
+    (group === "layer" && namedLayer && !item.layerPosition &&
+      item.bodySlots.includes("upper_body") && itemMatchesEditKindV2(item, term.kind));
   let targets = term ? currentItems.filter((item) =>
-    categoryMatches(item, term.category) && itemMatchesEditKindV2(item, term.kind)) : [];
+    matchesGroup(item, term.category) && itemMatchesEditKindV2(item, term.kind)) : [];
   if (!targets.length && !term) {
     targets = currentItems.filter((item) => {
       const name = normalizeShellTextV2(item.name || item.canonicalType || "");
@@ -294,18 +301,18 @@ function detectDeterministicEditScopeV2(message, state, wardrobeItems) {
   // those named layer kinds we keep retrieval on the exact canonical type so an
   // unrelated outer layer can never enter the authorized candidate set.
   let candidatePool = wardrobeItems.filter((item) =>
-    !currentIds.includes(item.id) && categoryMatches(item, semanticCategory));
-  if (!candidatePool.length) return null;
+    !currentIds.includes(item.id) && matchesGroup(item, semanticCategory));
 
   let retrievalCategory = semanticCategory;
-  const strictLayerKinds = new Set(["hoodie", "sweater", "jacket", "coat"]);
-  if (strictLayerKinds.has(term?.kind)) {
+  if (namedLayer) {
     const canonicalType = String(target.canonicalType || "").trim().toLowerCase();
     if (!canonicalType) return null;
     candidatePool = candidatePool.filter((item) =>
       String(item.canonicalType || "").trim().toLowerCase() === canonicalType);
-    if (!candidatePool.length) return null;
     retrievalCategory = canonicalType;
+  }
+  if (term?.kind && (asksForAnother || ["tshirt", "shirt", "blouse"].includes(term.kind))) {
+    candidatePool = candidatePool.filter((item) => itemMatchesEditKindV2(item, term.kind));
   }
 
   const allowedSlots = [...new Set(target.bodySlots || [])];
@@ -313,6 +320,7 @@ function detectDeterministicEditScopeV2(message, state, wardrobeItems) {
   return {
     category: retrievalCategory,
     targetItemId: target.id,
+    replacementItemIds: candidatePool.map((item) => item.id),
     editScope: {
       replaceItemIds: [target.id],
       retainItemIds: [],

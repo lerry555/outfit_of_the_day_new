@@ -74,7 +74,12 @@ function validateSelectionV2(selection, selectionContext) {
     const protectedIds = [...new Set([...retainIds, ...currentIds.filter((id) => !replaceIds.includes(id))])];
     for (const id of protectedIds) if (!ids.includes(id)) errors.push(`edit_retained_item_missing:${id}`);
     const addedIds = ids.filter((id) => !currentIds.includes(id));
+    const requiredRemove = replaceIds.filter((id) => !retainIds.includes(id));
+    if (requiredRemove.some((id) => ids.includes(id))) errors.push("edit_requested_item_not_replaced");
     if (scope?.allowRemovalOnly && addedIds.length) errors.push("edit_removal_only_added_item");
+    if (!scope?.allowRemovalOnly && addedIds.length !== requiredRemove.length) {
+      errors.push("edit_replacement_count_mismatch");
+    }
     for (const id of addedIds) {
       if (!itemMatchesEditScopeV2(candidateById.get(id), scope, currentIds)) {
         errors.push(`edit_added_item_outside_scope:${id}`);

@@ -121,12 +121,15 @@ const editCases = [
   ["mohol by si mi zmenit mikinu za nieco ine?", "hoodie", "hoodie"],
   ["vymen mikinu", "hoodie", "hoodie"],
   ["skus inu mikinu", "hoodie", "hoodie"],
+  ["môžeš mi k tomu dať inú mikinu?", "hoodie", "hoodie"],
   ["zmen mi tricko", "tee", "upper_body"],
+  ["mohol by si dať iné tričko?", "tee", "upper_body"],
   ["vymen tricko za ine", "tee", "upper_body"],
   ["chcem ine nohavice", "pants", "lower_body"],
   ["zmen gate", "pants", "lower_body"],
   ["vymen teplaky", "pants", "lower_body"],
   ["daj ine topanky", "shoes", "footwear"],
+  ["daj mi k tomu prosím iné tenisky", "shoes", "footwear"],
   ["zmen tenisky", "shoes", "footwear"],
 ];
 for (const [input, target, category] of editCases) {
@@ -145,7 +148,15 @@ test("edit shell ignores vague non-edit conversation", () => {
 });
 
 test("edit shell refuses a replacement when wardrobe has no alternative", () => {
-  assert.equal(detectDeterministicEditScopeV2("zmen mikinu", state, items.filter((x) => x.id !== "hoodie2")), null);
+  const edit = detectDeterministicEditScopeV2("zmen mikinu", state, items.filter((x) => x.id !== "hoodie2"));
+  assert.equal(edit.targetItemId, "hoodie");
+  assert.deepEqual(edit.replacementItemIds, []);
+});
+
+test("asking for another T-shirt does not authorize a hoodie as the replacement", () => {
+  const edit = detectDeterministicEditScopeV2("dáš mi k tomu iné tričko?", state, items);
+  assert.equal(edit?.targetItemId, "tee");
+  assert.deepEqual(edit?.replacementItemIds, ["tee2"]);
 });
 
 function permutations(values) {
@@ -211,6 +222,7 @@ test("edit shell does not treat the adjective 'ine' as an edit command by itself
   assert.equal(detectDeterministicEditScopeV2("ukaz mi ine tenisky", state, items), null);
   assert.equal(detectDeterministicEditScopeV2("co ine by sa hodilo k tej mikine?", state, items), null);
   assert.equal(detectDeterministicEditScopeV2("zmenil by si mikinu?", state, items), null);
+  assert.equal(detectDeterministicEditScopeV2("vymen mikinu a topanky", state, items), null);
 });
 
 test("edit shell distinguishes a hoodie from an outer jacket in the same outfit", () => {

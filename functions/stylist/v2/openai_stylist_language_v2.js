@@ -21,6 +21,7 @@ function languagePromptV2() {
     "Tykanie a tón kamaráta, ktorý sa vyzná v oblečení. Odborný úsudok, ale normálna reč. Keď sa to hodí, povedz napríklad „K tomu by som dal…“ alebo „Tu by som nechal…“ namiesto holého rozkazu.",
     "Pri ľahkej debate alebo úprimnom komplimente môžeš použiť jeden nenútený smajlík, napríklad 🙂. Nevkladaj ho mechanicky a pri riziku alebo vážnom upozornení ho vynechaj.",
     "Nadviaž na poslednú správu. Ak používateľ zmenil cieľ, použi nový cieľ a nevracaj sa k pôvodnému. Predpoveď na celý deň neprezentuj ako presný čas začiatku.",
+    "Pri edit_outfit odpovedz priamo na žiadanú zmenu: čo konkrétne vymeníš a prečo sa to hodí. Nevysvetľuj celý outfit znova. Neopakuj počasie ani nákupné rady, pokiaľ sa zmenou nemení dôležitý kompromis.",
     "Nepoužívaj em dash, en dash ani bodkočiarku ako konverzačnú interpunkciu. Použi bodku, čiarku, dvojbodku alebo zátvorku.",
     "Názvy, dôvody, kompromisy a počasie musia presne zodpovedať dodaným faktom. Nevymýšľaj vlastnosti ani vnútornú teplotu.",
     "Ak uvádzaš teplotný rozsah, píš ho slovensky vo formáte mínimum až maximum °C a zachovaj znamienko mínus.",
@@ -53,6 +54,13 @@ function sentenceFragmentV2(value) {
 
 function deterministicLanguageFallbackV2(selectionContext, frozenSelection) {
   const byId = new Map((selectionContext.candidateItems || []).map((item) => [item.id, item]));
+  if (selectionContext.selection?.action === "edit_outfit") {
+    const previousIds = new Set(selectionContext.selection.currentOutfit?.itemIds || []);
+    const added = frozenSelection.selectedItemIds.filter((id) => !previousIds.has(id))
+      .map((id) => clean(byId.get(id)?.name, 100)).filter(Boolean);
+    return added.length ? `Ako náhradu by som dal: ${naturalListSkV2(added)}. Ostatné kúsky zostávajú.` :
+      "Upravil som len to, čo si chcel zmeniť. Ostatné kúsky zostávajú.";
+  }
   const names = frozenSelection.selectedItemIds.map((id) => clean(byId.get(id)?.name, 100)).filter(Boolean);
   const recommendation = names.length ? `Zo šatníka by som ti odporučil túto kombináciu: ${naturalListSkV2(names)}.` :
     "Toto sú najvhodnejšie kúsky, ktoré máš v šatníku.";
@@ -72,6 +80,7 @@ function createOpenAiStylistLanguageV2({executeStructured, logger = console} = {
       const startedAt = Date.now();
       try {
         const byId = new Map((selectionContext.candidateItems || []).map((item) => [item.id, item]));
+        const previousIds = new Set(selectionContext.selection?.currentOutfit?.itemIds || []);
         const facts = {
           action: selectionContext.selection?.action,
           intentSummary: selectionContext.selection?.intentSummary,
@@ -80,6 +89,7 @@ function createOpenAiStylistLanguageV2({executeStructured, logger = console} = {
             id,
             name: byId.get(id)?.name || null,
             canonicalType: byId.get(id)?.canonicalType || null,
+            ...(selectionContext.selection?.action === "edit_outfit" ? {changed: !previousIds.has(id)} : {}),
           })),
           selectionReasons: frozenSelection.selectionReasons,
           compromises: frozenSelection.compromises,

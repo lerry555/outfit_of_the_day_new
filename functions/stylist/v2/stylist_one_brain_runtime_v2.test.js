@@ -1009,7 +1009,7 @@ test("hardening: clear replace-one-item request bypasses free-form planning and 
 });
 
 
-test("hardening review: hoodie edit stays isolated when current outfit also contains a jacket", async () => {
+test("hardening review: a polite hoodie edit stays isolated when the outfit also has a jacket", async () => {
   const repository = createMemoryStylistSessionRepositoryV2({now: () => NOW});
   const allItems = [
     {id: "jacket", name: "Čierna bunda", category: "tops", bodySlots: ["upper_body"], layerPosition: "outer", canonicalType: "jacket"},
@@ -1055,7 +1055,8 @@ test("hardening review: hoodie edit stays isolated when current outfit also cont
   const engine = createStylistOneBrainEngineV2({sessionRepository: repository, ...ports, clock: () => NOW});
   const result = await engine.resolveTurn({
     uid: "u_edit_layer_isolation",
-    request: request({chatId: "chat_edit_layer_isolation", turnId: "t1", revision: 0, message: "zmen mikinu"}),
+    request: request({chatId: "chat_edit_layer_isolation", turnId: "t1", revision: 0,
+      message: "môžeš mi k tomu dať inú mikinu?"}),
     knownWardrobeItems: allItems,
     bootstrapInput: {
       currentOutfitItemIds: ["jacket", "hoodie", "tee", "pants", "shoes"],
@@ -1068,6 +1069,65 @@ test("hardening review: hoodie edit stays isolated when current outfit also cont
   });
   assert.equal(result.action, "edit_outfit");
   assert.deepEqual(result.resultingOutfit.itemIds, ["jacket", "hoodie2", "tee", "pants", "shoes"]);
+});
+
+test("planner may explicitly retain the rest of the outfit without invalidating a one-item edit", async () => {
+  const repository = createMemoryStylistSessionRepositoryV2({now: () => NOW});
+  const allItems = [...wardrobeItems(),
+    {id: "hoodie", category: "tops", bodySlots: ["upper_body"], canonicalType: "hoodie"},
+    {id: "hoodie2", category: "tops", bodySlots: ["upper_body"], canonicalType: "hoodie"}];
+  const previous = ["tee", "hoodie", "pants", "shoes"];
+  const scope = {
+    replaceItemIds: ["hoodie"], retainItemIds: ["tee", "pants", "shoes"],
+    allowedSlots: ["upper_body"], allowedCategories: ["hoodie"], allowRemovalOnly: false,
+  };
+  const ports = fakePorts({brain: {async brainTurn({stage}) {
+    assert.equal(stage, "tools");
+    return {
+      kind: "tool_request", statePatch: {}, pendingReplyDisposition: "none", selectionAction: "edit_outfit",
+      requests: [{tool: "wardrobe", scope: "current_outfit_plus_category", category: "hoodie", editScope: scope}],
+    };
+  }}});
+  const next = ["tee", "hoodie2", "pants", "shoes"];
+  const engine = createStylistOneBrainEngineV2({
+    sessionRepository: repository, ...ports, clock: () => NOW, logger: {},
+    selectionPipeline: {async resolve() {
+      return {context: {}, selection: {selectedItemIds: ["hoodie2", "shoes", "tee", "pants"],
+        selectionReasons: [{itemId: "hoodie2", reason: "Náhradná mikina"}], compromises: [], missingWardrobeNeeds: []}};
+    }},
+    languageGenerator: {async render() { return "Mikinu by som vymenil, ostatné nechám."; }},
+  });
+  const result = await engine.resolveTurn({
+    uid: "u_protected_edit", knownWardrobeItems: allItems,
+    request: request({chatId: "protected_edit", turnId: "t1", revision: 0, message: "Something different in the mid layer, please."}),
+    bootstrapInput: {
+      currentOutfitItemIds: previous,
+      persistedSelectionReasonsByItemId: Object.fromEntries(previous.map((id) => [id, `Pôvodný dôvod: ${id}`])),
+      knownExplicitDurableChoices: {},
+    },
+  });
+  assert.equal(result.action, "edit_outfit");
+  assert.deepEqual(result.resultingOutfit.itemIds, next);
+  assert.equal(result.resultingOutfit.selectionReasonsByItemId.pants, "Pôvodný dôvod: pants");
+});
+
+test("a known wardrobe with no other hoodie preserves the outfit without a model retry", async () => {
+  const repository = createMemoryStylistSessionRepositoryV2({now: () => NOW});
+  const allItems = [...wardrobeItems(),
+    {id: "hoodie", category: "tops", bodySlots: ["upper_body"], canonicalType: "hoodie"}];
+  const previous = ["tee", "hoodie", "pants", "shoes"];
+  const ports = fakePorts({brain: {async brainTurn() { throw new Error("no model is needed"); }}});
+  const engine = createStylistOneBrainEngineV2({sessionRepository: repository, ...ports, clock: () => NOW, logger: {}});
+  const result = await engine.resolveTurn({
+    uid: "u_no_alternative", knownWardrobeItems: allItems,
+    request: request({chatId: "no_alternative", turnId: "t1", revision: 0, message: "môžeš mi k tomu dať inú mikinu?"}),
+    bootstrapInput: {
+      currentOutfitItemIds: previous, persistedSelectionReasonsByItemId: {}, knownExplicitDurableChoices: {},
+    },
+  });
+  assert.equal(result.action, "chat");
+  assert.match(result.assistantText, /nevidím vhodnú náhradu/);
+  assert.deepEqual(result.resultingOutfit.itemIds, previous);
 });
 
 function remoteEventPlan(disposition, field, query = null) {

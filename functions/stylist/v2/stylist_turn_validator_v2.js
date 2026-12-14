@@ -125,17 +125,17 @@ function validateAuthoritativeTurnV2({rawResult, previousState, proposedState, w
     }
     const previousIds = previousState.currentOutfit.itemIds;
     const replaceIds = new Set(scope.replaceItemIds);
-    const retainedReplaceIds = new Set(scope.retainItemIds || []);
+    const retainedIds = new Set(scope.retainItemIds || []);
     if (replaceIds.size !== scope.replaceItemIds.length ||
         [...replaceIds].some((itemId) => !previousIds.includes(itemId)) ||
-        [...retainedReplaceIds].some((itemId) => !replaceIds.has(itemId))) {
+        [...retainedIds].some((itemId) => !previousIds.includes(itemId))) {
       throw new RepairableStructuralTurnError("edit scope does not identify exact previous items");
     }
-    const preserved = previousIds.filter((itemId) => !replaceIds.has(itemId));
+    const preserved = previousIds.filter((itemId) => !replaceIds.has(itemId) || retainedIds.has(itemId));
     if (!preserved.every((itemId) => resultingIds.includes(itemId))) {
       throw new SafetyCriticalTurnError("edit changed an item outside the requested scope");
     }
-    const requiredRemovedIds = [...replaceIds].filter((itemId) => !retainedReplaceIds.has(itemId));
+    const requiredRemovedIds = [...replaceIds].filter((itemId) => !retainedIds.has(itemId));
     if (requiredRemovedIds.some((itemId) => resultingIds.includes(itemId))) {
       throw new SafetyCriticalTurnError("a replaced item was retained without explicit permission");
     }
