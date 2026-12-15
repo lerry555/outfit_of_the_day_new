@@ -1439,3 +1439,22 @@ test("a plain why-this-piece uses the saved reason without AI or changing the ou
   assert.deepEqual(result.resultingOutfit.itemIds, ["shirt", "pants"]);
   assert.deepEqual(result.display.itemIds, []);
 });
+
+test("asking for a different tee when only a hoodie is worn does not replace the hoodie", async () => {
+  const repository = createMemoryStylistSessionRepositoryV2({now: () => NOW});
+  const allItems = [{id: "hoodie", name: "Mikina", category: "tops", bodySlots: ["upper_body"], layerPosition: "mid", canonicalType: "hoodie"}, ...wardrobeItems()];
+  const ports = fakePorts({brain: {async brainTurn() { assert.fail("This is an unambiguous absent swap target"); }}});
+  const engine = createStylistOneBrainEngineV2({sessionRepository: repository, ...ports, clock: () => NOW, logger: {}});
+  const previous = ["hoodie", "pants", "shoes"];
+  const result = await engine.resolveTurn({
+    uid: "u_missing_tee", knownWardrobeItems: allItems,
+    request: request({chatId: "missing_tee", turnId: "t1", revision: 0, message: "Mozes mi k tomu dat ine tricko?"}),
+    bootstrapInput: {
+      currentOutfitItemIds: previous, persistedSelectionReasonsByItemId: {}, knownExplicitDurableChoices: {},
+    },
+  });
+  assert.equal(result.action, "chat");
+  assert.match(result.assistantText, /tak.*k.*sok teraz nie je/);
+  assert.deepEqual(result.resultingOutfit.itemIds, previous);
+  assert.deepEqual(result.display.itemIds, []);
+});

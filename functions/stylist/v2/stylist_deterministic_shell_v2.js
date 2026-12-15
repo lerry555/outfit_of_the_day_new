@@ -267,6 +267,16 @@ function itemMatchesEditKindV2(item, kind) {
   return false;
 }
 
+
+const PLAIN_ALTERNATIVE_SENTENCE_V2 = /^(?:(?:mozes|mohol by si|vedel by si)(?: mi)?(?: k tomu)? dat|daj(?: mi)?(?: k tomu)?|skus(?: mi)?(?: k tomu)?) (?:ine|iny|inu) (.+?)(?: prosim)?$/;
+
+function hasMissingNamedSwapTargetV2(normalized, term, currentItems, currentIds) {
+  const noun = normalized.match(PLAIN_ALTERNATIVE_SENTENCE_V2)?.[1];
+  return Boolean(term?.kind && noun && noun.match(term.re)?.[0] === noun &&
+    currentIds.length === currentItems.length && currentItems.every((item) =>
+      Array.isArray(item.bodySlots) && !itemMatchesEditKindV2(item, term.kind)));
+}
+
 function detectDeterministicEditScopeV2(message, state, wardrobeItems) {
   const normalized = normalizeShellTextV2(message);
   const asksForAnother = REQUEST_ALTERNATIVE_RE.test(normalized);
@@ -289,7 +299,12 @@ function detectDeterministicEditScopeV2(message, state, wardrobeItems) {
       return name && name.split(" ").some((part) => part.length >= 4 && normalized.includes(part));
     });
   }
-  if (targets.length !== 1) return null;
+  if (targets.length !== 1) {
+    if (!targets.length && hasMissingNamedSwapTargetV2(normalized, term, currentItems, currentIds)) {
+      return {missingTarget: true, replacementItemIds: []};
+    }
+    return null;
+  }
   const target = targets[0];
   const semanticCategory = term?.category || target.category || target.canonicalFamily || target.canonicalType || null;
   if (!semanticCategory) return null;

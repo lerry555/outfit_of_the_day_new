@@ -36,10 +36,12 @@ function focusedJudgeAllowedV2(selectionContext, selection) {
   const riskText = [activity?.id, activity?.label, contract.intentSummary, ...(contract.requestedConstraints || []),
     ...(selection.compromises || []), ...(selection.missingWardrobeNeeds || [])].join(" ")
     .normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-  const indoorOnly = environment === "indoor" && !weather && !groundingRequirements?.weatherRequired;
-  const explicitHome = indoorOnly && /\b(doma|domaci|home|indoor|movie night|watching a film)\b/u.test(riskText);
+  const indoorOnly = (environment === "indoor" || contract.explicitIndoorOnly === true) &&
+    !weather && !groundingRequirements?.weatherRequired;
+  const explicitHome = indoorOnly && (contract.explicitIndoorOnly === true ||
+    /\b(doma|domaci|home|indoor|movie night|watching a film)\b/u.test(riskText));
   if ((!ORDINARY_REVIEW_ACTIVITIES.has(activity?.id) && !explicitHome) || SPECIAL_CARE_RE.test(riskText) ||
-      (contract.requestedConstraints || []).length) return false;
+      (!explicitHome && (contract.requestedConstraints || []).length)) return false;
   // Ordinary indoor comfort limitations are still reviewed by an independent
   // medium Judge. For an outdoor/weather-dependent compromise use full evidence.
   if (!indoorOnly && ((selection.compromises || []).length || (selection.missingWardrobeNeeds || []).length)) return false;

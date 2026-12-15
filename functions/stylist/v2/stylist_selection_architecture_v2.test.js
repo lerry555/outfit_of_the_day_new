@@ -1070,3 +1070,25 @@ test("indoor-only comfort compromises can still be checked in focus and spoken w
   assert.match(reply, /kompromis/u);
   assert.doesNotMatch(reply, /vynechal/u);
 });
+
+test("home-only request omits unsuitable outdoor shoes without affecting events, travel, edits or indoor slippers", () => {
+  const wardrobe = [item("top", "t_shirt"), item("pants", "jeans"), item("shoes", "sneakers"),
+    item("slippers", "sandals", {name: "Papuce"})];
+  const base = inputFor(wardrobe);
+  const scope = (message, overrides = {}) => buildSelectionContextV2({...base, request: {latestUserInput: message},
+    session: {...base.session, context: {...base.session.context, environment: "indoor"}},
+    ...overrides});
+  const home = "Som doma a vecer vobec nejdem von. Vyber mi pohodlny outfit, bez pocasia.";
+  const c = scope(home);
+  assert.equal(c.selection.explicitIndoorOnly, true);
+  assert.deepEqual(c.candidateItems.map((part) => part.id), ["top", "pants", "slippers"]);
+  for (const message of [
+    "Som doma a zajtra idem do divadla.",
+    "Som doma a nejdem von, ale vyber mi topanky.",
+    "Som doma. Vyber mi oblecenie do prace.",
+  ]) {
+    assert.equal(scope(message).selection.explicitIndoorOnly, undefined, message);
+    assert.deepEqual(scope(message).candidateItems.map((part) => part.id), ["top", "pants", "shoes", "slippers"]);
+  }
+  assert.equal(scope(home, {action: "edit_outfit"}).selection.explicitIndoorOnly, undefined);
+});

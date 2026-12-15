@@ -81,6 +81,31 @@ function balancedVisualEvidenceV2(items, priorityIds, limit = DEFAULT_VISUAL_EVI
   return selected;
 }
 
+
+function explicitlyHomeOnlyV2(value) {
+  const text = clean(value, 1200).normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+  if (/\b(?:zajtra|pozajtra|tomorrow|hiking|tura|turu|turistik\w*|divadl\w*|theatre|theater|svadb\w*|wedding|cesta do|na cestu)\b/u.test(text)) return false;
+  const home = /\b(?:doma|do domu|vnutri|dovnutra|indoors|at home|stay home)\b/u.test(text);
+  const only = /\b(?:(?:vobec )?nejdem von|nikam nejdem|nejdem nikam|len (?:doma|vnutri|dovnutra)|iba (?:doma|vnutri|dovnutra)|budem (?:cely den|cely vecer) doma|not going (?:out|outside)|indoors only|only indoors)\b/u.test(text);
+  return home && only;
+}
+
+function isKnownIndoorFootwearV2(item) {
+  const name = clean(item?.name, 180).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const type = clean(item?.canonicalType, 100).toLowerCase();
+  return /(?:^|_)(?:slippers?|house_shoes|indoor_shoes)(?:_|$)/.test(type) ||
+    /\b(?:papuce|papucky|domace papuce|prezuvky|slippers)\b/u.test(name);
+}
+
+function shouldLeaveOutdoorShoesOutV2({action, request, session}) {
+  if (action !== "generate_outfit" || !explicitlyHomeOnlyV2(request?.latestUserInput) ||
+      session?.context?.groundingRequirements?.weatherRequired === true ||
+      session?.context?.environment === "outdoor" || session?.context?.environment === "mixed") return false;
+  const message = clean(request?.latestUserInput, 1200).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  return !/\b(?:topank\w*|obuv|tenisk\w*|cizm\w*|papuc\w*|shoes|slippers|footwear)\b/u.test(message);
+}
+
 function buildSelectionContextV2({action, intentSummary, requestedConstraints, request,
   session, toolResults, wardrobeItems, userStylePreferences = null, logger = console,
   visualEvidenceLimit, singleReplacementOnly = false} = {}) {
@@ -90,8 +115,10 @@ function buildSelectionContextV2({action, intentSummary, requestedConstraints, r
   const projection = projectWardrobeForStylistV2(wardrobeItems, {logger});
   const currentIds = list(session?.currentOutfit?.itemIds, 12);
   const editScope = action === "edit_outfit" ? toolResults?.authorizedEditScope || null : null;
+  const homeOnly = shouldLeaveOutdoorShoesOutV2({action, request, session});
   const eligible = projection.items.filter((item) => item?.id &&
-    itemMatchesEditScopeV2(item, editScope, currentIds));
+    itemMatchesEditScopeV2(item, editScope, currentIds) &&
+    (!homeOnly || !list(item.bodySlots, 8).includes("feet") || isKnownIndoorFootwearV2(item)));
   const replaceIds = list(editScope?.replaceItemIds, 12);
   const retainedIds = currentIds.filter((id) => !replaceIds.includes(id));
   const replacementIds = eligible.filter((item) => !currentIds.includes(item.id)).map((item) => item.id);
@@ -112,6 +139,7 @@ function buildSelectionContextV2({action, intentSummary, requestedConstraints, r
   return {
     selection: {
       action,
+      ...(homeOnly ? {explicitIndoorOnly: true} : {}),
       intentSummary: clean(intentSummary, 800) || clean(request?.latestUserInput, 800),
       requestedConstraints: list(requestedConstraints, 16),
       userStylePreferences: userStylePreferences && typeof userStylePreferences === "object" ?
@@ -137,6 +165,7 @@ function buildSelectionContextV2({action, intentSummary, requestedConstraints, r
 
 module.exports = {
   DEFAULT_VISUAL_EVIDENCE_LIMIT,
+  explicitlyHomeOnlyV2,
   balancedVisualEvidenceV2,
   buildSelectionContextV2,
   imageUrlV2,

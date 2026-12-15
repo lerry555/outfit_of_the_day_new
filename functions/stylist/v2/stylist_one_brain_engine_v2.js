@@ -1136,7 +1136,9 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
             durableRepository, uid, request, originalState, workingState,
             decision: {
               action: "chat",
-              assistantText: "V šatníku nevidím vhodnú náhradu za tento kúsok. Outfit nechávam tak.",
+              assistantText: deterministicEdit.missingTarget ?
+                "V tomto outfite taký kúsok teraz nie je, takže nemám čo vymeniť. Ostatné kúsky nechávam tak." :
+                "V šatníku nevidím vhodnú náhradu za tento kúsok. Outfit nechávam tak.",
               display: {kind: "none", itemIds: []},
             },
             wardrobeItems: [], authorizedEditScope: null,
