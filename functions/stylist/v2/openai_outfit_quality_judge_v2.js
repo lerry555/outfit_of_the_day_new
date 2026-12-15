@@ -89,6 +89,7 @@ function focusedJudgeAllowedV2(selectionContext, selection) {
 
 function judgePromptV2() {
   return [
+    "For an outdoor activity, use the activity-time forecast for air temperature, wind and new precipitation. Separately use modeled rain and snow from the previous two days and local snow depth to judge possible wet ground, mud, remaining snow or ice. These are area estimates, not confirmation of conditions at a specific trail or hill. Missing data is unknown, not dry ground. Past rain can change footwear or bottoms without making warm weather cold.",
     "Si OUTFIT QUALITY JUDGE. Nevyberáš ani nemeníš item IDs. Kontroluješ návrh Selectora proti rovnakému selection contractu.",
     "Vráť pass iba ak je návrh použiteľný ako celý outfit a dôvody sú pravdivé vzhľadom na autoritatívne metadata.",
     "Kontroluj všeobecne: splnenie explicitných obmedzení a edit scope, účel a bezpečnosť, počasie, tepelnú a praktickú vhodnosť, vrstvenie, siluetu a proporcie, formálnosť, paletu, vizuálnu súdržnosť a zbytočnú redundanciu.",

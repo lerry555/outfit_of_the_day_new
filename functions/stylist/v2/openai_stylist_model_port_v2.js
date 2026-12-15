@@ -233,6 +233,13 @@ function compactWeatherForModelV2(value) {
       isWindy: snapshot.isWindy ?? null,
       maxWindKph: snapshot.maxWindKph ?? null,
       precipitationProbabilityMax: snapshot.precipitationProbabilityMax ?? null,
+      exactLocalTime: snapshot.exactLocalTime ?? null,
+      minApparentTempC: snapshot.minApparentTempC ?? null,
+      maxApparentTempC: snapshot.maxApparentTempC ?? null,
+      maxWindGustKph: snapshot.maxWindGustKph ?? null,
+      modeledRainPreviousTwoDaysMm: snapshot.recentRainMm ?? null,
+      modeledSnowfallPreviousTwoDaysCm: snapshot.recentSnowfallCm ?? null,
+      modeledLocalSnowDepthM: snapshot.localSnowDepthM ?? null,
     }).filter(([, item]) => item != null)),
   };
 }

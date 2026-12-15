@@ -16,9 +16,11 @@ class StylistSuggestedOutfitList extends StatelessWidget {
     super.key,
     required this.items,
     this.watchWardrobeItem,
+    this.showItemReasons = false,
   });
 
   final List<Map<String, dynamic>> items;
+  final bool showItemReasons;
   final StylistWardrobeItemWatch? watchWardrobeItem;
 
   @override
@@ -34,6 +36,7 @@ class StylistSuggestedOutfitList extends StatelessWidget {
           ),
         StylistSuggestedItemCard(
           item: item,
+          showReason: showItemReasons,
           watchWardrobeItem: watchWardrobeItem,
         ),
       ],
@@ -46,9 +49,11 @@ class StylistSuggestedItemCard extends StatefulWidget {
     super.key,
     required this.item,
     this.watchWardrobeItem,
+    this.showReason = false,
   });
 
   final Map<String, dynamic> item;
+  final bool showReason;
   final StylistWardrobeItemWatch? watchWardrobeItem;
 
   @override
@@ -162,7 +167,7 @@ class _StylistSuggestedItemCardState extends State<StylistSuggestedItemCard> {
                       fontWeight: FontWeight.w700,
                     ),
                   ),
-                  if (reason.isNotEmpty) ...[
+                  if (widget.showReason && reason.isNotEmpty) ...[
                     const SizedBox(height: 4),
                     Text(
                       reason,

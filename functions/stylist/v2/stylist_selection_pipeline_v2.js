@@ -168,6 +168,8 @@ function createStylistSelectionPipelineV2({selector, judge, logger = console,
       let selection = normalizeSelectionV2(await selector.select(context, {attempt: 1}), context);
       let validation = validateSelectionV2(selection, context);
       if (!validation.valid) {
+        logger?.warn?.("STYLIST_V2_SELECTOR_VALIDATION_REJECTED", {attempt: 1, action: context.selection.action,
+          codes: [...new Set(validation.errors.map((code) => code.split(":")[0]))]});
         retryUsed = true;
         selection = normalizeSelectionV2(await selector.select(context, {
           attempt: 2,
@@ -175,6 +177,8 @@ function createStylistSelectionPipelineV2({selector, judge, logger = console,
         }), context);
         validation = validateSelectionV2(selection, context);
         if (!validation.valid) {
+          logger?.warn?.("STYLIST_V2_SELECTOR_VALIDATION_REJECTED", {attempt: 2, action: context.selection.action,
+            codes: [...new Set(validation.errors.map((code) => code.split(":")[0]))]});
           const error = new Error("selector_validation_failed");
           error.code = "selector_validation_failed";
           error.validationErrors = validation.errors;

@@ -449,7 +449,8 @@ function createStylistChatV2Handler({
         code: clean(error?.code || error?.message, 160),
         totalMs: Date.now() - turnStartedAt,
       });
-      const response = failClosedResponse();
+      const response = error?.code === "selector_validation_failed" ?
+        failClosedResponse("Nepodarilo sa mi vybrať kombináciu zo šatníka, za ktorou by som si stál. Nechcem ti poslať náhodný outfit.") : failClosedResponse();
       await writeJobResult({db, admin, uid, notifyJobId, result: response});
       return response;
     }

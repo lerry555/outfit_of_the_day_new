@@ -28,7 +28,7 @@ const {
   restoreScenarioSnapshotV2,
   upsertScenarioSnapshotV2,
 } = require("./stylist_scenario_memory_v2");
-const {locationIsTooBroadForWeatherV2, localCountryLocationHintV2} = require("./open_meteo_ports_v2");
+const {locationIsTooBroadForWeatherV2, localCountryLocationHintV2, matchesWeatherWindowV2} = require("./open_meteo_ports_v2");
 const {categoryMatches} = require("./firestore_wardrobe_tool_v2");
 const {buildHikingWardrobeCompromiseV2} = require("./stylist_outfit_compromise_v2");
 const {broadGeographicRangeHintV2, isActivityOnlyLocationQueryV2} = require("./guarded_location_resolver_v2");
@@ -120,7 +120,13 @@ function userClockWindowV2(value) {
   const hour = Number(match[1]);
   const key = hour < 6 || hour >= 23 ? "night" : hour < 12 ? "morning" :
     hour < 17 ? "afternoon" : "evening";
-  return {key, label: `${match[1]}:${match[2]}`, source: "deterministic_user_time"};
+  const following = text.slice(match.index + match[0].length)
+    .match(/^\s*(?:do\b|a\b|[-\u2013\u2014])\s*([01]?\d|2[0-3]):([0-5]\d)\b/iu);
+  const startMinute = hour * 60 + Number(match[2]);
+  const endMinute = following ? Number(following[1]) * 60 + Number(following[2]) : startMinute;
+  const t = (m) => String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
+  const label = following ? t(startMinute) + " až " + t(endMinute) : t(startMinute);
+  return {key, label, startMinute, endMinute, source: "deterministic_user_time"};
 }
 
 function departureClockV2(value) {
@@ -454,7 +460,7 @@ function restoreTrustedExplicitLocationV2(state, trustedExplicitLocation) {
   const weatherMatches = candidateWeather &&
     candidateWeather.locationProviderId === location.providerId &&
     (!next.context.date || candidateWeather.dateKey === next.context.date.dateKey) &&
-    (!next.context.timeWindow || candidateWeather.timeWindowKey === next.context.timeWindow.key);
+    (!next.context.timeWindow || matchesWeatherWindowV2(candidateWeather, next.context.timeWindow));
   next.context.weather = weatherMatches ? clone(candidateWeather) : null;
 
   if (next.context.date && next.context.timeWindow) {
@@ -806,7 +812,7 @@ async function executeRequestedToolsV2({envelope, state, wardrobeTool, locationR
         const cached = workingState.context.weather;
         if (cached && cached.locationProviderId === location.providerId &&
             cached.dateKey === workingState.context.date.dateKey &&
-            cached.timeWindowKey === workingState.context.timeWindow.key) {
+            matchesWeatherWindowV2(cached, workingState.context.timeWindow)) {
           toolResults.weather = clone(cached);
           toolResults.weatherStatus = "cached";
         } else try {
@@ -1602,6 +1608,7 @@ module.exports = {
   selectKnownWardrobeV2,
   semanticLocationFallbackV2,
   userRequestsBestEffortV2,
+  userClockWindowV2,
   validateAnswerEnvelopeV2,
   validateToolDecisionEnvelopeV2,
 };

@@ -127,7 +127,8 @@ class StylistChatMessage {
       (suggestedItems.isNotEmpty ||
           resultingOutfitItems.isNotEmpty ||
           (imageUrl?.trim().isNotEmpty ?? false) ||
-          (text.trim().isNotEmpty && (isUser || !isStylistWelcomeMessage(text))));
+          (text.trim().isNotEmpty &&
+              (isUser || !isStylistWelcomeMessage(text))));
 
   StylistChatMessage copyWith({String? sourceJobId, String? outfitUpdateSlot}) {
     return StylistChatMessage(
@@ -5574,7 +5575,10 @@ class _MessageBubble extends StatelessWidget {
                         ],
                       ),
                       const SizedBox(height: 4),
-                      StylistSuggestedOutfitList(items: message.suggestedItems),
+                      StylistSuggestedOutfitList(
+                        items: message.suggestedItems,
+                        showItemReasons: !hasText,
+                      ),
                     ],
                     if (hasShoppingAttachments) ...[
                       const SizedBox(height: 10),

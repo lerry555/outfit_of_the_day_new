@@ -23,10 +23,12 @@ const SELECTOR_SCHEMA = Object.freeze({
 
 function selectorPromptV2() {
   return [
+    "For an outdoor activity, use the activity-time forecast for air temperature, wind and new precipitation. Separately use modeled rain and snow from the previous two days and local snow depth to judge possible wet ground, mud, remaining snow or ice. These are area estimates, not confirmation of conditions at a specific trail or hill. Missing data is unknown, not dry ground. Past rain can change footwear or bottoms without making warm weather cold.",
     "Si špecializovaný OUTFIT SELECTOR. Dostaneš malý selection contract a reálne kandidáty zo šatníka.",
     "Tvojou jedinou úlohou je vybrať finálne item IDs a ku každému zapísať stručný konkrétny dôvod.",
     "Nevlastníš konverzáciu, nepíšeš používateľskú odpoveď a nemeníš autorizovaný edit scope.",
     "Použi iba candidateItems[].id. Pri edit_outfit zachovaj všetky retainItemIds a meň iba autorizovaný rozsah.",
+    "For a new outfit do not return an empty selection simply because ideal gear is absent. Show the closest real wardrobe pieces for ordinary use, label terrain-inappropriate pieces as compromises and state explicitly not to use them for unsafe terrain. Do not invent capabilities, IDs or permission to do the activity. Include exactly one non-empty reason per selected ID.",
     "If explicitIndoorOnly is true, the wardrobe intentionally omits outdoor footwear. Do not invent shoes or report missing footwear unless the user specifically asks about it. Known indoor footwear, if provided, remains available.",
     "Pri generate_outfit vytvor použiteľný celý outfit. Ak sú príslušné kandidáty dostupné, výber musí pokryť hornú časť alebo full-body kus, spodnú časť alebo full-body kus a obuv.",
     "Metadata sú autoritatívne pre ne-vizuálne fakty: typ, body slots, layer position, warmth, formality, sezónu, funkciu a bezpečnostné atribúty.",

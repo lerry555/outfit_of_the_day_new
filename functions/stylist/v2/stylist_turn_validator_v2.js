@@ -1,5 +1,7 @@
 "use strict";
 
+const {matchesWeatherWindowV2} = require("./open_meteo_ports_v2");
+
 const {isDeepStrictEqual} = require("node:util");
 const {validateTurnResultContractV2} = require("./stylist_turn_contract_v2");
 
@@ -43,7 +45,7 @@ function validateWeatherAuthority(state) {
     });
   }
   if (!weather || weather.locationProviderId !== authoritativeLocation.providerId ||
-      weather.dateKey !== date?.dateKey || weather.timeWindowKey !== timeWindow?.key) {
+      weather.dateKey !== date?.dateKey || !matchesWeatherWindowV2(weather, timeWindow)) {
     throw new SafetyCriticalTurnError("weather provenance does not match authoritative location/date/time", {
       canClarify: true,
       field: "weather",

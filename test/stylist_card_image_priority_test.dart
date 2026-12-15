@@ -54,63 +54,60 @@ void main() {
     },
   );
 
-  testWidgets('outfit items stack with their own explanations', (tester) async {
-    final lookedUp = <String>[];
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: StylistSuggestedOutfitList(
-            watchWardrobeItem: (id) {
-              lookedUp.add(id);
-              return Stream.value(null);
-            },
-            items: const [
-              {
-                'id': 'jacket',
-                'name': 'Sako',
-                'stylistSelectionReason': 'Dodá outfitu formálnejší tón.',
+  testWidgets(
+    'outfit items stack without repeating reasons below the shared chat reply',
+    (tester) async {
+      final lookedUp = <String>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: StylistSuggestedOutfitList(
+              watchWardrobeItem: (id) {
+                lookedUp.add(id);
+                return Stream.value(null);
               },
-              {
-                'id': 'shoes',
-                'name': 'Poltopánky',
-                'stylistSelectionReason': 'Ladia so sakom.',
-              },
-            ],
+              items: const [
+                {
+                  'id': 'jacket',
+                  'name': 'Sako',
+                  'stylistSelectionReason': 'Dodá outfitu formálnejší tón.',
+                },
+                {
+                  'id': 'shoes',
+                  'name': 'Poltopánky',
+                  'stylistSelectionReason': 'Ladia so sakom.',
+                },
+              ],
+            ),
           ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(lookedUp, ['jacket', 'shoes']);
-    final jacket = find.widgetWithText(StylistSuggestedItemCard, 'Sako');
-    final shoes = find.widgetWithText(StylistSuggestedItemCard, 'Poltopánky');
-    expect(tester.getRect(jacket).bottom, lessThan(tester.getRect(shoes).top));
-    expect(find.byType(Divider), findsOneWidget);
-    final list = find.byType(StylistSuggestedOutfitList);
-    expect(
-      find.descendant(
-        of: find.byType(StylistSuggestedItemCard),
-        matching: find.byType(DecoratedBox),
-      ),
-      findsNothing,
-    );
-    expect(
-      find.descendant(of: list, matching: find.byType(InkWell)),
-      findsNothing,
-    );
-    expect(
-      find.descendant(
-        of: jacket,
-        matching: find.text('Dodá outfitu formálnejší tón.'),
-      ),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(of: shoes, matching: find.text('Ladia so sakom.')),
-      findsOneWidget,
-    );
-    expect(find.byType(Image), findsNothing);
-  });
+      );
+      await tester.pumpAndSettle();
+      expect(lookedUp, ['jacket', 'shoes']);
+      final jacket = find.widgetWithText(StylistSuggestedItemCard, 'Sako');
+      final shoes = find.widgetWithText(StylistSuggestedItemCard, 'Poltopánky');
+      expect(
+        tester.getRect(jacket).bottom,
+        lessThan(tester.getRect(shoes).top),
+      );
+      expect(find.byType(Divider), findsOneWidget);
+      final list = find.byType(StylistSuggestedOutfitList);
+      expect(
+        find.descendant(
+          of: find.byType(StylistSuggestedItemCard),
+          matching: find.byType(DecoratedBox),
+        ),
+        findsNothing,
+      );
+      expect(
+        find.descendant(of: list, matching: find.byType(InkWell)),
+        findsNothing,
+      );
+      expect(find.text('Ladia so sakom.'), findsNothing);
+      expect(find.textContaining('Dod'), findsNothing);
+      expect(find.byType(Image), findsNothing);
+    },
+  );
 
   testWidgets('a longer compromise stays readable on a narrow phone', (
     tester,
@@ -126,6 +123,7 @@ void main() {
               child: SizedBox(
                 width: 270,
                 child: StylistSuggestedOutfitList(
+                  showItemReasons: true,
                   items: const [
                     {
                       'name': 'Čierne členkové topánky',

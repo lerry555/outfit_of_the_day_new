@@ -139,13 +139,26 @@ function min(values) {
   return numbers.length ? Math.min(...numbers) : null;
 }
 
-function normalizeHourly(json) {
-  const hourly = json?.hourly && typeof json.hourly === "object" ? json.hourly : {};
-  const temperatures = finiteNumbers(hourly.temperature_2m);
-  const rainProbability = finiteNumbers(hourly.precipitation_probability);
-  const codes = finiteNumbers(hourly.weather_code);
-  const wind = finiteNumbers(hourly.wind_speed_10m);
-  return {temperatures, rainProbability, codes, wind};
+function offsetWeatherDateV2(dateKey, days) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey || "")) return null;
+  const time = Date.parse(dateKey + "T00:00:00Z");
+  return Number.isFinite(time) ? new Date(time + days * 86400000).toISOString().slice(0, 10) : null;
+}
+
+function clockRangeKeyV2(window) {
+  const valid = (value) => Number.isInteger(value) && value >= 0 && value < 1440;
+  if (!valid(window?.startMinute)) return null;
+  return String(window.startMinute) + ":" + String(valid(window.endMinute) ? window.endMinute : window.startMinute);
+}
+
+function matchesWeatherWindowV2(weather, window) {
+  return weather?.timeWindowKey === window?.key &&
+    (weather?.source !== "open-meteo" || (weather.clockRangeKey ?? null) === clockRangeKeyV2(window));
+}
+
+function numericReading(values, index) {
+  const value = values?.[index];
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 
 function windowHours(key) {
@@ -157,33 +170,79 @@ function windowHours(key) {
   return Array.from({length: 17}, (_, i) => i + 6);
 }
 
-function buildSnapshot(json, timeWindowKey = "day") {
-  const {temperatures, rainProbability, codes, wind} = normalizeHourly(json);
-  const hours = windowHours(timeWindowKey).filter((hour) => hour < temperatures.length || hour < codes.length || hour < wind.length);
-  const pick = (values) => hours.map((hour) => Number(values[hour])).filter(Number.isFinite);
-  const scopedTemperatures = pick(temperatures);
-  const scopedRainProbability = pick(rainProbability);
-  const scopedCodes = pick(codes);
-  const scopedWind = pick(wind);
-  const willRain = scopedCodes.some((code) => RAIN_CODES.has(code)) || scopedRainProbability.some((value) => value >= 40);
-  const willSnow = scopedCodes.some((code) => SNOW_CODES.has(code));
-  const maxWind = max(scopedWind);
+function buildSnapshot(json, timeWindowKey = "day", {dateKey, timeWindow} = {}) {
+  const hourly = json?.hourly || {};
+  const nominalHours = windowHours(timeWindowKey);
+  const range = clockRangeKeyV2(timeWindow);
+  const [start, end] = range ? range.split(":").map(Number) : [];
+  const overnight = range && end < start;
+  const nextDate = range && (overnight || end > 1380) ? offsetWeatherDateV2(dateKey, 1) : null;
+  const dated = dateKey && Array.isArray(hourly.time);
+  const hourEntries = dated ? hourly.time.flatMap((stamp, i) => {
+    const day = stamp.slice(0, 10);
+    const hour = Number(stamp.slice(11, 13));
+    if (range) {
+      // Include the hourly samples bracketing the exact local interval.
+      const offset = (day === nextDate ? 24 : 0) + hour;
+      const inRange = (day === dateKey || day === nextDate) && offset >= Math.floor(start / 60) &&
+        offset <= Math.ceil(end / 60) + (overnight ? 24 : 0);
+      return inRange ? [{i, hour, stamp}] : [];
+    }
+    return day === dateKey && nominalHours.includes(hour) ? [{i, hour, stamp}] : [];
+  }) : (range ? Array.from({length: Math.min(24, Math.ceil(end / 60) + 1) - Math.floor(start / 60)},
+    (_, i) => i + Math.floor(start / 60)) : nominalHours)
+    .filter((hour) => [hourly.temperature_2m, hourly.weather_code, hourly.wind_speed_10m].some((values) => hour < (values?.length || 0)))
+    .map((hour) => ({i: hour, hour}));
+  const pick = (field) => hourEntries.map(({i}) => numericReading(hourly[field], i)).filter((value) => value != null);
+  const temperature = pick("temperature_2m");
+  const apparent = pick("apparent_temperature");
+  const precipitation = pick("precipitation_probability");
+  const codes = pick("weather_code");
+  const wind = pick("wind_speed_10m");
+  const rain = pick("rain").concat(pick("showers"));
+  const snow = pick("snowfall");
+  const maxWind = max(wind);
+  const willSnow = codes.some((code) => SNOW_CODES.has(code)) || snow.some((value) => value > 0);
+  const willRain = codes.some((code) => RAIN_CODES.has(code)) || rain.some((value) => value > 0) ||
+    (!willSnow && precipitation.some((value) => value >= 40));
+  const historyStart = dated ? offsetWeatherDateV2(dateKey, -2) : null;
+  const weatherHistory = dated ? hourly.time.flatMap((stamp, i) => {
+    const day = stamp.slice(0, 10);
+    return day >= historyStart && day < dateKey ? [i] : [];
+  }) : [];
+  const sumHistory = (field) => {
+    const values = weatherHistory.map((i) => numericReading(hourly[field], i)).filter((value) => value != null);
+    const days = new Set(weatherHistory.map((i) => hourly.time[i].slice(0, 10)));
+    return days.size === 2 && values.length === weatherHistory.length && values.length >= 47 ?
+      Number(values.reduce((sum, v) => sum + v, 0).toFixed(2)) : null;
+  };
+  const lastRain = sumHistory("rain");
+  const lastShowers = sumHistory("showers");
+  const recentRainMm = lastRain == null || lastShowers == null ? null : Number((lastRain + lastShowers).toFixed(2));
+  const localSnowDepthM = max(pick("snow_depth"));
   return {
     timeWindowKey,
-    localHours: hours,
-    temperatureC: scopedTemperatures,
-    weatherCode: scopedCodes,
-    precipitationProbability: scopedRainProbability,
-    windKph: scopedWind,
-    representativeTempC: average(scopedTemperatures),
-    minTempC: min(scopedTemperatures),
-    maxTempC: max(scopedTemperatures),
+    localHours: hourEntries.map(({hour}) => hour),
+    exactLocalTime: range ? timeWindow.label : null,
+    temperatureC: temperature,
+    weatherCode: codes,
+    precipitationProbability: precipitation,
+    windKph: wind,
+    representativeTempC: average(temperature),
+    minTempC: min(temperature),
+    maxTempC: max(temperature),
+    minApparentTempC: min(apparent),
+    maxApparentTempC: max(apparent),
     willRain,
     isRainy: willRain,
     willSnow,
     isWindy: maxWind != null ? maxWind >= 30 : false,
     maxWindKph: maxWind,
-    precipitationProbabilityMax: max(scopedRainProbability),
+    maxWindGustKph: max(pick("wind_gusts_10m")),
+    precipitationProbabilityMax: max(precipitation),
+    recentRainMm,
+    recentSnowfallCm: sumHistory("snowfall"),
+    localSnowDepthM,
     timezone: String(json?.timezone || ""),
   };
 }
@@ -336,13 +395,18 @@ function createOpenMeteoWeatherToolV2({fetchImpl = fetch, clock = () => Date.now
       if (!dateKey || !location || !Number.isFinite(Number(location.lat)) || !Number.isFinite(Number(location.lng))) {
         throw new TypeError("open_meteo_weather_target_invalid");
       }
+      const range = clockRangeKeyV2(timeWindow);
+      const [start, end] = range ? range.split(":").map(Number) : [];
+      const startDate = offsetWeatherDateV2(dateKey, -2);
+      const endDate = offsetWeatherDateV2(dateKey, range && (end < start || end > 1380) ? 1 : 0);
+      if (!startDate || !endDate) throw new TypeError("open_meteo_weather_date_invalid");
       const url = "https://api.open-meteo.com/v1/forecast?" + new URLSearchParams({
         latitude: String(location.lat),
         longitude: String(location.lng),
-        hourly: "temperature_2m,precipitation_probability,weather_code,wind_speed_10m",
+        hourly: "temperature_2m,apparent_temperature,precipitation_probability,weather_code,wind_speed_10m,wind_gusts_10m,rain,showers,snowfall,snow_depth",
         timezone: "auto",
-        start_date: dateKey,
-        end_date: dateKey,
+        start_date: startDate,
+        end_date: endDate,
       }).toString();
       const response = await fetchImpl(url, {headers: {Accept: "application/json"}});
       if (!response.ok) throw new Error(`open_meteo_weather_http_${response.status}`);
@@ -354,7 +418,8 @@ function createOpenMeteoWeatherToolV2({fetchImpl = fetch, clock = () => Date.now
         timeWindowKey,
         fetchedAt: new Date(clock()).toISOString(),
         source: "open-meteo",
-        snapshot: buildSnapshot(json, timeWindowKey),
+        clockRangeKey: range,
+        snapshot: buildSnapshot(json, timeWindowKey, {dateKey, timeWindow}),
       };
     },
   });
@@ -362,6 +427,7 @@ function createOpenMeteoWeatherToolV2({fetchImpl = fetch, clock = () => Date.now
 
 module.exports = {
   buildSnapshot,
+  matchesWeatherWindowV2,
   canonicalLocationQueryV2,
   createOpenMeteoLocationResolverV2,
   createOpenMeteoWeatherToolV2,
