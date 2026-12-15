@@ -129,6 +129,34 @@ function userClockWindowV2(value) {
   return {key, label, startMinute, endMinute, source: "deterministic_user_time"};
 }
 
+
+function weatherSensitiveTerrainActivityV2(value) {
+  const text = normalizeConversationTextV2(value);
+  if (/\b(?:huby|hubarsk\w*|hubarcen\w*|zbieranie hub|forag\w*|mushroom\w*)\b/.test(text)) return "foraging";
+  if (/\b(?:sank\w*|sledge\w*|sledding|toboggan\w*)\b/.test(text)) return "sledding";
+  if (/\b(?:ryback\w*|na ryby|fishing|na bezky|outdoor terrain|cross country skiing|trail run\w*|lesn\w* prechadzk\w*|forest walk)\b/.test(text)) return "outdoor_terrain";
+  return null;
+}
+
+function shortTimeAnswerV2(value) {
+  const raw = String(value || "").trim();
+  const clockWindow = userClockWindowV2(raw);
+  if (clockWindow && /^(?:(?:o|okolo|cca|od|asi o)\s+)?\d{1,2}[:.]\d{2}(?:\s*(?:do|a|[-\u2013\u2014])\s*\d{1,2}:\d{2})?[.!?]*$/iu.test(raw)) {
+    return clockWindow;
+  }
+  const normalized = normalizeConversationTextV2(raw);
+  const periods = {rano: "morning", dopoludnia: "morning", napoludnie: "noon", "na obed": "noon",
+    poobede: "afternoon", popoludni: "afternoon", vecer: "evening", "v noci": "night"};
+  const key = periods[normalized];
+  return key ? {key, label: raw.replace(/[.!?]+$/, ""), source: "user_time_period"} : null;
+}
+
+function shortDateAnswerV2(value) {
+  const text = normalizeConversationTextV2(value);
+  return /^(?:(?:az|tak|teda) )?(?:dnes|zajtra|pozajtra|(?:v |vo )?(?:pondelok|utorok|stredu|stvrtok|piatok|sobotu|nedelu))$/.test(text) ||
+    /^\s*\d{1,2}\.\s*\d{1,2}\.(?:\s*\d{4})?\s*$/u.test(String(value || ""));
+}
+
 function departureClockV2(value) {
   if (!userClockWindowV2(value)) return false;
   const text = normalizeConversationTextV2(value);
@@ -227,6 +255,11 @@ function remoteOutfitClarificationV2(state, field, resumeAction) {
   } else if (!context.date?.dateKey && knownUnknown.date?.status !== "unknown") {
     missingField = "date";
     question = field === "eventLocation" ? "V ktorý deň sa to koná?" : "V ktorý deň tam ideš?";
+  } else if (weatherSensitiveTerrainActivityV2(context.activity?.id) &&
+        !["deterministic_user_time", "user_time_period", "user_time_unknown"].includes(context.timeWindow?.source) &&
+        knownUnknown.timeWindow?.status !== "unknown") {
+    missingField = "timeWindow";
+    question = "O koľkej približne ideš? Stačí aj ráno, poobede alebo večer.";
   } else if ((field === "eventLocation" || context.timeWindow?.source === "departure_only" ||
        (context.activity?.id === "hiking" && location.granularity === "poi")) &&
        !KNOWN_WEATHER_WINDOWS.has(context.timeWindow?.key) &&
@@ -1287,8 +1320,22 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
         authorizedEditScope: null,
       };
 
+      const pendingTimeAnswer = pendingQuestionAtBrain?.field === "timeWindow" && !isDepartureClock ?
+        shortTimeAnswerV2(request.latestUserInput) : null;
+      const pendingDateAnswer = pendingQuestionAtBrain?.field === "date" &&
+        shortDateAnswerV2(request.latestUserInput) && workingState.context.date?.source === "deterministic_user_text";
+      const exactPendingAnswer = pendingQuestionAtBrain?.resumeAction === "generate_outfit" &&
+        (pendingTimeAnswer || pendingDateAnswer) && !bestEffortDirective;
       let toolEnvelope;
-      if (hikeDepartureUsesFullDay || confirmedHikeCorrection) {
+      if (exactPendingAnswer) {
+        if (pendingTimeAnswer) workingState.context.timeWindow = pendingTimeAnswer;
+        toolEnvelope = {
+          kind: "tool_request",
+          pendingReplyDisposition: "answer",
+          selectionAction: "generate_outfit",
+          requests: [{tool: "wardrobe", scope: "full_relevant", category: null, editScope: null}],
+        };
+      } else if (hikeDepartureUsesFullDay || confirmedHikeCorrection) {
         // A confirmed change of place modifies this trip, not its date or
         // purpose. A departure clock is not the start. In either case we
         // can continue the existing request with a day forecast.
@@ -1405,6 +1452,30 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
       } else if (previousWindow?.source === "deterministic_user_time" &&
           !["new", "restore"].includes(effectiveToolEnvelope.statePatch?.scenarioMode)) {
         workingState.context.timeWindow = previousWindow;
+      }
+    }
+
+    const textActivity = weatherSensitiveTerrainActivityV2(request.latestUserInput);
+    const requestedNewOutdoorOutfit = Boolean(textActivity &&
+      /\b(?:outfit|obliec\w*|oblecen\w*|co si mam dat|co na seba)\b/.test(
+        normalizeConversationTextV2(request.latestUserInput)) && !pendingQuestionAtBrain);
+    const outdoorActivity = textActivity ||
+      weatherSensitiveTerrainActivityV2(workingState.context.activity?.id) ||
+      weatherSensitiveTerrainActivityV2(workingState.context.activity?.label);
+    if (!bestEffortDirective && outdoorActivity && (requestedNewOutdoorOutfit ||
+        pendingDisposition === "answer" && pendingQuestionAtBrain?.resumeAction === "generate_outfit")) {
+      workingState.context.activity = {id: outdoorActivity,
+        label: workingState.context.activity?.label || outdoorActivity, source: "user"};
+      workingState.context.environment = "outdoor";
+      const field = "destination";
+      workingState.context.groundingRequirements = {weatherRequired: true, weatherLocationField: field, terrainRequiredFields: []};
+      if (!effectiveToolEnvelope.requests?.some((entry) => entry.tool === "location")) {
+        const outdoorQuestion = remoteOutfitClarificationV2(workingState, field, "generate_outfit");
+        if (outdoorQuestion) {
+          workingState.context.weather = null;
+          return commitResultV2({durableRepository, uid, request, originalState, workingState,
+            decision: outdoorQuestion, wardrobeItems: [], authorizedEditScope: null});
+        }
       }
     }
 

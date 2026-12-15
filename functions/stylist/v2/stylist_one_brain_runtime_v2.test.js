@@ -1585,3 +1585,58 @@ test("plain thanks stays local on the active V2 bridge and preserves the outfit"
   const existing = await repository.get({uid: "user", chatId: "local-courtesy"});
   assert.deepEqual(existing.state.currentOutfit.itemIds, ["pants", "tee"]);
 });
+
+test("outdoor outfit: missing place, then date, then time do not spend a selector call or become an edit", async () => {
+  const repository = createMemoryStylistSessionRepositoryV2({now: () => NOW});
+  const calls = {brain: 0, selected: 0};
+  const items = wardrobeItems();
+  const location = {providerId: "test-melbourne", label: "Melbourne, Australia", lat: -37.8, lng: 145,
+    source: "fake-location", granularity: "locality"};
+  const ports = fakePorts({calls, location, brain: {async brainTurn(input) {
+    calls.brain += 1;
+    const pending = input.session.conversationMemory.pendingQuestion;
+    assert.ok(!pending || pending.field === "destination", "short dates and times must not call the planner");
+    return {kind: "tool_request", selectionAction: "generate_outfit",
+      ...(pending ? {pendingReplyDisposition: "answer"} : {}),
+      requests: [{tool: "wardrobe", scope: "full_relevant", category: null, editScope: null},
+        ...(pending ? [{tool: "location", query: "Melbourne, Australia", targetField: "destination"}] : [])]};
+  }}});
+  const originalWeather = ports.weatherTool.getForecast;
+  ports.weatherTool.getForecast = async (target) => {
+    calls.lastWeatherTarget = target;
+    return originalWeather(target);
+  };
+  const engine = createStylistOneBrainEngineV2({sessionRepository: repository, ...ports, clock: () => NOW,
+    selectionPipeline: {async resolve(args) {
+      calls.selected += 1;
+      assert.equal(args.action, "generate_outfit");
+      assert.deepEqual(args.wardrobeItems.map((item) => item.id), items.map((item) => item.id));
+      return {context: {}, selection: {selectedItemIds: items.map((item) => item.id),
+        selectionReasons: items.map((item) => ({itemId: item.id, reason: "Dostupny vhodny kus."})),
+        compromises: [], missingWardrobeNeeds: []}};
+    }},
+    languageGenerator: {async render() {return "Toto je outfit zo satnika na popoludnie.";}},
+  });
+  const uid = "outdoor_schedule";
+  const chatId = "outdoor_schedule";
+  const send = (revision, message) => engine.resolveTurn({uid,
+    request: request({chatId, turnId: "t" + revision, revision, message}),
+    ...(revision === 0 ? {bootstrapInput: {currentOutfitItemIds: [],
+      persistedSelectionReasonsByItemId: {}, knownExplicitDurableChoices: {}}} : {})});
+  assert.equal((await send(0, "Co si mam obliect na huby do lesa?")).clarification.field, "destination");
+  assert.equal((await send(1, "Bude to v lese pri Melbourne v Australii.")).clarification.field, "date");
+  assert.equal((await send(2, "Zajtra.")).clarification.field, "timeWindow");
+  assert.equal(calls.selected, 0);
+  assert.equal(calls.weather || 0, 0);
+  assert.equal(calls.wardrobe || 0, 0);
+  const result = await send(3, "Od 14:00 do 16:00.");
+  assert.equal(result.action, "generate_outfit");
+  assert.equal(calls.selected, 1);
+  assert.equal(calls.wardrobe, 1);
+  assert.equal(calls.weather, 1);
+  assert.equal(calls.brain, 2);
+  assert.equal(calls.lastWeatherTarget.location.providerId, "test-melbourne");
+  assert.equal(calls.lastWeatherTarget.date.dateKey, "2026-09-11");
+  assert.equal(calls.lastWeatherTarget.timeWindow.startMinute, 840);
+  assert.equal(calls.lastWeatherTarget.timeWindow.endMinute, 960);
+});
