@@ -7,6 +7,7 @@ const {
   failClosedResponse,
   legacyCompatibleResponse,
   localConversationReplyV2,
+  standaloneThanksReplyV2,
   migrateProvisionalSession,
 } = require("./stylist_production_bridge_v2");
 const {createFirestoreStylistSessionRepositoryV2} = require("./stylist_session_repository_v2");
@@ -243,7 +244,9 @@ function createStylistChatV2Handler({
       // a competing conversational brain. Every substantive stylist turn below
       // is owned by the One-Brain model except product-shell clarifications that
       // deterministically protect date/location/session grounding.
-      const localReply = !shoppingActive ? localConversationReplyV2(message) : null;
+      const courtesy = !existing?.state?.conversationMemory?.pendingQuestion &&
+        !existing?.state?.conversationMemory?.pendingAction ? standaloneThanksReplyV2(message) : null;
+      const localReply = !shoppingActive ? localConversationReplyV2(message) || courtesy : null;
       if (localReply) {
         const response = {
           ok: true,

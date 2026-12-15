@@ -50,6 +50,15 @@ function localConversationReplyV2(message) {
   return null;
 }
 
+
+function standaloneThanksReplyV2(message) {
+  const text = normalizeLocalConversationTextV2(message);
+  if (/^(?:(?:super|dobre|jasne)\s+)?(?:(?:velmi pekne )?dakujem(?: (?:velmi pekne|pekne|za pomoc|za radu))?|diky(?: moc)?|vdaka(?: za pomoc| za radu)?|thanks|thank you)$/.test(text)) {
+    return "Rado sa stalo \u{1F642}";
+  }
+  return null;
+}
+
 function reasonsMap(raw) {
   const out = {};
   for (const entry of Array.isArray(raw) ? raw : []) {
@@ -394,5 +403,6 @@ module.exports = {
   failClosedResponse,
   legacyCompatibleResponse,
   localConversationReplyV2,
+  standaloneThanksReplyV2,
   migrateProvisionalSession,
 };

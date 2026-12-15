@@ -1458,3 +1458,75 @@ test("asking for a different tee when only a hoodie is worn does not replace the
   assert.deepEqual(result.resultingOutfit.itemIds, previous);
   assert.deepEqual(result.display.itemIds, []);
 });
+
+test("plain advice uses Terra low without exposing a mutating action or consuming the wardrobe", async () => {
+  const calls = [];
+  const brain = createOpenAiOneBrainModelPortV2({async executeStructured(spec) {
+    calls.push(spec);
+    return {kind: "final", action: "chat", assistantText: "Biela sa so sivou dobre kombinuje.",
+      pendingReplyDisposition: "none", selectionHandoffIntent: "non_mutating", selectionAction: "none",
+      scenarioMode: "new", patch: {activityId: "theatre", activityLabel: "test"}};
+  }});
+  const result = await brain.brainTurn({stage: "tools", request: {
+    latestUserInput: "Hodi sa biela kosela k sivym nohaviciam? Chcem len radu, nie novy outfit.",
+  }, session: {context: {}, currentOutfit: {itemIds: []}, conversationMemory: {}}, runtimeConstraints: {}});
+  assert.equal(result.kind, "final");
+  assert.equal(result.result.action, "chat");
+  assert.equal(result.result.assistantText, "Biela sa so sivou dobre kombinuje.");
+  assert.deepEqual(result.statePatch, {});
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].reasoningEffort, "low");
+});
+
+test("plain-advice routing defers held outfit, pending question, terrain and shopping to standard logic", () => {
+  const {useQuickStyleAdviceV2} = require("./openai_one_brain_model_port_v2");
+  const input = {request: {latestUserInput: "Hodi sa biela kosela k sivym nohaviciam?"},
+    session: {currentOutfit: {itemIds: []}, conversationMemory: {}}, runtimeConstraints: {}};
+  assert.equal(useQuickStyleAdviceV2(input, "tools"), true);
+  assert.equal(useQuickStyleAdviceV2(input, "answer"), false);
+  assert.equal(useQuickStyleAdviceV2({...input, runtimeConstraints: {pendingReplyRequired: true}}, "tools"), false);
+  assert.equal(useQuickStyleAdviceV2({...input, session: {currentOutfit: {itemIds: ["known-tee"]}}}, "tools"), false);
+  for (const message of ["Hodi sa toto na turu v snehu?", "Hodi sa tato kosela dnes do divadla?",
+    "Hodi sa k nej tenisky? Najdi mi obchod.", "Hodi sa? Vytvor outfit zo satnika."]) {
+    assert.equal(useQuickStyleAdviceV2({...input, request: {latestUserInput: message}}, "tools"), false, message);
+  }
+});
+
+test("an advice preview that requests a tool defers to the standard planner", async () => {
+  const efforts = [];
+  const brain = createOpenAiOneBrainModelPortV2({async executeStructured(spec) {
+    efforts.push(spec.reasoningEffort);
+    if (spec.reasoningEffort === "low") return {kind: "final", action: "clarify",
+      assistantText: "Mám sa pozrieť do šatníka?", selectionHandoffIntent: "non_mutating", selectionAction: "none"};
+    return {kind: "final", action: "chat", assistantText: "Svetlosivá a biela spolu pôsobia jemne.",
+      pendingReplyDisposition: "none", selectionHandoffIntent: "non_mutating", selectionAction: "none"};
+  }});
+  const result = await brain.brainTurn({stage: "tools", request: {latestUserInput: "Hodi sa biela kosela k sivej?"},
+    session: {currentOutfit: {itemIds: []}, conversationMemory: {}}, runtimeConstraints: {}});
+  assert.deepEqual(efforts, ["low", "medium"]);
+  assert.equal(result.result.action, "chat");
+});
+
+test("plain thanks stays local on the active V2 bridge and preserves the outfit", async () => {
+  const {standaloneThanksReplyV2} = require("./stylist_production_bridge_v2");
+  assert.ok(standaloneThanksReplyV2("Dakujem pekne!"));
+  assert.equal(standaloneThanksReplyV2("Dakujem, ale chcem inu mikinu"), null);
+  const repository = createMemoryStylistSessionRepositoryV2({now: () => NOW});
+  const state = structuredClone(require("./stylist_session_state_v2").createEmptySessionStateV2("local-courtesy"));
+  state.currentOutfit.itemIds = ["pants", "tee"];
+  state.currentOutfit.selectionReasonsByItemId = {pants: "Hodia sa.", tee: "Zaklad."};
+  await repository.ensure({uid: "user", chatId: "local-courtesy", bootstrapState: state});
+  const handler = createStylistChatV2Handler({db: {}, admin: {}, logger: {}, sessionRepository: repository,
+    resolveOpenAISecret() { assert.fail("A thank-you may not read model credentials."); },
+    brainFactory() { assert.fail("A thank-you may not call the planner."); },
+    wardrobeToolFactory() { assert.fail("A thank-you does not look up the wardrobe."); },
+    shoppingToolFactory() { assert.fail("A thank-you does not enter shopping."); }});
+  const result = await handler({v2SessionId: "local-courtesy", turnId: "thanks-1", message: "Dakujem."},
+    {auth: {uid: "user"}});
+  assert.equal(result.modelPath, "stylist_v2_local_chat");
+  assert.match(result.reply, /^Rado sa stalo/u);
+  assert.equal(result.outfitChanged, false);
+  assert.deepEqual(result.displayItemIds, []);
+  const existing = await repository.get({uid: "user", chatId: "local-courtesy"});
+  assert.deepEqual(existing.state.currentOutfit.itemIds, ["pants", "tee"]);
+});
