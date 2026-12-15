@@ -4,7 +4,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const {enrichIdentity} = require("../../wardrobe_ontology_v2");
 const {createOpenAiSimpleAgentExecutorV1} = require("../simple_stylist_agent_v1");
-const {SELECTOR_MODEL, SELECTOR_REASONING_EFFORT, selectorPromptV2} =
+const {SELECTOR_MODEL, SELECTOR_REASONING_EFFORT, selectorPromptV2, createOpenAiOutfitSelectorV2} =
   require("./openai_outfit_selector_v2");
 const {JUDGE_MODEL, JUDGE_REASONING_EFFORT, judgeInputV2, judgePromptV2, judgeVisualEvidenceV2} =
   require("./openai_outfit_quality_judge_v2");
@@ -220,6 +220,71 @@ test("H: an item edit cannot drop retained pieces or expand authorization", asyn
   assert.deepEqual(result.selection.selectedItemIds, ["top", "jeans", "new-shoes"]);
   assert.equal(calls, 2);
   assert.equal(result.selection.selectionReasons.find((entry) => entry.itemId === "top").reason, "retained top");
+});
+
+
+test("focused edit chooses one owned garment and preserves order and reasons", async (t) => {
+  for (const [type, slot] of [["hoodie", "upper_body"], ["t_shirt", "upper_body"],
+    ["jeans", "lower_body"], ["sneakers", "feet"]]) {
+    await t.test(type, async () => {
+      const current = ["first", "old", "last"];
+      const wardrobe = [item("first", "blazer"), item("old", type), item("last", "hat"),
+        item("new", type), item("another", type), item("unrelated", "dress")];
+      const calls = [];
+      const selector = createOpenAiOutfitSelectorV2({logger: {},
+        async executeStructured(request) {
+          calls.push(request);
+          assert.deepEqual(request.schema.properties.replacementItemId.enum, ["new", "another"]);
+          assert.equal(request.reasoningEffort, "low");
+          return {replacementItemId: "new", reason: "A suitable alternative.",
+            compromises: ["Existing weather limitation"], missingWardrobeNeeds: ["Rain layer"]};
+        },
+      });
+      const pipeline = createStylistSelectionPipelineV2({selector, logger: {}, judge: {
+        async judge(_context, selection) {
+          assert.deepEqual(selection.selectedItemIds, ["first", "new", "last"]);
+          return {verdict: "pass"};
+        },
+      }});
+      const result = await pipeline.resolve(inputFor(wardrobe, {
+        action: "edit_outfit", singleReplacementOnly: true,
+        session: {...inputFor([]).session, currentOutfit: {
+          itemIds: current, selectionReasonsByItemId: {first: "keep first", last: "keep last"},
+        }},
+        toolResults: {authorizedEditScope: {
+          replaceItemIds: ["old"], retainItemIds: [], allowedSlots: [slot],
+          allowedCategories: [type], allowRemovalOnly: false,
+        }},
+      }));
+      assert.equal(calls.length, 1);
+      assert.deepEqual(result.selection.selectionReasons, [
+        {itemId: "first", reason: "keep first"}, {itemId: "new", reason: "A suitable alternative."},
+        {itemId: "last", reason: "keep last"},
+      ]);
+      assert.deepEqual(result.selection.compromises, ["Existing weather limitation"]);
+      assert.deepEqual(result.selection.missingWardrobeNeeds, ["Rain layer"]);
+    });
+  }
+});
+
+test("focused edit retries with standard effort without accepting an unauthorized ID", async () => {
+  const calls = [];
+  const selector = createOpenAiOutfitSelectorV2({logger: {}, async executeStructured(request) {
+    calls.push(request.reasoningEffort);
+    return {replacementItemId: "not-in-the-wardrobe", reason: "not allowed"};
+  }});
+  const pipeline = createStylistSelectionPipelineV2({selector, logger: {}, judge: {
+    async judge() { assert.fail("Invalid edit must not reach the Judge"); },
+  }});
+  await assert.rejects(() => pipeline.resolve(inputFor([item("old", "hoodie"), item("new", "hoodie")], {
+    action: "edit_outfit", singleReplacementOnly: true,
+    session: {...inputFor([]).session, currentOutfit: {itemIds: ["old"], selectionReasonsByItemId: {}}},
+    toolResults: {authorizedEditScope: {
+      replaceItemIds: ["old"], retainItemIds: [], allowedSlots: ["upper_body"],
+      allowedCategories: ["hoodie"], allowRemovalOnly: false,
+    }},
+  })), {code: "selector_validation_failed"});
+  assert.deepEqual(calls, ["low", SELECTOR_REASONING_EFFORT]);
 });
 
 test("I and J: production-enabled non-mutating turns bypass every selection stage and preserve outfit", async (t) => {

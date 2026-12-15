@@ -38,17 +38,33 @@ function selectorPromptV2() {
   ].join("\n");
 }
 
+function singleReplacementSchemaV2(candidateIds) {
+  return {
+    type: "object", additionalProperties: false,
+    required: ["replacementItemId", "reason", "compromises", "missingWardrobeNeeds"],
+    properties: {
+      replacementItemId: {type: "string", enum: candidateIds},
+      reason: {type: "string"},
+      compromises: SELECTOR_SCHEMA.properties.compromises,
+      missingWardrobeNeeds: SELECTOR_SCHEMA.properties.missingWardrobeNeeds,
+    },
+  };
+}
+
 function selectorInputV2(selectionContext, feedback = null) {
+  const single = selectionContext.singleReplacement;
+  const prompt = single ? selectorPromptV2() + "\nFor this one-item edit return only a replacementItemId from singleReplacement.candidateIds and its reason. The server keeps all other garments in their original positions. Evaluate the final outfit including all retained items. Include material compromises and missing wardrobe needs for the whole resulting outfit, including any unresolved issues with retained garments." : selectorPromptV2();
   const imageContent = [];
   for (const evidence of selectionContext.visualEvidence || []) {
     imageContent.push({type: "input_text", text: `Vizuálny dôkaz pre itemId ${evidence.id}:`});
     imageContent.push({type: "input_image", image_url: evidence.imageUrl, detail: "low"});
   }
   return [
-    {role: "system", content: [{type: "input_text", text: selectorPromptV2()}]},
+    {role: "system", content: [{type: "input_text", text: prompt}]},
     {role: "user", content: [
       {type: "input_text", text: JSON.stringify({
         ...selectionContext.selection,
+        ...(single ? {singleReplacement: single} : {}),
         qualityFeedback: feedback || null,
       })},
       ...imageContent,
@@ -61,19 +77,30 @@ function createOpenAiOutfitSelectorV2({executeStructured, logger = console} = {}
   return Object.freeze({
     async select(selectionContext, {feedback = null, attempt = 1} = {}) {
       const startedAt = Date.now();
+      const single = selectionContext.singleReplacement;
+      const reasoningEffort = single && attempt === 1 ? "low" : SELECTOR_REASONING_EFFORT;
       try {
-        return await executeStructured({
+        const raw = await executeStructured({
           model: SELECTOR_MODEL,
-          reasoningEffort: SELECTOR_REASONING_EFFORT,
-          schema: SELECTOR_SCHEMA,
-          schemaName: "stylist_v2_outfit_selection",
+          reasoningEffort,
+          schema: single ? singleReplacementSchemaV2(single.candidateIds) : SELECTOR_SCHEMA,
+          schemaName: single ? "stylist_v2_single_replacement" : "stylist_v2_outfit_selection",
           maxOutputTokens: 1000,
           input: selectorInputV2(selectionContext, feedback),
         }, {modelAttempt: attempt});
+        if (!single) return raw;
+        if (!single.candidateIds.includes(raw?.replacementItemId)) return {selectedItemIds: []};
+        return {
+          selectedItemIds: selectionContext.selection.currentOutfit.itemIds.map((id) =>
+            id === single.targetId ? raw.replacementItemId : id),
+          selectionReasons: [{itemId: raw.replacementItemId, reason: raw.reason}],
+          compromises: raw.compromises,
+          missingWardrobeNeeds: raw.missingWardrobeNeeds,
+        };
       } finally {
         logger?.info?.("STYLIST_V2_SELECTOR_LATENCY", {
           model: SELECTOR_MODEL,
-          reasoningEffort: SELECTOR_REASONING_EFFORT,
+          reasoningEffort,
           attempt,
           candidateCount: selectionContext.selection?.candidateItems?.length || 0,
           visualEvidenceCount: selectionContext.visualEvidence?.length || 0,

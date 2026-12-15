@@ -83,7 +83,7 @@ function balancedVisualEvidenceV2(items, priorityIds, limit = DEFAULT_VISUAL_EVI
 
 function buildSelectionContextV2({action, intentSummary, requestedConstraints, request,
   session, toolResults, wardrobeItems, userStylePreferences = null, logger = console,
-  visualEvidenceLimit} = {}) {
+  visualEvidenceLimit, singleReplacementOnly = false} = {}) {
   if (!["generate_outfit", "edit_outfit"].includes(action)) {
     throw new TypeError("selection_context_action_invalid");
   }
@@ -92,6 +92,17 @@ function buildSelectionContextV2({action, intentSummary, requestedConstraints, r
   const editScope = action === "edit_outfit" ? toolResults?.authorizedEditScope || null : null;
   const eligible = projection.items.filter((item) => item?.id &&
     itemMatchesEditScopeV2(item, editScope, currentIds));
+  const replaceIds = list(editScope?.replaceItemIds, 12);
+  const retainedIds = currentIds.filter((id) => !replaceIds.includes(id));
+  const replacementIds = eligible.filter((item) => !currentIds.includes(item.id)).map((item) => item.id);
+  const hasCompleteRetainedReasons = retainedIds.every((id) =>
+    eligible.some((item) => item.id === id) &&
+    clean(session?.currentOutfit?.selectionReasonsByItemId?.[id], 300));
+  const singleReplacement = singleReplacementOnly && editScope?.allowRemovalOnly === false &&
+    replaceIds.length === 1 && currentIds.includes(replaceIds[0]) &&
+    !list(editScope.retainItemIds, 12).includes(replaceIds[0]) &&
+    hasCompleteRetainedReasons && replacementIds.length > 0 && replacementIds.length <= 100 ?
+    {targetId: replaceIds[0], candidateIds: replacementIds} : null;
   const candidateMetadata = compactWardrobeForModelV2(eligible);
   const visualEvidence = balancedVisualEvidenceV2(
     eligible,
@@ -114,6 +125,7 @@ function buildSelectionContextV2({action, intentSummary, requestedConstraints, r
       candidateItems: candidateMetadata,
     },
     candidateItems: eligible,
+    singleReplacement,
     visualEvidence,
     diagnostics: projection.diagnostics,
   };

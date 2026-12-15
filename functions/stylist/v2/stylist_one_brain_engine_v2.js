@@ -876,7 +876,7 @@ async function commitResultV2({durableRepository, uid, request, originalState, w
 }
 
 async function selectionDecisionV2({selectionPipeline, languageGenerator, action, intentSummary,
-  requestedConstraints, request, workingState, toolResults, wardrobeItems, userStylePreferences}) {
+  requestedConstraints, request, workingState, toolResults, wardrobeItems, userStylePreferences, singleReplacementOnly = false}) {
   const resolved = await selectionPipeline.resolve({
     action,
     intentSummary,
@@ -886,6 +886,7 @@ async function selectionDecisionV2({selectionPipeline, languageGenerator, action
     toolResults,
     wardrobeItems,
     userStylePreferences,
+    singleReplacementOnly,
   });
   const selection = resolved.selection;
   const previousIds = workingState.currentOutfit.itemIds;
@@ -1162,6 +1163,7 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
             toolResults: executed.toolResults,
             wardrobeItems: executed.wardrobeItems,
             userStylePreferences,
+            singleReplacementOnly: true,
           });
           return commitResultV2({
             durableRepository, uid, request, originalState, workingState, decision,
