@@ -116,11 +116,29 @@ function canUseEquivalentSwapV2(context, selection) {
       ![before.warmth, after.warmth, before.formality, after.formality].every((v) =>
         Number.isFinite(v) && v > 0) ||
       before.warmth !== after.warmth || before.formality !== after.formality ||
+      typeof before.safety?.hikingTechnical !== "boolean" ||
+      typeof after.safety?.hikingTechnical !== "boolean" ||
       !isDeepStrictEqual(before.safety, after.safety) ||
       context.diagnostics.some((entry) => [single.targetId, nextId].includes(entry.itemId))) return false;
   const sameSet = (key) => JSON.stringify([...(before[key] || [])].sort()) ===
     JSON.stringify([...(after[key] || [])].sort());
-  if (!["bodySlots", "outfitFunctions", "occasionFit", "seasons"].every(sameSet)) return false;
+  if (!before.primaryColor || before.primaryColor !== after.primaryColor ||
+      (before.secondaryColor || null) !== (after.secondaryColor || null) ||
+      !["bodySlots", "outfitFunctions", "occasionFit", "seasons", "colors", "accentColors"].every(sameSet)) {
+    return false;
+  }
+  const shown = new Set(context.visualEvidence.map((entry) => entry.id));
+  if (!shown.has(single.targetId) || !shown.has(nextId)) return false;
+  const visual = context.candidateItems.find((item) => item.id === single.targetId);
+  const replacementVisual = context.candidateItems.find((item) => item.id === nextId);
+  const tags = (item, key) => Array.isArray(item?.[key]) ?
+    [...new Set(item[key].map((x) => clean(x, 100).toLowerCase()).filter(Boolean))].sort() : null;
+  const styles = tags(visual, "styles");
+  const patterns = tags(visual, "patterns");
+  const fit = clean(visual?.fit, 60).toLowerCase();
+  if (!styles?.length || !isDeepStrictEqual(styles, tags(replacementVisual, "styles")) ||
+      !patterns || !isDeepStrictEqual(patterns, tags(replacementVisual, "patterns")) ||
+      !fit || fit !== clean(replacementVisual?.fit, 60).toLowerCase()) return false;
   // Missing weather is not benign when the recommendation depends on it. Do
   // not skip review in cold, heat, precipitation, wind, or technical conditions.
   const w = weather?.snapshot;

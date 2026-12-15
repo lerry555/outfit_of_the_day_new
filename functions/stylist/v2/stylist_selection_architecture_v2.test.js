@@ -37,7 +37,10 @@ function item(id, canonicalType, overrides = {}) {
     colors: ["black"],
     warmth: 4,
     formality: 4,
-    styles: [],
+    styles: ["casual"],
+    patterns: [],
+    fit: "regular",
+    safety: {hikingTechnical: false},
     occasionFit: [],
     seasons: ["spring", "summer", "autumn", "winter"],
     imageUrl: "data:image/png;base64,AA==",
@@ -775,6 +778,14 @@ test("low-risk equivalent swap skips Judge but weather, fit and uncertain or spe
     ["technical trail", {activity: {id: "hiking"}, terrain: {difficulty: "steep"}}, {}, {}, false],
     ["different warmth", {}, {warmth: 8}, {}, false],
     ["different type", {}, {canonicalType: "cardigan"}, {}, false],
+    ["unknown safety", {}, {safety: {}}, {}, false],
+    ["unknown safety on both garments", {}, {safety: undefined}, {oldPatch: {safety: undefined}}, false],
+    ["different palette", {}, {colors: ["orange"], colorProfile: {primary: {family: "orange"}}}, {}, false],
+    ["different style", {}, {styles: ["sporty"]}, {}, false],
+    ["unknown style", {}, {styles: null}, {}, false],
+    ["different pattern", {}, {patterns: ["graphic"]}, {}, false],
+    ["different cut", {}, {fit: "oversized"}, {}, false],
+    ["missing visual evidence", {}, {imageUrl: ""}, {}, false],
     ["unverified warmth", {}, {warmth: null}, {}, false],
     ["unverified Firestore warmth sentinel", {}, {warmth: 0}, {}, false],
     ["uncertain wind and precipitation", {weather: {snapshot: {
@@ -788,7 +799,7 @@ test("low-risk equivalent swap skips Judge but weather, fit and uncertain or spe
   for (const [label, contextPatch, garmentPatch, options, fast] of cases) {
     await t.test(label, async () => {
       const fixture = inputFor([
-        item("old", "hoodie"), item("new", garmentPatch.canonicalType || "hoodie", garmentPatch),
+        item("old", "hoodie", options.oldPatch), item("new", garmentPatch.canonicalType || "hoodie", garmentPatch),
       ]);
       let selectorCalls = 0;
       let judgeCalls = 0;
