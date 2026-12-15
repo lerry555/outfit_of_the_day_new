@@ -26,7 +26,12 @@ class StylistSuggestedOutfitList extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       for (final (index, item) in items.indexed) ...[
-        if (index > 0) const SizedBox(height: 8),
+        if (index > 0)
+          Divider(
+            height: 1,
+            thickness: 1,
+            color: AppSurfacePalette.of(context).accent.withValues(alpha: 0.18),
+          ),
         StylistSuggestedItemCard(
           item: item,
           watchWardrobeItem: watchWardrobeItem,
@@ -112,18 +117,16 @@ class _StylistSuggestedItemCardState extends State<StylistSuggestedItemCard> {
         .toString()
         .trim();
     final id = _wardrobeId(widget.item);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(12),
-        color: palette.surfaceElevated,
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(8),
-        child: Row(
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: LayoutBuilder(
+        builder: (context, constraints) => Row(
           children: [
             SizedBox(
-              width: 68,
-              height: 74,
+              width: constraints.maxWidth.isFinite
+                  ? (constraints.maxWidth * 0.29).clamp(64.0, 112.0).toDouble()
+                  : 96,
+              height: constraints.maxWidth < 290 ? 82 : 100,
               child: StreamBuilder<Map<String, dynamic>?>(
                 key: ValueKey(id),
                 stream: _wardrobe,
@@ -146,7 +149,7 @@ class _StylistSuggestedItemCardState extends State<StylistSuggestedItemCard> {
                 },
               ),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: 14),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -155,7 +158,7 @@ class _StylistSuggestedItemCardState extends State<StylistSuggestedItemCard> {
                     label,
                     style: TextStyle(
                       color: palette.textPrimary,
-                      fontSize: 13,
+                      fontSize: 15,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -165,8 +168,8 @@ class _StylistSuggestedItemCardState extends State<StylistSuggestedItemCard> {
                       reason,
                       style: TextStyle(
                         color: palette.textSecondary,
-                        fontSize: 12.5,
-                        height: 1.3,
+                        fontSize: 13.5,
+                        height: 1.38,
                       ),
                     ),
                   ],

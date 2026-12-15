@@ -5472,6 +5472,14 @@ class _MessageBubble extends StatelessWidget {
     final hasImage =
         message.localImage != null || (message.imageUrl?.isNotEmpty ?? false);
     final hasText = message.text.trim().isNotEmpty;
+    final replyText = Text(
+      message.text,
+      style: TextStyle(
+        color: isUser ? AppSurfacePalette.of(context).onAccent : textPrimary,
+        fontSize: 14,
+        height: 1.35,
+      ),
+    );
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
@@ -5479,94 +5487,121 @@ class _MessageBubble extends StatelessWidget {
             ? MainAxisAlignment.end
             : MainAxisAlignment.start,
         children: [
-          ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: hasItems || hasShoppingAttachments ? 320 : 280,
-            ),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              decoration: BoxDecoration(
-                color: isUser ? userBg : stylistBg,
-                borderRadius: BorderRadius.circular(14),
+          Flexible(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: hasItems ? 440 : (hasShoppingAttachments ? 320 : 280),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (hasImage) ...[
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(10),
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(
-                          maxHeight: 240,
-                          maxWidth: 240,
-                        ),
-                        child: message.localImage != null
-                            ? Image.file(message.localImage!, fit: BoxFit.cover)
-                            : Image.network(
-                                message.imageUrl!,
-                                fit: BoxFit.cover,
-                                errorBuilder: (_, __, ___) => Icon(
-                                  Icons.broken_image_outlined,
-                                  color: textPrimary,
-                                  size: 28,
+              child: Container(
+                width: hasItems ? double.infinity : null,
+                padding: hasItems
+                    ? const EdgeInsets.symmetric(vertical: 6)
+                    : const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                decoration: hasItems
+                    ? null
+                    : BoxDecoration(
+                        color: isUser ? userBg : stylistBg,
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (hasImage) ...[
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(10),
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(
+                            maxHeight: 240,
+                            maxWidth: 240,
+                          ),
+                          child: message.localImage != null
+                              ? Image.file(
+                                  message.localImage!,
+                                  fit: BoxFit.cover,
+                                )
+                              : Image.network(
+                                  message.imageUrl!,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (_, __, ___) => Icon(
+                                    Icons.broken_image_outlined,
+                                    color: textPrimary,
+                                    size: 28,
+                                  ),
                                 ),
-                              ),
-                      ),
-                    ),
-                    if (hasText) const SizedBox(height: 8),
-                  ],
-                  if (hasText)
-                    Text(
-                      message.text,
-                      style: TextStyle(
-                        color: isUser
-                            ? AppSurfacePalette.of(context).onAccent
-                            : textPrimary,
-                        fontSize: 14,
-                        height: 1.35,
-                      ),
-                    ),
-                  if (hasItems) ...[
-                    const SizedBox(height: 10),
-                    Text(
-                      'Z tvojho šatníka',
-                      style: TextStyle(
-                        color: textPrimary.withOpacity(0.72),
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: 0.02,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    StylistSuggestedOutfitList(
-                      items: message.suggestedItems,
-                    ),
-                  ],
-                  if (hasShoppingAttachments) ...[
-                    const SizedBox(height: 10),
-                    ...message.attachments.map(
-                      (attachment) => Padding(
-                        padding: const EdgeInsets.only(bottom: 6),
-                        child: _ShoppingAttachmentTile(
-                          attachment: attachment,
-                          onShoppingText: onShoppingText,
-                          onShowAll: onShowAll,
-                          onCandidate: onCandidate,
-                          onWishlist: onWishlist,
                         ),
                       ),
-                    ),
+                      if (hasText) const SizedBox(height: 8),
+                    ],
+                    if (hasText)
+                      if (hasItems)
+                        DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: stylistBg,
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 10,
+                            ),
+                            child: replyText,
+                          ),
+                        )
+                      else
+                        replyText,
+                    if (hasItems) ...[
+                      if (hasText || hasImage) const SizedBox(height: 14),
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              'Z tvojho šatníka',
+                              style: TextStyle(
+                                color: textPrimary,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Divider(
+                              height: 1,
+                              thickness: 1,
+                              color: userBg.withValues(alpha: 0.28),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      StylistSuggestedOutfitList(items: message.suggestedItems),
+                    ],
+                    if (hasShoppingAttachments) ...[
+                      const SizedBox(height: 10),
+                      ...message.attachments.map(
+                        (attachment) => Padding(
+                          padding: const EdgeInsets.only(bottom: 6),
+                          child: _ShoppingAttachmentTile(
+                            attachment: attachment,
+                            onShoppingText: onShoppingText,
+                            onShowAll: onShowAll,
+                            onCandidate: onCandidate,
+                            onWishlist: onWishlist,
+                          ),
+                        ),
+                      ),
+                    ],
+                    if (!isUser &&
+                        message.quickReplyMode == 'yes_no' &&
+                        onQuickReply != null) ...[
+                      const SizedBox(height: 10),
+                      StylistQuickReplyButtons(
+                        prompt: message.quickReplyPrompt,
+                        onSelected: onQuickReply!,
+                      ),
+                    ],
                   ],
-                  if (!isUser &&
-                      message.quickReplyMode == 'yes_no' &&
-                      onQuickReply != null) ...[
-                    const SizedBox(height: 10),
-                    StylistQuickReplyButtons(
-                      prompt: message.quickReplyPrompt,
-                      onSelected: onQuickReply!,
-                    ),
-                  ],
-                ],
+                ),
               ),
             ),
           ),

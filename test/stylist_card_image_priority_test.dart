@@ -85,6 +85,19 @@ void main() {
     final jacket = find.widgetWithText(StylistSuggestedItemCard, 'Sako');
     final shoes = find.widgetWithText(StylistSuggestedItemCard, 'Poltopánky');
     expect(tester.getRect(jacket).bottom, lessThan(tester.getRect(shoes).top));
+    expect(find.byType(Divider), findsOneWidget);
+    final list = find.byType(StylistSuggestedOutfitList);
+    expect(
+      find.descendant(
+        of: find.byType(StylistSuggestedItemCard),
+        matching: find.byType(DecoratedBox),
+      ),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: list, matching: find.byType(InkWell)),
+      findsNothing,
+    );
     expect(
       find.descendant(
         of: jacket,
@@ -97,5 +110,48 @@ void main() {
       findsOneWidget,
     );
     expect(find.byType(Image), findsNothing);
+  });
+
+  testWidgets('a longer compromise stays readable on a narrow phone', (
+    tester,
+  ) async {
+    const warning =
+        'Na mokrú trasu sa tieto topánky nehodia. Zo šatníka sú najbližšia dostupná voľba.';
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: MediaQuery(
+            data: const MediaQueryData(textScaler: TextScaler.linear(1.5)),
+            child: Center(
+              child: SizedBox(
+                width: 270,
+                child: StylistSuggestedOutfitList(
+                  items: const [
+                    {
+                      'name': 'Čierne členkové topánky',
+                      'stylistSelectionReason': warning,
+                    },
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final explanation = find.text(warning);
+    final photo = find.byIcon(Icons.checkroom_outlined);
+    expect(tester.takeException(), isNull);
+    expect(tester.widget<Text>(explanation).maxLines, isNull);
+    expect(
+      tester.getRect(explanation).left,
+      greaterThan(tester.getRect(photo).right),
+    );
+    expect(
+      tester.getRect(explanation).right,
+      lessThanOrEqualTo(
+        tester.getRect(find.byType(StylistSuggestedItemCard)).right,
+      ),
+    );
   });
 }
