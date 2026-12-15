@@ -262,13 +262,9 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
   bool _isPersisting = false;
   Timer? _saveTimer;
 
-  // Po ~10 s čakania na odpoveď zobrazíme dočasnú správu „pokojne si odbehni,
-  // príde ti notifikácia". Po príchode odpovede ju zase odstránime.
-  Timer? _awayHintTimer;
-  static const Duration _awayHintDelay = Duration(seconds: 10);
-  static const String _awayHintText =
-      'Toto mi môže chvíľu trvať. Pokojne si odbehni — keď bude odpoveď '
-      'hotová, pošlem ti upozornenie. 🔔';
+  Timer? _longWaitTimer;
+  bool _showLongWait = false;
+  static const Duration _longWaitDelay = Duration(seconds: 10);
 
   int _userMessageCount = 0;
   StylistChatEntitlement _entitlement = StylistChatEntitlement.unknown;
@@ -277,18 +273,15 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
   bool _sendingFlag = false;
   bool get _isSending => _sendingFlag;
 
-  /// Pri zmene stavu odosielania spravujeme aj „odbehni" časovač:
-  /// pri štarte ho spustíme, pri konci zrušíme a odstránime dočasnú správu.
-  /// Pozn.: mutáciu zoznamu robíme priamo (bez setState), lebo priradenie
-  /// `_isSending = ...` zvyčajne beží už vnútri setState volajúceho.
   set _isSending(bool value) {
+    if (_sendingFlag == value) return;
     _sendingFlag = value;
     if (value) {
-      _startAwayHintTimer();
+      _startLongWaitTimer();
     } else {
-      _awayHintTimer?.cancel();
-      _awayHintTimer = null;
-      _messages.removeWhere((m) => m.ephemeral);
+      _longWaitTimer?.cancel();
+      _longWaitTimer = null;
+      _showLongWait = false;
     }
   }
 
@@ -298,14 +291,7 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
   _PhotoStage _photoStage = _PhotoStage.none;
   String? _activePhotoUrl;
   String? _photoImproveHint;
-  String _sendingStatusLabel = 'Stylista píše...';
-
-  void _setSendingProgress(StylistChatProgressPhase phase) {
-    if (!mounted || !_isSending) return;
-    final next = phase.labelSk;
-    if (_sendingStatusLabel == next) return;
-    setState(() => _sendingStatusLabel = next);
-  }
+  String _sendingStatusLabel = StylistWaitingCopy.reply;
 
   Set<String> _lastOutfitItemIds = const {};
   List<Set<String>> _recentOutfitItemIdSets = const <Set<String>>[];
@@ -358,6 +344,9 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
     final failed = response['ok'] != true;
     final offline = response['offline'] == true;
     if (!failed || !offline) return response;
+    if (mounted && _isSending) {
+      setState(() => _sendingStatusLabel = StylistWaitingCopy.reconnecting);
+    }
     final recovered = await _stylistChatService.awaitJobResult(jobId);
     return recovered ?? response;
   }
@@ -416,7 +405,7 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
     if (mounted) {
       setState(() {
         _isSending = true;
-        _sendingStatusLabel = 'Stylista píše';
+        _sendingStatusLabel = StylistWaitingCopy.recovery;
       });
     }
 
@@ -584,7 +573,7 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
   void dispose() {
     final hasScheduledSave = _saveTimer?.isActive ?? false;
     _saveTimer?.cancel();
-    _awayHintTimer?.cancel();
+    _longWaitTimer?.cancel();
     unawaited(_entitlementSubscription?.cancel());
     StylistNotificationIntentStore.instance.removeListener(
       _onStylistNotificationIntent,
@@ -597,24 +586,15 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
 
   bool _hasUserMessages() => _messages.any((m) => m.isUser);
 
-  /// Spustí 10-sekundový časovač, ktorý (ak ešte stále čakáme na odpoveď)
-  /// pridá dočasnú správu, že používateľ môže odísť a príde mu notifikácia.
-  void _startAwayHintTimer() {
-    _awayHintTimer?.cancel();
-    _awayHintTimer = Timer(_awayHintDelay, () {
+  void _startLongWaitTimer() {
+    _longWaitTimer?.cancel();
+    _longWaitTimer = Timer(_longWaitDelay, () {
       if (!mounted || !_isSending) return;
-      // Nevkladaj duplicitne.
-      if (_messages.any((m) => m.ephemeral)) return;
-      setState(() {
-        _messages.add(
-          const StylistChatMessage(
-            text: _awayHintText,
-            isUser: false,
-            ephemeral: true,
-          ),
-        );
-      });
-      _scrollToBottom();
+      final nearEnd =
+          _scrollController.hasClients &&
+          _scrollController.position.extentAfter < 48;
+      setState(() => _showLongWait = true);
+      if (nearEnd) _scrollToBottom(persist: false);
     });
   }
 
@@ -814,7 +794,7 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
     _recoveringTextJobId = jobId;
     setState(() {
       _isSending = true;
-      _sendingStatusLabel = 'Načítavam odpoveď';
+      _sendingStatusLabel = StylistWaitingCopy.recovery;
     });
     try {
       final snapshot = await _stylistChatService.jobs.watchForHydration(jobId);
@@ -907,7 +887,10 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
       _controller.clear();
       _userMessageCount += 1;
       _isSending = true;
-      _sendingStatusLabel = StylistChatProgressPhase.resolvingContext.labelSk;
+      _sendingStatusLabel = stylistTextWaitingLabelSk(
+        text,
+        hasOutfit: _resolvedCurrentOutfitItems().isNotEmpty,
+      );
     });
     _scrollToBottom();
 
@@ -940,7 +923,6 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
       await _persistNow();
       if (!mounted || _inFlightJobId != jobId) return;
       sendingChatId = _activeChatId;
-      _setSendingProgress(StylistChatProgressPhase.thinkingWithContext);
       var response = await _stylistSimpleAgentService.sendTurn(
         message: text,
         history: history,
@@ -1236,7 +1218,7 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
       _pendingImage = null;
       _userMessageCount += 1;
       _isSending = true;
-      _sendingStatusLabel = 'Nahrávam fotku…';
+      _sendingStatusLabel = StylistWaitingCopy.photoUpload;
     });
     _scrollToBottom();
 
@@ -1364,7 +1346,7 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
       _controller.clear();
       _userMessageCount += 1;
       _isSending = true;
-      _sendingStatusLabel = 'Stylista píše';
+      _sendingStatusLabel = StylistWaitingCopy.reply;
     });
     _scrollToBottom();
 
@@ -1410,8 +1392,8 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
     if (mounted) {
       setState(
         () => _sendingStatusLabel = wardrobeAccess
-            ? 'Pozerám do šatníka…'
-            : 'Hodnotím outfit…',
+            ? StylistWaitingCopy.photoWardrobe
+            : StylistWaitingCopy.photoReview,
       );
     }
     try {
@@ -2421,7 +2403,9 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
         !preserveCurrentOutfit) {
       await _ensureRecentOutfitHistory();
     }
-    _setSendingProgress(StylistChatProgressPhase.analyzingWardrobe);
+    if (mounted && _isSending) {
+      setState(() => _sendingStatusLabel = StylistWaitingCopy.outfit);
+    }
     StylistChatOutfitResult? outfitResult;
     List<String> rejectAllReasons = const <String>[];
     String rejectAllExplanation = '';
@@ -2444,7 +2428,6 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
         recentOutfitItemIdSets: _recentOutfitItemIdSets,
         presentationMode: presentationMode,
         userRequest: userText,
-        onProgress: _setSendingProgress,
       );
     } on StylistFrozenDecisionRejectedExceptionV1 catch (error) {
       rejectAllReasons = error.reasonCodes;
@@ -5295,7 +5278,10 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
                       itemCount: _messages.length + (_isSending ? 1 : 0),
                       itemBuilder: (context, index) {
                         if (_isSending && index == _messages.length) {
-                          return _TypingBubble(label: _sendingStatusLabel);
+                          return _TypingBubble(
+                            label: _sendingStatusLabel,
+                            isLongWait: _showLongWait,
+                          );
                         }
                         final message = _messages[index];
                         return _MessageBubble(
@@ -5799,9 +5785,10 @@ class _ShoppingPanel extends StatelessWidget {
 
 /// Bublina „Stylista píše …" s animovanými bodkami (•, ••, •••).
 class _TypingBubble extends StatefulWidget {
-  const _TypingBubble({required this.label});
+  const _TypingBubble({required this.label, required this.isLongWait});
 
   final String label;
+  final bool isLongWait;
 
   @override
   State<_TypingBubble> createState() => _TypingBubbleState();
@@ -5856,8 +5843,17 @@ class _TypingBubbleState extends State<_TypingBubble>
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Flexible(
-                      child: Text(
-                        cleanLabel,
+                      child: Text.rich(
+                        TextSpan(
+                          text: cleanLabel,
+                          children: [
+                            if (widget.isLongWait)
+                              const TextSpan(
+                                text: '\n${StylistWaitingCopy.longWait}',
+                                style: TextStyle(fontSize: 12),
+                              ),
+                          ],
+                        ),
                         style: TextStyle(
                           color: textPrimary,
                           fontSize: 14,
