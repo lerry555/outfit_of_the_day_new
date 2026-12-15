@@ -961,6 +961,69 @@ test("focused uncertainty, provider failure or malformed pass escalates and comp
   }
 });
 
+test("an ordinary exact clothing swap with optional weather reviews only the outfit and outgoing piece", async (t) => {
+  const {createOpenAiOutfitQualityJudgeV2} = require("./openai_outfit_quality_judge_v2");
+  const wardrobe = [item("top", "t_shirt"), item("mid", "hoodie"), item("old", "jeans"),
+    item("feet", "sneakers"), item("new", "trousers"),
+    ...Array.from({length: 5}, (_, i) => item(`alternative${i}`, "jeans"))];
+  const contract = {
+    action: "edit_outfit", intentSummary: "Mozes mi k tomu dat ine nohavice?", requestedConstraints: [],
+    context: {activity: {id: "city_walk"}, environment: "outdoor", groundingRequirements: {weatherRequired: false}},
+    currentOutfit: {itemIds: ["top", "mid", "old", "feet"], compromises: [], missingWardrobeNeeds: []},
+    candidateItems: wardrobe,
+  };
+  const base = buildSelectionContextV2(inputFor(wardrobe, {action: contract.action,
+    intentSummary: contract.intentSummary, singleReplacementOnly: true,
+    session: {context: contract.context, currentOutfit: {...contract.currentOutfit,
+      selectionReasonsByItemId: {top: "Base.", mid: "Warm layer.", old: "Jeans.", feet: "Sneakers."}}},
+    toolResults: {authorizedEditScope: {replaceItemIds: ["old"], retainItemIds: [],
+      allowedSlots: ["lower_body"], allowedCategories: [], allowRemovalOnly: false}},
+  }));
+  assert.equal(base.singleReplacement?.targetId, "old");
+  assert.ok(base.singleReplacement.candidateIds.includes("new"));
+  const cases = [
+    ["ordinary trousers", {}, {}, "trousers", false, false, [5]],
+    ["uncertainty escalates", {}, {}, "trousers", true, false, [5, 10]],
+    ["explicit full repair review", {}, {}, "trousers", false, true, [10]],
+    ["required forecast missing", {groundingRequirements: {weatherRequired: true}}, {}, "trousers", false, false, [10]],
+    ["hiking", {activity: {id: "hiking"}}, {}, "trousers", false, false, [10]],
+    ["unknown occasion", {activity: null}, {}, "trousers", false, false, [10]],
+    ["outdoor compromises", {}, {compromises: ["compromise"]}, "trousers", false, false, [10]],
+    ["shorts instead of trousers", {}, {}, "shorts", false, false, [10]],
+  ];
+  for (const [label, patch, selectionPatch, newType, uncertain, forceFull, expected] of cases) {
+    await t.test(label, async () => {
+      const items = wardrobe.map((entry) => entry.id === "new" ? item("new", newType) : entry);
+      const ctx = {...base, candidateItems: items,
+        selection: {...base.selection, context: {...contract.context, ...patch}, candidateItems: items}};
+      const stages = [];
+      const judge = createOpenAiOutfitQualityJudgeV2({logger: {}, async executeStructured(request) {
+        const content = request.input[1].content;
+        assert.equal(request.reasoningEffort, "medium");
+        assert.deepEqual(JSON.parse(content[0].text).contract.candidateItems.map((entry) => entry.id), items.map((entry) => entry.id));
+        stages.push(content.filter((entry) => entry.type === "input_image").length);
+        if (stages.at(-1) === 5) {
+          const captions = content.filter((entry) => entry.type === "input_text").slice(1).map((entry) => entry.text);
+          assert.ok(captions.some((caption) => caption.endsWith("itemId old:")));
+          assert.ok(captions.every((caption) => !caption.includes("alternative")));
+          if (uncertain) return {verdict: "review_full", problems: [], retryGuidance: null};
+        }
+        return {verdict: "pass", problems: [], retryGuidance: null};
+      }});
+      const selection = {...output(["top", "mid", "new", "feet"]), ...selectionPatch};
+      assert.equal((await judge.judge(ctx, selection, {forceFull})).verdict, "pass");
+      assert.deepEqual(stages, expected);
+    });
+  }
+  const {focusedJudgeAllowedV2} = require("./openai_outfit_quality_judge_v2");
+  const footwear = [...wardrobe, item("newFeet", "sneakers")];
+  const footwearEdit = {...base, candidateItems: footwear, singleReplacement: {targetId: "feet", candidateIds: ["newFeet"]}};
+  assert.equal(focusedJudgeAllowedV2(footwearEdit, output(["top", "mid", "old", "newFeet"])), false);
+  const midlayer = [...wardrobe, item("newMid", "sweatshirt")];
+  const midEdit = {...base, candidateItems: midlayer, singleReplacement: {targetId: "mid", candidateIds: ["newMid"]}};
+  assert.equal(focusedJudgeAllowedV2(midEdit, output(["top", "newMid", "old", "feet"])), true);
+});
+
 test("plain verified swap renders actual replacement and original reason without a language provider", async () => {
   const language = createOpenAiStylistLanguageV2({logger: {}, async executeStructured() {
     assert.fail("no language call is needed for a clear, uncompromised swap");

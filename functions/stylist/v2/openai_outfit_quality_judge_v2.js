@@ -26,7 +26,35 @@ const FOCUSED_JUDGE_SCHEMA = Object.freeze({
 });
 const ORDINARY_REVIEW_ACTIVITIES = new Set(["theatre", "theater", "dinner", "cinema",
   "everyday", "casual", "cafe", "office", "shopping", "city_walk", "home", "stay_home"]);
+const OPTIONAL_FORECAST_SWAP_ACTIVITIES = new Set(["everyday", "casual", "cafe", "office", "shopping", "city_walk"]);
+const OPTIONAL_FORECAST_CLOTHING_GROUPS = [
+  {slot: "lower_body", types: new Set(["jeans", "pants", "trousers", "chinos", "cargo_pants"])},
+  {slot: "upper_body", layer: "mid", types: new Set(["hoodie", "zip_hoodie", "sweatshirt", "crewneck_sweatshirt"])},
+];
 const SPECIAL_CARE_RE = /\b(?:hiking|hike|trek\w*|tura|turu|turistik\w*|vrchol\w*|ice|lad|namraza|sneh\w*|burk\w*|svadb\w*|wedding|pohovor|interview|gala|black tie|technick\w*|safety|bezpecnost\w*)\b/;
+
+function optionalForecastClothingSwapV2(context, selection, byId) {
+  const contract = context.selection;
+  const {activity, environment, groundingRequirements} = contract.context || {};
+  const single = context.singleReplacement;
+  if (contract.action !== "edit_outfit" || !single ||
+      !OPTIONAL_FORECAST_SWAP_ACTIVITIES.has(activity?.id) || !["outdoor", "mixed"].includes(environment) ||
+      groundingRequirements?.weatherRequired !== false ||
+      contract.currentOutfit?.compromises?.length || contract.currentOutfit?.missingWardrobeNeeds?.length) return false;
+  const previous = contract.currentOutfit?.itemIds || [];
+  const next = selection.selectedItemIds || [];
+  const added = next.filter((id) => !previous.includes(id));
+  const removed = previous.filter((id) => !next.includes(id));
+  if (added.length !== 1 || removed.length !== 1 || removed[0] !== single.targetId ||
+      !single.candidateIds?.includes(added[0])) return false;
+  const before = byId.get(single.targetId);
+  const after = byId.get(added[0]);
+  if (!imageUrlV2(before) || !imageUrlV2(after) ||
+      (context.diagnostics || []).some((entry) => [before.id, after.id].includes(entry.itemId))) return false;
+  const eligible = (item, group) => item?.bodySlots?.length === 1 && item.bodySlots[0] === group.slot &&
+    group.types.has(item.canonicalType) && (!group.layer || item.layerPosition === group.layer);
+  return OPTIONAL_FORECAST_CLOTHING_GROUPS.some((group) => eligible(before, group) && eligible(after, group));
+}
 
 function focusedJudgeAllowedV2(selectionContext, selection) {
   const contract = selectionContext.selection || {};
@@ -45,16 +73,17 @@ function focusedJudgeAllowedV2(selectionContext, selection) {
   // Ordinary indoor comfort limitations are still reviewed by an independent
   // medium Judge. For an outdoor/weather-dependent compromise use full evidence.
   if (!indoorOnly && ((selection.compromises || []).length || (selection.missingWardrobeNeeds || []).length)) return false;
+  const byId = new Map((selectionContext.candidateItems || []).map((item) => [item.id, item]));
   if (weather) {
     const w = weather.snapshot || {};
     if (![w.minTempC, w.maxTempC, w.maxWindKph, w.precipitationProbabilityMax].every(Number.isFinite) ||
         w.minTempC < 0 || w.maxTempC > 30 || w.maxWindKph >= 25 || w.precipitationProbabilityMax >= 40 ||
         w.willRain !== false || w.willSnow !== false || w.isWindy !== false) return false;
-  } else if (environment !== "indoor" || groundingRequirements?.weatherRequired) {
+  } else if ((environment !== "indoor" || groundingRequirements?.weatherRequired) &&
+      !optionalForecastClothingSwapV2(selectionContext, selection, byId)) {
     return false;
   }
   const ids = selection.selectedItemIds || [];
-  const byId = new Map((selectionContext.candidateItems || []).map((item) => [item.id, item]));
   return ids.length >= 2 && ids.length <= 8 && ids.every((id) => Boolean(imageUrlV2(byId.get(id))));
 }
 
@@ -114,7 +143,7 @@ function judgeInputV2(selectionContext, selection, {focused = false} = {}) {
     imageContent.push({type: "input_image", image_url: evidence.imageUrl, detail: "low"});
   }
   const editFocus = oldId ? "\nFor a one-piece swap, judge the effect of replacing that piece. Do not retry merely to improve an unchanged piece or because the prior garment suited the outfit better. A clearly disclosed, usable best available alternative can pass, but never waive safety or a user constraint." : "";
-  const focusInstruction = focused ? "\nYou see selected photos and may see the outgoing garment. Full metadata is available. If essential evidence is missing, if visual comparison with an unseen alternative could change the verdict, or if you cannot confidently decide, set verdict review_full. Return retry only for a material issue demonstrable with the evidence in this request, not cosmetic preferences." : "";
+  const focusInstruction = focused ? "\nYou see selected photos and may see the outgoing garment. Full metadata is available. Missing forecast data does not establish mild weather. If essential evidence is missing, if visual comparison with an unseen alternative could change the verdict, or if you cannot confidently decide, set verdict review_full. Return retry only for a material issue demonstrable with the evidence in this request, not cosmetic preferences." : "";
   return [
     {role: "system", content: [{type: "input_text", text: judgePromptV2() + editFocus + focusInstruction}]},
     {role: "user", content: [
