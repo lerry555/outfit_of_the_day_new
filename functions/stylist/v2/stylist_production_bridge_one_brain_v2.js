@@ -153,7 +153,7 @@ async function sendPushBestEffort({db, admin, uid, notifyJobId, chatId, result})
         jobId: notifyJobId,
         chatId: chatId || "",
       },
-      android: {priority: "high"},
+      android: {priority: "high", notification: {tag: `stylist_reply_${notifyJobId}`}},
     });
   } catch (_) {}
 }
@@ -318,8 +318,9 @@ function createStylistChatV2Handler({
       const currentIds = uniqueIds(data?.currentOutfitItemIds, 12);
       const persistedReasonsByItemId = reasonsMap(data?.currentSelectionReasons);
       const canonicalCurrentIds = uniqueIds(existing?.state?.currentOutfit?.itemIds, 12);
+      const alreadyCommitted = existing?.state?.replay?.turns?.some((entry) => entry.turnId === turnId);
       let knownWardrobeItems = null;
-      if (canonicalCurrentIds.length || currentIds.length) {
+      if (!alreadyCommitted && (canonicalCurrentIds.length || currentIds.length)) {
         try {
           knownWardrobeItems = await wardrobeTool.retrieve({
             scope: "full_relevant",
@@ -334,8 +335,18 @@ function createStylistChatV2Handler({
       const weatherTool = weatherOverride || createOpenMeteoWeatherToolV2({fetchImpl, clock});
       const shoppingTool = shoppingToolFactory ?
         shoppingToolFactory({uid}) : createShoppingToolV2({uid, orchestrator: catalogOrchestrator});
+      // Only the request that won the atomic turn commit emits completion side
+      // effects. An identical retry can still get the receipt and outfit cards.
+      let committedHere = false;
       const engine = createStylistOneBrainEngineV2({
-        sessionRepository: repository,
+        sessionRepository: {
+          ...repository,
+          async commitTurn(input) {
+            const outcome = await repository.commitTurn(input);
+            committedHere = outcome?.replayed === false;
+            return outcome;
+          },
+        },
         wardrobeTool,
         locationResolver,
         weatherTool,
@@ -421,15 +432,17 @@ function createStylistChatV2Handler({
         materializeMs: Date.now() - materializeStartedAt,
         action: result.action,
       });
-      await writeJobResult({db, admin, uid, notifyJobId, result: response});
-      await sendPushBestEffort({
-        db,
-        admin,
-        uid,
-        notifyJobId,
-        chatId: clean(data?.chatId, 160),
-        result: response,
-      });
+      if (committedHere) {
+        await writeJobResult({db, admin, uid, notifyJobId, result: response});
+        await sendPushBestEffort({
+          db,
+          admin,
+          uid,
+          notifyJobId,
+          chatId: clean(data?.chatId, 160),
+          result: response,
+        });
+      }
       return response;
     } catch (error) {
       logger?.warn?.("STYLIST_V2_ONE_BRAIN_FAIL_CLOSED", {

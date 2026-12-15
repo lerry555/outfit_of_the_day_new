@@ -455,6 +455,60 @@ test("production One-Brain bridge uses one substantive Brain and never creates f
 });
 
 
+test("duplicate delivery after the turn and concurrent retries publish completion only once", {timeout: 5000}, async () => {
+  const repository = createMemoryStylistSessionRepositoryV2({now: () => NOW});
+  const uid = "notif-owner";
+  const chatId = "notif-chat";
+  const pushes = [];
+  const jobWrites = [];
+  let brainCalls = 0;
+  let unblock;
+  const bothEntered = new Promise((resolve) => { unblock = resolve; });
+  const db = {collection(name) {
+    assert.equal(name, "users");
+    return {doc(owner) {
+      assert.equal(owner, uid);
+      return {
+        async get() { return {data: () => ({fcmTokens: ["test-device"]})}; },
+        collection(path) {
+          assert.equal(path, "stylistJobs");
+          return {doc(job) { return {async set(value) { jobWrites.push([job, value]); }}; }};
+        },
+      };
+    }};
+  }};
+  const admin = {messaging: () => ({async sendEachForMulticast(value) {
+    pushes.push(value);
+  }})};
+  const handler = createStylistChatV2Handler({db, admin, logger: {},
+    resolveOpenAISecret: async () => "unused", clock: () => NOW, sessionRepository: repository,
+    brainFactory: () => ({async brainTurn() {
+      brainCalls += 1;
+      if (brainCalls === 2) unblock();
+      await bothEntered;
+      return {kind: "final", statePatch: {}, result: {
+        action: "chat", assistantText: "Biela ladi s modrou.", display: {kind: "none", itemIds: []},
+      }};
+    }}),
+    wardrobeToolFactory: () => ({async retrieve() { return []; }, async materialize() { return []; }}),
+    locationResolver: {async resolve() { return null; }},
+    weatherTool: {async getForecast() { return null; }},
+    shoppingToolFactory: () => ({async search() { return {candidateIds: [], appliedHardConstraints: []}; }}),
+  });
+  const payload = {v2SessionId: chatId, chatId, turnId: "same-turn", notifyJobId: "same-job",
+    message: "Ake farby sa hodia k modrej?"};
+  const auth = {auth: {uid}};
+  const results = await Promise.all([handler(payload, auth), handler(payload, auth)]);
+  results.push(await handler(payload, auth));
+  assert.equal(brainCalls, 2, "a later replay should reuse the accepted response without another model call");
+  assert.ok(results.every((result) => result.ok && result.reply === "Biela ladi s modrou."));
+  assert.equal(jobWrites.length, 1, "a duplicate must not recreate or overwrite an already consumable job");
+  assert.equal(jobWrites[0][0], "same-job");
+  assert.equal(pushes.length, 1);
+  assert.deepEqual(pushes[0].data, {type: "stylist_reply", jobId: "same-job", chatId});
+  assert.equal(pushes[0].android.notification.tag, "stylist_reply_same-job");
+});
+
 function pendingDestinationClarifyEnvelope() {
   return {
     kind: "final",
