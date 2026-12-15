@@ -760,7 +760,8 @@ test("low-risk equivalent swap skips Judge but weather, fit and uncertain or spe
   const cases = [
     ["equivalent indoors", {}, {}, {}, true],
     ["equivalent dry mild weather", {environment: "mixed", weather: {snapshot: {
-      minTempC: 12, maxTempC: 20, willRain: false, willSnow: false, isWindy: false,
+      minTempC: 12, maxTempC: 20, maxWindKph: 10, precipitationProbabilityMax: 0,
+      willRain: false, willSnow: false, isWindy: false,
     }}}, {}, {}, true],
     ["cold feet or layers", {weather: {snapshot: {
       minTempC: 0, maxTempC: 9, willRain: false, willSnow: false, isWindy: false,
@@ -775,6 +776,10 @@ test("low-risk equivalent swap skips Judge but weather, fit and uncertain or spe
     ["different warmth", {}, {warmth: 8}, {}, false],
     ["different type", {}, {canonicalType: "cardigan"}, {}, false],
     ["unverified warmth", {}, {warmth: null}, {}, false],
+    ["unverified Firestore warmth sentinel", {}, {warmth: 0}, {}, false],
+    ["uncertain wind and precipitation", {weather: {snapshot: {
+      minTempC: 12, maxTempC: 20, willRain: false, willSnow: false, isWindy: false,
+    }}}, {}, {}, false],
     ["compromise", {}, {}, {compromises: ["not as suitable"]}, false],
     ["prior compromise", {}, {}, {priorCompromise: true}, false],
     ["new context in request", {}, {}, {request: "Daj mi inu mikinu na svadbu"}, false],

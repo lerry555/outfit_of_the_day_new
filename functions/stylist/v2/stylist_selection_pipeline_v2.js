@@ -113,10 +113,11 @@ function canUseEquivalentSwapV2(context, selection) {
   if (!before?.canonicalType || !after?.canonicalType ||
       !before.layerPosition || before.layerPosition !== after.layerPosition ||
       before.canonicalType !== after.canonicalType ||
-      !Number.isFinite(before.warmth) || !Number.isFinite(after.warmth) ||
-      !Number.isFinite(before.formality) || !Number.isFinite(after.formality) ||
+      ![before.warmth, after.warmth, before.formality, after.formality].every((v) =>
+        Number.isFinite(v) && v > 0) ||
       before.warmth !== after.warmth || before.formality !== after.formality ||
-      !isDeepStrictEqual(before.safety, after.safety)) return false;
+      !isDeepStrictEqual(before.safety, after.safety) ||
+      context.diagnostics.some((entry) => [single.targetId, nextId].includes(entry.itemId))) return false;
   const sameSet = (key) => JSON.stringify([...(before[key] || [])].sort()) ===
     JSON.stringify([...(after[key] || [])].sort());
   if (!["bodySlots", "outfitFunctions", "occasionFit", "seasons"].every(sameSet)) return false;
@@ -126,6 +127,8 @@ function canUseEquivalentSwapV2(context, selection) {
   if (!w) return environment === "indoor" && !groundingRequirements?.weatherRequired;
   return Number.isFinite(w.minTempC) && w.minTempC >= 8 &&
     Number.isFinite(w.maxTempC) && w.maxTempC <= 28 &&
+    Number.isFinite(w.maxWindKph) && w.maxWindKph < 30 &&
+    Number.isFinite(w.precipitationProbabilityMax) && w.precipitationProbabilityMax < 40 &&
     w.willRain === false && w.willSnow === false && w.isWindy === false;
 }
 
