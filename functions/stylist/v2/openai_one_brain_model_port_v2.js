@@ -152,9 +152,47 @@ function useQuickStyleAdviceV2(input, stage) {
   if (!message || message.length > 300) return false;
   const text = message.normalize("NFD").replace(/[\u0300-\u036f]/g, "")
     .toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
-  if (/\b(?:tura|turu|turistik\w*|hiking|hike|sneh\w*|lad|namraz\w*|pocasi\w*|mraz\w*|teplot\w*|dazd\w*|vietor|svadb\w*|theatre|divadl\w*|pohovor|pohreb|kde kup\w*|kup mi|najdi mi|obchod\w*|fotk\w*|obraz\w*|odfot\w*|dnes|zajtra|na pondelok|v pondelok|generuj|vygeneruj|vyskladaj|vytvor|vyber mi|vymen mi|ukaz mi|zo satnika|z mojho satnika)\b/u.test(text)) return false;
+  if (/\b(?:tura|turu|turistik\w*|hiking|hike|sneh\w*|lad|namraz\w*|pocasi\w*|mraz\w*|teplot\w*|dazd\w*|vietor|svadb\w*|theatre|divadl\w*|pohovor|pohreb|kde kup\w*|kup mi|kupit|kupim|nakup\w*|kolko stoji|rozpocet|najdi mi|obchod\w*|fotk\w*|obraz\w*|odfot\w*|dnes|zajtra|na pondelok|v pondelok|generuj|vygeneruj|vyskladaj|vytvor|vyber mi|vymen mi|ukaz mi|zo satnika|z mojho satnika)\b/u.test(text)) return false;
   if (!/\b(?:kosel\w*|nohavic\w*|trick\w*|sukn\w*|sat[yi]\w*|obuv\w*|topank\w*|tenisk\w*|bund\w*|kabat\w*|sak[oa]\w*|mikin\w*|svetr\w*|rifl\w*|farb\w*|styl\w*|formaln\w*)\b/u.test(text)) return false;
   return /\b(?:hodi sa|hodia sa|pasuje|mozem kombinovat|ako (?:mam )?zladit|ako (?:to )?skombinovat|ake farby sa hodia|menej formalne|viac formalne|luxusnejsie)\b/u.test(text);
+}
+
+
+const QUICK_STYLE_ADVICE_SCHEMA_V2 = Object.freeze({
+  type: "object", additionalProperties: false,
+  required: ["outcome", "assistantText"],
+  properties: {outcome: {type: "string", enum: ["answer", "defer"]}, assistantText: {type: "string"}},
+});
+
+async function answerQuickStyleAdviceV2(input, executeStructured) {
+  const request = input.request || {};
+  const history = (Array.isArray(request.clientCapabilities?.recentHistory) ?
+    request.clientCapabilities.recentHistory : []).slice(-6);
+  const model = "gpt-5.6-luna";
+  const startedAt = Date.now();
+  try {
+    const raw = await executeStructured({
+      model, reasoningEffort: "low", schema: QUICK_STYLE_ADVICE_SCHEMA_V2,
+      schemaName: "stylist_v2_plain_advice", maxOutputTokens: 330,
+      messages: [
+        {role: "system", content: "You are a Slovak fashion stylist in a chat. Answer ordinary clothing, color and styling questions in natural Slovak, addressing the user informally. Give a clear answer and a concrete suggestion that follows their stated constraints and the prior messages, usually in two or three short sentences. Do not select or claim to see any personal wardrobe, change an outfit, fetch weather, recommend purchases, or make up facts. If the question needs specific wardrobe data, new outfit selection, shopping, location, weather, a safety decision, or cannot be answered based on the provided messages, defer. Do not use semicolons or em dashes."},
+        {role: "user", content: JSON.stringify({message: request.latestUserInput, recentHistory: history})},
+      ],
+    }, {modelAttempt: 1});
+    const text = typeof raw?.assistantText === "string" ? raw.assistantText.trim().slice(0, 900) : "";
+    if (raw?.outcome !== "answer" || text.length < 20) return null;
+    return {
+      kind: "final", result: {action: "chat", assistantText: text, display: {kind: "none", itemIds: []}},
+      statePatch: {}, pendingReplyDisposition: "none", selectionHandoffIntent: "non_mutating",
+      selectionAction: null, selectionIntentSummary: null, selectionConstraints: [],
+    };
+  } catch (_) {
+    return null;
+  } finally {
+    console.info("STYLIST_V2_ONE_BRAIN_MODEL_LATENCY", {
+      stage: "tools", model, reasoningEffort: "low", mode: "plain_advice", durationMs: Date.now() - startedAt,
+    });
+  }
 }
 
 function createOpenAiOneBrainModelPortV2({executeStructured, userStylePreferences = null} = {}) {
@@ -176,55 +214,35 @@ function createOpenAiOneBrainModelPortV2({executeStructured, userStylePreference
       };
       const model = "gpt-5.6-terra";
       const quickAdvice = useQuickStyleAdviceV2(input, stage);
+      if (quickAdvice) {
+        const direct = await answerQuickStyleAdviceV2(input, executeStructured);
+        if (direct) return direct;
+      }
+      const reasoningEffort = "medium";
       const schema = schemaForStageV2(
         stage,
         allowClarification,
         input?.runtimeConstraints?.requiredAnswerAction || null,
       );
-      async function run(isQuick, attempt) {
-        const reasoningEffort = isQuick ? "low" : "medium";
-        const startedAt = Date.now();
-        const prompt = isQuick ?
-          oneBrainPromptV2(stage) + "\nThe user is asking for ordinary non-mutating style advice. Answer directly in two or three concise sentences if possible. Do not select or change wardrobe items just to illustrate the advice. Keep the existing conversational context." :
-          oneBrainPromptV2(stage);
-        try {
-          return await executeStructured({
-            model,
-            reasoningEffort,
-            schema,
-            schemaName: stage === "tools" ? "stylist_v2_one_brain_tools" : "stylist_v2_one_brain_answer",
-            maxOutputTokens: isQuick ? 650 : stage === "tools" ? 850 : 1150,
-            messages: [
-              {role: "system", content: prompt},
-              {role: "user", content: JSON.stringify(payload)},
-            ],
-          }, {modelAttempt: attempt});
-        } finally {
-          console.info("STYLIST_V2_ONE_BRAIN_MODEL_LATENCY", {
-            stage, model, reasoningEffort, mode: isQuick ? "plain_advice" : "standard",
-            durationMs: Date.now() - startedAt,
-            wardrobeItemCount: wardrobeV2.length,
-            allowClarification,
-          });
-        }
-      }
+      const startedAt = Date.now();
       let raw;
-      if (quickAdvice) {
-        try {
-          raw = await run(true, 1);
-          const outcome = planEnvelope(raw, {...input, phase: "plan"});
-          if (outcome.kind !== "final" || outcome.result?.action !== "chat" ||
-              raw?.selectionHandoffIntent !== "non_mutating" || raw?.selectionAction !== "none" ||
-              typeof raw?.assistantText !== "string" || !raw.assistantText.trim()) raw = null;
-          if (raw) return {...outcome, statePatch: {}, pendingReplyDisposition: "none",
-            selectionHandoffIntent: "non_mutating", selectionAction: null,
-            selectionIntentSummary: null, selectionConstraints: []};
-        } catch (_) {
-          raw = null;
-        }
-        if (!raw) raw = await run(false, 2);
-      } else {
-        raw = await run(false, 1);
+      try {
+        raw = await executeStructured({
+          model,
+          reasoningEffort,
+          schema,
+          schemaName: stage === "tools" ? "stylist_v2_one_brain_tools" : "stylist_v2_one_brain_answer",
+          maxOutputTokens: stage === "tools" ? 850 : 1150,
+          messages: [
+            {role: "system", content: oneBrainPromptV2(stage)},
+            {role: "user", content: JSON.stringify(payload)},
+          ],
+        }, {modelAttempt: quickAdvice ? 2 : 1});
+      } finally {
+        console.info("STYLIST_V2_ONE_BRAIN_MODEL_LATENCY", {
+          stage, model, reasoningEffort, mode: "standard",
+          durationMs: Date.now() - startedAt, wardrobeItemCount: wardrobeV2.length, allowClarification,
+        });
       }
       if (stage === "tools") {
         const envelope = planEnvelope(raw, {...input, phase: "plan"});

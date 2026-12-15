@@ -1459,12 +1459,11 @@ test("asking for a different tee when only a hoodie is worn does not replace the
   assert.deepEqual(result.display.itemIds, []);
 });
 
-test("plain advice uses Terra low without exposing a mutating action or consuming the wardrobe", async () => {
+test("plain advice uses Luna low without exposing a mutating action or consuming the wardrobe", async () => {
   const calls = [];
   const brain = createOpenAiOneBrainModelPortV2({async executeStructured(spec) {
     calls.push(spec);
-    return {kind: "final", action: "chat", assistantText: "Biela sa so sivou dobre kombinuje.",
-      pendingReplyDisposition: "none", selectionHandoffIntent: "non_mutating", selectionAction: "none",
+    return {outcome: "answer", assistantText: "Biela sa so sivou dobre kombinuje.",
       scenarioMode: "new", patch: {activityId: "theatre", activityLabel: "test"}};
   }});
   const result = await brain.brainTurn({stage: "tools", request: {
@@ -1475,7 +1474,9 @@ test("plain advice uses Terra low without exposing a mutating action or consumin
   assert.equal(result.result.assistantText, "Biela sa so sivou dobre kombinuje.");
   assert.deepEqual(result.statePatch, {});
   assert.equal(calls.length, 1);
+  assert.equal(calls[0].model, "gpt-5.6-luna");
   assert.equal(calls[0].reasoningEffort, "low");
+  assert.deepEqual(calls[0].schema.required, ["outcome", "assistantText"]);
 });
 
 test("plain-advice routing defers held outfit, pending question, terrain and shopping to standard logic", () => {
@@ -1496,8 +1497,7 @@ test("an advice preview that requests a tool defers to the standard planner", as
   const efforts = [];
   const brain = createOpenAiOneBrainModelPortV2({async executeStructured(spec) {
     efforts.push(spec.reasoningEffort);
-    if (spec.reasoningEffort === "low") return {kind: "final", action: "clarify",
-      assistantText: "Mám sa pozrieť do šatníka?", selectionHandoffIntent: "non_mutating", selectionAction: "none"};
+    if (spec.reasoningEffort === "low") return {outcome: "defer", assistantText: ""};
     return {kind: "final", action: "chat", assistantText: "Svetlosivá a biela spolu pôsobia jemne.",
       pendingReplyDisposition: "none", selectionHandoffIntent: "non_mutating", selectionAction: "none"};
   }});
