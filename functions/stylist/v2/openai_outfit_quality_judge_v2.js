@@ -17,6 +17,45 @@ const JUDGE_SCHEMA = Object.freeze({
   },
 });
 
+const FOCUSED_JUDGE_SCHEMA = Object.freeze({
+  ...JUDGE_SCHEMA,
+  properties: {
+    ...JUDGE_SCHEMA.properties,
+    verdict: {type: "string", enum: ["pass", "retry", "review_full"]},
+  },
+});
+const ORDINARY_REVIEW_ACTIVITIES = new Set(["theatre", "theater", "dinner", "cinema",
+  "everyday", "casual", "cafe", "office", "shopping", "city_walk", "home", "stay_home"]);
+const SPECIAL_CARE_RE = /\b(?:hiking|hike|trek\w*|tura|turu|turistik\w*|vrchol\w*|ice|lad|namraza|sneh\w*|burk\w*|svadb\w*|wedding|pohovor|interview|gala|black tie|technick\w*|safety|bezpecnost\w*)\b/;
+
+function focusedJudgeAllowedV2(selectionContext, selection) {
+  const contract = selectionContext.selection || {};
+  const {activity, environment, terrain, weather, groundingRequirements} = contract.context || {};
+  if (Object.values(terrain || {}).some(Boolean)) return false;
+  if (contract.action === "edit_outfit" && !selectionContext.singleReplacement) return false;
+  const riskText = [activity?.id, activity?.label, contract.intentSummary, ...(contract.requestedConstraints || []),
+    ...(selection.compromises || []), ...(selection.missingWardrobeNeeds || [])].join(" ")
+    .normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const indoorOnly = environment === "indoor" && !weather && !groundingRequirements?.weatherRequired;
+  const explicitHome = indoorOnly && /\b(doma|domaci|home|indoor|movie night|watching a film)\b/u.test(riskText);
+  if ((!ORDINARY_REVIEW_ACTIVITIES.has(activity?.id) && !explicitHome) || SPECIAL_CARE_RE.test(riskText) ||
+      (contract.requestedConstraints || []).length) return false;
+  // Ordinary indoor comfort limitations are still reviewed by an independent
+  // medium Judge. For an outdoor/weather-dependent compromise use full evidence.
+  if (!indoorOnly && ((selection.compromises || []).length || (selection.missingWardrobeNeeds || []).length)) return false;
+  if (weather) {
+    const w = weather.snapshot || {};
+    if (![w.minTempC, w.maxTempC, w.maxWindKph, w.precipitationProbabilityMax].every(Number.isFinite) ||
+        w.minTempC < 0 || w.maxTempC > 30 || w.maxWindKph >= 25 || w.precipitationProbabilityMax >= 40 ||
+        w.willRain !== false || w.willSnow !== false || w.isWindy !== false) return false;
+  } else if (environment !== "indoor" || groundingRequirements?.weatherRequired) {
+    return false;
+  }
+  const ids = selection.selectedItemIds || [];
+  const byId = new Map((selectionContext.candidateItems || []).map((item) => [item.id, item]));
+  return ids.length >= 2 && ids.length <= 8 && ids.every((id) => Boolean(imageUrlV2(byId.get(id))));
+}
+
 function judgePromptV2() {
   return [
     "Si OUTFIT QUALITY JUDGE. Nevyberáš ani nemeníš item IDs. Kontroluješ návrh Selectora proti rovnakému selection contractu.",
@@ -60,17 +99,22 @@ function judgeVisualEvidenceV2(selectionContext, selection, limit = JUDGE_VISUAL
   return evidence;
 }
 
-function judgeInputV2(selectionContext, selection) {
+function judgeInputV2(selectionContext, selection, {focused = false} = {}) {
   const selected = new Set(Array.isArray(selection?.selectedItemIds) ? selection.selectedItemIds : []);
-  const orderedEvidence = judgeVisualEvidenceV2(selectionContext, selection);
+  const oldId = selectionContext.singleReplacement?.targetId;
+  const orderedEvidence = focused ? judgeVisualEvidenceV2(selectionContext, selection)
+    .filter((entry) => selected.has(entry.id) || entry.id === oldId) :
+    judgeVisualEvidenceV2(selectionContext, selection);
   const imageContent = [];
   for (const evidence of orderedEvidence) {
     imageContent.push({type: "input_text", text:
       `${selected.has(evidence.id) ? "Vybraný" : "Alternatívny"} vizuálny dôkaz pre itemId ${evidence.id}:`});
     imageContent.push({type: "input_image", image_url: evidence.imageUrl, detail: "low"});
   }
+  const editFocus = oldId ? "\nFor a one-piece swap, judge the effect of replacing that piece. Do not retry merely to improve an unchanged piece or because the prior garment suited the outfit better. A clearly disclosed, usable best available alternative can pass, but never waive safety or a user constraint." : "";
+  const focusInstruction = focused ? "\nYou see selected photos and may see the outgoing garment. Full metadata is available. If essential evidence is missing, if visual comparison with an unseen alternative could change the verdict, or if you cannot confidently decide, set verdict review_full. Return retry only for a material issue demonstrable with the evidence in this request, not cosmetic preferences." : "";
   return [
-    {role: "system", content: [{type: "input_text", text: judgePromptV2()}]},
+    {role: "system", content: [{type: "input_text", text: judgePromptV2() + editFocus + focusInstruction}]},
     {role: "user", content: [
       {type: "input_text", text: JSON.stringify({contract: selectionContext.selection, selection})},
       ...imageContent,
@@ -81,31 +125,44 @@ function judgeInputV2(selectionContext, selection) {
 function createOpenAiOutfitQualityJudgeV2({executeStructured, logger = console} = {}) {
   if (typeof executeStructured !== "function") throw new TypeError("judge_executor_required");
   return Object.freeze({
-    async judge(selectionContext, selection) {
-      const startedAt = Date.now();
-      try {
-        return await executeStructured({
-          model: JUDGE_MODEL,
-          reasoningEffort: JUDGE_REASONING_EFFORT,
-          schema: JUDGE_SCHEMA,
-          schemaName: "stylist_v2_outfit_quality_judgment",
-          maxOutputTokens: 700,
-          input: judgeInputV2(selectionContext, selection),
-        }, {modelAttempt: 1});
-      } finally {
-        logger?.info?.("STYLIST_V2_JUDGE_LATENCY", {
-          model: JUDGE_MODEL,
-          reasoningEffort: JUDGE_REASONING_EFFORT,
-          selectedItemCount: selection?.selectedItemIds?.length || 0,
-          durationMs: Date.now() - startedAt,
-        });
+    async judge(selectionContext, selection, {forceFull = false} = {}) {
+      async function run(focused, attempt) {
+        const startedAt = Date.now();
+        const effort = JUDGE_REASONING_EFFORT;
+        const input = judgeInputV2(selectionContext, selection, {focused});
+        try {
+          return await executeStructured({
+            model: JUDGE_MODEL, reasoningEffort: effort,
+            schema: focused ? FOCUSED_JUDGE_SCHEMA : JUDGE_SCHEMA,
+            schemaName: focused ? "stylist_v2_focused_quality_judgment" : "stylist_v2_outfit_quality_judgment",
+            maxOutputTokens: 700, input,
+          }, {modelAttempt: attempt});
+        } finally {
+          logger?.info?.("STYLIST_V2_JUDGE_LATENCY", {
+            model: JUDGE_MODEL, reasoningEffort: effort, stage: focused ? "focused" : "full",
+            selectedItemCount: selection?.selectedItemIds?.length || 0,
+            visualEvidenceCount: input[1].content.filter((entry) => entry.type === "input_image").length,
+            durationMs: Date.now() - startedAt,
+          });
+        }
       }
+      if (forceFull || !focusedJudgeAllowedV2(selectionContext, selection)) return run(false, 1);
+      try {
+        const result = await run(true, 1);
+        if (result?.verdict === "pass" && Array.isArray(result.problems) && !result.problems.length &&
+            result.retryGuidance === null) return result;
+        if (result?.verdict === "retry" && result.problems?.length && result.retryGuidance?.trim()) return result;
+      } catch (_) {
+        // A temporary quick-review failure does not remove independent review.
+      }
+      return run(false, 2);
     },
   });
 }
 
 module.exports = {
   JUDGE_MODEL,
+  focusedJudgeAllowedV2,
   JUDGE_REASONING_EFFORT,
   JUDGE_SCHEMA,
   JUDGE_VISUAL_EVIDENCE_LIMIT,

@@ -21,6 +21,7 @@ function languagePromptV2() {
     "Tykanie a tón kamaráta, ktorý sa vyzná v oblečení. Odborný úsudok, ale normálna reč. Keď sa to hodí, povedz napríklad „K tomu by som dal…“ alebo „Tu by som nechal…“ namiesto holého rozkazu.",
     "Pri ľahkej debate alebo úprimnom komplimente môžeš použiť jeden nenútený smajlík, napríklad 🙂. Nevkladaj ho mechanicky a pri riziku alebo vážnom upozornení ho vynechaj.",
     "Nadviaž na poslednú správu. Ak používateľ zmenil cieľ, použi nový cieľ a nevracaj sa k pôvodnému. Predpoveď na celý deň neprezentuj ako presný čas začiatku.",
+    "Do not tell the user to omit any displayed, selected garment. If a selected piece is only the best available compromise, say that explicitly without saying it is absent from the result. A removable outer layer that is used for travel is fine.",
     "Pri edit_outfit odpovedz priamo na žiadanú zmenu: čo konkrétne vymeníš a prečo sa to hodí. Nevysvetľuj celý outfit znova. Neopakuj počasie ani nákupné rady, pokiaľ sa zmenou nemení dôležitý kompromis.",
     "Nepoužívaj em dash, en dash ani bodkočiarku ako konverzačnú interpunkciu. Použi bodku, čiarku, dvojbodku alebo zátvorku.",
     "Názvy, dôvody, kompromisy a počasie musia presne zodpovedať dodaným faktom. Nevymýšľaj vlastnosti ani vnútornú teplotu.",
@@ -52,9 +53,52 @@ function sentenceFragmentV2(value) {
   return clean(value, 180).replace(/[.!?;:]+$/u, "");
 }
 
+
+function selectedSwapLineV2(selectionContext, selection) {
+  const previous = selectionContext.selection?.currentOutfit?.itemIds || [];
+  const current = selection.selectedItemIds || [];
+  const added = current.filter((id) => !previous.includes(id));
+  if (selectionContext.selection?.action !== "edit_outfit" || added.length !== 1 ||
+      previous.filter((id) => !current.includes(id)).length !== 1) return null;
+  const id = added[0];
+  const name = sentenceFragmentV2(selectionContext.candidateItems?.find((item) => item.id === id)?.name);
+  const reason = sentenceFragmentV2(selection.selectionReasons?.find((item) => item.itemId === id)?.reason);
+  if (!name) return null;
+  const tidy = (phrase) => phrase.replace(/[;\u2013\u2014]/gu, ",");
+  return {name: tidy(name), reason: tidy(reason)};
+}
+
+function straightforwardSwapLineV2(selectionContext, frozenSelection) {
+  if (!selectionContext.singleReplacement) return null;
+  const compromises = (frozenSelection.compromises || []).map(sentenceFragmentV2).filter(Boolean);
+  if ((frozenSelection.missingWardrobeNeeds || []).length && !compromises.length) return null;
+  if (compromises.length > 2 || compromises.some(containsForbiddenLanguageV2)) return null;
+  const swap = selectedSwapLineV2(selectionContext, frozenSelection);
+  const phrase = selectionContext.selection?.intentSummary || "";
+  // Keep the natural language layer for longer, mixed-intent requests.
+  if (!swap?.reason || phrase.trim().split(/\s+/).length > 12 || /[.!?]\s+\S/u.test(phrase)) return null;
+  return ["Men\u00edm len tento k\u00fasok: " + swap.name + ".", swap.reason + ".",
+    ...compromises.map((entry) => entry + ".")].join(" ");
+}
+
+function contradictsAppliedSwapV2(text, selectionContext, selection) {
+  if (!selectedSwapLineV2(selectionContext, selection)) return false;
+  const normalized = text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  return /\b(?:nemas|nemam|nenasiel som|nenasla som|nenasli sme)\b[^.!?]{0,40}\b(?:vhodn\w*|ziadn\w*)\b[^.!?]{0,26}\b(?:alternativ\w*|nahrad\w*)\b/u.test(normalized);
+}
+
 function deterministicLanguageFallbackV2(selectionContext, frozenSelection) {
   const byId = new Map((selectionContext.candidateItems || []).map((item) => [item.id, item]));
   if (selectionContext.selection?.action === "edit_outfit") {
+
+    const swap = selectedSwapLineV2(selectionContext, frozenSelection);
+    if (swap) {
+      const compromise = sentenceFragmentV2(frozenSelection.compromises?.[0]).replace(/[;\u2013\u2014]/gu, ",");
+      return clean(["Ako n\u00e1hradu by som dal: " + swap.name + ".",
+        swap.reason ? swap.reason + "." : "", compromise ? compromise + "." : "",
+        "Ostatn\u00e9 k\u00fasky zost\u00e1vaj\u00fa.",
+      ].filter(Boolean).join(" "));
+    }
     const previousIds = new Set(selectionContext.selection.currentOutfit?.itemIds || []);
     const added = frozenSelection.selectedItemIds.filter((id) => !previousIds.has(id))
       .map((id) => clean(byId.get(id)?.name, 100)).filter(Boolean);
@@ -73,10 +117,30 @@ function deterministicLanguageFallbackV2(selectionContext, frozenSelection) {
     .filter(Boolean).join(" "));
 }
 
+function contradictsDisplayedFootwearV2(text, selectionContext, selection) {
+  const displayed = new Set(selection.selectedItemIds || []);
+  const hasFootwear = (selectionContext.candidateItems || []).some((item) =>
+    displayed.has(item.id) && (item.bodySlots?.includes("feet") || item.category === "footwear"));
+  if (!hasFootwear) return false;
+  const normalized = text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const footwear = /\b(?:obuv|topank\w*|tenisk\w*|cizm\w*|papuc\w*|poltopank\w*)\b/u;
+  const omission = /\b(?:vynechal\w*|vynechaj|preskoc\w*|neobuv\w*)\b/u;
+  return normalized.split(/[.!?]/u).some((sentence) => footwear.test(sentence) && omission.test(sentence));
+}
+
 function createOpenAiStylistLanguageV2({executeStructured, logger = console} = {}) {
   if (typeof executeStructured !== "function") throw new TypeError("language_executor_required");
   return Object.freeze({
     async render(selectionContext, frozenSelection) {
+      if (frozenSelection.qualityReviewUnresolved) {
+        const fallback = deterministicLanguageFallbackV2(selectionContext, frozenSelection);
+        return fallback + " Ber to ako kompromis z dostupn\u00fdch k\u00faskov, nie ako plne vhodn\u00fa kombin\u00e1ciu.";
+      }
+      const direct = straightforwardSwapLineV2(selectionContext, frozenSelection);
+      if (direct) {
+        logger?.info?.("STYLIST_V2_LANGUAGE_LATENCY", {mode: "verified_swap", durationMs: 0});
+        return direct;
+      }
       const startedAt = Date.now();
       try {
         const byId = new Map((selectionContext.candidateItems || []).map((item) => [item.id, item]));
@@ -107,7 +171,9 @@ function createOpenAiStylistLanguageV2({executeStructured, logger = console} = {
           ],
         }, {modelAttempt: 1});
         const text = clean(raw?.assistantText);
-        return text && !containsForbiddenLanguageV2(text) ? text :
+        return text && !containsForbiddenLanguageV2(text) &&
+          !contradictsAppliedSwapV2(text, selectionContext, frozenSelection) &&
+          !contradictsDisplayedFootwearV2(text, selectionContext, frozenSelection) ? text :
           deterministicLanguageFallbackV2(selectionContext, frozenSelection);
       } catch (error) {
         logger?.warn?.("STYLIST_V2_LANGUAGE_FALLBACK", {code: clean(error?.code || error?.message, 120)});

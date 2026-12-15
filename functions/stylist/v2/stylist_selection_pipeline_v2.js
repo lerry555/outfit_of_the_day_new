@@ -191,6 +191,7 @@ function createStylistSelectionPipelineV2({selector, judge, logger = console,
         // independent quality service is unavailable.
         logger?.warn?.("STYLIST_V2_JUDGE_FALLBACK", {code: clean(error?.code || error?.message, 120)});
       }
+      let repairApproved = false;
       if (judgment?.verdict === "retry" && !retryUsed) {
         retryUsed = true;
         try {
@@ -203,18 +204,30 @@ function createStylistSelectionPipelineV2({selector, judge, logger = console,
             },
           }), context);
           const retriedValidation = validateSelectionV2(retried, context);
-          if (retriedValidation.valid) selection = retried;
+          if (retriedValidation.valid && !isDeepStrictEqual(retried, selection)) {
+            // A structural pass does not imply the material problem that prompted
+            // the retry was fixed. Independently recheck before replacing it.
+            const repairedJudgment = await judge.judge(context, retried, {forceFull: true});
+            if (repairedJudgment?.verdict === "pass") {
+              selection = retried;
+              repairApproved = true;
+            }
+          }
         } catch (error) {
           logger?.warn?.("STYLIST_V2_SELECTOR_RETRY_FALLBACK", {
             code: clean(error?.code || error?.message, 120),
           });
         }
       }
+      if (judgment?.verdict === "retry" && !repairApproved) {
+        selection = {...selection, qualityReviewUnresolved: true};
+      }
       logger?.info?.("STYLIST_V2_SELECTION_FROZEN", {
         action: context.selection.action,
         selectedItemIds: selection.selectedItemIds,
         selectorCalls: retryUsed ? 2 : 1,
         retryUsed,
+        repairApproved,
         judgeVerdict: equivalentSwap ? "equivalence_checked" : judgment?.verdict === "retry" ? "retry" : "pass",
         integrityDiagnosticCount: context.diagnostics.length,
       });

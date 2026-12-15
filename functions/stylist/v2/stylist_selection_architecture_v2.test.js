@@ -892,3 +892,181 @@ test("real callable sequence uses saved explanation, preserves cards, checks sha
     });
   }
 });
+
+test("focused outfit review keeps an independent pass, complete shortlist metadata and selected photos", async () => {
+  const {createOpenAiOutfitQualityJudgeV2} = require("./openai_outfit_quality_judge_v2");
+  const wardrobe = [item("shirt", "t_shirt"), item("pants", "jeans"), item("boots", "chelsea_boots"),
+    item("other", "sneakers"), item("layer", "hoodie")];
+  const base = inputFor(wardrobe);
+  const c = buildSelectionContextV2({...base, intentSummary: "An outfit for theater", session: {
+    ...base.session, context: {...base.session.context, activity: {id: "theatre"}, environment: "mixed",
+      weather: {snapshot: {minTempC: 1, maxTempC: 3, maxWindKph: 12, precipitationProbabilityMax: 10,
+        willRain: false, willSnow: false, isWindy: false}}},
+  }});
+  const stages = [];
+  const judge = createOpenAiOutfitQualityJudgeV2({logger: {}, async executeStructured(request, trace) {
+    const content = request.input[1].content;
+    stages.push([request.reasoningEffort, trace.modelAttempt, content.filter((part) => part.type === "input_image").length]);
+    assert.deepEqual(JSON.parse(content[0].text).contract.candidateItems.map((part) => part.id),
+      wardrobe.map((part) => part.id));
+    return {verdict: "pass", problems: [], retryGuidance: null};
+  }});
+  const result = await judge.judge(c, output(["shirt", "pants", "boots"]));
+  assert.equal(result.verdict, "pass");
+  assert.deepEqual(stages, [["medium", 1, 3]]);
+});
+
+test("focused uncertainty, provider failure or malformed pass escalates and complex contexts use full review", async (t) => {
+  const {createOpenAiOutfitQualityJudgeV2} = require("./openai_outfit_quality_judge_v2");
+  const cases = [
+    ["explicit uncertainty", {}, {}, "uncertain", ["focused", "full"]],
+    ["failed quick call", {}, {}, "provider", ["focused", "full"]],
+    ["inconsistent pass", {}, {}, "inconsistent", ["focused", "full"]],
+    ["definite issue", {}, {}, "retry", ["focused"]],
+    ["hike", {activity: {id: "hiking"}}, {}, null, ["full"]],
+    ["wedding", {activity: {id: "wedding"}}, {}, null, ["full"]],
+    ["terrain", {terrain: {condition: "snow"}}, {}, null, ["full"]],
+    ["weather required and missing", {groundingRequirements: {weatherRequired: true}}, {}, null, ["full"]],
+    ["ice", {weather: {snapshot: {minTempC: -2, maxTempC: 1, maxWindKph: 8,
+      precipitationProbabilityMax: 0, willRain: false, willSnow: false, isWindy: false}}}, {}, null, ["full"]],
+    ["uncertain weather", {weather: {snapshot: {minTempC: 5, maxTempC: 12, maxWindKph: 8,
+      willRain: false, willSnow: false, isWindy: false}}}, {}, null, ["full"]],
+    ["missing selected picture", {}, {imageUrl: ""}, null, ["full"]],
+  ];
+  for (const [label, patch, garment, first, expected] of cases) {
+    await t.test(label, async () => {
+      const fixture = inputFor([item("top", "t_shirt", garment), item("pants", "jeans"),
+        item("boots", "winter_boots"), item("spare", "sneakers")]);
+      const c = buildSelectionContextV2({...fixture, intentSummary: "Priprav mi outfit.",
+        session: {...fixture.session, context: {
+          activity: {id: "cinema"}, environment: "indoor", ...patch,
+        }}});
+      const effort = [];
+      const judge = createOpenAiOutfitQualityJudgeV2({logger: {}, async executeStructured(request) {
+        assert.equal(request.reasoningEffort, "medium");
+        const focused = request.schemaName === "stylist_v2_focused_quality_judgment";
+        effort.push(focused ? "focused" : "full");
+        if (focused) {
+          if (first === "uncertain") return {verdict: "review_full", problems: ["unclear"], retryGuidance: null};
+          if (first === "provider") throw new Error("temporary provider error");
+          if (first === "inconsistent") return {verdict: "pass", problems: ["material issue"], retryGuidance: null};
+          if (first === "retry") return {verdict: "retry", problems: ["bad fit"], retryGuidance: "check fit"};
+        }
+        return {verdict: "pass", problems: [], retryGuidance: null};
+      }});
+      const result = await judge.judge(c, output(["top", "pants", "boots"]));
+      assert.equal(result.verdict, first === "retry" ? "retry" : "pass");
+      assert.deepEqual(effort, expected);
+    });
+  }
+});
+
+test("plain verified swap renders actual replacement and original reason without a language provider", async () => {
+  const language = createOpenAiStylistLanguageV2({logger: {}, async executeStructured() {
+    assert.fail("no language call is needed for a clear, uncompromised swap");
+  }});
+  const context = {selection: {action: "edit_outfit", intentSummary: "Mozes mi k tomu dat ine topanky?",
+    currentOutfit: {itemIds: ["top", "old"]}},
+  singleReplacement: {targetId: "old", candidateIds: ["new"]},
+  candidateItems: [{id: "new", name: "Cierne cizmy"}]};
+  const selection = output(["top", "new"], {new: "Lepsie ladia s kabatom."});
+  const message = await language.render(context, selection);
+  assert.match(message, /Cierne cizmy/);
+  assert.match(message, /Lepsie ladia s kabatom/);
+});
+
+test("actually applied swap never says no alternative and preserves the documented compromise", async () => {
+  let calls = 0;
+  const language = createOpenAiStylistLanguageV2({logger: {}, async executeStructured() {
+    ++calls;
+    return {assistantText: "V satniku nemas vhodnu alternativu na vymenu."};
+  }});
+  const context = {selection: {action: "edit_outfit", intentSummary: "Mozes mi k tomu dat ine topanky? A prosim, vysvetli mi aj to, preco su lepsie.",
+    currentOutfit: {itemIds: ["top", "old"]}},
+  singleReplacement: {targetId: "old", candidateIds: ["new"]},
+  candidateItems: [{id: "new", name: "Cierne cizmy"}]};
+  const selection = output(["top", "new"], {new: "Lepsie ladia s kabatom."},
+    ["Nie su idealne do silneho dazda."], ["Nepremokava obuv"]);
+  const message = await language.render(context, selection);
+  assert.match(message, /Cierne cizmy/);
+  assert.match(message, /Nie su idealne do silneho dazda/);
+  assert.doesNotMatch(message, /nemas vhodnu alternativu/);
+  assert.equal(calls, 1);
+});
+
+test("a structurally valid but rejected repair never silently replaces the first owned outfit", async () => {
+  const calls = [];
+  let selectionCalls = 0;
+  const pipeline = createStylistSelectionPipelineV2({logger: {},
+    selector: {async select() { return output(++selectionCalls === 1 ? ["top-a", "pants", "shoes"] :
+      ["top-b", "pants", "shoes"]); }},
+    judge: {async judge(_context, selection, options) {
+      calls.push([selection.selectedItemIds[0], options?.forceFull === true]);
+      return {verdict: "retry", problems: ["not suitable"], retryGuidance: "check fit"};
+    }},
+  });
+  const result = await pipeline.resolve(inputFor([item("top-a", "t_shirt"), item("top-b", "t_shirt"),
+    item("pants", "jeans"), item("shoes", "sneakers")]));
+  assert.deepEqual(calls, [["top-a", false], ["top-b", true]]);
+  assert.deepEqual(result.selection.selectedItemIds, ["top-a", "pants", "shoes"]);
+  assert.equal(result.selection.qualityReviewUnresolved, true);
+  const language = createOpenAiStylistLanguageV2({logger: {}, async executeStructured() {
+    assert.fail("Unresolved review must use an explicit grounded caveat.");
+  }});
+  assert.match(await language.render(result.context, result.selection), /kompromis/u);
+});
+
+test("a repair that fixes the problem is accepted only after it passes the full second review", async () => {
+  const calls = [];
+  let selectionCalls = 0;
+  const pipeline = createStylistSelectionPipelineV2({logger: {},
+    selector: {async select() { return output(++selectionCalls === 1 ? ["top-a", "pants", "shoes"] :
+      ["top-b", "pants", "shoes"]); }},
+    judge: {async judge(_context, selection, options) {
+      calls.push([selection.selectedItemIds[0], options?.forceFull === true]);
+      return selection.selectedItemIds.includes("top-b") ? {verdict: "pass", problems: [], retryGuidance: null} :
+        {verdict: "retry", problems: ["not suitable"], retryGuidance: "check fit"};
+    }},
+  });
+  const result = await pipeline.resolve(inputFor([item("top-a", "t_shirt"), item("top-b", "t_shirt"),
+    item("pants", "jeans"), item("shoes", "sneakers")]));
+  assert.deepEqual(calls, [["top-a", false], ["top-b", true]]);
+  assert.deepEqual(result.selection.selectedItemIds, ["top-b", "pants", "shoes"]);
+  assert.notEqual(result.selection.qualityReviewUnresolved, true);
+});
+
+test("an identical rejected retry does not pay for the same quality verdict twice", async () => {
+  let judgeCalls = 0;
+  let selectorCalls = 0;
+  const pipeline = createStylistSelectionPipelineV2({logger: {},
+    selector: {async select() { ++selectorCalls; return output(["tee", "pants", "boots"]); }},
+    judge: {async judge() { ++judgeCalls; return {verdict: "retry", problems: ["not suitable"], retryGuidance: "check fit"}; }},
+  });
+  const result = await pipeline.resolve(inputFor([item("tee", "t_shirt"), item("pants", "jeans"), item("boots", "chelsea_boots")]));
+  assert.equal(result.selection.qualityReviewUnresolved, true);
+  assert.equal(selectorCalls, 2);
+  assert.equal(judgeCalls, 1);
+});
+
+test("indoor-only comfort compromises can still be checked in focus and spoken without contradictory omission", async () => {
+  const {createOpenAiOutfitQualityJudgeV2} = require("./openai_outfit_quality_judge_v2");
+  const wardrobe = [item("shirt", "t_shirt"), item("pants", "jeans"), item("shoes", "sneakers")];
+  const base = inputFor(wardrobe);
+  const c = buildSelectionContextV2({...base, intentSummary: "Na doma bez pocasia.",
+    session: {...base.session, context: {activity: {id: "movie_night", label: "film doma"},
+      environment: "indoor", groundingRequirements: {weatherRequired: false}}}});
+  const selected = output(["shirt", "pants", "shoes"], null,
+    ["Tenisky su kompromis na doma."], ["Papuce"]);
+  const judge = createOpenAiOutfitQualityJudgeV2({logger: {}, async executeStructured(request) {
+    assert.equal(request.schemaName, "stylist_v2_focused_quality_judgment");
+    return {verdict: "pass", problems: [], retryGuidance: null};
+  }});
+  assert.equal((await judge.judge(c, selected)).verdict, "pass");
+  const language = createOpenAiStylistLanguageV2({logger: {}, async executeStructured() {
+    return {assistantText: "Biele tenisky by som doma vynechal."};
+  }});
+  const reply = await language.render(c, selected);
+  assert.match(reply, /shoes/u);
+  assert.match(reply, /kompromis/u);
+  assert.doesNotMatch(reply, /vynechal/u);
+});
