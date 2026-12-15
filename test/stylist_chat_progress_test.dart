@@ -3,6 +3,44 @@ import 'package:flutter_test/flutter_test.dart';
 import '../lib/models/stylist_chat_progress.dart';
 
 void main() {
+  test(
+    'waiting copy rotates within the request without claiming completion',
+    () {
+      expect(StylistWaitingCopy.rotationInterval, const Duration(seconds: 5));
+      expect(StylistWaitingCopy.sequence(StylistWaitingCopy.outfit), [
+        'Skladám outfit z tvojho šatníka',
+        'Prezerám kúsky v šatníku',
+        'Porovnávam, čo spolu ladí',
+        'Hľadám kombináciu, ktorá dáva zmysel',
+      ]);
+      expect(StylistWaitingCopy.sequence('Hľadám inú mikinu'), [
+        'Hľadám inú mikinu',
+        'Pozerám možné náhrady v šatníku',
+        'Porovnávam ich so zvyškom outfitu',
+        'Hľadám náhradu bez zmeny ostatných kúskov',
+      ]);
+      for (final label in [
+        StylistWaitingCopy.photoUpload,
+        StylistWaitingCopy.recovery,
+        StylistWaitingCopy.reconnecting,
+      ]) {
+        expect(StylistWaitingCopy.sequence(label), [label]);
+      }
+      for (final label in [
+        StylistWaitingCopy.advice,
+        StylistWaitingCopy.shopping,
+        StylistWaitingCopy.photoReview,
+        StylistWaitingCopy.photoWardrobe,
+        StylistWaitingCopy.reply,
+      ]) {
+        final labels = StylistWaitingCopy.sequence(label);
+        expect(labels, hasLength(2));
+        expect(labels.first, label);
+        expect(labels.last, isNot(contains('hotov')));
+      }
+    },
+  );
+
   test('clear single edits get a steady garment-specific waiting label', () {
     const edits = {
       'Môžeš mi k tomu dať inú mikinu?': 'Hľadám inú mikinu',

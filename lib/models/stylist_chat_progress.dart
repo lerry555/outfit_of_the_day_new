@@ -31,6 +31,31 @@ abstract final class StylistWaitingCopy {
   static const recovery = 'Načítavam odpoveď';
   static const reconnecting = 'Skúšam načítať odpoveď';
   static const longWait = 'Trvá to trochu dlhšie';
+
+  static const rotationInterval = Duration(seconds: 5);
+
+  /// Contextual ways to describe the same request, not server milestones.
+  static List<String> sequence(String initialLabel) {
+    final alternatives = switch (initialLabel) {
+      outfit => const [
+        'Prezerám kúsky v šatníku',
+        'Porovnávam, čo spolu ladí',
+        'Hľadám kombináciu, ktorá dáva zmysel',
+      ],
+      advice => const ['Hľadám praktický tip'],
+      shopping => const ['Porovnávam možnosti podľa tvojho zadania'],
+      photoReview => const ['Všímam si farby a strih'],
+      photoWardrobe => const ['Porovnávam, čo k outfitu sadne'],
+      reply => const ['Ešte nad tým premýšľam'],
+      _ when initialLabel.startsWith('Hľadám in') => const [
+        'Pozerám možné náhrady v šatníku',
+        'Porovnávam ich so zvyškom outfitu',
+        'Hľadám náhradu bez zmeny ostatných kúskov',
+      ],
+      _ => const <String>[],
+    };
+    return [initialLabel, ...alternatives];
+  }
 }
 
 /// Client-only wording for a clear request, not a second intent router.

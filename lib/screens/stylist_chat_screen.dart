@@ -5797,6 +5797,9 @@ class _TypingBubble extends StatefulWidget {
 class _TypingBubbleState extends State<_TypingBubble>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
+  Timer? _copyTimer;
+  late List<String> _waitingCopy;
+  int _copyIndex = 0;
 
   @override
   void initState() {
@@ -5805,10 +5808,29 @@ class _TypingBubbleState extends State<_TypingBubble>
       vsync: this,
       duration: const Duration(milliseconds: 1200),
     )..repeat();
+    _resetWaitingCopy();
+  }
+
+  @override
+  void didUpdateWidget(covariant _TypingBubble oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.label != oldWidget.label) _resetWaitingCopy();
+  }
+
+  void _resetWaitingCopy() {
+    _copyTimer?.cancel();
+    _waitingCopy = StylistWaitingCopy.sequence(widget.label);
+    _copyIndex = 0;
+    if (_waitingCopy.length < 2) return;
+    _copyTimer = Timer.periodic(StylistWaitingCopy.rotationInterval, (timer) {
+      setState(() => _copyIndex += 1);
+      if (_copyIndex == _waitingCopy.length - 1) timer.cancel();
+    });
   }
 
   @override
   void dispose() {
+    _copyTimer?.cancel();
     _controller.dispose();
     super.dispose();
   }
@@ -5818,7 +5840,7 @@ class _TypingBubbleState extends State<_TypingBubble>
     final stylistBg = AppSurfacePalette.of(context).surfaceSoft;
     final textPrimary = AppSurfacePalette.of(context).textPrimary;
     // Label zbavíme koncových bodiek – animované si pridáme sami.
-    final cleanLabel = widget.label
+    final cleanLabel = _waitingCopy[_copyIndex]
         .replaceAll(RegExp(r'[.\u2026]+$'), '')
         .trimRight();
 
