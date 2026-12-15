@@ -147,6 +147,21 @@ test("edit shell ignores vague non-edit conversation", () => {
   assert.equal(detectDeterministicEditScopeV2("co hovoris na tu mikinu?", state, items), null);
 });
 
+test("another sweatshirt authorizes other sweatshirt subtypes but never other layers", () => {
+  const like = (id, canonicalType, layerPosition = "mid") => ({
+    ...items[0], id, name: id, canonicalType, layerPosition,
+  });
+  const wardrobe = [like("hoodie", "crewneck_sweatshirt"), ...items.slice(1).filter((item) => item.id !== "hoodie2"),
+    like("alternateA", "hoodie"), like("alternateB", "zip_hoodie"), like("alternateC", "sweatshirt"),
+    like("unrelated", "sweater"), like("mislabeled", "zip_hoodie", "outer"), like("jacket", "jacket", "outer")];
+  const outfit = {currentOutfit: {itemIds: [...state.currentOutfit.itemIds, "jacket"]}};
+  const edit = detectDeterministicEditScopeV2("Mozes mi k tomu dat inu mikinu?", outfit, wardrobe);
+  assert.equal(edit.targetItemId, "hoodie");
+  assert.equal(edit.category, "layer");
+  assert.deepEqual(edit.replacementItemIds, ["alternateA", "alternateB", "alternateC"]);
+  assert.deepEqual(edit.editScope.replaceItemIds, ["hoodie"]);
+});
+
 test("edit shell refuses a replacement when wardrobe has no alternative", () => {
   const edit = detectDeterministicEditScopeV2("zmen mikinu", state, items.filter((x) => x.id !== "hoodie2"));
   assert.equal(edit.targetItemId, "hoodie");

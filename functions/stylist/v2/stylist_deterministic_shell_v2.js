@@ -269,6 +269,11 @@ function itemMatchesEditKindV2(item, kind) {
 
 
 const PLAIN_ALTERNATIVE_SENTENCE_V2 = /^(?:(?:mozes|mohol by si|vedel by si)(?: mi)?(?: k tomu)? dat|daj(?: mi)?(?: k tomu)?|skus(?: mi)?(?: k tomu)?) (?:ine|iny|inu) (.+?)(?: prosim)?$/;
+const SWEATSHIRT_SWAP_TYPES_V2 = new Set(["hoodie", "zip_hoodie", "sweatshirt", "crewneck_sweatshirt"]);
+
+function sweatshirtSwapTypeV2(item) {
+  return String(item?.canonicalType || "").trim().toLowerCase();
+}
 
 function hasMissingNamedSwapTargetV2(normalized, term, currentItems, currentIds) {
   const noun = normalized.match(PLAIN_ALTERNATIVE_SENTENCE_V2)?.[1];
@@ -313,18 +318,24 @@ function detectDeterministicEditScopeV2(message, state, wardrobeItems) {
   // Replacement breadth is a separate concern: trousers may legitimately replace
   // sweatpants and other footwear may replace sneakers. Layered upper-body pieces
   // are the dangerous exception because hoodie/jacket/coat share upper_body; for
-  // those named layer kinds we keep retrieval on the exact canonical type so an
-  // unrelated outer layer can never enter the authorized candidate set.
+  // those named layer kinds we keep the exact type except for a plain request
+  // for another sweatshirt, where the known mid-layer sweatshirt types are peers.
   let candidatePool = wardrobeItems.filter((item) =>
     !currentIds.includes(item.id) && matchesGroup(item, semanticCategory));
 
   let retrievalCategory = semanticCategory;
   if (namedLayer) {
-    const canonicalType = String(target.canonicalType || "").trim().toLowerCase();
+    const canonicalType = sweatshirtSwapTypeV2(target);
     if (!canonicalType) return null;
-    candidatePool = candidatePool.filter((item) =>
-      String(item.canonicalType || "").trim().toLowerCase() === canonicalType);
-    retrievalCategory = canonicalType;
+    const plainSweatshirtNoun = normalized.match(PLAIN_ALTERNATIVE_SENTENCE_V2)?.[1];
+    const broadSweatshirt = term.kind === "hoodie" && target.layerPosition === "mid" &&
+      SWEATSHIRT_SWAP_TYPES_V2.has(canonicalType) && (plainSweatshirtNoun === "mikinu" ||
+        /^(?:vymen|zmen|nahrad)(?: mi)? mikinu(?: prosim)?$/.test(normalized));
+    candidatePool = candidatePool.filter((item) => broadSweatshirt ?
+      item.layerPosition === "mid" && SWEATSHIRT_SWAP_TYPES_V2.has(sweatshirtSwapTypeV2(item)) :
+      sweatshirtSwapTypeV2(item) === canonicalType);
+    retrievalCategory = broadSweatshirt && candidatePool.some((item) =>
+      sweatshirtSwapTypeV2(item) !== canonicalType) ? semanticCategory : canonicalType;
   }
   if (term?.kind && (asksForAnother || ["tshirt", "shirt", "blouse"].includes(term.kind))) {
     candidatePool = candidatePool.filter((item) => itemMatchesEditKindV2(item, term.kind));

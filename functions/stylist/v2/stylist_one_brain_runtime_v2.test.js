@@ -1009,7 +1009,7 @@ test("hardening: clear replace-one-item request bypasses free-form planning and 
 });
 
 
-test("hardening review: a polite hoodie edit stays isolated when the outfit also has a jacket", async () => {
+test("a polite sweatshirt edit accepts another sweatshirt subtype without changing the jacket", async () => {
   const repository = createMemoryStylistSessionRepositoryV2({now: () => NOW});
   const allItems = [
     {id: "jacket", name: "Čierna bunda", category: "tops", bodySlots: ["upper_body"], layerPosition: "outer", canonicalType: "jacket"},
@@ -1029,7 +1029,8 @@ test("hardening review: a polite hoodie edit stays isolated when the outfit also
       assert.equal(input.stage, "answer");
       const ids = input.toolResults.wardrobeItems.map((item) => item.id);
       assert.ok(ids.includes("jacket"), "current jacket must remain visible as preserved context");
-      assert.ok(ids.includes("hoodie2"), "same-type hoodie alternative must be visible");
+      assert.equal(input.toolResults.wardrobeItems.find((item) => item.id === "hoodie2")?.canonicalType,
+        "zip_hoodie", "the other sweatshirt subtype must reach the selector");
       assert.ok(!ids.includes("jacket2"), "unrequested jacket alternative must not enter the edit candidate scope");
       assert.deepEqual(input.toolResults.authorizedEditScope, expectedScope);
       return {
@@ -1057,7 +1058,7 @@ test("hardening review: a polite hoodie edit stays isolated when the outfit also
     uid: "u_edit_layer_isolation",
     request: request({chatId: "chat_edit_layer_isolation", turnId: "t1", revision: 0,
       message: "môžeš mi k tomu dať inú mikinu?"}),
-    knownWardrobeItems: allItems,
+    knownWardrobeItems: allItems.map((item) => item.id === "hoodie2" ? {...item, canonicalType: "zip_hoodie"} : item),
     bootstrapInput: {
       currentOutfitItemIds: ["jacket", "hoodie", "tee", "pants", "shoes"],
       persistedSelectionReasonsByItemId: {
