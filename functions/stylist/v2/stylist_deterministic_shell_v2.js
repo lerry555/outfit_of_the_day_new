@@ -331,7 +331,27 @@ function detectDeterministicEditScopeV2(message, state, wardrobeItems) {
   };
 }
 
+// Match only a plain question about one piece in the current outfit. New context,
+// contradictions, comparisons, and requests to change clothes go to the normal planner.
+const WHY_CURRENT_PIECE_RE = /^(?:a )?preco (?:si (?:mi )?(?:vybral|vybrala|dal|dala) )?(?:prave )?(?:tieto|tento|tuto|to|tu|tie|tato) (.+)$/;
+
+function storedOutfitPieceExplanationV2(message, state, wardrobeItems) {
+  if (state?.conversationMemory?.pendingQuestion || !Array.isArray(wardrobeItems)) return null;
+  const piece = normalizeShellTextV2(message).match(WHY_CURRENT_PIECE_RE)?.[1];
+  const term = piece && EDIT_TERMS.find((entry) => piece.match(entry.re)?.[0] === piece);
+  if (!term) return null;
+  const outfit = state?.currentOutfit;
+  const matches = wardrobeItems.filter((item) => outfit?.itemIds.includes(item.id) &&
+    Array.isArray(item.bodySlots) && categoryMatches(item, term.category) &&
+    itemMatchesEditKindV2(item, term.kind));
+  if (matches.length !== 1) return null;
+  const reason = outfit.selectionReasonsByItemId?.[matches[0].id];
+  if (typeof reason !== "string" || !reason.trim() || reason.includes(";")) return null;
+  return reason.trim();
+}
+
 module.exports = {
+  storedOutfitPieceExplanationV2,
   addDaysV2,
   applyDeterministicDateFromTextV2,
   buildUtcDateV2,

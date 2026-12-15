@@ -1,5 +1,7 @@
 "use strict";
 
+const {isDeepStrictEqual} = require("node:util");
+
 const {buildSelectionContextV2, itemMatchesEditScopeV2} = require("./stylist_selection_context_v2");
 
 function clean(value, max = 300) {
@@ -89,6 +91,44 @@ function validateSelectionV2(selection, selectionContext) {
   return {valid: errors.length === 0, errors: [...new Set(errors)]};
 }
 
+const ORDINARY_ACTIVITIES_V2 = new Set(["theatre", "theater", "everyday", "casual", "cafe",
+  "cinema", "office", "shopping", "city_walk", "dinner"]);
+const PLAIN_SWAP_RE = /^(?:(?:mozes|mohol by si|vedel by si)(?: mi)?(?: k tomu)? dat|daj(?: mi)?(?: k tomu)?|skus(?: mi)?(?: k tomu)?|vymen(?: mi)?) (?:ine|iny|inu) (?:topanky|topanku|obuv|tenisky|cizmy|mikinu|sveter|bundu|kabat|tricko|koselu|bluzku|rifle|nohavice|gate|teplaky|kratasy|suknu|saty)(?: prosim)?$/;
+
+function canUseEquivalentSwapV2(context, selection) {
+  const single = context.singleReplacement;
+  const contract = context.selection;
+  if (!single || (contract.requestedConstraints || []).length ||
+      (contract.currentOutfit.compromises || []).length || (contract.currentOutfit.missingWardrobeNeeds || []).length ||
+      selection.compromises.length || selection.missingWardrobeNeeds.length) return false;
+  const message = contract.intentSummary.normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+  if (!PLAIN_SWAP_RE.test(message)) return false;
+  const {activity, environment, terrain, weather, groundingRequirements} = contract.context;
+  if (!ORDINARY_ACTIVITIES_V2.has(activity?.id) || Object.values(terrain || {}).some(Boolean)) return false;
+  const byId = new Map(contract.candidateItems.map((item) => [item.id, item]));
+  const before = byId.get(single.targetId);
+  const nextId = selection.selectedItemIds.find((id) => !contract.currentOutfit.itemIds.includes(id));
+  const after = byId.get(nextId);
+  if (!before?.canonicalType || !after?.canonicalType ||
+      !before.layerPosition || before.layerPosition !== after.layerPosition ||
+      before.canonicalType !== after.canonicalType ||
+      !Number.isFinite(before.warmth) || !Number.isFinite(after.warmth) ||
+      !Number.isFinite(before.formality) || !Number.isFinite(after.formality) ||
+      before.warmth !== after.warmth || before.formality !== after.formality ||
+      !isDeepStrictEqual(before.safety, after.safety)) return false;
+  const sameSet = (key) => JSON.stringify([...(before[key] || [])].sort()) ===
+    JSON.stringify([...(after[key] || [])].sort());
+  if (!["bodySlots", "outfitFunctions", "occasionFit", "seasons"].every(sameSet)) return false;
+  // Missing weather is not benign when the recommendation depends on it. Do
+  // not skip review in cold, heat, precipitation, wind, or technical conditions.
+  const w = weather?.snapshot;
+  if (!w) return environment === "indoor" && !groundingRequirements?.weatherRequired;
+  return Number.isFinite(w.minTempC) && w.minTempC >= 8 &&
+    Number.isFinite(w.maxTempC) && w.maxTempC <= 28 &&
+    w.willRain === false && w.willSnow === false && w.isWindy === false;
+}
+
 function deepFreeze(value) {
   if (!value || typeof value !== "object" || Object.isFrozen(value)) return value;
   Object.freeze(value);
@@ -122,8 +162,9 @@ function createStylistSelectionPipelineV2({selector, judge, logger = console,
       }
 
       let judgment = {verdict: "pass", problems: [], retryGuidance: null};
+      const equivalentSwap = !retryUsed && canUseEquivalentSwapV2(context, selection);
       try {
-        judgment = await judge.judge(context, selection);
+        if (!equivalentSwap) judgment = await judge.judge(context, selection);
       } catch (error) {
         // A structurally valid selector result is the safe fallback if the
         // independent quality service is unavailable.
@@ -153,7 +194,7 @@ function createStylistSelectionPipelineV2({selector, judge, logger = console,
         selectedItemIds: selection.selectedItemIds,
         selectorCalls: retryUsed ? 2 : 1,
         retryUsed,
-        judgeVerdict: judgment?.verdict === "retry" ? "retry" : "pass",
+        judgeVerdict: equivalentSwap ? "equivalence_checked" : judgment?.verdict === "retry" ? "retry" : "pass",
         integrityDiagnosticCount: context.diagnostics.length,
       });
       return {selection: deepFreeze(selection), context};
@@ -163,6 +204,7 @@ function createStylistSelectionPipelineV2({selector, judge, logger = console,
 
 module.exports = {
   createStylistSelectionPipelineV2,
+  canUseEquivalentSwapV2,
   normalizeSelectionV2,
   validateSelectionV2,
 };

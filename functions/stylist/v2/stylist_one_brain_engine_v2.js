@@ -36,6 +36,7 @@ const {ONE_BRAIN_MAX_MODEL_CALLS} = require("./openai_one_brain_model_port_v2");
 const {
   applyDeterministicDateFromTextV2,
   detectDeterministicEditScopeV2,
+  storedOutfitPieceExplanationV2,
 } = require("./stylist_deterministic_shell_v2");
 
 const TOOL_REQUEST_SCOPES = new Set([
@@ -1115,6 +1116,16 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
             wardrobeItems: [], authorizedEditScope: null,
           });
         }
+      }
+
+      const storedReason = !pendingQuestionAtBrain && !bestEffortDirective ?
+        storedOutfitPieceExplanationV2(request.latestUserInput, workingState, knownWardrobeItems) : null;
+      if (storedReason) {
+        return commitResultV2({
+          durableRepository, uid, request, originalState, workingState,
+          decision: {action: "chat", assistantText: storedReason, display: {kind: "none", itemIds: []}},
+          wardrobeItems: [], authorizedEditScope: null,
+        });
       }
 
       const deterministicEdit = !pendingQuestionAtBrain && !bestEffortDirective ?

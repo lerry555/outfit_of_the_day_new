@@ -306,3 +306,21 @@ test("date shell keeps overlapping compound recognizers as one date expression",
   assert.equal(parseDeterministicDateV2("za 2 tyzdne vo stvrtok koncert", TODAY)?.dateKey, "2026-10-01");
   assert.equal(parseDeterministicDateV2("o dva tyzdne v piatok vylet", TODAY)?.dateKey, "2026-10-02");
 });
+
+
+test("changing topic, asking a comparison, ambiguity or missing reasons do not reuse cached explanations", () => {
+  const {storedOutfitPieceExplanationV2} = require("./stylist_deterministic_shell_v2");
+  const wardrobe = [{id: "pants", bodySlots: ["lower_body"], name: "Chinos"},
+    {id: "other", bodySlots: ["lower_body"], name: "Rifle"}];
+  const state = {currentOutfit: {itemIds: ["pants"], selectionReasonsByItemId: {pants: "Hodia sa."}}};
+  assert.equal(storedOutfitPieceExplanationV2("Preco tieto nohavice?", state, wardrobe), "Hodia sa.");
+  for (const message of ["Preco tieto nohavice na svadbu?", "Preco tieto nohavice a nie rifle?",
+    "Preco tieto nohavice? Daj mi ine.", "Preco si vybral prave tieto topanky?"]) {
+    assert.equal(storedOutfitPieceExplanationV2(message, state, wardrobe), null, message);
+  }
+  assert.equal(storedOutfitPieceExplanationV2("Preco tieto nohavice?", state, []), null);
+  const two = {...state, currentOutfit: {...state.currentOutfit, itemIds: ["pants", "other"]}};
+  assert.equal(storedOutfitPieceExplanationV2("Preco tieto nohavice?", two, wardrobe), null);
+  const pending = {...state, conversationMemory: {pendingQuestion: {field: "eventLocation"}}};
+  assert.equal(storedOutfitPieceExplanationV2("Preco tieto nohavice?", pending, wardrobe), null);
+});

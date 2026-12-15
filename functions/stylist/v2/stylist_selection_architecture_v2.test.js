@@ -754,3 +754,125 @@ test("production bridge executes Brain to Selector to Judge to frozen IDs to Lan
   assert.deepEqual(new Set(response.resultingOutfitItemIds), new Set(["top", "bottom", "shoes"]));
   assert.deepEqual(calls, ["brain", "selector", "judge", "language"]);
 });
+
+
+test("low-risk equivalent swap skips Judge but weather, fit and uncertain or specialized cases keep it", async (t) => {
+  const cases = [
+    ["equivalent indoors", {}, {}, {}, true],
+    ["equivalent dry mild weather", {environment: "mixed", weather: {snapshot: {
+      minTempC: 12, maxTempC: 20, willRain: false, willSnow: false, isWindy: false,
+    }}}, {}, {}, true],
+    ["cold feet or layers", {weather: {snapshot: {
+      minTempC: 0, maxTempC: 9, willRain: false, willSnow: false, isWindy: false,
+    }}}, {}, {}, false],
+    ["missing required forecast", {groundingRequirements: {weatherRequired: true}}, {}, {}, false],
+    ["rain", {weather: {snapshot: {
+      minTempC: 12, maxTempC: 20, willRain: true, willSnow: false, isWindy: false,
+    }}}, {}, {}, false],
+    ["unknown weather flags", {weather: {snapshot: {minTempC: 12, maxTempC: 20}}}, {}, {}, false],
+    ["wedding", {activity: {id: "wedding"}}, {}, {}, false],
+    ["technical trail", {activity: {id: "hiking"}, terrain: {difficulty: "steep"}}, {}, {}, false],
+    ["different warmth", {}, {warmth: 8}, {}, false],
+    ["different type", {}, {canonicalType: "cardigan"}, {}, false],
+    ["unverified warmth", {}, {warmth: null}, {}, false],
+    ["compromise", {}, {}, {compromises: ["not as suitable"]}, false],
+    ["prior compromise", {}, {}, {priorCompromise: true}, false],
+    ["new context in request", {}, {}, {request: "Daj mi inu mikinu na svadbu"}, false],
+    ["structural retry", {}, {}, {retry: true}, false],
+  ];
+  for (const [label, contextPatch, garmentPatch, options, fast] of cases) {
+    await t.test(label, async () => {
+      const fixture = inputFor([
+        item("old", "hoodie"), item("new", garmentPatch.canonicalType || "hoodie", garmentPatch),
+      ]);
+      let selectorCalls = 0;
+      let judgeCalls = 0;
+      const pipeline = createStylistSelectionPipelineV2({logger: {},
+        selector: {async select() {
+          ++selectorCalls;
+          if (options.retry && selectorCalls === 1) return output(["fake"]);
+          return output(["new"], null, options.compromises || []);
+        }},
+        judge: {async judge() { ++judgeCalls; return {verdict: "pass"}; }},
+      });
+      const result = await pipeline.resolve({
+        ...fixture, intentSummary: options.request || "Mozes mi k tomu dat inu mikinu?",
+        action: "edit_outfit", singleReplacementOnly: true,
+        session: {
+          context: {activity: {id: "theatre"}, environment: "indoor", ...contextPatch},
+          currentOutfit: {itemIds: ["old"], selectionReasonsByItemId: {},
+            compromises: options.priorCompromise ? ["previous limitation"] : []},
+        },
+        toolResults: {authorizedEditScope: {
+          replaceItemIds: ["old"], retainItemIds: [], allowedSlots: ["upper_body"],
+          allowedCategories: [], allowRemovalOnly: false,
+        }},
+      });
+      assert.deepEqual(result.selection.selectedItemIds, ["new"]);
+      assert.equal(judgeCalls, fast ? 0 : 1);
+      assert.equal(selectorCalls, options.retry ? 2 : 1);
+    });
+  }
+});
+
+test("real callable sequence uses saved explanation, preserves cards, checks shaky swaps", async (t) => {
+  for (const [label, weather] of [
+    ["ordinary indoor", null],
+    ["cold outside the theatre", {locationProviderId: "martin", dateKey: "2026-09-16",
+      timeWindowKey: "evening", fetchedAt: "2026-09-16T08:00:00Z", source: "open_meteo", snapshot: {
+      minTempC: 1, maxTempC: 3, willRain: false, willSnow: false, isWindy: false,
+    }}],
+  ]) {
+    await t.test(label, async () => {
+      const repository = createMemoryStylistSessionRepositoryV2({now: () => 1_789_000_000_000});
+      const wardrobe = [item("top", "t_shirt"), item("another-top", "t_shirt"),
+        item("pants", "jeans"), item("shoes", "sneakers")];
+      const calls = [];
+      const state = structuredClone(createEmptySessionStateV2("latency-bridge"));
+      state.context = {...state.context, activity: {id: "theatre", label: "divadlo", source: "user"},
+        environment: "indoor", date: {dateKey: "2026-09-16", source: "user"},
+        timeWindow: {key: "evening", source: "user"}, weather};
+      state.currentOutfit = {...state.currentOutfit, itemIds: ["top", "pants", "shoes"],
+        selectionReasonsByItemId: {top: "Light base.", pants: "Neutral trousers.", shoes: "Clean sneakers."}};
+      await repository.ensure({uid: "user", chatId: "latency-bridge", bootstrapState: state});
+      const handler = createStylistChatV2Handler({
+        db: {}, admin: {}, logger: {}, resolveOpenAISecret: () => "unused", sessionRepository: repository,
+        brainFactory: () => ({async brainTurn() { assert.fail("These two requests do not need the planner"); }}),
+        selectorFactory: () => ({async select(context) {
+          calls.push("selector");
+          assert.deepEqual(context.singleReplacement, {targetId: "top", candidateIds: ["another-top"]});
+          return output(["another-top", "pants", "shoes"]);
+        }}),
+        judgeFactory: () => ({async judge() { calls.push("judge"); return {verdict: "pass"}; }}),
+        languageFactory: () => ({async render() { calls.push("language"); return "Menim len tricko."; }}),
+        wardrobeToolFactory: () => ({
+          async retrieve() { return structuredClone(wardrobe); },
+          async materialize(ids, reasons) {
+            return ids.map((id) => ({...wardrobe.find((entry) => entry.id === id), stylistSelectionReason: reasons[id]}));
+          },
+        }),
+        locationResolver: {async resolve() { return null; }},
+        weatherTool: {async getForecast() { return null; }},
+        shoppingToolFactory: () => ({async search() { return {candidateIds: [], appliedHardConstraints: []}; }}),
+      });
+      const base = {v2SessionId: "latency-bridge", shoppingEnabled: false,
+        clientContext: {todayDateKey: "2026-09-16", tomorrowDateKey: "2026-09-17", timezoneOffsetMinutes: 120}};
+      const auth = {auth: {uid: "user"}};
+      const reason = await handler({...base, turnId: "explain-1",
+        message: "Preco si vybral prave tieto nohavice?"}, auth);
+      assert.equal(reason.reply, "Neutral trousers.");
+      assert.equal(reason.outfitChanged, false);
+      assert.deepEqual(calls, []);
+
+      const edit = await handler({...base, turnId: "edit-1",
+        message: "Mozes mi k tomu dat ine tricko?"}, auth);
+      assert.equal(edit.action, "edit_outfit");
+      assert.deepEqual(edit.resultingOutfitItemIds, ["pants", "another-top", "shoes"]);
+      assert.deepEqual(edit.displayItems.map((entry) => entry.id), ["pants", "another-top", "shoes"]);
+      assert.equal(edit.displayItems.find((entry) => entry.id === "pants").stylistSelectionReason, "Neutral trousers.");
+      const stored = await repository.get({uid: "user", chatId: "latency-bridge"});
+      assert.deepEqual(stored.state.currentOutfit.itemIds, ["another-top", "pants", "shoes"]);
+      assert.deepEqual(calls, weather ? ["selector", "judge", "language"] : ["selector", "language"]);
+    });
+  }
+});

@@ -119,6 +119,10 @@ function buildSelectionContextV2({action, intentSummary, requestedConstraints, r
       context: compactContextForModelV2(session?.context),
       currentOutfit: {
         itemIds: currentIds,
+        ...(singleReplacement ? {
+          compromises: list(session?.currentOutfit?.compromises, 8),
+          missingWardrobeNeeds: list(session?.currentOutfit?.missingWardrobeNeeds, 8),
+        } : {}),
         selectionReasonsByItemId: session?.currentOutfit?.selectionReasonsByItemId || {},
       },
       authorizedEditScope: editScope,

@@ -1414,3 +1414,28 @@ test("unknown peak start shows owned items as a separate compromise when footwea
   assert.equal(state.conversationMemory.pendingQuestion, null);
   assert.deepEqual(state.currentOutfit.itemIds, []);
 });
+
+
+test("a plain why-this-piece uses the saved reason without AI or changing the outfit", async () => {
+  const repository = createMemoryStylistSessionRepositoryV2({now: () => NOW});
+  const fixture = [
+    {id: "shirt", name: "Shirt", bodySlots: ["upper_body"], canonicalType: "t_shirt"},
+    {id: "pants", name: "Chinos", bodySlots: ["lower_body"], canonicalType: "chinos"},
+  ];
+  const ports = fakePorts({brain: {async brainTurn() { assert.fail("planner not necessary"); }}});
+  const engine = createStylistOneBrainEngineV2({sessionRepository: repository, ...ports, clock: () => NOW});
+  const reason = "Siva farba ladi s bielou koselou.";
+  const result = await engine.resolveTurn({
+    uid: "u_explain", knownWardrobeItems: fixture,
+    request: request({chatId: "quick_explain", turnId: "t1", revision: 0,
+      message: "Preco si vybral prave tieto nohavice?"}),
+    bootstrapInput: {
+      currentOutfitItemIds: ["shirt", "pants"], persistedSelectionReasonsByItemId: {pants: reason},
+      knownExplicitDurableChoices: {},
+    },
+  });
+  assert.equal(result.action, "chat");
+  assert.equal(result.assistantText, reason);
+  assert.deepEqual(result.resultingOutfit.itemIds, ["shirt", "pants"]);
+  assert.deepEqual(result.display.itemIds, []);
+});
