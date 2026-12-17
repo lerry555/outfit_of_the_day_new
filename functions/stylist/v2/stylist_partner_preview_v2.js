@@ -70,7 +70,7 @@ function filtersFromText(message, {sizeAnswer = false} = {}) {
   // Parse retailer and brand independently. Exclude well-known word boundaries
   // so a clause specifying a shoe size or a second filter is not part of a name.
   const text = raw.normalize("NFD").replace(/\p{M}/gu, "");
-  const boundary = String.raw`(?=\s+(?:a\s+|ale\s+)?(?:len\s+|iba\s+)?(?:znack[ayou]|od\s+znacky|v\s+obchode|velkost\w*|cislo|eu\s+\d)\b|\s+\d{2}\b|[,;!?]|\.(?:\s|$)|$)`;
+  const boundary = String.raw`(?=\s+(?:a\s+|ale\s+)?(?:len\s+|iba\s+)?(?:znack[ayou]|od\s+znacky|v\s+obchode|velkost\w*|cislo|eu\s+\d)\b|\s+(?:k|ku)\s+(?:nim|nemu|nej|tomu|tejto|tymto|tomuto|mojim|mojej|mojmu|rifliam)\b|\s+aby\b|\s+\d{2}\b|[,;!?]|\.(?:\s|$)|$)`;
   const grab = (prefix) => {
     const m = new RegExp(prefix + String.raw`\s+([\p{L}\p{N}][\p{L}\p{N} .&'-]{0,59}?)` + boundary, "iu").exec(text);
     return m ? normalizeName(m[1].replace(/\s+$/, "")) : null;

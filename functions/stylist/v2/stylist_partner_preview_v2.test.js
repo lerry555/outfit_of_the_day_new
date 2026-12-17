@@ -227,7 +227,10 @@ test("direct branded shopping preview needs no duplicate permission and retains 
   const {send, calls} = productionFixture();
   const preview = await send("Chcem kúpiť iba topánky Nike k týmto rifliam, EU 42.",
     {referencedWardrobeItemIds: ["pants"]});
-  assert.match(preview.reply, /vo všetkých zapojených obchodoch.*iba značka Nike.*42.*priloženými kúskami/u);
+  assert.match(preview.reply, /vo všetkých zapojených obchodoch.*iba značka Nike, veľkosť EU 42.*priloženými kúskami/u);
+  const followup = await send("Chcem kúpiť iba topánky Nike k nim, veľkosť 42.");
+  assert.match(followup.reply, /iba značka Nike, veľkosť EU 42.*priloženými kúskami/u);
+  assert.doesNotMatch(followup.reply, /značka Nike k nim/u);
   assert.equal(calls.shop, 0);
   const reject = await send("Nie, prosím, nič nehľadaj.");
   assert.doesNotMatch(reject.reply, /Hľadal by som/u);
