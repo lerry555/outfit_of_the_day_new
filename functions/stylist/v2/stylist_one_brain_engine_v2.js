@@ -1370,6 +1370,10 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
         } catch (error) {
           if (error?.code === "pin_declined") return unchanged(
             "Nové kombinácie mi k pôvodnému zámeru nesedia. Zatiaľ nechávam pôvodný outfit.");
+          if (error?.code === "simple_agent_provider_failed" && error.providerStatus === 429) {
+            logger?.warn?.("STYLIST_V2_PIN_PROVIDER_LIMIT", {status: 429});
+            return unchanged("Stylista teraz nevie dokončiť výmenu. Tvoj outfit zostal nezmenený.");
+          }
           logger?.warn?.("STYLIST_V2_PIN_UNVERIFIED", {validation: error?.code === "selector_validation_failed"});
           return unchanged(unverified);
         }

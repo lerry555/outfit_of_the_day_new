@@ -147,13 +147,15 @@ function oneBrainPromptV2(stage) {
 function useQuickStyleAdviceV2(input, stage) {
   if (stage !== "tools" || input.runtimeConstraints?.pendingReplyRequired ||
       input.runtimeConstraints?.forcedClarificationField || input.runtimeConstraints?.structuralRepair ||
-      input.session?.conversationMemory?.pendingQuestion || input.session?.conversationMemory?.pendingAction ||
-      input.session?.currentOutfit?.itemIds?.length) return false;
+      input.session?.conversationMemory?.pendingQuestion || input.session?.conversationMemory?.pendingAction) return false;
   const message = String(input.request?.latestUserInput || "");
   if (!message || message.length > 300) return false;
   const text = message.normalize("NFD").replace(/[\u0300-\u036f]/g, "")
     .toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
   if (/\b(?:tura|turu|turistik\w*|hiking|hike|sneh\w*|lad|namraz\w*|pocasi\w*|mraz\w*|teplot\w*|dazd\w*|vietor|svadb\w*|theatre|divadl\w*|pohovor|pohreb|kde kup\w*|kup mi|kupit|kupim|nakup\w*|kolko stoji|rozpocet|najdi mi|obchod\w*|fotk\w*|obraz\w*|odfot\w*|dnes|zajtra|na pondelok|v pondelok|generuj|vygeneruj|vyskladaj|vytvor|vyber mi|vymen mi|ukaz mi|zo satnika|z mojho satnika)\b/u.test(text)) return false;
+  if (input.session?.currentOutfit?.itemIds?.length &&
+      (!/^(?:vseobecne|vo vseobecnosti|v principe)\b/u.test(text) ||
+       /\b(?:moj\w*|aktualn\w*|tento|tato|tieto|tou|tymto|outfit|zmen\w*|vymen\w*|nahrad\w*)\b/u.test(text))) return false;
   if (!/\b(?:kosel\w*|nohavic\w*|trick\w*|sukn\w*|sat[yi]\w*|obuv\w*|topank\w*|tenisk\w*|bund\w*|kabat\w*|sak[oa]\w*|mikin\w*|svetr\w*|rifl\w*|farb\w*|styl\w*|formaln\w*)\b/u.test(text)) return false;
   return /\b(?:hodi sa|hodia sa|pasuje|mozem kombinovat|ako (?:mam )?zladit|ako (?:to )?skombinovat|ake farby sa hodia|menej formalne|viac formalne|luxusnejsie)\b/u.test(text);
 }
@@ -187,7 +189,9 @@ async function answerQuickStyleAdviceV2(input, executeStructured) {
       statePatch: {}, pendingReplyDisposition: "none", selectionHandoffIntent: "non_mutating",
       selectionAction: null, selectionIntentSummary: null, selectionConstraints: [],
     };
-  } catch (_) {
+  } catch (error) {
+    // Switching models does not replenish the same provider's quota.
+    if (error?.code === "simple_agent_provider_failed" && error.providerStatus === 429) throw error;
     return null;
   } finally {
     console.info("STYLIST_V2_ONE_BRAIN_MODEL_LATENCY", {

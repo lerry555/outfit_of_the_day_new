@@ -451,7 +451,10 @@ function createStylistChatV2Handler({
           "simple_agent_provider_failed", "STALE_SESSION_REVISION"].includes(error?.code) ? error.code : "turn_failed",
         totalMs: Date.now() - turnStartedAt,
       });
-      const response = error?.code === "selector_validation_failed" ?
+      const modelUnavailable = error?.code === "simple_agent_provider_failed" && error.providerStatus === 429;
+      const response = modelUnavailable ?
+        failClosedResponse("Stylista teraz nevie odpovedať. Tvoj outfit zostal nezmenený.") :
+        error?.code === "selector_validation_failed" ?
         failClosedResponse("Nepodarilo sa mi vybrať kombináciu zo šatníka, za ktorou by som si stál. Nechcem ti poslať náhodný outfit.") : failClosedResponse();
       await writeJobResult({db, admin, uid, notifyJobId, result: {...response, sessionId}});
       return response;

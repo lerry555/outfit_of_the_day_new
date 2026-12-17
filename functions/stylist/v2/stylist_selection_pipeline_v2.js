@@ -243,7 +243,8 @@ function createStylistSelectionPipelineV2({selector, judge, logger = console,
       const equivalentSwap = !retryUsed && canUseEquivalentSwapV2(context, selection);
       try {
         if (!equivalentSwap) judgment = await judge.judge(context, selection);
-      } catch (_) {
+      } catch (error) {
+        if (pinned && error?.code === "simple_agent_provider_failed" && error.providerStatus === 429) throw error;
         if (pinned) throw Object.assign(new Error("pin_review_unavailable"), {code: "pin_review_unavailable"});
         // A structurally valid selector result is the safe fallback if the
         // independent quality service is unavailable.

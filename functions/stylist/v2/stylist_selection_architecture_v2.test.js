@@ -1155,3 +1155,29 @@ test("home-only request omits unsuitable outdoor shoes without affecting events,
   }
   assert.equal(scope(home, {action: "edit_outfit"}).selection.explicitIndoorOnly, undefined);
 });
+
+test("large pinned edit keeps all IDs but balances a smaller image payload across roles", () => {
+  const groups = [
+    {replaceItemIds: ["tee"], canonicalType: "t_shirt", slot: "upper_body"},
+    {replaceItemIds: ["pants"], canonicalType: "jeans", slot: "lower_body"},
+    {replaceItemIds: ["shoes"], canonicalType: "sneakers", slot: "feet"},
+  ].map((g) => ({...g, candidateIds: Array.from({length: 9}, (_, i) => g.replaceItemIds[0] + i)}));
+  const wardrobe = [item("lock", "blazer"), ...groups.flatMap((g) =>
+    [...g.replaceItemIds, ...g.candidateIds].map((id) => item(id, g.canonicalType)))];
+  const current = ["lock", "tee", "pants", "shoes"];
+  const ctx = buildSelectionContextV2(inputFor(wardrobe, {
+    wardrobeItems: wardrobe, action: "edit_outfit",
+    session: {...inputFor([]).session, currentOutfit: {itemIds: current, selectionReasonsByItemId: {}}},
+    toolResults: {pinnedEdit: {pinnedId: "lock", groups}, authorizedEditScope: {
+      replaceItemIds: current.slice(1), retainItemIds: ["lock"], allowedSlots: groups.map((g) => g.slot),
+      allowedCategories: [], allowRemovalOnly: false,
+    }},
+  }));
+  assert.equal(ctx.candidateItems.length, 31);
+  assert.equal(ctx.visualEvidence.length, 12);
+  for (const id of [...current, ...groups.flatMap((g) => g.candidateIds.slice(0, 2))]) {
+    assert.ok(ctx.visualEvidence.some((e) => e.id === id), id);
+  }
+  assert.ok(judgeVisualEvidenceV2(ctx, {selectedItemIds: ["lock", "tee8", "pants8", "shoes8"]})
+    .some((e) => e.id === "pants8"), "a selected alternative outside the selector sample still reaches the judge");
+});

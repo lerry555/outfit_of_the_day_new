@@ -134,10 +134,16 @@ function buildSelectionContextV2({action, intentSummary, requestedConstraints, r
     hasCompleteRetainedReasons && replacementIds.length > 0 && replacementIds.length <= 100 ?
     {targetId: replaceIds[0], candidateIds: replacementIds} : null;
   const candidateMetadata = compactWardrobeForModelV2(eligible);
+  const budget = Number.isSafeInteger(visualEvidenceLimit) ? visualEvidenceLimit : DEFAULT_VISUAL_EVIDENCE_LIMIT;
+  const pinned = toolResults?.pinnedEdit;
+  const eligibleById = new Map(eligible.map((item) => [item.id, item]));
+  const pinnedAlternatives = pinned?.groups?.map(({candidateIds}) =>
+    candidateIds.filter((id) => imageUrlV2(eligibleById.get(id)))) || [];
+  const firstLook = [0, 1].flatMap((i) => pinnedAlternatives.map((ids) => ids[i]).filter(Boolean));
   const visualEvidence = balancedVisualEvidenceV2(
     eligible,
-    [...currentIds, ...list(editScope?.replaceItemIds, 12)],
-    Number.isSafeInteger(visualEvidenceLimit) ? visualEvidenceLimit : DEFAULT_VISUAL_EVIDENCE_LIMIT,
+    [...currentIds, ...firstLook, ...list(editScope?.replaceItemIds, 12)],
+    pinned ? Math.min(budget, Math.max(12, currentIds.length + pinnedAlternatives.length)) : budget,
   );
   return {
     selection: {

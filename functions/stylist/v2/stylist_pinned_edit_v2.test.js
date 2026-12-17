@@ -23,7 +23,7 @@ const items = [
 const constraints = ["bez výrazných farieb"];
 const purpose = "Večerný koncert pod holým nebom";
 function harness({absent = [], twoJackets = false, corrupt = null, reject = false, blankReasons = false,
-  partial = false, judgeIssue = false, cap = false, activity = "concert", paved = false} = {}) {
+  partial = false, judgeIssue = false, cap = false, activity = "concert", paved = false, providerLimit = false} = {}) {
   const uid = "fixture";
   const chatId = "evening";
   const repository = createMemoryStylistSessionRepositoryV2({now: clock});
@@ -73,6 +73,7 @@ function harness({absent = [], twoJackets = false, corrupt = null, reject = fals
       calls.selections.push({context: structuredClone(context), attempt});
       let ids = twoJackets ? [...original, "jacket2"] : [...original];
       if (scope) {
+        if (providerLimit) throw Object.assign(new Error("limit"), {code: "simple_agent_provider_failed", providerStatus: 429});
         if (reject === "all") return {decision: "reject_all"};
         if (reject) return {selectedItemIds: [], selectionReasons: [], compromises: [], missingWardrobeNeeds: []};
         const onlyPants = partial === true || partial === "repair" && attempt === 2;
@@ -349,4 +350,16 @@ test("an ordinary outfit gets one independently judged alternative even if selec
   assert.equal(decision.action, "edit_outfit");
   assert.deepEqual(new Set(decision.resultingOutfitItemIds), new Set(["tee", "hood", "jacket", "pants2", "shoes"]));
   assert.equal(calls.judges, 2);
+});
+
+test("provider limit preserves pinned outfit and does not blame wardrobe suitability", async () => {
+  const {send, outfit, state, calls} = harness({providerLimit: true});
+  const before = await outfit();
+  const reply = await send("Tuto bundu nechaj, ostatne zmen.");
+  assert.equal(reply.action, "chat");
+  assert.deepEqual((await state()).currentOutfit, before.currentOutfit);
+  assert.match(reply.reply, /teraz nevie/);
+  assert.doesNotMatch(reply.reply, /nepasuje|nemam v satniku/);
+  assert.equal(calls.selections.length, 2);
+  assert.equal(calls.judges, 1);
 });

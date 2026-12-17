@@ -1640,3 +1640,21 @@ test("outdoor outfit: missing place, then date, then time do not spend a selecto
   assert.equal(calls.lastWeatherTarget.timeWindow.startMinute, 840);
   assert.equal(calls.lastWeatherTarget.timeWindow.endMinute, 960);
 });
+
+test("explicit general advice is quick even with a saved outfit, but personal requests stay on the planner", () => {
+  const {useQuickStyleAdviceV2} = require("./openai_one_brain_model_port_v2");
+  const session = {currentOutfit: {itemIds: ["one"]}, conversationMemory: {}};
+  const check = (latestUserInput) => useQuickStyleAdviceV2({request: {latestUserInput}, session}, "tools");
+  assert.equal(check("Vo vseobecnosti, ake farby sa hodia k modrej?"), true);
+  assert.equal(check("Vo vseobecnosti, hodi sa moja kosela na dnes?"), false);
+  assert.equal(check("Vo vseobecnosti, ako zladit tuto koselu s mojim outfitom?"), false);
+});
+test("a 429 in quick advice does not launch a second model call", async () => {
+  const failure = Object.assign(new Error("quota"), {code: "simple_agent_provider_failed", providerStatus: 429});
+  let attempts = 0;
+  const brain = createOpenAiOneBrainModelPortV2({async executeStructured() {attempts++; throw failure;}});
+  await assert.rejects(() => brain.brainTurn({stage: "tools",
+    request: {latestUserInput: "Hodi sa biela kosela k sivym nohaviciam?"},
+    session: {currentOutfit: {itemIds: []}, conversationMemory: {}}, runtimeConstraints: {}}), failure);
+  assert.equal(attempts, 1);
+});
