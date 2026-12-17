@@ -128,3 +128,12 @@ test("a jacket is not a mid layer and one requested item role cannot leak anothe
   assert(!photoCategoryMatchesV2(items[3], "outerwear"));
   assert(!photoCategoryMatchesV2(items[2], "bottom"));
 });
+
+test("photo wardrobe recommendation can resolve an owned pair after the legacy first 60", async () => {
+  const wardrobe = Array.from({length: 70}, (_, i) => ({
+    id: 'real-' + i, name: "Rifle " + i, bodySlots: ["lower_body"],
+  }));
+  const f = fixture({wardrobe, modelReply: {reply: "Tieto rifle.", suggestedItemIds: ["real-68"]}});
+  const r = await f.run("Ktoré gate z môjho šatníka?");
+  assert.deepEqual(r.suggestedItems.map((i) => i.id), ["real-68"]);
+});
