@@ -19,7 +19,7 @@ function venueFactsV2(input) {
       /\b(?:trail\w*|poln\w* cest\w*|nespevn\w* (?:chodnik|povrch|cest)\w*)\b/.test(s) ? "trail" :
       /\b(?:na trave|po trave|travnat\w*|na luke|na poli|v parku|do parku|pri ihrisku|na ihrisku|pri ciare|v kempe)\b/.test(s) ? "grass" :
       /\b(?:v lese|do lesa|lesn\w* chodnik\w*)\b/.test(s) ? "forest_floor" : null;
-    if (surface || /\b(?:vonku|open air|pod holym nebom|pod sirym nebom|v exterieri)\b/.test(s)) {
+    if (surface || /\b(?:vonku|outdoor|open air|pod holym nebom|pod sirym nebom|v exterieri)\b/.test(s)) {
       facts = {environment: "outdoor", surface: surface || facts?.surface || null};
     }
   }
@@ -65,8 +65,8 @@ function outingQuestionV2(context, outing) {
   let missing, question;
   if (!knownPlace) {
     missing = field;
-    question = !clock ? "V ktorom meste a približne kedy to bude?" :
-      "V ktorom meste to bude?";
+    question = !clock ? day ? "V ktorom meste a približne o koľkej to bude?" :
+      "V ktorom meste a približne kedy to bude?" : "V ktorom meste to bude?";
     question += reason;
   } else if (venueUnknown) {
     missing = "environment";
@@ -135,7 +135,12 @@ function prepareOutingV2({request, state, original, envelope, pending, dispositi
     }
     context.environment = setting.environment;
   }
-  if (!context.activity || !followup && !correction && !plan.activity) {
+  if (!followup && !correction && isEvent && (!plan.activity || ["event", "outing", "casual"].includes(activity))) {
+    const namedEvent = /\bfestival\w*\b/.test(text) ? ["festival", "festival"] :
+      /\b(?:koncert\w*|concert)\b/.test(text) ? ["concert", "koncert"] : null;
+    context.activity = namedEvent ?
+      {id: namedEvent[0], label: namedEvent[1], source: "user"} : {id: "event", source: "user"};
+  } else if (!context.activity || !followup && !correction && !plan.activity) {
     context.activity = {id: isEvent ? "event" : "outing", source: "user"};
   }
   if (trustedLocation) context[target] = trustedLocation.location;

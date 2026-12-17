@@ -6,6 +6,8 @@ const {createGroundedStylistChatV2Handler} = require("./stylist_production_groun
 const {createMemoryStylistSessionRepositoryV2} = require("./stylist_session_repository_v2");
 const {compactSessionForModelV2} = require("./openai_stylist_model_port_v2");
 
+const {scopedLocationQueryV2} = require("./guarded_location_resolver_v2");
+
 const clock = () => Date.parse("2026-07-13T09:00:00Z");
 const gps = {latitude: 49.21, longitude: 18.74, userGpsLocation: "Žilina"};
 const clothes = [
@@ -25,6 +27,10 @@ function conversation({device = gps, activity = "casual", ask = true, advice = f
     resolveOpenAISecret() {throw new Error("offline");}, shoppingToolFactory: () => ({}),
     locationResolver: {async resolve(query) {
       calls.geo.push(query);
+      if (query === "Melbourne") return {label: "Melbourne", providerId: "ambiguous:1:2", source: "open-meteo-geocoding", granularity: "ambiguous"};
+      if (query === scopedLocationQueryV2("Melbourne", "AU")) return {label: "Melbourne, Victoria, Australia",
+        providerId: "melbourne-au", lat: -37.81, lng: 144.96, granularity: "locality",
+        timezone: "Australia/Melbourne", countryCode: "AU"};
       const name = ({Bratislava: "Bratislava", Bratislave: "Bratislava", Žilina: "Žilina",
         Žiline: "Žilina", Praha: "Praha", Prahe: "Praha", Košice: "Košice", Košiciach: "Košice"})[query];
       return name ? {label: name, providerId: name, lat: 48.15, lng: 17.11, granularity: "locality",
@@ -71,7 +77,7 @@ function conversation({device = gps, activity = "casual", ask = true, advice = f
     const reply = await handler({message, chatId, v2SessionId: chatId, turnId: "q-" + ++serial,
       clientContext: {todayDateKey: "2026-07-13", tomorrowDateKey: "2026-07-14",
         timezoneOffsetMinutes: 120, ...current}, supportsIndependentDisplayItems: true}, {auth: {uid}});
-    assert.equal(reply.failClosed, false);
+    assert.equal(reply.failClosed, false, JSON.stringify(reply));
     if (reply.action === "clarify") assert.equal(reply.reply.match(/\?/g)?.length, 1);
     return reply;
   };
@@ -192,4 +198,38 @@ test("local and remote events with the same device: explicit local signal is req
   const done = await remote.send("V Prahe, na dlažbe");
   assert.equal(done.action, "generate_outfit");
   assert.deepEqual(remote.calls.weather, [["Praha", "2026-07-14", "evening", false]]);
+});
+
+test("an explicit outdoor event keeps its actual purpose and checks past rain without assuming a surface", async () => {
+  const {send, calls, state} = conversation({activity: "event"});
+  const opening = await send("Co si mam obliect na outdoor festival zajtra?");
+  assert.match(opening.reply, /meste.*o ko\u013ekej/iu);
+  assert.equal((await state()).context.activity.id, "festival");
+  assert.equal((await state()).context.environment, "outdoor");
+  assert.notEqual((await state()).context.terrain?.surface, "grass");
+  const place = await send("V Bratislave.");
+  assert.match(place.reply, /ko\u013ekej/iu);
+  assert.doesNotMatch(place.reply, /vonku|vn\u00fatri|po\u010dasie/iu);
+  const done = await send("Od 16:00 do 19:00.");
+  assert.equal(done.action, "generate_outfit");
+  assert.ok(done.displayItemIds.includes("trail"));
+  assert.deepEqual(calls.weather, [["Bratislava", "2026-07-14", "afternoon", true]]);
+  assert.equal(calls.selections.at(-1).context.activity.id, "festival");
+});
+
+test("an exact ambiguous city gets one country question without a planning call", async () => {
+  const {send, calls, state} = conversation({activity: "event"});
+  await send("Co si mam obliect na outdoor festival zajtra?");
+  const n = calls.plans;
+  const place = await send("Melbourne");
+  assert.equal(calls.plans, n);
+  assert.equal(place.reply, "V ktorej krajine je Melbourne?");
+  assert.equal(calls.wardrobes, 0);
+  const country = await send("V Australii.");
+  assert.match(country.reply, /ko\u013ekej/iu);
+  assert.equal((await state()).context.eventLocation.countryCode, "AU");
+  assert.equal((await state()).context.date.dateKey, "2026-07-14");
+  const done = await send("Od 16:00 do 19:00.");
+  assert.equal(done.action, "generate_outfit");
+  assert.deepEqual(calls.weather, [["Melbourne, Victoria, Australia", "2026-07-14", "afternoon", true]]);
 });

@@ -1160,6 +1160,28 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
           wardrobeItems: [], authorizedEditScope: null,
         });
       }
+      // When a verified geocoder finds more than one exact match to a bare city
+      // answer, one narrow question suffices. Keep richer replies on the Brain path.
+      const bareTown = String(request.latestUserInput || "").trim().replace(/\.$/u, "");
+      if (REMOTE_LOCATION_FIELDS.includes(pendingWeatherField) && !pendingPlace &&
+          pendingQuestion?.resumeAction === "generate_outfit" && pendingQuestion.actionId?.startsWith("outing_") &&
+          /^\p{Lu}[\p{L}\p{M}-]{2,40}$/u.test(bareTown) &&
+          !/^(?:ano|jasne|hej|teraz|neskor|zajtra|dnes|vecer|rano|inde|vonku|vnutri|rozumiem)$/u
+            .test(normalizeConversationTextV2(bareTown))) {
+        const match = await Promise.resolve().then(() => locationResolver.resolve(bareTown)).catch(() => null);
+        if (match?.granularity === "ambiguous" && normalizeConversationTextV2(match.label) ===
+            normalizeConversationTextV2(bareTown)) {
+          workingState.context[pendingWeatherField] = clone(match);
+          workingState.context.weather = null;
+          const decision = remoteOutfitClarificationV2(workingState, pendingWeatherField, "generate_outfit");
+          const question = decision.assistantText.split("?")[0] + "?";
+          return commitResultV2({
+            durableRepository, uid, request, originalState, workingState,
+            decision: {...decision, assistantText: question, clarification: {...decision.clarification, question}},
+            wardrobeItems: [], authorizedEditScope: null,
+          });
+        }
+      }
       const isResolvingTrip = [...REMOTE_LOCATION_FIELDS, "date", "timeWindow"].includes(pendingWeatherField);
       const explicitBroadPlace = isResolvingTrip && !userRequestsBestEffortV2(request.latestUserInput) &&
         broadPlaceFromUserTextV2(request.latestUserInput);

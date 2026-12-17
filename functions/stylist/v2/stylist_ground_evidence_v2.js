@@ -1,6 +1,6 @@
 "use strict";
 
-const GROUND_GUIDANCE_V2 = "Only for exposed grass, earth, trails or snow outings, groundHistory describes four preceding local days. The previous two days are included, never add the totals. Repeated rain may mean soft ground, snow may remain. Prefer suitable closed footwear from the wardrobe. Never infer grip or waterproofing from appearance. Unknown history cannot establish dry ground. Do not apply this to indoor or paved settings. Only event-time temperature, rain or wind justify cold or rain layers.";
+const GROUND_GUIDANCE_V2 = "groundHistory describes four preceding local days for exposed terrain or an explicitly outdoor venue with unknown surface. If the surface is unknown, describe any wet or soft ground risk conditionally (for example if the venue is on grass), not as a fact. The previous two days are included, never add the totals. Repeated rain may mean soft ground, snow may remain. Prefer suitable closed footwear from the wardrobe. Never infer grip or waterproofing from appearance. Unknown history cannot establish dry ground. Do not apply this to indoor or paved settings. Only event-time temperature, rain or wind justify cold or rain layers.";
 
 // An activity is not proof of a particular surface. Explicit venue and
 // surface corrections take priority over a plausible setting for an activity.
@@ -8,6 +8,8 @@ function exposedGroundV2(context) {
   const surface = context?.terrain?.surface;
   if (context?.environment === "indoor" || surface === "paved") return false;
   if (["grass", "trail", "forest_floor"].includes(surface)) return true;
+  if (!surface && context?.environment === "outdoor" &&
+      context?.groundingRequirements?.weatherLocationField === "eventLocation") return true;
   return ["hiking", "foraging", "outdoor_terrain", "sledding"].includes(context?.activity?.id);
 }
 
