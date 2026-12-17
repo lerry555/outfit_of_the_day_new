@@ -961,7 +961,7 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
       // Fetching Martin today+tomorrow here was pure latency and was ignored by
       // the production bridge. Keep the legacy argument empty for compatibility.
       const weatherContext = <String, dynamic>{};
-      final clientContext = _simpleAgentClientContext();
+      final cityAvailable = UserLocationService.instance.canUseCityForStylist();
       final jobId = _newJobId();
       sendingJobId = jobId;
       _inFlightJobId = jobId;
@@ -970,6 +970,7 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
       // before dispatch, without waiting for server acknowledgement.
       _saveTimer?.cancel();
       await _persistNow();
+      final useCity = await cityAvailable;
       if (!mounted || _inFlightJobId != jobId) return;
       sendingChatId = _activeChatId;
       var response = await _stylistSimpleAgentService.sendTurn(
@@ -988,7 +989,7 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
               },
         ],
         weatherContext: weatherContext,
-        clientContext: clientContext,
+        clientContext: _simpleAgentClientContext(useCity: useCity),
         shoppingContext: _shoppingState.toApiPayload(),
         shoppingEnabled: ShoppingUiFeatureFlags.mayExposeCatalog,
         notifyJobId: jobId,
@@ -1074,7 +1075,7 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
     }
   }
 
-  Map<String, dynamic> _simpleAgentClientContext() {
+  Map<String, dynamic> _simpleAgentClientContext({required bool useCity}) {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     final tomorrow = today.add(const Duration(days: 1));
@@ -1090,9 +1091,11 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
       'todayDateKey': dateKey(today),
       'tomorrowDateKey': dateKey(tomorrow),
       'timezoneOffsetMinutes': now.timeZoneOffset.inMinutes,
-      if (lat != null && lon != null && location.isNotEmpty) 'userGpsLocation': location,
-      if (lat != null) 'latitude': lat,
-      if (lon != null) 'longitude': lon,
+      if (useCity && lat != null && lon != null && location.isNotEmpty) ...{
+        'userGpsLocation': location,
+        'latitude': lat,
+        'longitude': lon,
+      },
     };
   }
 

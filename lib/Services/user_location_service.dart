@@ -18,6 +18,7 @@ class UserLocationService {
   String _cityLabel = HourlyWeatherService.defaultWeatherCityShortLabel;
   double? _latitude;
   double? _longitude;
+  DateTime? _verifiedCityAt;
   bool _resolveAttempted = false;
   bool _permissionDenied = false;
   Future<void>? _resolveInFlight;
@@ -40,6 +41,34 @@ class UserLocationService {
   bool get hasGpsFix => _latitude != null && _longitude != null;
   bool get isReadyForWeather => _resolveAttempted;
   bool get permissionDenied => _permissionDenied;
+
+  /// The fallback weather label is never evidence of the user's current town.
+  /// Keep fix quality in memory. Do not obtain a new fix or ask for permission.
+  Future<bool> canUseCityForStylist() async {
+    if (!hasGpsFix || _permissionDenied ||
+        !isRecentCityFix(_verifiedCityAt, DateTime.now())) {
+      return false;
+    }
+    try {
+      final checks = await Future.wait([
+        Geolocator.isLocationServiceEnabled(),
+        Geolocator.checkPermission().then(
+          (p) => p == LocationPermission.always ||
+              p == LocationPermission.whileInUse,
+        ),
+      ]).timeout(const Duration(milliseconds: 250));
+      return checks.every((allowed) => allowed);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @visibleForTesting
+  static bool isRecentCityFix(DateTime? timestamp, DateTime now) {
+    if (timestamp == null) return false;
+    final age = now.difference(timestamp);
+    return !age.isNegative && age <= const Duration(minutes: 30);
+  }
 
   void addListener(UserLocationListener listener) {
     if (!_listeners.contains(listener)) {
@@ -75,9 +104,7 @@ class UserLocationService {
         if (!requestPermission) {
           _permissionDenied = true;
           _resolveAttempted = true;
-          debugPrint(
-            '[USER_LOCATION] permission_deferred fallback=$_cityLabel',
-          );
+          debugPrint('[USER_LOCATION] permission_deferred');
           return;
         }
         permission = await Geolocator.requestPermission();
@@ -88,7 +115,7 @@ class UserLocationService {
         if (_cityLabel.isEmpty) {
           _cityLabel = HourlyWeatherService.defaultWeatherCityShortLabel;
         }
-        debugPrint('[USER_LOCATION] permission_denied fallback=${_cityLabel}');
+        debugPrint('[USER_LOCATION] permission_denied');
         _resolveAttempted = true;
         _notifyIfCityChanged(previousCity);
         return;
@@ -104,10 +131,7 @@ class UserLocationService {
         // Android builds the platform blocks while unregistering its NMEA
         // callback and makes the whole Flutter activity ANR. Flows that
         // explicitly require live location still own that request themselves.
-        debugPrint(
-          '[USER_LOCATION] cached_fix_unavailable '
-          'fallback=$_cityLabel',
-        );
+        debugPrint('[USER_LOCATION] cached_fix_unavailable');
         return;
       }
       final city = await ReverseGeocodeService.cityNameFromLatLon(
@@ -118,20 +142,20 @@ class UserLocationService {
       _longitude = position.longitude;
       if (city != null && city.trim().isNotEmpty) {
         _cityLabel = city.trim();
+        if (!position.isMocked &&
+            position.accuracy > 0 &&
+            position.accuracy <= 5000) {
+          _verifiedCityAt = position.timestamp;
+        }
       } else if (_cityLabel.isEmpty) {
         _cityLabel = HourlyWeatherService.defaultWeatherCityShortLabel;
       }
-      debugPrint(
-        '[USER_LOCATION] resolved city=$_cityLabel '
-        'lat=${position.latitude} lon=${position.longitude}',
-      );
-    } catch (error) {
+      debugPrint('[USER_LOCATION] resolved');
+    } catch (_) {
       if (_cityLabel.isEmpty) {
         _cityLabel = HourlyWeatherService.defaultWeatherCityShortLabel;
       }
-      debugPrint(
-        '[USER_LOCATION] resolve_failed fallback=$_cityLabel error=$error',
-      );
+      debugPrint('[USER_LOCATION] resolve_failed');
     } finally {
       _resolveAttempted = true;
       _notifyIfCityChanged(previousCity);

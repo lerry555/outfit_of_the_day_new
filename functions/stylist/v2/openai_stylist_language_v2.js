@@ -1,5 +1,7 @@
 "use strict";
 
+const {GROUND_GUIDANCE_V2} = require("./stylist_ground_evidence_v2");
+
 const LANGUAGE_MODEL = "gpt-5.6-luna";
 const LANGUAGE_REASONING_EFFORT = "low";
 
@@ -16,7 +18,7 @@ function clean(value, max = 700) {
 
 function languagePromptV2() {
   return [
-    "For an outdoor activity, use the activity-time forecast for air temperature, wind and new precipitation. Separately use modeled rain and snow from the previous two days and local snow depth to judge possible wet ground, mud, remaining snow or ice. These are area estimates, not confirmation of conditions at a specific trail or hill. Missing data is unknown, not dry ground. Past rain can change footwear or bottoms without making warm weather cold.",
+    GROUND_GUIDANCE_V2,
     "Si posledná LANGUAGE fáza slovenského AI Stylistu. Outfitové IDs sú už zmrazené a nesmieš ich meniť ani vracať.",
     "Napíš iba stručnú prirodzenú odpoveď používateľovi, zvyčajne 2 až 4 úplné vety.",
     "Tykanie a tón kamaráta, ktorý sa vyzná v oblečení. Odborný úsudok, ale normálna reč. Keď sa to hodí, povedz napríklad „K tomu by som dal…“ alebo „Tu by som nechal…“ namiesto holého rozkazu.",

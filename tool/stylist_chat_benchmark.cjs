@@ -111,7 +111,7 @@ function offlineDatabase(io, wardrobe) {
 }
 
 function simulator({client = false} = {}) {
-  let start, events, scenario, attempt, badGeo;
+  let start, events, scenario, attempt, badGeo, routes, weatherHours, weatherBytes;
   const io = async (step, documents = 0, ms = delayMs.database) => {
     const event = {step, at: round(performance.now() - start), documents};
     events.push(event);
@@ -132,7 +132,9 @@ function simulator({client = false} = {}) {
       const full = !pending && !isTrip;
       return {
         kind: pending ? "final" : "tool_request", action: "chat", assistantText: "Rozumiem.",
-        patch: full ? {activityId: "city_walk", activityLabel: "prechádzka", environment: "mixed"} : {},
+        patch: full ? ["outfit", "retry", "pinSetup"].includes(scenario) ?
+          {activityId: "office", activityLabel: "kancelária", environment: "indoor"} :
+          {activityId: "city_walk", activityLabel: "prechádzka", environment: "mixed"} : {},
         scenarioMode: "current", pendingReplyDisposition: pending ? "answer" : "none",
         selectionHandoffIntent: pending ? "non_mutating" : "generate_outfit",
         selectionAction: pending ? "none" : "generate_outfit", selectionConstraints: [],
@@ -141,10 +143,20 @@ function simulator({client = false} = {}) {
       };
     }
     if (stage === "clarification_language") return {reply: payload.fallback};
+    if (stage === "pinned_replacements") {
+      const changes = Object.fromEntries(payload.pinnedEdit.groups.flatMap(({replaceItemIds, candidateIds}) =>
+        replaceItemIds.map((id) => {
+          const next = id.endsWith("2") ? id.slice(0, -1) : id + "2";
+          const retain = scenario === "pinPartial" && !id.startsWith("pants");
+          return [id, {candidateId: !retain && candidateIds.includes(next) ? next : null, reason}];
+        })));
+      return {changes, compromises: [], missingWardrobeNeeds: []};
+    }
     if (stage === "outfit_selection") {
       const edit = payload.authorizedEditScope;
       const ids = scenario === "retry" && attempt++ === 0 ? ["unknown"] :
-        edit ? payload.currentOutfit.itemIds.map((id) => !edit.replaceItemIds.includes(id) ? id :
+        edit ? payload.currentOutfit.itemIds.map((id) => !edit.replaceItemIds.includes(id) ||
+          scenario === "pinPartial" && !id.startsWith("pants") ? id :
           id.endsWith("2") ? id.slice(0, -1) : id + "2") :
         scenario === "keep" ? alternatives : baseIds;
       return {selectedItemIds: ids, selectionReasons: ids.map((itemId) => ({itemId, reason})),
@@ -164,12 +176,16 @@ function simulator({client = false} = {}) {
       const stage = body.text.format.name.replace(/^stylist_v2_/, "");
       const content = body.input.at(-1).content;
       const payload = JSON.parse(Array.isArray(content) ? content[0].text : content);
+      routes.push({stage, model: body.model, bytes: Buffer.byteLength(init.body),
+        ...(payload.candidateItems ? {candidates: payload.candidateItems.length} : {})});
       await io("model." + stage, 0, delayMs.model);
       return json({status: "completed", output_text: JSON.stringify(predict(stage, payload))});
     }
     if (url.hostname === "geocoding-api.open-meteo.com" || url.hostname === "nominatim.openstreetmap.org") {
       await io("geo", 0, delayMs.geocode);
       const name = url.searchParams.get("name");
+      if (name === "Žilina") return json({results: [{id: 43, name, feature_code: "PPL",
+        latitude: 49.22, longitude: 18.74, country_code: "SK", timezone: "Europe/Bratislava"}]});
       if (name !== "Melbourne" || scenario === "strict" && url.searchParams.get("countryCode") !== "AU") {
         badGeo++;
         return json(name ? {results: []} : []);
@@ -180,12 +196,18 @@ function simulator({client = false} = {}) {
     if (url.hostname === "api.open-meteo.com") {
       await io("weather", 0, delayMs.weather);
       const end = Date.parse(url.searchParams.get("end_date"));
-      const time = Array.from({length: 72}, (_, i) =>
-        new Date(end + (i - 48) * 3600000).toISOString().slice(0, 16));
-      return json({timezone: "Australia/Melbourne", hourly: {time,
+      const from = Date.parse(url.searchParams.get("start_date"));
+      const time = Array.from({length: 24 + (end - from) / 3600000}, (_, i) =>
+        new Date(from + i * 3600000).toISOString().slice(0, 16));
+      const response = {timezone: Number(url.searchParams.get("latitude")) > 0 ?
+        "Europe/Bratislava" : "Australia/Melbourne", hourly: {time,
         temperature_2m: time.map(() => 17), wind_speed_10m: time.map(() => 5),
         weather_code: time.map(() => 0), precipitation_probability: time.map(() => 10),
-        rain: time.map((_, i) => i === 4 ? 8 : 0), showers: time.map(() => 0), snowfall: time.map(() => 0)}});
+        rain: time.map((_, i) => i === time.length - 68 ? 8 : 0),
+        showers: time.map(() => 0), snowfall: time.map(() => 0)}};
+      weatherHours += time.length;
+      weatherBytes += Buffer.byteLength(JSON.stringify(response));
+      return json(response);
     }
     throw new Error("no network allowed");
   }
@@ -200,6 +222,8 @@ function simulator({client = false} = {}) {
   async function submit(label, payload, warm = false) {
     if (!warm) clearWardrobeCacheV2();
     events = [];
+    routes = [];
+    weatherHours = weatherBytes = 0;
     attempt = 0;
     badGeo = 0;
     scenario = label;
@@ -216,7 +240,7 @@ function simulator({client = false} = {}) {
       io: events.length - models.length, sessionGets: count("session.get"),
       wardrobeDocs: events.reduce((n, event) => n + event.documents, 0), fullReads: count("full"),
       invalidQueries: badGeo, pushes: count("push"), cards: response.displayItemIds.length,
-      changed, keptJacket: response.displayItemIds.includes("jacket"), events};
+      changed, keptJacket: response.displayItemIds.includes("jacket"), routes, weatherHours, weatherBytes, events};
     return {response, metrics: result[label]};
   }
   if (client) return submit;
@@ -230,7 +254,7 @@ function simulator({client = false} = {}) {
   return async () => {
     await send("hello", "chat", "Ahoj!");
     await send("advice", "chat", "Aké farby sa hodia k sivej?");
-    await send("outfit", "chat", "Navrhni mi outfit na prechádzku po meste.");
+    await send("outfit", "chat", "Navrhni mi outfit do kancelárie.");
     await send("thanks", "chat", "Ďakujem.");
     await send("why", "chat", "Prečo tieto nohavice?");
     await send("pants", "chat", "Vymeň nohavice.");
@@ -240,6 +264,11 @@ function simulator({client = false} = {}) {
     await send("retry", "retry", "Navrhni mi celý outfit.");
     await send("warm", "retry", "Vymeň nohavice.", {warm: true});
     await send("keep", "chat", "Tá bunda sa mi páči, ostatné zmeň.");
+    await send("pinSetup", "partial", "Navrhni mi outfit do kancelárie.");
+    await send("pinPartial", "partial", "Nechaj bundu a zmeň zvyšok.");
+    await send("walk", "walk", "Navrhni mi outfit na prechádzku po meste.");
+    await send("walkTown", "walk", "Žilina");
+    await send("walkTime", "walk", "Zajtra poobede");
     await send("tripOpen", "trip", "Čo si mám obliecť na huby do lesa?");
     await send("tripPlace", "trip", "Melbourne");
     await send("tripDay", "trip", "Zajtra");

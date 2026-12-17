@@ -1,0 +1,195 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const {createGroundedStylistChatV2Handler} = require("./stylist_production_grounding_guard_v2");
+const {createMemoryStylistSessionRepositoryV2} = require("./stylist_session_repository_v2");
+const {compactSessionForModelV2} = require("./openai_stylist_model_port_v2");
+
+const clock = () => Date.parse("2026-07-13T09:00:00Z");
+const gps = {latitude: 49.21, longitude: 18.74, userGpsLocation: "Žilina"};
+const clothes = [
+  {id: "tee", category: "tops", bodySlots: ["upper_body"], canonicalType: "t_shirt"},
+  {id: "pants", category: "bottoms", bodySlots: ["lower_body"], canonicalType: "pants"},
+  {id: "mesh", category: "footwear", bodySlots: ["feet"], canonicalType: "sneakers"},
+  {id: "trail", category: "footwear", bodySlots: ["feet"], canonicalType: "hiking_shoes"},
+];
+
+function conversation({device = gps, activity = "casual", ask = true, advice = false} = {}) {
+  const uid = "fixture";
+  const chatId = "outing";
+  const repo = createMemoryStylistSessionRepositoryV2({now: clock});
+  const calls = {geo: [], weather: [], selections: [], wardrobes: 0, plans: 0, judges: 0};
+  const handler = createGroundedStylistChatV2Handler({
+    sessionRepository: repo, db: {}, logger: {}, clock,
+    resolveOpenAISecret() {throw new Error("offline");}, shoppingToolFactory: () => ({}),
+    locationResolver: {async resolve(query) {
+      calls.geo.push(query);
+      const name = ({Bratislava: "Bratislava", Bratislave: "Bratislava", Žilina: "Žilina",
+        Žiline: "Žilina", Praha: "Praha", Prahe: "Praha", Košice: "Košice", Košiciach: "Košice"})[query];
+      return name ? {label: name, providerId: name, lat: 48.15, lng: 17.11, granularity: "locality",
+        timezone: "Europe/Bratislava", countryCode: name === "Praha" ? "CZ" : "SK"} : null;
+    }},
+    weatherTool: {async getForecast({date, location, timeWindow, surfaceHistory}) {
+      calls.weather.push([location.label, date.dateKey, timeWindow.key, Boolean(surfaceHistory)]);
+      return {locationProviderId: location.providerId, dateKey: date.dateKey, timeWindowKey: timeWindow.key,
+        clockRangeKey: timeWindow.startMinute == null ? null : timeWindow.startMinute + ":" + timeWindow.endMinute,
+        source: "open-meteo", fetchedAt: new Date(clock()).toISOString(),
+        snapshot: {representativeTempC: 20, willRain: false,
+          ...(surfaceHistory ? {groundHistory: {days: 4, rainMm: 20, wetDays: 4, snowfallCm: 0}} : {})}};
+    }},
+    wardrobeToolFactory: () => ({
+      async retrieve() {calls.wardrobes++; return clothes;},
+      async materialize(ids) {return clothes.filter(({id}) => ids.includes(id));},
+    }),
+    brainFactory: () => ({async brainTurn(input) {
+      calls.plans++;
+      const pending = input.session.conversationMemory.pendingQuestion;
+      const base = {pendingReplyDisposition: pending ? "answer" : "none", statePatch: {}};
+      if (pending || advice) return {...base, kind: "final", result: {action: "chat",
+        assistantText: advice ? "K modrej skús krémovú." : "Rozumiem.", display: {kind: "none", itemIds: []}}};
+      base.statePatch.context = {activity: {id: activity, label: activity, source: "user"},
+        groundingRequirements: {weatherRequired: true, weatherLocationField: "currentLocationObservation"}};
+      if (ask) return {...base, kind: "final", result: {action: "clarify", assistantText: "Kde?",
+        clarification: {field: "destination", question: "Kde?", actionId: "clarify_destination",
+          resumeAction: "generate_outfit"}, display: {kind: "none", itemIds: []}}};
+      return {...base, kind: "tool_request", selectionAction: "generate_outfit",
+        selectionIntentSummary: "Uvoľnený štýl", selectionConstraints: ["bez potlače"],
+        requests: [{tool: "wardrobe", scope: "full_relevant", category: null, editScope: null}]};
+    }}),
+    selectorFactory: () => ({async select({selection}) {
+      calls.selections.push(selection);
+      const selectedItemIds = ["tee", "pants", selection.candidateItems.find((i) => i.bodySlots.includes("feet")).id];
+      return {selectedItemIds, selectionReasons: selectedItemIds.map((itemId) => ({itemId, reason: "Pohodlný strih."}))};
+    }}),
+    judgeFactory: () => ({async judge() {calls.judges++; return {verdict: "pass"};}}),
+    languageFactory: () => ({async render() {return "Tričko ladí s nohavicami.";}}),
+  });
+  let serial = 0;
+  const state = async () => (await repo.get({uid, chatId})).state;
+  const send = async (message, current = device) => {
+    const reply = await handler({message, chatId, v2SessionId: chatId, turnId: "q-" + ++serial,
+      clientContext: {todayDateKey: "2026-07-13", tomorrowDateKey: "2026-07-14",
+        timezoneOffsetMinutes: 120, ...current}, supportsIndependentDisplayItems: true}, {auth: {uid}});
+    assert.equal(reply.failClosed, false);
+    if (reply.action === "clarify") assert.equal(reply.reply.match(/\?/g)?.length, 1);
+    return reply;
+  };
+  return {state, send, calls};
+}
+
+for (const [activity, message] of [
+  ["walk", "Čo na seba na prechádzku po meste?"],
+  ["cafe", "Idem na kávu s kamoškou, čo si dať?"],
+  ["errands", "Letím vybaviť pár vecí po meste, čo na seba?"],
+  ["daily", "Skočím na poštu a po balík, vyber mi niečo."],
+]) test("reliable city proposal, one time answer completes " + activity, async () => {
+  const {send, calls, state} = conversation({activity});
+  const first = await send(message);
+  assert.match(first.reply, /Žilina/u);
+  assert.match(first.reply, /teraz|kedy/iu);
+  assert.equal(calls.wardrobes, 0);
+  const done = await send("až zajtra poobede");
+  assert.equal(done.action, "generate_outfit");
+  assert.deepEqual(calls.weather, [["Žilina", "2026-07-14", "afternoon", false]]);
+  assert.deepEqual(calls.geo, []);
+  assert.equal((await state()).context.destination, null);
+  assert.equal((await state()).context.activity.id, activity);
+  assert.equal(calls.judges, 1);
+  assert.doesNotMatch(JSON.stringify(compactSessionForModelV2(await state(), "plan")), /49\.21|18\.74/);
+});
+
+test("town-only answer overrides a proposal, time follows with no repeated rationale", async () => {
+  const {send, calls} = conversation();
+  await send("Idem sa prejsť po meste, čo na seba?");
+  const town = await send("Nie, nakoniec v Bratislave.");
+  assert.match(town.reply, /kedy|teraz|koľkej/iu);
+  assert.doesNotMatch(town.reply, /počas|meste|kde|Žilin/iu);
+  assert.equal(calls.wardrobes, 0);
+  assert.equal((await send("o 17:00")).action, "generate_outfit");
+  assert.deepEqual(calls.weather, [["Bratislava", "2026-07-13", "evening", false]]);
+  assert.equal(calls.geo.length, 1);
+});
+
+test("missing, off, stale, invalid or inaccurate GPS: keep time and ask only for town", async () => {
+  for (const device of [{}, {...gps, gpsEnabled: false}, {...gps, latitude: null}, {...gps, latitude: 99},
+    {...gps, gpsAccuracyMeters: 6000}, {...gps, gpsObservedAt: "2026-07-13T07:20:00Z"}]) {
+    const {send, calls} = conversation({device});
+    const first = await send("Čo si mám obliecť na prechádzku?");
+    assert.match(first.reply, /meste|mesto|kde/iu);
+    assert.match(first.reply, /kedy|teraz/iu);
+    assert.doesNotMatch(first.reply, /Žilina/iu);
+    const time = await send("zajtra o 16:00");
+    assert.match(time.reply, /meste|mesto|kde/iu);
+    assert.doesNotMatch(time.reply, /kedy|počas|koľkej|zajtra/iu);
+    assert.equal((await send("Košice")).action, "generate_outfit");
+    assert.deepEqual(calls.weather, [["Košice", "2026-07-14", "afternoon", false]]);
+  }
+});
+
+test("time already supplied means no form; explicit city beats GPS", async () => {
+  for (const [message, expected] of [["Večer idem von", ["Žilina", "2026-07-13", "evening", false]],
+    ["Zajtra o 14:30 idem na kávu v Bratislave", ["Bratislava", "2026-07-14", "afternoon", false]]]) {
+    const {send, calls} = conversation();
+    const done = await send(message);
+    assert.equal(done.action, "generate_outfit");
+    assert.deepEqual(calls.weather, [expected]);
+    assert.match(done.reply, new RegExp(expected[0]));
+  }
+});
+
+test("declining the city or losing GPS cannot silently reuse the proposal", async () => {
+  for (const [message, device] of [["Nie, inde. Dnes večer.", gps], ["dnes večer", {}]]) {
+    const {send, calls} = conversation();
+    await send("Idem na prechádzku, čo na seba?");
+    const next = await send(message, device);
+    assert.match(next.reply, /kde|meste|mesto/iu);
+    assert.doesNotMatch(next.reply, /kedy|koľkej|Žilina/iu);
+    assert.equal(calls.weather.length, 0);
+  }
+});
+
+test("general styling advice needs no place or weather", async () => {
+  const {send, calls} = conversation({advice: true});
+  const answer = await send("Aká farba sa hodí k modrej?");
+  assert.equal(answer.action, "chat");
+  assert.equal(calls.weather.length + calls.geo.length + calls.wardrobes, 0);
+});
+
+test("festival keeps time and location through a venue question, then a plan moves indoors", async () => {
+  const {send, calls, state} = conversation({activity: "festival", ask: false});
+  const first = await send("Zajtra o 16:00 idem na festival v Bratislave, čo si dať?");
+  assert.match(first.reply, /vonku|interiér/iu);
+  assert.doesNotMatch(first.reply, /meste|kedy|koľkej/iu);
+  assert.equal(calls.wardrobes, 0);
+  const next = await send("Je vonku na tráve.");
+  assert.equal(next.action, "generate_outfit");
+  assert.equal((await state()).context.terrain.surface, "grass");
+  assert.ok(next.displayItemIds.includes("trail"));
+  assert.deepEqual(calls.weather, [["Bratislava", "2026-07-14", "afternoon", true]]);
+  assert.match(next.reply, /môže/iu);
+  const changed = await send("Oprava, presunuli to do haly.");
+  assert.equal(changed.action, "generate_outfit");
+  assert.equal((await state()).context.environment, "indoor");
+  assert.equal((await state()).context.terrain.surface, null);
+  assert.equal((await state()).context.eventLocation.label, "Bratislava");
+  assert.equal((await state()).context.timeWindow.label, "16:00");
+  assert.ok(changed.displayItemIds.includes("mesh"));
+  assert.doesNotMatch(changed.reply, /blat|mokr/iu);
+  assert.equal(calls.weather.length, 1);
+  assert.equal(calls.selections.at(-1).context.weather?.snapshot?.groundHistory, undefined);
+});
+
+test("local and remote events with the same device: explicit local signal is required", async () => {
+  const local = conversation({activity: "concert", ask: false});
+  await local.send("Zajtra večer idem u nás na koncert v parku.");
+  assert.deepEqual(local.calls.weather, [["Žilina", "2026-07-14", "evening", true]]);
+  const remote = conversation({activity: "concert", ask: false});
+  const first = await remote.send("Zajtra večer cestujem na koncert pod holým nebom.");
+  assert.match(first.reply, /meste|kde|mesto/iu);
+  assert.doesNotMatch(first.reply, /Žilina|kedy|koľkej/iu);
+  assert.equal(remote.calls.weather.length, 0);
+  const done = await remote.send("V Prahe, na dlažbe");
+  assert.equal(done.action, "generate_outfit");
+  assert.deepEqual(remote.calls.weather, [["Praha", "2026-07-14", "evening", false]]);
+});

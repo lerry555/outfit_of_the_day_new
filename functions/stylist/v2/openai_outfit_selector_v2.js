@@ -1,5 +1,7 @@
 "use strict";
 
+const {GROUND_GUIDANCE_V2} = require("./stylist_ground_evidence_v2");
+
 const SELECTOR_MODEL = "gpt-5.6-terra";
 const SELECTOR_REASONING_EFFORT = "medium";
 
@@ -23,12 +25,12 @@ const SELECTOR_SCHEMA = Object.freeze({
 
 function selectorPromptV2() {
   return [
-    "For an outdoor activity, use the activity-time forecast for air temperature, wind and new precipitation. Separately use modeled rain and snow from the previous two days and local snow depth to judge possible wet ground, mud, remaining snow or ice. These are area estimates, not confirmation of conditions at a specific trail or hill. Missing data is unknown, not dry ground. Past rain can change footwear or bottoms without making warm weather cold.",
+    GROUND_GUIDANCE_V2,
     "Si špecializovaný OUTFIT SELECTOR. Dostaneš malý selection contract a reálne kandidáty zo šatníka.",
     "Tvojou jedinou úlohou je vybrať finálne item IDs a ku každému zapísať stručný konkrétny dôvod.",
     "Nevlastníš konverzáciu, nepíšeš používateľskú odpoveď a nemeníš autorizovaný edit scope.",
     "Použi iba candidateItems[].id. Pri edit_outfit zachovaj všetky retainItemIds a meň iba autorizovaný rozsah.",
-    "Pri úprave dodrž pôvodný zámer originalIntentSummary, miesto, počasie, čas a requestedConstraints. Pri pinnedEdit ponechaj pinnedId. Z každej groups vyber presne toľko rôznych candidateIds, koľko má replaceItemIds. Zvyšok zlaď s ponechaným kúskom.",
+    "Pri úprave dodrž pôvodný zámer originalIntentSummary, miesto, počasie, čas a requestedConstraints.",
     "For a new outfit do not return an empty selection simply because ideal gear is absent. Show the closest real wardrobe pieces for ordinary use, label terrain-inappropriate pieces as compromises and state explicitly not to use them for unsafe terrain. Do not invent capabilities, IDs or permission to do the activity. Include exactly one non-empty reason per selected ID.",
     "If explicitIndoorOnly is true, the wardrobe intentionally omits outdoor footwear. Do not invent shoes or report missing footwear unless the user specifically asks about it. Known indoor footwear, if provided, remains available.",
     "Pri generate_outfit vytvor použiteľný celý outfit. Ak sú príslušné kandidáty dostupné, výber musí pokryť hornú časť alebo full-body kus, spodnú časť alebo full-body kus a obuv.",
@@ -55,9 +57,48 @@ function singleReplacementSchemaV2(candidateIds) {
   };
 }
 
+// The model cannot emit the locked garment or rewrite the full outfit. Every
+// outgoing ID has a separate set of alternatives from its server-owned role.
+function pinnedReplacementSchemaV2(plan) {
+  const changes = Object.fromEntries(plan.groups.flatMap(({replaceItemIds, candidateIds}) =>
+    replaceItemIds.map((id) => [id, {type: "object", additionalProperties: false,
+      required: ["candidateId", "reason"], properties: {
+        candidateId: {type: ["string", "null"], enum: [...candidateIds, null]}, reason: {type: "string"},
+      }}])));
+  return {type: "object", additionalProperties: false,
+    required: ["changes", "compromises", "missingWardrobeNeeds"],
+    properties: {
+      changes: {type: "object", additionalProperties: false, required: Object.keys(changes), properties: changes},
+      compromises: SELECTOR_SCHEMA.properties.compromises,
+      missingWardrobeNeeds: SELECTOR_SCHEMA.properties.missingWardrobeNeeds,
+    }};
+}
+
+function resolvePinnedChoicesV2(contract, raw) {
+  const ids = [...contract.currentOutfit.itemIds];
+  const reasons = [];
+  const choices = raw?.changes;
+  if (!choices || Object.keys(choices).length !== contract.authorizedEditScope.replaceItemIds.length) return {};
+  for (const {replaceItemIds, candidateIds} of contract.pinnedEdit.groups) {
+    for (const id of replaceItemIds) {
+      if (!Object.hasOwn(choices, id)) return {};
+      const choice = choices[id];
+      if (choice?.candidateId === null) continue;
+      if (!candidateIds.includes(choice?.candidateId) || ids.includes(choice.candidateId) || !ids.includes(id)) return {};
+      ids[ids.indexOf(id)] = choice.candidateId;
+      reasons.push({itemId: choice.candidateId, reason: choice.reason});
+    }
+  }
+  if (!reasons.length) return {decision: "reject_all"};
+  return {selectedItemIds: ids, selectionReasons: reasons, compromises: raw.compromises,
+    missingWardrobeNeeds: raw.missingWardrobeNeeds};
+}
+
 function selectorInputV2(selectionContext, feedback = null) {
   const single = selectionContext.singleReplacement;
-  const prompt = single ? selectorPromptV2() + "\nFor this one-item edit return only a replacementItemId from singleReplacement.candidateIds and its reason. The server keeps all other garments in their original positions. Evaluate the final outfit including all retained items. Include material compromises and missing wardrobe needs for the whole resulting outfit, including any unresolved issues with retained garments." : selectorPromptV2();
+  const prompt = selectionContext.selection.pinnedEdit ? selectorPromptV2() +
+    "\nPonechaj pinnedId. V changes je pre každý vymeniteľný kus samostatná voľba. Z príslušnej skupiny vyber presné a jedinečné candidateId a krátky dôvod. Vymeň čo najviac použiteľných kúskov. Iba ak pre danú rolu každá náhrada zlyhá, daj null a nechaj pôvodný kus. Preto neodmietni ostatné vhodné výmeny. Samé null znamenajú reject_all. Posúď celok aj s ponechanými kúskami." :
+    single ? selectorPromptV2() + "\nFor this one-item edit return only a replacementItemId from singleReplacement.candidateIds and its reason. The server keeps all other garments in their original positions. Evaluate the final outfit including all retained items. Include material compromises and missing wardrobe needs for the whole resulting outfit, including any unresolved issues with retained garments." : selectorPromptV2();
   const imageContent = [];
   for (const evidence of selectionContext.visualEvidence || []) {
     imageContent.push({type: "input_text", text: `Vizuálny dôkaz pre itemId ${evidence.id}:`});
@@ -82,16 +123,20 @@ function createOpenAiOutfitSelectorV2({executeStructured, logger = console} = {}
     async select(selectionContext, {feedback = null, attempt = 1} = {}) {
       const startedAt = Date.now();
       const single = selectionContext.singleReplacement;
+      const pinned = selectionContext.selection.pinnedEdit;
       const reasoningEffort = single && attempt === 1 ? "low" : SELECTOR_REASONING_EFFORT;
       try {
         const raw = await executeStructured({
           model: SELECTOR_MODEL,
           reasoningEffort,
-          schema: single ? singleReplacementSchemaV2(single.candidateIds) : SELECTOR_SCHEMA,
-          schemaName: single ? "stylist_v2_single_replacement" : "stylist_v2_outfit_selection",
+          schema: pinned ? pinnedReplacementSchemaV2(pinned) :
+            single ? singleReplacementSchemaV2(single.candidateIds) : SELECTOR_SCHEMA,
+          schemaName: pinned ? "stylist_v2_pinned_replacements" :
+            single ? "stylist_v2_single_replacement" : "stylist_v2_outfit_selection",
           maxOutputTokens: 1000,
           input: selectorInputV2(selectionContext, feedback),
         }, {modelAttempt: attempt});
+        if (pinned) return resolvePinnedChoicesV2(selectionContext.selection, raw);
         if (!single) return raw;
         if (!single.candidateIds.includes(raw?.replacementItemId)) return {selectedItemIds: []};
         return {

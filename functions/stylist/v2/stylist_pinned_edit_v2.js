@@ -91,8 +91,13 @@ function planPinnedEditV2(pinnedId, currentIds, wardrobeItems, eligible) {
     if (id === pinnedId) continue;
     const key = role(byId.get(id));
     if (!groups.has(key)) {
+      const original = byId.get(id);
+      const distance = (item) => (item.canonicalType === original.canonicalType ? 0 : 1) +
+        ["warmth", "formality"].reduce((d, field) => d +
+          (item[field] > 0 && original[field] > 0 ? Math.abs(item[field] - original[field]) : 0), 0);
       const candidateIds = [...byId.values()].filter((item) =>
-        !currentIds.includes(item.id) && role(item) === key && eligible(item)).map((item) => item.id);
+        !currentIds.includes(item.id) && role(item) === key && eligible(item))
+        .sort((a, b) => distance(a) - distance(b)).slice(0, 12).map((item) => item.id);
       groups.set(key, {replaceItemIds: [], candidateIds});
     }
     const group = groups.get(key);
@@ -118,6 +123,31 @@ function pinnedRolesMatchV2(plan, ids) {
     ids.filter((id) => candidateIds.includes(id)).length === replaceItemIds.length);
 }
 
+// A role may have catalog candidates but none appropriate for this occasion.
+// Narrow the pre-authorized edit only by retaining originals. Every new ID
+// must still come from the original group, with a distinct outgoing ID.
+function narrowPinnedEditV2(plan, ids) {
+  const {authorizedEditScope: scope, pinnedEdit} = plan;
+  if (!pinnedEdit || !scope || !ids.includes(pinnedEdit.pinnedId) ||
+      !scope.retainItemIds.every((id) => ids.includes(id))) return null;
+  const groups = [];
+  const retained = [];
+  for (const {replaceItemIds, candidateIds} of pinnedEdit.groups) {
+    const outgoing = replaceItemIds.filter((id) => !ids.includes(id));
+    if (candidateIds.filter((id) => ids.includes(id)).length !== outgoing.length) return null;
+    retained.push(...replaceItemIds.filter((id) => ids.includes(id)));
+    if (outgoing.length) groups.push({replaceItemIds: outgoing, candidateIds});
+  }
+  if (!groups.length || new Set(ids).size !== ids.length ||
+      ids.length !== scope.replaceItemIds.length + scope.retainItemIds.length) return null;
+  return {
+    pinnedEdit: {pinnedId: pinnedEdit.pinnedId, groups},
+    authorizedEditScope: {...scope, replaceItemIds: groups.flatMap((group) => group.replaceItemIds),
+      retainItemIds: [...scope.retainItemIds, ...retained]},
+    retained,
+  };
+}
+
 function orderedPinnedIdsV2(plan, currentIds, ids) {
   const ordered = [...currentIds];
   for (const {candidateIds, replaceItemIds} of plan.groups) {
@@ -127,4 +157,5 @@ function orderedPinnedIdsV2(plan, currentIds, ids) {
   return ordered;
 }
 
-module.exports = {resolvePinnedItemV2, planPinnedEditV2, pinnedRolesMatchV2, orderedPinnedIdsV2};
+module.exports = {resolvePinnedItemV2, planPinnedEditV2, pinnedRolesMatchV2, orderedPinnedIdsV2,
+  narrowPinnedEditV2, itemLabel};

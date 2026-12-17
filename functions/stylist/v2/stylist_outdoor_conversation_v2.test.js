@@ -57,18 +57,18 @@ function setup({plannedPlace, missingWeather = false, missingHistory = false, un
     const end = p.get("end_date");
     calls.weather.push({name: match?.name, region: match?.admin1, start, end, zone: p.get("timezone")});
     if (missingWeather || !match) return {ok: false, status: 503};
-    const time = Array.from({length: 72}, (_, i) =>
+    const time = Array.from({length: 24 + (Date.parse(end) - Date.parse(start)) / 3600000}, (_, i) =>
       new Date(Date.parse(start) + i * 3600000).toISOString().slice(0, 16));
     const snowy = match.name === "Martin";
     const blank = () => time.map(() => 0);
     const hourly = {time, temperature_2m: time.map((_, i) => snowy ? -1 : i % 24),
       precipitation_probability: blank(), wind_speed_10m: blank(), weather_code: blank(),
       rain: blank(), showers: blank(), snowfall: blank(), snow_depth: time.map(() => snowy ? 0.06 : 0)};
-    if (snowy) hourly.snowfall[28] = 4;
-    else hourly.rain[28] = 12;
+    if (snowy) hourly.snowfall[time.length - 44] = 4;
+    else hourly.rain[time.length - 44] = 12;
     if (missingHistory) {
-      hourly.rain[10] = null;
-      hourly.snowfall[20] = null;
+      hourly.rain[time.length - 62] = null;
+      hourly.snowfall[time.length - 52] = null;
       hourly.snow_depth = null;
     }
     return json({timezone: match.timezone, hourly});
@@ -156,7 +156,7 @@ for (const [label, plannedPlace] of [["no location tool", null], ["unqualified m
     assert.equal(calls.judgments, 1);
     assert.equal(calls.wardrobes, 1);
     assert.deepEqual(calls.weather, [{name: "Melbourne", region: "Victoria",
-      start: "2026-09-10", end: "2026-09-12", zone: "auto"}]);
+      start: "2026-09-08", end: "2026-09-12", zone: "auto"}]);
     const context = (await state()).context;
     assert.equal(context.activity.id, "foraging");
     assert.deepEqual(context.weather.snapshot.localHours, [14, 15, 16]);

@@ -5,7 +5,7 @@ const {sortStylistItemIdsV2, sortStylistItemsV2} = require("./stylist_outfit_ord
 const {createFirestoreStylistSessionRepositoryV2} = require("./stylist_session_repository_v2");
 const {createStylistTurnEngineV2} = require("./stylist_turn_engine_v2");
 const {createFirestoreWardrobeToolV2} = require("./firestore_wardrobe_tool_v2");
-const {createOpenMeteoLocationResolverV2, createOpenMeteoWeatherToolV2} = require("./open_meteo_ports_v2");
+const {createOpenMeteoLocationResolverV2, createOpenMeteoWeatherToolV2, validCoordinatesV2} = require("./open_meteo_ports_v2");
 const {createOpenAiStylistModelPortV2} = require("./openai_stylist_model_port_v2");
 const {createStylistFastChatV2, isFastChatEligibleV2} = require("./stylist_fast_chat_v2");
 const {createOpenAiSimpleAgentExecutorV1} = require("../simple_stylist_agent_v1");
@@ -71,6 +71,12 @@ function reasonsMap(raw) {
 
 function currentLocationObservation(clientContext, clock) {
   const context = safeMap(clientContext);
+  if (!validCoordinatesV2(context.latitude, context.longitude) || context.gpsEnabled === false ||
+      context.permissionDenied === true || context.gpsFresh === false) return null;
+  if (context.gpsAccuracyMeters != null && !(context.gpsAccuracyMeters > 0 && context.gpsAccuracyMeters <= 5000)) return null;
+  const now = clock();
+  const observed = context.gpsObservedAt == null ? now : Date.parse(context.gpsObservedAt);
+  if (!Number.isFinite(observed) || observed > now || now - observed > 30 * 60 * 1000) return null;
   const lat = Number(context.latitude);
   const lng = Number(context.longitude);
   const label = clean(context.userGpsLocation, 200);
@@ -81,7 +87,7 @@ function currentLocationObservation(clientContext, clock) {
     lat,
     lng,
     source: "device_gps",
-    observedAt: new Date(clock()).toISOString(),
+    observedAt: new Date(observed).toISOString(),
   };
 }
 

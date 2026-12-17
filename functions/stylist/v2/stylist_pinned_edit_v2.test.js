@@ -22,7 +22,8 @@ const items = [
 });
 const constraints = ["bez výrazných farieb"];
 const purpose = "Večerný koncert pod holým nebom";
-function harness({absent = [], twoJackets = false, corrupt = null, reject = false, blankReasons = false} = {}) {
+function harness({absent = [], twoJackets = false, corrupt = null, reject = false, blankReasons = false,
+  partial = false, judgeIssue = false, cap = false} = {}) {
   const uid = "fixture";
   const chatId = "evening";
   const repository = createMemoryStylistSessionRepositoryV2({now: clock});
@@ -45,8 +46,9 @@ function harness({absent = [], twoJackets = false, corrupt = null, reject = fals
     wardrobeToolFactory: () => ({
       async retrieve({scope, category, itemIds}) {
         calls.reads.push({scope, category});
-        return inventory.filter((item) => scope === "full_relevant" || itemIds.includes(item.id) ||
+        const matches = inventory.filter((item) => scope === "full_relevant" || itemIds.includes(item.id) ||
           category && categoryMatches(item, category));
+        return cap && scope === "full_relevant" ? matches.slice(0, 200) : matches;
       },
       async materialize(ids, reasons) {
         return inventory.filter((item) => ids.includes(item.id)).map((item) => ({
@@ -72,7 +74,8 @@ function harness({absent = [], twoJackets = false, corrupt = null, reject = fals
       let ids = twoJackets ? [...original, "jacket2"] : [...original];
       if (scope) {
         if (reject) return {selectedItemIds: [], selectionReasons: [], compromises: [], missingWardrobeNeeds: []};
-        ids = ids.map((id) => scope.replaceItemIds.includes(id) ? id + "2" : id);
+        const onlyPants = partial === true || partial === "repair" && attempt === 2;
+        ids = ids.map((id) => scope.replaceItemIds.includes(id) && (!onlyPants || id === "pants") ? id + "2" : id);
         if (corrupt === "pin") ids = ids.map((id) => id === "jacket" ? "jacket2" : id);
         if (corrupt === "id") ids[0] = "not-in-wardrobe";
         if (corrupt === "role") ids = ids.map((id) => id === "pants2" ? "other-shoes" : id);
@@ -81,7 +84,16 @@ function harness({absent = [], twoJackets = false, corrupt = null, reject = fals
         itemId: id, reason: (scope ? "Nový" : "Pôvodný") + " dôvod " + id + ".",
       })), compromises: [], missingWardrobeNeeds: []};
     }}),
-    judgeFactory: () => ({async judge() {calls.judges++; return {verdict: "pass"};}}),
+    judgeFactory: () => ({async judge(context, selection) {
+      calls.judges++;
+      if (context.selection.pinnedEdit) {
+        if (judgeIssue === "offline") throw new Error("unavailable");
+        if (judgeIssue && selection.selectedItemIds.includes("shoes2")) {
+          return {verdict: "retry", problems: ["footwear"], retryGuidance: "Preserve original footwear."};
+        }
+      }
+      return {verdict: "pass"};
+    }}),
     languageFactory: () => ({async render(context) {
       calls.language++;
       return context.selection.action === "edit_outfit" ? "Nové kúsky spolu ladia." : "Tieto vrstvy sa hodia na koncert.";
@@ -103,7 +115,7 @@ function harness({absent = [], twoJackets = false, corrupt = null, reject = fals
     assert.equal(calls.forecast, 1);
     return state();
   }
-  return {calls, send, outfit, state, inventory};
+  return {calls, send, outfit, state, inventory, repository};
 }
 
 for (const [phrase, keep] of [
@@ -139,6 +151,39 @@ for (const [phrase, keep] of [
     assert.equal(contract.context.date.dateKey, "2026-09-11");
     assert.equal(contract.context.timeWindow.startMinute, 1080);
     assert.equal(reply.reply.includes("?"), false);
+  });
+}
+
+for (const partial of [true, "repair"]) {
+  test("a safe scoped trousers change survives unsuitable alternatives with pin, " + partial, async () => {
+    const {send, outfit, state, calls} = harness({partial, judgeIssue: partial === "repair"});
+    const before = await outfit();
+    const reply = await send("Tá bunda sa mi páči, ostatné zmeň.");
+    const after = await state();
+    assert.equal(reply.action, "edit_outfit");
+    assert.deepEqual(after.currentOutfit.itemIds, ["tee", "hood", "jacket", "pants2", "shoes"]);
+    assert.deepEqual(after.context, before.context);
+    assert.deepEqual(after.currentOutfit.requestedConstraints, constraints);
+    assert.deepEqual(after.replay.turns.at(-1).result.editScope.replaceItemIds, ["pants"]);
+    assert.match(reply.reply, /tričko/iu);
+    assert.match(reply.reply, /mikina/iu);
+    assert.match(reply.reply, /tenisky/iu);
+    assert.equal(calls.selections.length, partial === true ? 2 : 3);
+    assert.equal(calls.judges, partial === true ? 2 : 3);
+    assert.equal(calls.planner, 1);
+  });
+}
+
+for (const [kind, options] of [["invalid IDs", {corrupt: "id"}], ["review retry", {judgeIssue: true}],
+  ["judge unavailable", {judgeIssue: "offline"}]]) {
+  test("unsuccessful pin is not blamed on missing clothes: " + kind, async () => {
+    const {send, outfit, state} = harness(options);
+    const before = await outfit();
+    const reply = await send("Nechaj bundu a zmeň zvyšok.");
+    assert.equal(reply.action, "chat");
+    assert.deepEqual((await state()).currentOutfit, before.currentOutfit);
+    assert.doesNotMatch(reply.reply, /nemám|nenašiel|chýba/iu);
+    assert.match(reply.reply, /overiť|potvrdiť|skontrolovať/iu);
   });
 }
 
@@ -267,4 +312,26 @@ test("piece explanation uses only current IDs and does not redisplay or change t
   assert.equal(calls.planner, 1);
   assert.deepEqual((await state()).currentOutfit, before.currentOutfit);
   assert.deepEqual(calls.reads, [{scope: "current_outfit", category: null}]);
+});
+
+test("legacy pinned jacket without a reason allows a scoped replacement beyond the global cap", async () => {
+  const {calls, send, outfit, inventory, repository} = harness({cap: true,
+    absent: ["tee2", "hood2", "shoes2"]});
+  const legacy = structuredClone(await outfit());
+  legacy.chatId = "legacy";
+  legacy.currentOutfit.selectionReasonsByItemId.jacket = null;
+  await repository.ensure({uid: "fixture", chatId: "legacy", bootstrapState: legacy});
+  const pants2 = inventory.splice(inventory.findIndex((i) => i.id === "pants2"), 1)[0];
+  const filler = {...inventory.find((i) => i.id === "jacket2")};
+  inventory.push(...Array.from({length: 205}, (_, n) => ({...filler, id: "filler-" + n})), pants2);
+  assert.ok(inventory.findIndex((i) => i.id === "pants2") >= 200);
+  calls.reads.length = 0;
+  const reply = await send("Tuto bundu nechaj, ostatne zmen.", "legacy");
+  assert.equal(reply.action, "edit_outfit");
+  assert.deepEqual(new Set(reply.resultingOutfitItemIds), new Set(["tee", "hood", "jacket", "pants2", "shoes"]));
+  assert.ok(calls.reads.some(({scope, category}) => scope === "current_outfit_plus_category" && category === "lower_body"));
+  assert.ok(!calls.reads.some(({scope}) => scope === "full_relevant"));
+  const after = (await repository.get({uid: "fixture", chatId: "legacy"})).state;
+  assert.equal(after.currentOutfit.selectionReasonsByItemId.jacket, null);
+  assert.ok(after.currentOutfit.selectionReasonsByItemId.pants2);
 });

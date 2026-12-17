@@ -94,12 +94,23 @@ void main() {
       }
 
       await turn('advice', 'Aké farby sa hodia k sivej?', 'chat', calls: 1);
-      final first = await turn(
-        'outfit',
+      final whereAndWhen = await turn(
+        'walk',
         'Navrhni mi outfit na prechádzku po meste.',
-        'generate_outfit',
-        calls: 4,
+        'clarify',
+        calls: 1,
       );
+      expect(whereAndWhen['reply'], contains('meste'));
+      expect(whereAndWhen['reply'], contains('kedy'));
+      final when = await turn('walkTown', 'Žilina', 'clarify', calls: 1);
+      expect(when['reply'], isNot(contains('meste')));
+      final first = await turn(
+        'walkTime',
+        'Zajtra poobede',
+        'generate_outfit',
+        calls: 3,
+      );
+      expect(first['resolvedContext']['weatherLocationLabel'], contains('Žilina'));
       expect(
         first['displayItemIds'],
         unorderedEquals(['tee', 'hoodie', 'jacket', 'pants', 'shoes']),
@@ -162,6 +173,18 @@ void main() {
         unorderedEquals(swap['resultingOutfitItemIds']),
       );
       expect(app.requests.last['v2SessionId'], 'chat-1');
+      final partial = await turn(
+        'pinPartial',
+        'Nechaj bundu a zmeň zvyšok.',
+        'edit_outfit',
+        calls: 3,
+      );
+      expect(
+        partial['displayItemIds'],
+        unorderedEquals(['tee2', 'hoodie2', 'jacket', 'pants2', 'shoes']),
+      );
+      expect(partial['reply'], contains('Mikina'));
+      expect(partial['resolvedContext']['weatherLocationLabel'], contains('Žilina'));
     },
   );
 }

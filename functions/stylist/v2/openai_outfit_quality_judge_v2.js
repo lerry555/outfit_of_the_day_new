@@ -1,5 +1,7 @@
 "use strict";
 
+const {GROUND_GUIDANCE_V2} = require("./stylist_ground_evidence_v2");
+
 const {balancedVisualEvidenceV2, imageUrlV2} = require("./stylist_selection_context_v2");
 
 const JUDGE_MODEL = "gpt-5.6-terra";
@@ -89,7 +91,7 @@ function focusedJudgeAllowedV2(selectionContext, selection) {
 
 function judgePromptV2() {
   return [
-    "For an outdoor activity, use the activity-time forecast for air temperature, wind and new precipitation. Separately use modeled rain and snow from the previous two days and local snow depth to judge possible wet ground, mud, remaining snow or ice. These are area estimates, not confirmation of conditions at a specific trail or hill. Missing data is unknown, not dry ground. Past rain can change footwear or bottoms without making warm weather cold.",
+    GROUND_GUIDANCE_V2,
     "Si OUTFIT QUALITY JUDGE. Nevyberáš ani nemeníš item IDs. Kontroluješ návrh Selectora proti rovnakému selection contractu.",
     "Vráť pass iba ak je návrh použiteľný ako celý outfit a dôvody sú pravdivé vzhľadom na autoritatívne metadata.",
     "Kontroluj všeobecne: splnenie explicitných obmedzení a edit scope, účel a bezpečnosť, počasie, tepelnú a praktickú vhodnosť, vrstvenie, siluetu a proporcie, formálnosť, paletu, vizuálnu súdržnosť a zbytočnú redundanciu.",
@@ -146,7 +148,9 @@ function judgeInputV2(selectionContext, selection, {focused = false} = {}) {
   const editFocus = oldId ? "\nFor a one-piece swap, judge the effect of replacing that piece. Do not retry merely to improve an unchanged piece or because the prior garment suited the outfit better. A clearly disclosed, usable best available alternative can pass, but never waive safety or a user constraint." : "";
   const focusInstruction = focused ? "\nYou see selected photos and may see the outgoing garment. Full metadata is available. Missing forecast data does not establish mild weather. If essential evidence is missing, if visual comparison with an unseen alternative could change the verdict, or if you cannot confidently decide, set verdict review_full. Return retry only for a material issue demonstrable with the evidence in this request, not cosmetic preferences." : "";
   return [
-    {role: "system", content: [{type: "input_text", text: judgePromptV2() + editFocus + focusInstruction}]},
+    {role: "system", content: [{type: "input_text", text: judgePromptV2() + editFocus + focusInstruction +
+      (selectionContext.selection?.pinnedEdit ?
+        "\nThe pinned ID is immutable. A partial edit is allowed. Review actual changes in the original context and safety of the whole outfit. If one replacement fails, specify it and keep the viable changes. Do not retry just to change a retained item." : "")}]},
     {role: "user", content: [
       {type: "input_text", text: JSON.stringify({contract: selectionContext.selection, selection})},
       ...imageContent,

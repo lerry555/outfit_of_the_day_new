@@ -208,7 +208,7 @@ function compactWardrobeForModelV2(items) {
 function compactLocationForModelV2(value) {
   if (!value || typeof value !== "object") return value ?? null;
   return Object.fromEntries(Object.entries({
-    providerId: clean(value.providerId, 180) || null,
+    providerId: String(value.providerId).startsWith("gps:") ? "device_gps" : clean(value.providerId, 180) || null,
     label: clean(value.label, 240) || null,
     source: clean(value.source, 80) || null,
     granularity: clean(value.granularity, 40) || null,
@@ -222,7 +222,7 @@ function compactWeatherForModelV2(value) {
   if (!value || typeof value !== "object") return value ?? null;
   const snapshot = value.snapshot && typeof value.snapshot === "object" ? value.snapshot : {};
   return {
-    locationProviderId: clean(value.locationProviderId, 180) || null,
+    locationProviderId: String(value.locationProviderId).startsWith("gps:") ? "device_gps" : clean(value.locationProviderId, 180) || null,
     dateKey: clean(value.dateKey, 20) || null,
     timeWindowKey: clean(value.timeWindowKey, 40) || null,
     source: clean(value.source, 60) || null,
@@ -240,6 +240,7 @@ function compactWeatherForModelV2(value) {
       maxApparentTempC: snapshot.maxApparentTempC ?? null,
       maxWindGustKph: snapshot.maxWindGustKph ?? null,
       modeledRainPreviousTwoDaysMm: snapshot.recentRainMm ?? null,
+      groundHistory: snapshot.groundHistory ?? null,
       modeledSnowfallPreviousTwoDaysCm: snapshot.recentSnowfallCm ?? null,
       modeledLocalSnowDepthM: snapshot.localSnowDepthM ?? null,
     }).filter(([, item]) => item != null)),

@@ -1,6 +1,7 @@
 "use strict";
 
 const {matchesWeatherWindowV2} = require("./open_meteo_ports_v2");
+const {exposedGroundV2} = require("./stylist_ground_evidence_v2");
 
 const {MAX_HISTORY, bounded, clone, validateStylistSessionStateV2} = require("./stylist_session_state_v2");
 const {beginNewScenarioV2, restoreScenarioSnapshotV2, upsertScenarioSnapshotV2} = require("./stylist_scenario_memory_v2");
@@ -384,8 +385,12 @@ async function refreshWeatherIfGrounded(state, weatherTool) {
   if (!groundingRequirements.weatherRequired) return next;
   const location = next.context[groundingRequirements.weatherLocationField];
   if (!location || !date || !timeWindow || locationIsTooBroadForWeatherV2(location)) return next;
-  if (weather?.locationProviderId === location.providerId && weather.dateKey === date.dateKey && matchesWeatherWindowV2(weather, timeWindow)) return next;
-  next.context.weather = await weatherTool.getForecast({location, date, timeWindow});
+  const surfaceHistory = exposedGroundV2(next.context);
+  if (weather?.locationProviderId === location.providerId && weather.dateKey === date.dateKey &&
+      (!surfaceHistory || weather.source !== "open-meteo" || weather.snapshot?.groundHistory) &&
+      matchesWeatherWindowV2(weather, timeWindow)) return next;
+  next.context.weather = await weatherTool.getForecast({location, date, timeWindow,
+    ...(surfaceHistory ? {surfaceHistory: true} : {})});
   return next;
 }
 

@@ -1,0 +1,164 @@
+"use strict";
+
+const {normalizeLocationIntentTextV2: normalize} = require("./guarded_location_resolver_v2");
+const {explicitPeriodV2, outdoorPlaceV2} = require("./stylist_outdoor_context_v2");
+const {emptyTerrain} = require("./stylist_session_state_v2");
+
+// The planner identifies the activity. Only explicit evidence establishes a
+// surface. A change of venue supersedes the old surface and its hazards.
+function venueFactsV2(input) {
+  let facts = null;
+  for (const clause of String(input).split(/[,.;!?]|\b(?:ale|avšak|namiesto)\b/iu)) {
+    const s = normalize(clause);
+    if (/\b(?:nie|nebude|mozno|alebo|neviem ci)\b/.test(s)) continue;
+    if (/\b(?:vnutri|dnu|indoor|interier\w*|vnutorn\w* priestor\w*|v hale|do haly|v sale|do saly|pod strechou)\b/.test(s)) {
+      facts = {environment: "indoor", surface: null};
+      continue;
+    }
+    const surface = /\b(?:dlazb\w*|asfalt\w*|beton\w*|spevnen\w* (?:ploch|povrch|cest)\w*)\b/.test(s) ? "paved" :
+      /\b(?:trail\w*|poln\w* cest\w*|nespevn\w* (?:chodnik|povrch|cest)\w*)\b/.test(s) ? "trail" :
+      /\b(?:na trave|po trave|travnat\w*|na luke|na poli|v parku|do parku|pri ihrisku|na ihrisku|pri ciare|v kempe)\b/.test(s) ? "grass" :
+      /\b(?:v lese|do lesa|lesn\w* chodnik\w*)\b/.test(s) ? "forest_floor" : null;
+    if (surface || /\b(?:vonku|open air|pod holym nebom|pod sirym nebom|v exterieri)\b/.test(s)) {
+      facts = {environment: "outdoor", surface: surface || facts?.surface || null};
+    }
+  }
+  return facts;
+}
+
+const NON_PLACE = /^(?:parku|meste|centre|mesta|centra|haly|hale|sale|saly|lese|lesa|kempe|kaviarne|kaviarni|trave|dlazbe|ihrisku|noci|sobotu|nedelu|piatok|stredu|pondelok|utorok|stvrtok|okoli|nas|obchodu|prace|divadla)\b/;
+const LOCATION = /(?:^|\s)(?:v|vo|pri|do)\s+([\p{L}.'’-]+(?:\s+(?:nad|pod|na|[A-ZÁ-Ž])[\p{L}.'’-]*){0,4})/gu;
+function outingPlaceV2(input, pending, proposedQuery) {
+  const raw = String(input).replace(/^(?:V|Vo|Pri|Do) /u, (s) => s.toLowerCase());
+  const phrase = [...raw.matchAll(LOCATION)].filter((m) => !NON_PLACE.test(normalize(m[1]))).at(-1)?.[1];
+  const bare = pending && /^(?:\p{Lu}[\p{L}.'’-]+)(?:\s+\p{Lu}[\p{L}.'’-]+){0,3}[.!]?$/u.test(raw);
+  if (!phrase && (!bare || /^(?:ano|hej|jasne|nie|inde|teraz|neskor|dnes|zajtra|vecer|rano|rozumiem|vonku|vnutri|ok)\b/.test(normalize(raw)))) return null;
+  return outdoorPlaceV2(phrase || raw, {pendingPlace: true, proposedQuery});
+}
+
+function outingTimeV2(input, providedClock, now, offset) {
+  const period = providedClock || explicitPeriodV2(input);
+  if (period) return period;
+  const text = normalize(input);
+  if (!/\b(?:teraz|hned|o chvilu|prave teraz)\b/.test(text) || /\b(?:nie teraz|teraz nie)\b/.test(text)) return null;
+  const local = new Date(now + (Number(offset) || 0) * 60000);
+  const h = local.getUTCHours();
+  const startMinute = h * 60 + local.getUTCMinutes();
+  return {key: h < 6 || h >= 23 ? "night" : h < 12 ? "morning" : h < 17 ? "afternoon" : "evening",
+    label: "teraz", startMinute, endMinute: (startMinute + 60) % 1440, source: "deterministic_user_time"};
+}
+
+function directOutingTimeV2(input, pending, suppliedClock) {
+  if (!pending?.actionId?.startsWith("outing_")) return false;
+  const text = normalize(input).replace(/^(?:az |tak )?(?:dnes |zajtra |pozajtra )?/, "");
+  return /^(?:teraz|hned|o chvilu|rano|vecer|poobede|popoludni|dopoludnia|v noci|napoludnie)$/.test(text) ||
+    Boolean(suppliedClock && /^(?:(?:od|o|okolo|cca) )?\d{1,2} \d{2}(?: (?:do )?\d{1,2} \d{2})?$/.test(text));
+}
+
+function outingQuestionV2(context, outing) {
+  const {field, kind, followup, venueUnknown} = outing;
+  const knownPlace = Boolean(context[field]);
+  const day = context.date?.dateKey;
+  const clock = context.timeWindow?.key && context.timeWindow.key !== "day";
+  const city = field === "currentLocationObservation" && context[field]?.label?.split(",")[0];
+  const reason = followup ? "" : " Podľa toho pozriem počasie.";
+  let missing, question;
+  if (!knownPlace) {
+    missing = field;
+    question = !clock ? "V ktorom meste a približne kedy to bude?" :
+      "V ktorom meste to bude?";
+    question += reason;
+  } else if (venueUnknown) {
+    missing = "environment";
+    question = "Bude to vonku alebo vnútri?";
+  } else if (!clock || !day) {
+    missing = !clock ? "timeWindow" : "date";
+    const intro = !followup && city ? "Jasné, rátam s mestom " + city + ". " : "";
+    question = intro + (clock ? "V ktorý deň to bude?" :
+      day ? "O koľkej približne?" : kind === "local" ? "Ideš teraz alebo neskôr?" :
+        "V ktorý deň a približne o koľkej to bude?") + reason;
+  }
+  if (!question) return null;
+  return {action: "clarify", assistantText: question, display: {kind: "none", itemIds: []},
+    clarification: {field: missing, question, actionId: "outing_" + kind, resumeAction: "generate_outfit"}};
+}
+
+// Use the semantic plan for ordinary local outings, with explicit exceptions
+// for travel, sensitive terrain and events. GPS is never copied to a destination.
+function prepareOutingV2({request, state, original, envelope, pending, disposition, parsedDate,
+  providedClock, trustedLocation, now}) {
+  const input = request.latestUserInput;
+  const text = normalize(input);
+  const context = state.context;
+  const plan = envelope.statePatch?.context || {};
+  const previous = original.context;
+  const followup = disposition === "answer" && pending?.actionId?.startsWith("outing_");
+  const setting = venueFactsV2(input);
+  const correction = !pending && original.currentOutfit.itemIds.length > 0 &&
+    /\b(?:zmena planu|oprava|nakoniec|presunuli|vlastne|radsej)\b/.test(text);
+  if ((pending && !followup && disposition !== "unrelated") || ["edit_outfit", "shop"].includes(envelope.selectionAction) ||
+      envelope.statePatch?.scenarioMode === "restore" || envelope.result?.action === "stop") return null;
+  const activity = normalize((correction || followup ? previous : plan).activity?.id);
+  const event = /\b(?:koncert\w*|festival\w*|concert|hudobn\w* podujat\w*|open air)\b/.test(text + " " + activity);
+  const localHint = /\b(?:u nas|tu v meste|tu doma|miestn\w*|lokaln\w*|tuto)\b/.test(text);
+  const travel = /\b(?:cestujem\w*|odchadzam\w*|leti(?:m|me) (?:do|na)|zahranic\w*|vylet\w*|dovolen\w*|mimo mesta|inom meste|inde|trip|travel)\b/.test(text);
+  const sensitive = /\b(?:divadl\w*|theat\w*|turu|tura|turistik\w*|hiking|trek\w*|hora\w*|lesa|lese|huby|sank\w*|sledding|foraging|outdoor terrain|svadb\w*|wedding|pohovor\w*|lyz\w*)\b/.test(text + " " + activity);
+  const routine = /\b(?:prechadzk\w*|prejst|prebehnut|kav\w*|vybavi\w*|po meste|von|walk|cafe|casual|errands|everyday|daily)\b/.test(text + " " + activity);
+  const concrete = /\b(?:idem\w*|pojdem\w*|skocim|vyraz\w*|chystam|letim|cestujem|na seba|oblie\w*|co si dat|vyber mi|outfit|navrhni mi)\b/.test(text);
+  if (!followup && !correction && (!concrete || sensitive || travel && !event && trustedLocation || !event && !setting &&
+      !routine && plan.groundingRequirements?.weatherLocationField !== "currentLocationObservation")) return null;
+  if (correction && (sensitive || !setting && !previous.activity)) return null;
+  if (!followup && !correction && envelope.result?.action === "chat" && !routine && !event) return null;
+  const proposed = envelope.requests?.find((r) => r.tool === "location")?.query;
+  const place = trustedLocation ? null : outingPlaceV2(input, followup, proposed);
+  const rejected = /^(?:nie|inde|nie inde)\b/.test(text) && !place;
+  const kind = followup ? pending.actionId.slice(7) : event && localHint && !travel ? "localEvent" :
+    event ? "event" : travel ? "remote" : "local";
+  const isEvent = ["event", "localEvent"].includes(kind);
+  const target = isEvent ? "eventLocation" : "destination";
+  if (followup || correction) {
+    for (const key of ["activity", "date", "timeWindow", "terrain", "environment", target]) {
+      context[key] = structuredClone(previous[key]);
+    }
+  } else {
+    // An unrelated outing must not inherit the old destination, date or grass.
+    context.destination = null;
+    context.eventLocation = null;
+    context.terrain = {...emptyTerrain(), ...plan.terrain};
+    context.environment = plan.environment || null;
+    context.date = parsedDate || plan.date || null;
+    context.timeWindow = plan.timeWindow || null;
+  }
+  if (setting) {
+    if (context.environment !== setting.environment || context.terrain?.surface !== setting.surface) {
+      context.terrain = {...emptyTerrain(), surface: setting.surface};
+    }
+    context.environment = setting.environment;
+  }
+  if (!context.activity || !followup && !correction && !plan.activity) {
+    context.activity = {id: isEvent ? "event" : "outing", source: "user"};
+  }
+  if (trustedLocation) context[target] = trustedLocation.location;
+  if (place || rejected) context[target] = null;
+  const defaultCity = kind.startsWith("local") && context.currentLocationObservation && !place &&
+    !context[target] && !rejected && !travel && !(followup && pending.field === target);
+  const field = defaultCity ? "currentLocationObservation" : target;
+  const period = outingTimeV2(input, providedClock, now, request.clientCapabilities.timezoneOffsetMinutes);
+  if (parsedDate) context.date = parsedDate;
+  if (period) context.timeWindow = period;
+  else if ((followup || correction) && plan.timeWindow && plan.timeWindow.key !== "day" &&
+      !previous.timeWindow?.startMinute && (!previous.timeWindow || previous.timeWindow.key === "day")) {
+    context.timeWindow = plan.timeWindow;
+  }
+  if (!context.date?.dateKey && period && kind === "local") {
+    context.date = {dateKey: request.clientCapabilities.todayDateKey || new Date(now).toISOString().slice(0, 10),
+      label: "dnes", source: "local_outing_default"};
+  }
+  const indoor = context.environment === "indoor";
+  context.groundingRequirements = {weatherRequired: !indoor, weatherLocationField: indoor ? null : field, terrainRequiredFields: []};
+  if (indoor || !context[field]) context.weather = null;
+  const venueUnknown = isEvent && !context.environment;
+  return {field, followup, correction, kind, indoor, venueUnknown, place};
+}
+
+module.exports = {prepareOutingV2, outingQuestionV2, venueFactsV2, directOutingTimeV2};

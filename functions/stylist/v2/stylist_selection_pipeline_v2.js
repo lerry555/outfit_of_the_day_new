@@ -1,6 +1,6 @@
 "use strict";
 
-const {pinnedRolesMatchV2} = require("./stylist_pinned_edit_v2");
+const {narrowPinnedEditV2} = require("./stylist_pinned_edit_v2");
 
 const {isDeepStrictEqual} = require("node:util");
 
@@ -24,9 +24,14 @@ function normalizeSelectionV2(raw, selectionContext) {
     if (itemId && reason && ids.includes(itemId) && !reasons.has(itemId)) reasons.set(itemId, reason);
   }
   const previousReasons = selectionContext.selection?.currentOutfit?.selectionReasonsByItemId || {};
+  const previousIds = selectionContext.selection?.action === "edit_outfit" ?
+    selectionContext.selection.currentOutfit?.itemIds || [] : [];
   for (const id of ids) {
+    if (!previousIds.includes(id)) continue;
     if (Object.hasOwn(previousReasons, id) && previousReasons[id] != null) {
       reasons.set(id, clean(previousReasons[id], 300));
+    } else {
+      reasons.delete(id);
     }
   }
   return {
@@ -45,7 +50,9 @@ function validateSelectionV2(selection, selectionContext) {
   if (!ids.length) errors.push("selection_empty");
   for (const id of ids) if (!candidateById.has(id)) errors.push(`selection_unknown_item:${id}`);
   const reasonIds = selection.selectionReasons.map((entry) => entry.itemId);
-  for (const id of ids) if (!reasonIds.includes(id)) errors.push(`selection_reason_missing:${id}`);
+  const unchangedIds = selectionContext.selection?.action === "edit_outfit" ?
+    selectionContext.selection.currentOutfit?.itemIds || [] : [];
+  for (const id of ids) if (!reasonIds.includes(id) && !unchangedIds.includes(id)) errors.push(`selection_reason_missing:${id}`);
   for (const id of reasonIds) if (!ids.includes(id)) errors.push(`selection_reason_detached:${id}`);
 
   if (selectionContext.selection?.action === "generate_outfit") {
@@ -70,9 +77,10 @@ function validateSelectionV2(selection, selectionContext) {
   }
 
   if (selectionContext.selection?.action === "edit_outfit") {
-    const scope = selectionContext.selection.authorizedEditScope;
     const pinned = selectionContext.selection.pinnedEdit;
-    if (pinned && !pinnedRolesMatchV2(pinned, ids)) errors.push("edit_pinned_role_mismatch");
+    const narrowed = pinned && narrowPinnedEditV2(selectionContext.selection, ids);
+    const scope = narrowed?.authorizedEditScope || selectionContext.selection.authorizedEditScope;
+    if (pinned && !narrowed) errors.push("edit_pinned_role_mismatch");
     const currentIds = list(selectionContext.selection.currentOutfit?.itemIds, 12);
     if (!scope) errors.push("edit_scope_missing");
     const replaceIds = list(scope?.replaceItemIds, 12);
@@ -169,16 +177,24 @@ function createStylistSelectionPipelineV2({selector, judge, logger = console,
     async resolve(input) {
       const context = buildSelectionContextV2({...input, logger, visualEvidenceLimit});
       let retryUsed = false;
-      let selection = normalizeSelectionV2(await selector.select(context, {attempt: 1}), context);
+      const pinned = context.selection.pinnedEdit;
+      const choose = async (options) => {
+        const raw = await selector.select(context, options);
+        if (pinned && raw?.decision === "reject_all") {
+          throw Object.assign(new Error("pin_declined"), {code: "pin_declined"});
+        }
+        return normalizeSelectionV2(raw, context);
+      };
+      let selection = await choose({attempt: 1});
       let validation = validateSelectionV2(selection, context);
       if (!validation.valid) {
         logger?.warn?.("STYLIST_V2_SELECTOR_VALIDATION_REJECTED", {attempt: 1, action: context.selection.action,
           codes: [...new Set(validation.errors.map((code) => code.split(":")[0]))]});
         retryUsed = true;
-        selection = normalizeSelectionV2(await selector.select(context, {
+        selection = await choose({
           attempt: 2,
           feedback: {source: "deterministic_contract", problems: validation.errors},
-        }), context);
+        });
         validation = validateSelectionV2(selection, context);
         if (!validation.valid) {
           logger?.warn?.("STYLIST_V2_SELECTOR_VALIDATION_REJECTED", {attempt: 2, action: context.selection.action,
@@ -195,6 +211,7 @@ function createStylistSelectionPipelineV2({selector, judge, logger = console,
       try {
         if (!equivalentSwap) judgment = await judge.judge(context, selection);
       } catch (_) {
+        if (pinned) throw Object.assign(new Error("pin_review_unavailable"), {code: "pin_review_unavailable"});
         // A structurally valid selector result is the safe fallback if the
         // independent quality service is unavailable.
         logger?.warn?.("STYLIST_V2_JUDGE_FALLBACK", {code: "judge_unavailable"});
@@ -203,14 +220,14 @@ function createStylistSelectionPipelineV2({selector, judge, logger = console,
       if (judgment?.verdict === "retry" && !retryUsed) {
         retryUsed = true;
         try {
-          const retried = normalizeSelectionV2(await selector.select(context, {
+          const retried = await choose({
             attempt: 2,
             feedback: {
               source: "quality_judge",
               problems: list(judgment.problems, 10),
               guidance: clean(judgment.retryGuidance, 600) || null,
             },
-          }), context);
+          });
           const retriedValidation = validateSelectionV2(retried, context);
           if (retriedValidation.valid && !isDeepStrictEqual(retried, selection)) {
             // A structural pass does not imply the material problem that prompted

@@ -172,7 +172,35 @@ function windowHours(key) {
   return Array.from({length: 17}, (_, i) => i + 6);
 }
 
-function buildSnapshot(json, timeWindowKey = "day", {dateKey, timeWindow} = {}) {
+// Use local calendar dates from the provider, never the phone's timezone.
+// Null hours invalidate the respective series instead of masquerading as zeros.
+function groundHistoryV2(hourly, dateKey) {
+  const byDay = new Map();
+  for (let i = 4; i > 0; i--) byDay.set(offsetWeatherDateV2(dateKey, -i), []);
+  for (const [index, stamp] of (hourly.time || []).entries()) byDay.get(stamp.slice(0, 10))?.push(index);
+  const totals = (keys) => {
+    const days = [];
+    for (const indexes of byDay.values()) {
+      // A gap (including a skipped local hour at a clock change) is
+      // insufficient evidence for a dry surface. Repeated fall hours are OK.
+      if (new Set(indexes.map((i) => hourly.time[i].slice(11, 13))).size !== 24) return null;
+      let sum = 0;
+      for (const i of indexes) for (const key of keys) {
+        const value = numericReading(hourly[key], i);
+        if (value == null || value < 0) return null;
+        sum += value;
+      }
+      days.push(sum);
+    }
+    return days;
+  };
+  const total = (values) => values == null ? null : Number(values.reduce((a, b) => a + b, 0).toFixed(2));
+  const rain = totals(["rain", "showers"]);
+  return {days: 4, rainMm: total(rain), wetDays: rain?.filter((v) => v >= 1).length ?? null,
+    snowfallCm: total(totals(["snowfall"]))};
+}
+
+function buildSnapshot(json, timeWindowKey = "day", {dateKey, timeWindow, surfaceHistory = false} = {}) {
   const hourly = json?.hourly || {};
   const nominalHours = windowHours(timeWindowKey);
   const range = clockRangeKeyV2(timeWindow);
@@ -243,6 +271,7 @@ function buildSnapshot(json, timeWindowKey = "day", {dateKey, timeWindow} = {}) 
     maxWindGustKph: max(pick("wind_gusts_10m")),
     precipitationProbabilityMax: max(precipitation),
     recentRainMm,
+    ...(surfaceHistory && dated ? {groundHistory: groundHistoryV2(hourly, dateKey)} : {}),
     recentSnowfallCm: sumHistory("snowfall"),
     localSnowDepthM,
     timezone: String(json?.timezone || ""),
@@ -399,14 +428,14 @@ function validCoordinatesV2(lat, lng) {
 
 function createOpenMeteoWeatherToolV2({fetchImpl = fetch, clock = () => Date.now()} = {}) {
   return Object.freeze({
-    async getForecast({location, date, timeWindow}) {
+    async getForecast({location, date, timeWindow, surfaceHistory = false}) {
       const dateKey = String(date?.dateKey || "").trim();
       if (!dateKey || !location || !validCoordinatesV2(location.lat, location.lng)) {
         throw new TypeError("open_meteo_weather_target_invalid");
       }
       const range = clockRangeKeyV2(timeWindow);
       const [start, end] = range ? range.split(":").map(Number) : [];
-      const startDate = offsetWeatherDateV2(dateKey, -2);
+      const startDate = offsetWeatherDateV2(dateKey, surfaceHistory ? -4 : -2);
       const endDate = offsetWeatherDateV2(dateKey, range && (end < start || end > 1380) ? 1 : 0);
       if (!startDate || !endDate) throw new TypeError("open_meteo_weather_date_invalid");
       const url = "https://api.open-meteo.com/v1/forecast?" + new URLSearchParams({
@@ -421,7 +450,7 @@ function createOpenMeteoWeatherToolV2({fetchImpl = fetch, clock = () => Date.now
       if (!response.ok) throw new Error(`open_meteo_weather_http_${response.status}`);
       const json = await response.json();
       const timeWindowKey = String(timeWindow?.key || "day");
-      const snapshot = buildSnapshot(json, timeWindowKey, {dateKey, timeWindow});
+      const snapshot = buildSnapshot(json, timeWindowKey, {dateKey, timeWindow, surfaceHistory});
       if (!snapshot.temperatureC.length) throw new Error("weather_window_unavailable");
       return {
         locationProviderId: location.providerId,
