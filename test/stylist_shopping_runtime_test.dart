@@ -1,14 +1,31 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:outfitofTheDay/models/shopping_ui_feature_flags.dart';
 import 'package:outfitofTheDay/models/stylist_shopping_runtime.dart';
 
 void main() {
-  test('Shopping fixture UI is production-disabled by default', () {
-    expect(ShoppingUiFeatureFlags.enabled, isFalse);
-    expect(ShoppingUiFeatureFlags.fixtureMode, isFalse);
-    expect(ShoppingUiFeatureFlags.mayExposeCatalog, isFalse);
-    expect(ShoppingUiFeatureFlags.mayExposeWishlistV2, isFalse);
-  });
+  test(
+    'Shopping catalog and wishlist follow the debug defaults and explicit gates',
+    () {
+      const enabled = bool.hasEnvironment('SHOPPING_UI_ENABLED')
+          ? bool.fromEnvironment('SHOPPING_UI_ENABLED')
+          : kDebugMode;
+      const fixture = bool.hasEnvironment('SHOPPING_FIXTURE_MODE')
+          ? bool.fromEnvironment('SHOPPING_FIXTURE_MODE')
+          : kDebugMode;
+      const wishlist = bool.fromEnvironment(
+        'WISHLIST_V2_LIST_ENABLED',
+        defaultValue: true,
+      );
+      expect(ShoppingUiFeatureFlags.enabled, enabled);
+      expect(ShoppingUiFeatureFlags.fixtureMode, fixture);
+      expect(ShoppingUiFeatureFlags.mayExposeCatalog, enabled && fixture);
+      expect(
+        ShoppingUiFeatureFlags.mayExposeWishlistV2,
+        enabled && fixture && wishlist,
+      );
+    },
+  );
 
   test('client distinguishes Shopping candidates from Wardrobe item maps', () {
     final attachment = StylistShoppingAttachment.fromMap({
