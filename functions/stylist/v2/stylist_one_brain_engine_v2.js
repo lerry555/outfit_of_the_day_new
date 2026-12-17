@@ -34,6 +34,8 @@ const {applyDestinationDateV2, explicitPeriodV2, explicitTerrainHazardsV2,
 const {prepareOutingV2, outingQuestionV2, venueFactsV2, directOutingTimeV2} = require("./stylist_outing_context_v2");
 const {categoryMatches} = require("./firestore_wardrobe_tool_v2");
 const {routineHomeOutfitV2} = require("./stylist_selection_context_v2");
+const {KIND: PARTNER_PREVIEW, partnerNeedV2, partnerOfferV2, partnerPreviewTurnV2} =
+  require("./stylist_partner_preview_v2");
 const {exposedGroundV2} = require("./stylist_ground_evidence_v2");
 const {resolvePinnedItemV2, planPinnedEditV2, orderedPinnedIdsV2, narrowPinnedEditV2, itemLabel} =
   require("./stylist_pinned_edit_v2");
@@ -945,6 +947,15 @@ async function commitResultV2({durableRepository, uid, request, originalState, w
       assistantText: "Na tento terén neviem potvrdiť vhodnú náhradu. Pôvodný outfit nemením a na trasu si najprv over podmienky aj obuv.",
     } : buildHikingWardrobeCompromiseV2(workingState, field, wardrobeItems));
   }
+  if (request.clientCapabilities.shoppingEnabled === true && !validatedResult.quickReplies.length &&
+      !workingState.conversationMemory.pendingAction) {
+    const need = partnerNeedV2(validatedResult, workingState, wardrobeItems);
+    if (need) {
+      const offer = partnerOfferV2(need);
+      validatedResult = validate({...validatedResult, quickReplies: offer.quickReplies, quickReplyPrompt: offer.prompt});
+      workingState.conversationMemory.pendingAction = offer.pending;
+    }
+  }
   const nextState = applyAcceptedResultV2(workingState, validatedResult, {preservePendingQuestion});
   try {
     const outcome = await durableRepository.commitTurn({
@@ -1077,6 +1088,19 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
       }
 
       let workingState = clone(originalState);
+      const preview = workingState.conversationMemory.pendingAction;
+      if (preview?.kind === PARTNER_PREVIEW) {
+        const response = request.clientCapabilities.shoppingEnabled === true ?
+          partnerPreviewTurnV2(preview, request.latestUserInput, request.explicitUiActionId) : null;
+        workingState.conversationMemory.pendingAction = response?.pending || null;
+        if (response) {
+          return commitResultV2({
+            durableRepository, uid, request, originalState, workingState,
+            decision: {action: "chat", assistantText: response.reply, display: {kind: "none", itemIds: []}},
+            wardrobeItems: [], authorizedEditScope: null, preserveOutfitContext: true,
+          });
+        }
+      }
       const observation = request.freshClientObservations.currentLocationObservation;
       if (workingState.context.currentLocationObservation?.source === "device_gps") {
         workingState.context.currentLocationObservation = null;

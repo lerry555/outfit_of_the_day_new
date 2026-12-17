@@ -31,6 +31,7 @@ const {createFirestoreCatalogSearchRepository} = require("../../shopping/catalog
 const {createFirestoreShoppingSessionStore} = require("../../shopping/shopping_session_store");
 const {createShoppingOrchestrator} = require("../../shopping/shopping_orchestration_service");
 const {handleStylistShoppingTurn} = require("../../shopping/stylist_shopping_runtime");
+const {KIND: PARTNER_PREVIEW} = require("./stylist_partner_preview_v2");
 const {createAiUsageRecorderV1, hashValue} = require("../../costs/ai_usage_v1");
 
 function clean(value, max = 3000) {
@@ -231,7 +232,8 @@ function createStylistChatV2Handler({
         clientShoppingContext.pendingNeedText ||
         clientShoppingContext.pendingWishlistOfferVariantId,
       );
-      if (catalogOrchestrator && shoppingActive) {
+      const partnerPreviewPending = existing?.state?.conversationMemory?.pendingAction?.kind === PARTNER_PREVIEW;
+      if (catalogOrchestrator && shoppingActive && !partnerPreviewPending) {
         const shoppingTurn = await handleStylistShoppingTurn({
           auth: {uid},
           message,
@@ -259,7 +261,7 @@ function createStylistChatV2Handler({
       // deterministically protect date/location/session grounding.
       const courtesy = !existing?.state?.conversationMemory?.pendingQuestion &&
         !existing?.state?.conversationMemory?.pendingAction ? standaloneThanksReplyV2(message) : null;
-      const localReply = !shoppingActive ? localConversationReplyV2(message) || courtesy : null;
+      const localReply = !shoppingActive && !partnerPreviewPending ? localConversationReplyV2(message) || courtesy : null;
       if (localReply) {
         const response = {
           ok: true,

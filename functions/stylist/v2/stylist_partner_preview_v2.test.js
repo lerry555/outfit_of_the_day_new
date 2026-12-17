@@ -1,0 +1,159 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const {partnerOfferV2, partnerPreviewTurnV2, partnerNeedV2, planPartnerSearchTargetsV2} =
+  require("./stylist_partner_preview_v2");
+const {createMemoryStylistSessionRepositoryV2} = require("./stylist_session_repository_v2");
+const {createStylistChatV2Handler} = require("./stylist_production_bridge_one_brain_v2");
+
+const catalog = [
+  {id: "official-nike", name: "Nike", enabled: true},
+  {id: "sports-shop", name: "Sportisimo", enabled: true},
+  {id: "mountain-shop", name: "Mountain Shop", enabled: true, aliases: ["Mountain"]},
+  {id: "disabled", name: "Vypnutý", enabled: false},
+];
+const initial = () => partnerOfferV2("hiking_shoes").pending;
+
+test("button and typed consent ask only for a missing EU size, rejection does not query", () => {
+  for (const [message, action] of [["Áno", null], ["", "partner_preview_yes"], ["Jasné, môžeš pozrieť.", null]]) {
+    const yes = partnerPreviewTurnV2(initial(), message, action);
+    assert.equal(yes.pending.stage, "size");
+    assert.equal(yes.query, undefined);
+    assert.match(yes.reply, /veľkosť/iu);
+  }
+  for (const message of ["Nie", "Zatiaľ nie, ďakujem.", "Nechcem, nič nehľadaj.", "Áno, ale radšej nehľadaj."]) {
+    const no = partnerPreviewTurnV2(initial(), message);
+    assert.equal(no.pending, null);
+    assert.equal(no.query, undefined);
+    assert.match(no.reply, /nič nehľadám/u);
+  }
+  assert.equal(partnerPreviewTurnV2(initial(), "Čo si mám obliecť na svadbu?"), null);
+});
+
+test("Nike store is not Nike brand, and omitted store means all enabled partners", () => {
+  const merchant = partnerPreviewTurnV2(initial(), "Áno, prehľadaj, ale len v obchode Nike");
+  assert.equal(merchant.pending.filters.merchant, "Nike");
+  const sized = partnerPreviewTurnV2(merchant.pending, "Nosím 42,5.");
+  assert.deepEqual(sized.query, {category: "hiking_shoes", merchantScope: {mode: "only", name: "Nike"},
+    brand: null, size: {system: "EU", value: 42.5}});
+  assert.deepEqual(planPartnerSearchTargetsV2(sized.query, catalog).map((p) => p.partnerId), ["official-nike"]);
+  const brand = partnerPreviewTurnV2(initial(), "Áno, chcem len topánky Nike, veľkosť 42");
+  assert.deepEqual(brand.query, {category: "hiking_shoes", merchantScope: {mode: "all"},
+    brand: "Nike", size: {system: "EU", value: 42}});
+  const targets = planPartnerSearchTargetsV2(brand.query, catalog);
+  assert.deepEqual(targets.map((p) => p.partnerId), ["official-nike", "sports-shop", "mountain-shop"]);
+  assert.ok(targets.every((p) => p.brand === "Nike"));
+  assert.match(brand.reply, /test.*neprehľadal/u);
+});
+
+test("both filters compose; unknown shops do not silently broaden; invalid size stays pending", () => {
+  const both = partnerPreviewTurnV2(initial(), "Pozri v obchode Mountain Shop a iba značku Salomon, veľkosť 43");
+  assert.deepEqual(both.query, {category: "hiking_shoes", merchantScope: {mode: "only", name: "Mountain Shop"},
+    brand: "Salomon", size: {system: "EU", value: 43}});
+  assert.deepEqual(planPartnerSearchTargetsV2(both.query, catalog).map((p) => p.partnerId), ["mountain-shop"]);
+  assert.equal(planPartnerSearchTargetsV2({...both.query, merchantScope: {mode: "only", name: "Inde"}}, catalog).length, 0);
+  const started = partnerPreviewTurnV2(initial(), "Hej");
+  assert.equal(partnerPreviewTurnV2(started.pending, "Veľkosť 99").pending.stage, "size");
+  const skipped = partnerPreviewTurnV2(started.pending, "Bez veľkosti");
+  assert.equal(skipped.query.size, null);
+  const jacket = partnerPreviewTurnV2(partnerOfferV2("outerwear").pending, "Áno");
+  assert.equal(jacket.query.category, "outerwear");
+  assert.equal(jacket.pending, null);
+});
+
+const outfit = [
+  {id: "tee", category: "tops", bodySlots: ["upper_body"], canonicalType: "t_shirt", layerPosition: "base"},
+  {id: "pants", category: "bottoms", bodySlots: ["lower_body"], canonicalType: "jeans"},
+  {id: "shoes", category: "footwear", bodySlots: ["feet"], canonicalType: "sneakers"},
+];
+const weather = ({location,date,timeWindow}) => ({locationProviderId: location.providerId, dateKey: date.dateKey,
+  timeWindowKey: timeWindow.key, source: "open-meteo", fetchedAt: "2026-07-14T08:00:00Z",
+  snapshot: {representativeTempC: 19, minTempC: 16, maxTempC: 20, willRain: false, willSnow: false, isWindy: false,
+    maxWindKph: 10, precipitationProbabilityMax: 10}});
+
+function productionFixture({offered = true, hardHike = false, enabled = true} = {}) {
+  const repo = createMemoryStylistSessionRepositoryV2({now: () => Date.parse("2026-07-14T08:00:00Z")});
+  const auth = {uid: "fixture"};
+  const calls = {shop: 0, planner: 0, geo: 0, judge: 0};
+  const handler = createStylistChatV2Handler({db: {}, logger: {}, sessionRepository: repo,
+    clock: () => Date.parse("2026-07-14T08:00:00Z"), resolveOpenAISecret() {throw Error("no live API");},
+    wardrobeToolFactory: () => ({retrieve: async () => outfit, materialize: async (ids) => outfit.filter(i => ids.includes(i.id))}),
+    shoppingToolFactory: () => ({async search() {calls.shop++; throw Error("preview must not search");}}),
+    locationResolver: {async resolve() {calls.geo++; return {label: "Martin", providerId: "martin",
+      granularity: "locality", countryCode: "SK", timezone: "Europe/Bratislava", lat: 49, lng: 18};}},
+    weatherTool: {async getForecast(input) {return weather(input);}},
+    brainFactory: () => ({async brainTurn() {
+      calls.planner++;
+      return {kind: "tool_request", selectionAction: "generate_outfit",
+        statePatch: {context: {activity: {id: hardHike ? "hiking" : "casual", source: "user"},
+          environment: hardHike ? "outdoor" : "indoor",
+          terrain: hardHike ? {surface: "rock", difficulty: "technical", condition: null} : {},
+          groundingRequirements: {weatherRequired: false, weatherLocationField: null, terrainRequiredFields: []}}},
+        requests: [{tool: "wardrobe", scope: "full_relevant", category: null, editScope: null}]};
+    }}),
+    selectorFactory: () => ({async select() {return {selectedItemIds: outfit.map(i => i.id),
+      selectionReasons: outfit.map(i => ({itemId:i.id, reason: "Dostupný kúsok."})),
+      missingWardrobeNeeds: offered ? ["vhodná obuv"] : [],
+      compromises: offered ? ["tenisky sú kompromis"] : []};}}),
+    judgeFactory: () => ({async judge() {calls.judge++; return {verdict: "pass"};}}),
+    languageFactory: () => ({async render() {return offered ? "Tenisky sú kompromis." : "Tieto veci spolu ladia.";}}),
+  });
+  let turn = 0;
+  const send = async (message, options = {}) => handler({message, chatId: "shop", turnId: "turn-" + ++turn,
+    shoppingEnabled: enabled, clientContext: {todayDateKey: "2026-07-14"}, supportsIndependentDisplayItems: true, ...options}, {auth});
+  const state = async () => (await repo.get({uid: auth.uid, chatId: "shop"})).state;
+  return {send, state, calls};
+}
+
+test("actual callable returns buttons after outfit, persists intake, routes typed text without model or partner calls", async () => {
+  const {send, state, calls} = productionFixture();
+  const offer = await send("Vyber mi niečo vhodné.");
+  assert.equal(offer.failClosed, false);
+  assert.equal(offer.quickReplyMode, "yes_no");
+  assert.equal(offer.displayItemIds.length, 3);
+  assert.match(offer.quickReplyPrompt, /obchodoch/iu);
+  const before = (await state()).currentOutfit.itemIds;
+  const count = calls.planner;
+  const answer = await send("Áno, ale len v obchode Nike.");
+  assert.match(answer.reply, /EU veľkosť/u);
+  assert.equal((await state()).conversationMemory.pendingAction.filters.merchant, "Nike");
+  const done = await send("Mám 42");
+  assert.match(done.reply, /iba v obchode Nike.*42.*žiadny obchod som neprehľadal/u);
+  assert.equal(done.quickReplyMode, "none");
+  assert.deepEqual((await state()).currentOutfit.itemIds, before);
+  assert.equal((await state()).conversationMemory.pendingAction, null);
+  assert.equal(calls.planner, count);
+  assert.equal(calls.shop, 0);
+});
+
+test("negative button does not alter outfit; no offer for adequate wardrobe or disabled feature", async () => {
+  const app = productionFixture();
+  await app.send("Vyber mi niečo vhodné.");
+  const no = await app.send("Nie");
+  assert.match(no.reply, /nič nehľadám/u);
+  assert.equal(no.outfitChanged, false);
+  assert.equal(app.calls.shop, 0);
+  for (const options of [{offered: false}, {enabled: false}]) {
+    const checks = productionFixture(options);
+    assert.equal((await checks.send("Vyber mi niečo vhodné.")).quickReplyMode, "none");
+  }
+});
+
+test("verified hazardous-terrain fallback offers proper shoes, but missing weather by itself does not", () => {
+  const result = {action: "show_items", display: {itemIds: ["shoes"]}};
+  const base = {context: {activity: {id:"hiking"}, terrain:{surface: "rock"}}};
+  assert.equal(partnerNeedV2(result, base, outfit), "hiking_shoes");
+  assert.equal(partnerNeedV2(result, {context: {...base.context, terrain: {}}}, outfit), null);
+  assert.equal(partnerNeedV2(result, base, [...outfit, {id:"hiking", category:"footwear", safety:{hikingTechnical:true}}]), null);
+});
+
+test("a real safety fallback displays the wardrobe compromise together with the consent buttons", async () => {
+  const {send, calls} = productionFixture({hardHike: true});
+  const reply = await send("Vyber mi nieco vhodne.");
+  assert.equal(reply.action, "show_items");
+  assert.equal(reply.quickReplyMode, "yes_no");
+  assert.ok(reply.displayItemIds.includes("shoes"));
+  assert.match(reply.quickReplyPrompt, /turistick\u00e1 obuv/u);
+  assert.equal(calls.shop, 0);
+});
