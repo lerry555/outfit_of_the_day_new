@@ -177,13 +177,16 @@ void main() {
         'pinPartial',
         'Nechaj bundu a zmeň zvyšok.',
         'edit_outfit',
-        calls: 3,
+        calls: 2,
       );
       expect(
         partial['displayItemIds'],
         unorderedEquals(['tee2', 'hoodie2', 'jacket', 'pants2', 'shoes']),
       );
       expect(partial['reply'], contains('Mikina'));
+      final reply = partial['reply'] as String;
+      expect(reply, contains('Nov\u00e9 k\u00fasky:'));
+      expect(reply.split('Bez vhodnej')[0], isNot(contains('Mikina')));
       expect(partial['resolvedContext']['weatherLocationLabel'], contains('Žilina'));
     },
   );
