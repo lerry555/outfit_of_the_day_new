@@ -1022,8 +1022,8 @@ async function selectionDecisionV2({selectionPipeline, languageGenerator, action
     }
   }
   if (kept.length) {
-    assistantText += (selection.pinnedFallback ? " Zatiaľ " : " Bez vhodnej náhrady ") +
-      (kept.length === 1 ? "zostáva " : "zostávajú ") + kept.join(", ") + ".";
+    assistantText += (selection.pinnedFallback ? " Zatiaľ bez výmeny: " : " Bez vhodnej náhrady: ") +
+      kept.join(", ") + ".";
   }
   const editing = action === "edit_outfit";
   const summary = editing ? workingState.currentOutfit.intentSummary :
