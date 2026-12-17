@@ -169,6 +169,9 @@ for (const partial of [true, "repair"]) {
     assert.match(reply.reply, /tričko/iu);
     assert.match(reply.reply, /mikina/iu);
     assert.match(reply.reply, /tenisky/iu);
+    assert.match(reply.reply, /Nové kúsky: Nohavice/iu);
+    assert.doesNotMatch(reply.reply.split("Bez vhodnej")[0], /tenisky/iu);
+    assert.equal(calls.language, 1);
     assert.equal(calls.selections.length, partial === true ? 2 : 3);
     assert.equal(calls.judges, partial === true ? 2 : 3);
     assert.equal(calls.planner, 1);

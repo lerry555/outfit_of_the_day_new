@@ -1006,7 +1006,12 @@ async function selectionDecisionV2({selectionPipeline, languageGenerator, action
       reasons[id] = workingState.currentOutfit.selectionReasonsByItemId[id];
     }
   }
-  const rendered = await languageGenerator.render(resolved.context, selection);
+  const byId = new Map(wardrobeItems.map((item) => [item.id, item]));
+  const kept = pinned ? [...toolResults.unchangedNames, ...narrowed.retained.map((id) => itemLabel(byId.get(id)))] : [];
+  const changed = kept.length ? orderedIds.filter((id) => !previousIds.includes(id)).map((id) => itemLabel(byId.get(id))) : [];
+  // Partial results say exactly what changed; never describe kept garments as new.
+  const rendered = kept.length ? "Ponechávam vybraný kúsok: " + itemLabel(byId.get(pinned.pinnedId)) +
+    ". Nové kúsky: " + changed.join(", ") + "." : await languageGenerator.render(resolved.context, selection);
   let assistantText = outdoorRecommendationV2({rendered, action, state: workingState, wardrobeItems,
     selectedIds: orderedIds});
   if (action === "generate_outfit" && toolResults.outing && workingState.context.groundingRequirements?.weatherRequired) {
@@ -1016,10 +1021,8 @@ async function selectionDecisionV2({selectionPipeline, languageGenerator, action
       assistantText = "Rátam s počasím v okolí mesta " + city + ". " + assistantText;
     }
   }
-  if (pinned) {
-    const kept = [...toolResults.unchangedNames, ...narrowed.retained.map((id) =>
-      itemLabel(wardrobeItems.find((item) => item.id === id)))];
-    if (kept.length) assistantText += (selection.pinnedFallback ? " Zatiaľ " : " Bez vhodnej náhrady ") +
+  if (kept.length) {
+    assistantText += (selection.pinnedFallback ? " Zatiaľ " : " Bez vhodnej náhrady ") +
       (kept.length === 1 ? "zostáva " : "zostávajú ") + kept.join(", ") + ".";
   }
   const editing = action === "edit_outfit";
