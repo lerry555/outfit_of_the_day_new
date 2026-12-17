@@ -65,7 +65,8 @@ function conversation({device = gps, activity = "casual", ask = true, advice = f
     }}),
     selectorFactory: () => ({async select({selection}) {
       calls.selections.push(selection);
-      const selectedItemIds = ["tee", "pants", selection.candidateItems.find((i) => i.bodySlots.includes("feet")).id];
+      const shoes = selection.candidateItems.find((i) => i.bodySlots.includes("feet"));
+      const selectedItemIds = ["tee", "pants", ...(shoes ? [shoes.id] : [])];
       return {selectedItemIds, selectionReasons: selectedItemIds.map((itemId) => ({itemId, reason: "Pohodlný strih."}))};
     }}),
     judgeFactory: () => ({async judge() {calls.judges++; return {verdict: "pass"};}}),
@@ -232,4 +233,26 @@ test("an exact ambiguous city gets one country question without a planning call"
   const done = await send("Od 16:00 do 19:00.");
   assert.equal(done.action, "generate_outfit");
   assert.deepEqual(calls.weather, [["Melbourne, Victoria, Australia", "2026-07-14", "afternoon", true]]);
+});
+
+test("a complete home-outfit request skips planning but still checks and explains one selected outfit", async () => {
+  for (const message of ["Daj mi outfit na film, budem iba doma.", "Navrhni mi pohodlny outfit na film doma.",
+    "Co si mam obliect na oddych doma?"]) {
+    const {calls, send, state} = conversation();
+    const result = await send(message);
+    assert.equal(result.action, "generate_outfit");
+    assert.deepEqual(result.displayItemIds, ["tee", "pants"]);
+    assert.equal(calls.plans, 0);
+    assert.equal(calls.wardrobes, 1);
+    assert.equal(calls.judges, 1);
+    assert.equal(calls.weather.length + calls.geo.length, 0);
+    assert.equal((await state()).context.environment, "indoor");
+  }
+  for (const message of ["Daj mi outfit na film doma a potom veceru vonku.",
+    "Daj mi outfit na film doma a chcem cervene nohavice.", "Co si mam obliect na film v kine?",
+    "Daj mi outfit na stretnutie doma s doktorom."]) {
+    const {send, calls} = conversation();
+    await send(message);
+    assert.ok(calls.plans > 0, message);
+  }
 });

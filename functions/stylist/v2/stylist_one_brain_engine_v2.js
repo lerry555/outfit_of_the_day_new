@@ -33,6 +33,7 @@ const {applyDestinationDateV2, explicitPeriodV2, explicitTerrainHazardsV2,
   outdoorPlaceV2} = require("./stylist_outdoor_context_v2");
 const {prepareOutingV2, outingQuestionV2, venueFactsV2, directOutingTimeV2} = require("./stylist_outing_context_v2");
 const {categoryMatches} = require("./firestore_wardrobe_tool_v2");
+const {routineHomeOutfitV2} = require("./stylist_selection_context_v2");
 const {exposedGroundV2} = require("./stylist_ground_evidence_v2");
 const {resolvePinnedItemV2, planPinnedEditV2, orderedPinnedIdsV2, narrowPinnedEditV2, itemLabel} =
   require("./stylist_pinned_edit_v2");
@@ -1099,6 +1100,22 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
       workingState = applyDayDefaultV2(workingState);
 
       const pendingQuestion = workingState.conversationMemory.pendingQuestion;
+      if (selectionPipeline && !pendingQuestion && originalState.revision === 0 &&
+          !workingState.currentOutfit.itemIds.length && routineHomeOutfitV2(request.latestUserInput)) {
+        workingState.context.environment = "indoor";
+        workingState.context.activity = {id: "home", label: "doma", source: "user"};
+        workingState = disableWeatherGroundingV2(workingState);
+        const wardrobeItems = Array.isArray(knownWardrobeItems) && knownWardrobeScope === "full_relevant" ?
+          knownWardrobeItems : await wardrobeTool.retrieve({scope: "full_relevant", itemIds: [], category: null});
+        const decision = await selectionDecisionV2({
+          selectionPipeline, languageGenerator, action: "generate_outfit",
+          intentSummary: request.latestUserInput, requestedConstraints: [],
+          request, workingState, toolResults: {}, wardrobeItems, userStylePreferences,
+        });
+        logger?.info?.("STYLIST_V2_ROUTINE_HOME_ONE_PASS", {});
+        return commitResultV2({durableRepository, uid, request, originalState, workingState, decision,
+          wardrobeItems, authorizedEditScope: null});
+      }
       async function phraseGroundedQuestion(decision, placeField, callsRemaining = 1) {
         const missingField = decision?.clarification?.field;
         if (!clarificationLanguage || !missingField || callsRemaining < 1 ||

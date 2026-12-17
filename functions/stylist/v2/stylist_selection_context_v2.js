@@ -85,13 +85,22 @@ function balancedVisualEvidenceV2(items, priorityIds, limit = DEFAULT_VISUAL_EVI
 }
 
 
+// A complete, ordinary first message about relaxing at home. No free-text
+// tail is allowed: requests with another destination, conditions or dress code
+// continue through the conversational planner.
+function routineHomeOutfitV2(value) {
+  const text = clean(value, 1200).normalize("NFD").replace(/[\u0300-\u036f]/gu, "")
+    .toLowerCase().replace(/[^a-z0-9 ]/gu, " ").replace(/\s+/gu, " ").trim();
+  return /^(?:(?:daj|navrhni|vyber|vymysli) mi (?:pohodlny |bezny |jednoduchy )?(?:outfit|oblecenie)|co si mam (?:dat|obliect))(?: (?:na film|na filmovy vecer|na oddych|na odpocinok|na relax))?(?: (?:iba |len )?doma| budem (?:iba|len|cely vecer|cely den) doma)$/u.test(text);
+}
+
 function explicitlyHomeOnlyV2(value) {
   const text = clean(value, 1200).normalize("NFD").replace(/[\u0300-\u036f]/g, "")
     .toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
   if (/\b(?:zajtra|pozajtra|tomorrow|hiking|tura|turu|turistik\w*|divadl\w*|theatre|theater|svadb\w*|wedding|cesta do|na cestu)\b/u.test(text)) return false;
   const home = /\b(?:doma|do domu|vnutri|dovnutra|indoors|at home|stay home)\b/u.test(text);
   const only = /\b(?:(?:vobec )?nejdem von|nikam nejdem|nejdem nikam|len (?:doma|vnutri|dovnutra)|iba (?:doma|vnutri|dovnutra)|budem (?:cely den|cely vecer) doma|not going (?:out|outside)|indoors only|only indoors)\b/u.test(text);
-  return home && only;
+  return home && (only || routineHomeOutfitV2(value));
 }
 
 function isKnownIndoorFootwearV2(item) {
@@ -181,6 +190,7 @@ function buildSelectionContextV2({action, intentSummary, requestedConstraints, r
 module.exports = {
   DEFAULT_VISUAL_EVIDENCE_LIMIT,
   explicitlyHomeOnlyV2,
+  routineHomeOutfitV2,
   balancedVisualEvidenceV2,
   buildSelectionContextV2,
   imageUrlV2,
