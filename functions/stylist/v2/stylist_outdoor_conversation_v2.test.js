@@ -333,3 +333,17 @@ test("a shared city name without device position still asks instead of assuming"
   assert.equal(calls.weather.length, 0);
   await ask("Na Slovensku", "date");
 });
+
+test("a time-only answer while an ambiguous city is pending saves the clock without guessing the city", async () => {
+  const {ask, send, calls, state} = setup();
+  await ask("Chcem outfit zajtra na sanky.", "destination");
+  await ask("V okoli Springfield v USA.", "destination");
+  const clarify = await send("Zajtra o 17:00");
+  assert.equal(clarify.action, "clarify");
+  assert.match(clarify.reply, /Springfield/);
+  assert.equal((await state()).context.timeWindow.startMinute, 17 * 60);
+  assert.equal(calls.weather.length, 0);
+  const result = await send("Springfield, Missouri.");
+  assert.equal(result.action, "generate_outfit");
+  assert.equal(calls.weather[0].region, "Missouri");
+});

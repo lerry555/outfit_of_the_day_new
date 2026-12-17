@@ -23,7 +23,7 @@ const items = [
 const constraints = ["bez výrazných farieb"];
 const purpose = "Večerný koncert pod holým nebom";
 function harness({absent = [], twoJackets = false, corrupt = null, reject = false, blankReasons = false,
-  partial = false, judgeIssue = false, cap = false} = {}) {
+  partial = false, judgeIssue = false, cap = false, activity = "concert"} = {}) {
   const uid = "fixture";
   const chatId = "evening";
   const repository = createMemoryStylistSessionRepositoryV2({now: clock});
@@ -60,7 +60,7 @@ function harness({absent = [], twoJackets = false, corrupt = null, reject = fals
       calls.planner++;
       return {kind: "tool_request", selectionAction: "generate_outfit",
         selectionIntentSummary: purpose, selectionConstraints: constraints,
-        statePatch: {context: {activity: {id: "concert", label: "koncert", source: "user"},
+        statePatch: {context: {activity: {id: activity, label: activity, source: "user"},
           environment: "outdoor", groundingRequirements: {
             weatherRequired: true, weatherLocationField: "eventLocation", terrainRequiredFields: [],
           }}},
@@ -73,6 +73,7 @@ function harness({absent = [], twoJackets = false, corrupt = null, reject = fals
       calls.selections.push({context: structuredClone(context), attempt});
       let ids = twoJackets ? [...original, "jacket2"] : [...original];
       if (scope) {
+        if (reject === "all") return {decision: "reject_all"};
         if (reject) return {selectedItemIds: [], selectionReasons: [], compromises: [], missingWardrobeNeeds: []};
         const onlyPants = partial === true || partial === "repair" && attempt === 2;
         ids = ids.map((id) => scope.replaceItemIds.includes(id) && (!onlyPants || id === "pants") ? id + "2" : id);
@@ -334,4 +335,14 @@ test("legacy pinned jacket without a reason allows a scoped replacement beyond t
   const after = (await repository.get({uid: "fixture", chatId: "legacy"})).state;
   assert.equal(after.currentOutfit.selectionReasonsByItemId.jacket, null);
   assert.ok(after.currentOutfit.selectionReasonsByItemId.pants2);
+});
+
+test("an ordinary outfit gets one independently judged alternative even if selector rejects every group", async () => {
+  const {send, outfit, calls} = harness({reject: "all", activity: "city_walk",
+    absent: ["tee2", "hood2", "shoes2"]});
+  await outfit();
+  const decision = await send("Tuto bundu nechaj, ostatne zmen.");
+  assert.equal(decision.action, "edit_outfit");
+  assert.deepEqual(new Set(decision.resultingOutfitItemIds), new Set(["tee", "hood", "jacket", "pants2", "shoes"]));
+  assert.equal(calls.judges, 2);
 });

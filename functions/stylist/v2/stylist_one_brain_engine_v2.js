@@ -1019,7 +1019,7 @@ async function selectionDecisionV2({selectionPipeline, languageGenerator, action
   if (pinned) {
     const kept = [...toolResults.unchangedNames, ...narrowed.retained.map((id) =>
       itemLabel(wardrobeItems.find((item) => item.id === id)))];
-    if (kept.length) assistantText += " Bez vhodnej náhrady " +
+    if (kept.length) assistantText += (selection.pinnedFallback ? " Zatiaľ " : " Bez vhodnej náhrady ") +
       (kept.length === 1 ? "zostáva " : "zostávajú ") + kept.join(", ") + ".";
   }
   const editing = action === "edit_outfit";
@@ -1140,6 +1140,23 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
       }
 
       const pendingWeatherField = pendingQuestion?.field;
+      const pendingPlace = workingState.context[pendingWeatherField];
+      const timeOnly = /^(?:(?:az|tak) )?(?:(?:dnes|zajtra|pozajtra) )?(?:(?:od|o|okolo|cca) )?\d{1,2}(?: \d{2})?(?: do \d{1,2}(?: \d{2})?)?$/
+        .test(normalizeConversationTextV2(request.latestUserInput));
+      if (REMOTE_LOCATION_FIELDS.includes(pendingWeatherField) && pendingPlace?.granularity === "ambiguous" &&
+          pendingQuestion.resumeAction === "generate_outfit" && providedClock && !isDepartureClock && timeOnly) {
+        workingState.context.timeWindow = providedClock;
+        workingState.context.weather = null;
+        const concise = pendingPlace.countryCode ?
+          "Mám čas. Ktorý región máš na mysli pri meste " + pendingPlace.label + "?" :
+          "Mám čas. V ktorej krajine je " + pendingPlace.label + "?";
+        return commitResultV2({
+          durableRepository, uid, request, originalState, workingState,
+          decision: {action: "clarify", assistantText: concise, clarification: {...pendingQuestion, question: concise},
+            display: {kind: "none", itemIds: []}},
+          wardrobeItems: [], authorizedEditScope: null,
+        });
+      }
       const isResolvingTrip = [...REMOTE_LOCATION_FIELDS, "date", "timeWindow"].includes(pendingWeatherField);
       const explicitBroadPlace = isResolvingTrip && !userRequestsBestEffortV2(request.latestUserInput) &&
         broadPlaceFromUserTextV2(request.latestUserInput);
