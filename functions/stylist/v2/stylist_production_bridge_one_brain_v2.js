@@ -186,6 +186,8 @@ function createStylistChatV2Handler({
   languageFactory = null,
   wardrobeToolFactory = null,
   shoppingToolFactory = null,
+  // This is a server-side rollout decision. A client flag only enables the dry run.
+  livePartnerSearchEnabled = false,
 } = {}) {
   if (!db || typeof resolveOpenAISecret !== "function") {
     throw new TypeError("stylist_v2_one_brain_production_dependencies_required");
@@ -193,7 +195,8 @@ function createStylistChatV2Handler({
 
   const repository = repositoryOverride || createFirestoreStylistSessionRepositoryV2(db, {now: clock});
   const recordUsage = brainFactory ? null : createAiUsageRecorderV1({db, logger});
-  const catalogOrchestrator = shoppingToolFactory ? null : createShoppingOrchestrator({
+  const catalogOrchestrator = livePartnerSearchEnabled !== true || shoppingToolFactory ? null :
+    createShoppingOrchestrator({
     repository: createFirestoreCatalogSearchRepository(db),
     sessionStore: createFirestoreShoppingSessionStore(db),
   });
@@ -225,7 +228,7 @@ function createStylistChatV2Handler({
       // Shopping execution remains a typed tool workflow. It does not decide
       // stylist conversation or inject clarification questions above the Brain.
       const clientShoppingContext = safeMap(data?.shoppingContext);
-      const shoppingActive = Boolean(
+      const shoppingActive = livePartnerSearchEnabled === true && data?.shoppingEnabled === true && Boolean(
         clientShoppingContext.sessionId ||
         clientShoppingContext.activeClarification ||
         clientShoppingContext.pendingSourceText ||
@@ -344,8 +347,10 @@ function createStylistChatV2Handler({
       }
       const locationResolver = locationOverride || createOpenMeteoLocationResolverV2({fetchImpl});
       const weatherTool = weatherOverride || createOpenMeteoWeatherToolV2({fetchImpl, clock});
-      const shoppingTool = shoppingToolFactory ?
-        shoppingToolFactory({uid}) : createShoppingToolV2({uid, orchestrator: catalogOrchestrator});
+      const shoppingTool = livePartnerSearchEnabled === true && data?.shoppingEnabled === true ?
+        shoppingToolFactory ? shoppingToolFactory({uid}) : createShoppingToolV2({uid, orchestrator: catalogOrchestrator}) :
+        {async search() {return {candidateIds: [], appliedHardConstraints: [],
+          reply: "Vyhľadávanie v partnerských obchodoch je zatiaľ vypnuté.", legacyResponse: null};}};
       // Only the request that won the atomic turn commit emits completion side
       // effects. An identical retry can still get the receipt and outfit cards.
       let committedHere = false;

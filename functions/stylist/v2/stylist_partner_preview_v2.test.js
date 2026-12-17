@@ -157,3 +157,28 @@ test("a real safety fallback displays the wardrobe compromise together with the 
   assert.match(reply.quickReplyPrompt, /turistick\u00e1 obuv/u);
   assert.equal(calls.shop, 0);
 });
+
+test("client cannot turn on a live catalog with either shopping flag or legacy consent", async () => {
+  const calls = [];
+  const repo = createMemoryStylistSessionRepositoryV2();
+  const handler = createStylistChatV2Handler({sessionRepository: repo, logger: {},
+    db: {collection(name) {calls.push(name); throw new Error("no catalog access expected");}},
+    resolveOpenAISecret() {throw Error("no provider expected");},
+    wardrobeToolFactory: () => ({retrieve: async () => [], materialize: async () => []}),
+    brainFactory: () => ({async brainTurn() {
+      return {kind: "final", pendingReplyDisposition: "none", statePatch: {}, result: {
+        action: "chat", assistantText: "Pokra\u010dujeme bez vyh\u013ead\u00e1vania.", display: {kind: "none", itemIds: []},
+      }};
+    }}),
+  });
+  for (const enabled of [false, true]) {
+    const reply = await handler({message: "Ano", chatId: "legacy" + enabled, turnId: "forged",
+      shoppingEnabled: enabled, livePartnerSearchEnabled: true,
+      shoppingContext: {activeClarification: "SHOPPING_PERMISSION", pendingNeedText: "sports shoes size 42"}},
+    {auth: {uid: "fixture-legacy"}});
+    assert.equal(reply.failClosed, false);
+    assert.equal(reply.action, "chat");
+    assert.equal(reply.displayItemIds.length, 0);
+  }
+  assert.ok(calls.every((name) => name === "users"), calls.join(", "));
+});
