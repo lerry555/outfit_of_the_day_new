@@ -137,3 +137,19 @@ test("photo wardrobe recommendation can resolve an owned pair after the legacy f
   const r = await f.run("Ktoré gate z môjho šatníka?");
   assert.deepEqual(r.suggestedItems.map((i) => i.id), ["real-68"]);
 });
+
+test("photo model receives the supportive style brief and original context in a single call", async () => {
+  const f = fixture();
+  const previous = {role: "assistant", content: "Zlaď dĺžku nohavíc."};
+  await f.run("Ktoré nohavice by si vybral do divadla?", {history: [previous]});
+  assert.equal(f.calls.vision.length, 1);
+  const [system, input] = f.calls.vision[0];
+  assert.match(system.content, /konkrétne to pochváľ/u);
+  assert.match(system.content, /čo na fotke skutočne vidíš/u);
+  assert.match(system.content, /neopakuj pochvalu alebo radu/u);
+  assert.doesNotMatch(system.content, /olivov|svetlých rifl|rande v kaviarni/u);
+  const payload = JSON.parse(input.content[0].text);
+  assert.deepEqual(payload.history, [previous]);
+  assert.equal(payload.plan.target, "bottom");
+  assert.equal(input.content[1].image_url.url, photo);
+});
