@@ -213,7 +213,8 @@ function createStylistChatV2Handler({
     const sessionId = safeId(data?.v2SessionId || data?.chatId);
     const previousSessionId = safeId(data?.previousV2SessionId);
     const turnId = safeId(data?.turnId || notifyJobId || data?.requestId);
-    let message = clean(data?.message, 3000);
+    const referencedWardrobeItemIds = uniqueIds(data?.referencedWardrobeItemIds, 6);
+    let message = clean(data?.message, 3000) || (referencedWardrobeItemIds.length ? "Ako môžem skombinovať priložené kúsky?" : "");
     if (!sessionId || !turnId || !message) {
       return failClosedResponse("Tomu úplne nerozumiem 😄 Skús mi napísať, čo riešiš s outfitom.");
     }
@@ -264,7 +265,7 @@ function createStylistChatV2Handler({
       // deterministically protect date/location/session grounding.
       const courtesy = !existing?.state?.conversationMemory?.pendingQuestion &&
         !existing?.state?.conversationMemory?.pendingAction ? standaloneThanksReplyV2(message) : null;
-      const localReply = !shoppingActive && !partnerPreviewPending ? localConversationReplyV2(message) || courtesy : null;
+      const localReply = !shoppingActive && !partnerPreviewPending && !referencedWardrobeItemIds.length ? localConversationReplyV2(message) || courtesy : null;
       if (localReply) {
         const response = {
           ok: true,
@@ -387,6 +388,7 @@ function createStylistChatV2Handler({
         turnId,
         expectedSessionRevision: existing?.state?.revision ?? 0,
         latestUserInput: message,
+        referencedWardrobeItemIds,
         explicitUiActionId: clean(data?.explicitUiActionId, 160) || null,
         freshClientObservations: observation ? {currentLocationObservation: observation} : {},
         clientCapabilities: clientCapabilities(data),

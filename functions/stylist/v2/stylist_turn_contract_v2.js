@@ -9,7 +9,7 @@ const TURN_ACTIONS = new Set([
 const MUTATING_ACTIONS = new Set(["generate_outfit", "edit_outfit"]);
 const REQUEST_KEYS = new Set([
   "chatId", "turnId", "expectedSessionRevision", "latestUserInput",
-  "explicitUiActionId", "freshClientObservations", "clientCapabilities",
+  "explicitUiActionId", "freshClientObservations", "clientCapabilities", "referencedWardrobeItemIds",
 ]);
 const RESULT_KEYS = new Set([
   "turnId", "action", "assistantText", "resultingOutfit", "editScope", "clarification",
@@ -37,6 +37,11 @@ function validateTurnRequestV2(request) {
   }
   if (request.clientCapabilities == null || typeof request.clientCapabilities !== "object") {
     throw new TypeError("clientCapabilities is required");
+  }
+  const ids = request.referencedWardrobeItemIds;
+  if (ids !== undefined && (!Array.isArray(ids) || ids.length > 6 || new Set(ids).size !== ids.length ||
+      ids.some((id) => !require("./firestore_wardrobe_tool_v2").wardrobeIdV2(id)))) {
+    throw new TypeError("invalid wardrobe references");
   }
   const observations = request.freshClientObservations || {};
   assertExactKeys(observations, new Set(["currentLocationObservation"]), "freshClientObservations");

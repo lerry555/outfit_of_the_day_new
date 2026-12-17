@@ -149,15 +149,20 @@ function buildSelectionContextV2({action, intentSummary, requestedConstraints, r
   const pinnedAlternatives = pinned?.groups?.map(({candidateIds}) =>
     candidateIds.filter((id) => imageUrlV2(eligibleById.get(id)))) || [];
   const firstLook = [0, 1].flatMap((i) => pinnedAlternatives.map((ids) => ids[i]).filter(Boolean));
+  const latest = String(request?.latestUserInput || "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  const useReferences = request?.referencedWardrobeItemIds?.length ||
+    /\b(?:tento|tato|tieto|tymto|tomuto|k nim|k nemu|k nej|k tomu|prilozen\w*)\b/u.test(latest);
+  const referenceItemIds = useReferences ? list(request.referenceItems?.map(({id}) => id), 6) : [];
   const visualEvidence = balancedVisualEvidenceV2(
     eligible,
-    [...currentIds, ...firstLook, ...list(editScope?.replaceItemIds, 12)],
+    [...currentIds, ...referenceItemIds, ...firstLook, ...list(editScope?.replaceItemIds, 12)],
     pinned ? Math.min(budget, Math.max(12, currentIds.length + pinnedAlternatives.length)) : budget,
   );
   return {
     selection: {
       action,
       ...(homeOnly ? {explicitIndoorOnly: true} : {}),
+      ...(referenceItemIds.length ? {referenceItemIds} : {}),
       intentSummary: clean(intentSummary, 800) || clean(request?.latestUserInput, 800),
       ...(action === "edit_outfit" && session.currentOutfit.intentSummary ?
         {originalIntentSummary: session.currentOutfit.intentSummary} : {}),

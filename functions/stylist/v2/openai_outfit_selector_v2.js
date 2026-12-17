@@ -30,6 +30,7 @@ function selectorPromptV2() {
     "Tvojou jedinou úlohou je vybrať finálne item IDs a ku každému zapísať stručný konkrétny dôvod.",
     "Nevlastníš konverzáciu, nepíšeš používateľskú odpoveď a nemeníš autorizovaný edit scope.",
     "Použi iba candidateItems[].id. Pri edit_outfit zachovaj všetky retainItemIds a meň iba autorizovaný rozsah.",
+    "referenceItemIds sú konkrétne priložené kúsky, nie automaticky nové položky. Ak chce používateľ outfit k nim, vychádzaj z ich presných ID, pokiaľ sú vhodné pre zadanie; inak vysvetli kompromis. Nikdy tým neprepisuj autorizovaný rozsah úpravy ani bezpečnostné obmedzenia.",
     "Pri úprave dodrž pôvodný zámer originalIntentSummary, miesto, počasie, čas a requestedConstraints.",
     "For a new outfit do not return an empty selection simply because ideal gear is absent. Show the closest real wardrobe pieces for ordinary use, label terrain-inappropriate pieces as compromises and state explicitly not to use them for unsafe terrain. Do not invent capabilities, IDs or permission to do the activity. Include exactly one non-empty reason per selected ID.",
     "If explicitIndoorOnly is true, the wardrobe intentionally omits outdoor footwear. Do not invent shoes or report missing footwear unless the user specifically asks about it. Known indoor footwear, if provided, remains available.",

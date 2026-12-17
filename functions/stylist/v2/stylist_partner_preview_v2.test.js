@@ -72,19 +72,26 @@ const weather = ({location,date,timeWindow}) => ({locationProviderId: location.p
   snapshot: {representativeTempC: 19, minTempC: 16, maxTempC: 20, willRain: false, willSnow: false, isWindy: false,
     maxWindKph: 10, precipitationProbabilityMax: 10}});
 
-function productionFixture({offered = true, hardHike = false, enabled = true} = {}) {
+function productionFixture({offered = true, hardHike = false, enabled = true, capture = null} = {}) {
   const repo = createMemoryStylistSessionRepositoryV2({now: () => Date.parse("2026-07-14T08:00:00Z")});
   const auth = {uid: "fixture"};
   const calls = {shop: 0, planner: 0, geo: 0, judge: 0};
   const handler = createStylistChatV2Handler({db: {}, logger: {}, sessionRepository: repo,
     clock: () => Date.parse("2026-07-14T08:00:00Z"), resolveOpenAISecret() {throw Error("no live API");},
-    wardrobeToolFactory: () => ({retrieve: async () => outfit, materialize: async (ids) => outfit.filter(i => ids.includes(i.id))}),
+    wardrobeToolFactory: () => ({retrieve: async ({scope, itemIds}) => scope === "current_outfit" ?
+      outfit.filter((item) => itemIds.includes(item.id)) : outfit,
+    materialize: async (ids) => outfit.filter(i => ids.includes(i.id))}),
     shoppingToolFactory: () => ({async search() {calls.shop++; throw Error("preview must not search");}}),
     locationResolver: {async resolve() {calls.geo++; return {label: "Martin", providerId: "martin",
       granularity: "locality", countryCode: "SK", timezone: "Europe/Bratislava", lat: 49, lng: 18};}},
     weatherTool: {async getForecast(input) {return weather(input);}},
-    brainFactory: () => ({async brainTurn() {
+    brainFactory: () => ({async brainTurn(input) {
       calls.planner++;
+      if (capture) {
+        capture(input);
+        return {kind: "final", result: {action: "chat", assistantText: "K týmto kúskom by som dal neutrálny vrch.",
+          display: {kind: "none", itemIds: []}}};
+      }
       return {kind: "tool_request", selectionAction: "generate_outfit",
         statePatch: {context: {activity: {id: hardHike ? "hiking" : "casual", source: "user"},
           environment: hardHike ? "outdoor" : "indoor",
@@ -181,4 +188,72 @@ test("client cannot turn on a live catalog with either shopping flag or legacy c
     assert.equal(reply.displayItemIds.length, 0);
   }
   assert.ok(calls.every((name) => name === "users"), calls.join(", "));
+});
+
+test("wardrobe references resolve by authenticated ID, survive follow-up, and never consent to shopping", async () => {
+  const calls = [];
+  const {send, state} = productionFixture({capture: (input) => calls.push(input)});
+  const first = await send("Potrebujem niečo k týmto rifliam.", {referencedWardrobeItemIds: ["pants", "tee", "pants"]});
+  assert.equal(first.failClosed, false);
+  assert.deepEqual(calls[0].referenceItems.map(({id}) => id), ["pants", "tee"]);
+  assert.deepEqual((await state()).conversationMemory.referenceWardrobeIds, ["pants", "tee"]);
+  assert.equal((await state()).conversationMemory.pendingAction, null);
+  const next = await send("A v akej farbe?");
+  assert.equal(next.failClosed, false);
+  assert.deepEqual(calls.at(-1).referenceItems.map(({id}) => id), ["pants", "tee"]);
+  assert.deepEqual((await state()).currentOutfit.itemIds, []);
+  const unavailable = await send("A čo k tomuto?", {referencedWardrobeItemIds: ["not-owned", "../bad"]});
+  assert.match(unavailable.reply, /vybrať zo šatníka znova/u);
+  assert.deepEqual((await state()).conversationMemory.referenceWardrobeIds, []);
+  assert.equal(calls.length, 2);
+});
+
+test("vague search clarifies source and category, then simulated shopping uses consent and anchor plus size", async () => {
+  const {send, state, calls} = productionFixture();
+  const first = await send("Potrebujem nájsť niečo k týmto rifliam.", {referencedWardrobeItemIds: ["pants"]});
+  assert.match(first.reply, /šatníku alebo v partnerských obchodoch/u);
+  assert.deepEqual((await state()).conversationMemory.pendingAction.referenceItemIds, ["pants"]);
+  const source = await send("V partnerských obchodoch.");
+  assert.match(source.reply, /Čo mám v obchodoch hľadať/u);
+  const category = await send("Tenisky");
+  assert.match(category.reply, /EU veľkosť/u);
+  const result = await send("Veľkosť 42, len v obchode Nike.");
+  assert.match(result.reply, /iba v obchode Nike.*42.*priloženými kúskami.*žiadny obchod som neprehľadal/u);
+  assert.equal(calls.shop, 0);
+  assert.equal((await state()).conversationMemory.pendingAction, null);
+});
+
+test("direct branded shopping preview needs no duplicate permission and retains product vs store", async () => {
+  const {send, calls} = productionFixture();
+  const preview = await send("Chcem kúpiť iba topánky Nike k týmto rifliam, EU 42.",
+    {referencedWardrobeItemIds: ["pants"]});
+  assert.match(preview.reply, /vo všetkých zapojených obchodoch.*iba značka Nike.*42.*priloženými kúskami/u);
+  assert.equal(calls.shop, 0);
+  const reject = await send("Nie, prosím, nič nehľadaj.");
+  assert.doesNotMatch(reject.reply, /Hľadal by som/u);
+});
+
+test("approved garment photos are attached in stable reference ID order, not original photos", async () => {
+  const {createOpenAiOneBrainModelPortV2} = require("./openai_one_brain_model_port_v2");
+  const {createEmptySessionStateV2} = require("./stylist_session_state_v2");
+  const stop = new Error("fixture intercepted exactly one provider call");
+  let providerInput;
+  const brain = createOpenAiOneBrainModelPortV2({async executeStructured(spec) {
+    providerInput = spec;
+    throw stop;
+  }});
+  await assert.rejects(brain.brainTurn({
+    stage: "tools", session: createEmptySessionStateV2("visual-proof"),
+    request: {latestUserInput: "Ako skombinovať tieto rifle a top?"},
+    referenceItems: [{...outfit[1], catalogEvidenceUrl: "https://approved.example/pants"},
+      {...outfit[0], originalImageUrl: "https://private.example/original"},
+      {...outfit[2], catalogEvidenceUrl: "https://approved.example/shoes"}],
+  }), (error) => error === stop);
+  const content = providerInput.messages[1].content;
+  const payload = JSON.parse(content[0].text);
+  assert.deepEqual(payload.referenceImageIds, ["pants", "shoes"]);
+  assert.deepEqual(payload.selectedWardrobeReferences.map(({id}) => id), ["pants", "tee", "shoes"]);
+  assert.deepEqual(content.slice(1).map((part) => [part.type, part.image_url]),
+    [["input_image", "https://approved.example/pants"], ["input_image", "https://approved.example/shoes"]]);
+  assert.doesNotMatch(JSON.stringify(providerInput), /private\.example/);
 });

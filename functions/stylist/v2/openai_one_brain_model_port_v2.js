@@ -100,6 +100,7 @@ function oneBrainPromptV2(stage) {
     "Session a recentHistory sú pamäť. Najnovšia správa má prioritu. Pri explicitnom návrate k staršiemu scenáru použi scenarioMemory semanticky; pri obyčajnom follow-upe zostaň v current scenári.",
     "Pri odpovedi sa zachovaj ako v rozhovore, nie ako formulár. Najprv pochop, čo sa používateľovou správou zmenilo, a nadviaž na to. Ak opravil miesto, nepýtaj sa znova na už potvrdený deň či čas. Ak stačí predpoveď na celý deň, pokračuj bez ďalšej otázky.",
     "Pri editácii jedného kúsku zachovaj zvyšok outfitu a vyžiadaj iba potrebný wardrobe scope. Pri novom outfite vyžiadaj full_relevant.",
+    "selectedWardrobeReferences sú presné kúsky priložené používateľom. Pri slovách ako tieto rifle, k nim, k týmto kúskom vychádzaj z nich. Fotky patria k ID v referenceImageIds v uvedenom poradí; ak fotka chýba, použi len dostupné údaje. Ak žiada len radu, nemeň uložený outfit. Príloha sama nie je súhlas s nákupom. Ak používateľ odkazuje na konkrétny kúsok a nie je medzi referenciami, v outfite ani rozpoznateľný zo šatníka, nepredstieraj, že ho vidíš.",
     "Vyberaj iba reálne item IDs z wardrobe tool výsledkov. Nevymýšľaj vlastnosti kúskov, počasie ani miesto.",
     "Vrstvenie horných dielov musí mať funkčný zmysel. Rešpektuj layerPosition, warmth, canonicalType a outfitFunctions; viac vrstiev automaticky neznamená lepší alebo teplejší outfit.",
     "Ak vyberieš mid vrstvu (napr. mikinu alebo sveter) aj outer vrstvu, ľahší outer s nižším warmth smie ísť cez teplejší mid iba keď dáta explicitne ukazujú shell, vetruodolnú, dažďovú alebo inú ochrannú funkciu. Ľahká športová/tréningová/track bunda bez takej funkcie cez hrubšiu mikinu NIE JE ďalšia teplá vrstva; zvoľ jednu z nich alebo skutočný funkčný shell. Nikdy netvrď, že tenšia bunda pridáva teplo bez dôkazu v dátach.",
@@ -145,7 +146,7 @@ function oneBrainPromptV2(stage) {
 
 
 function useQuickStyleAdviceV2(input, stage) {
-  if (stage !== "tools" || input.runtimeConstraints?.pendingReplyRequired ||
+  if (stage !== "tools" || input.referenceItems?.length || input.runtimeConstraints?.pendingReplyRequired ||
       input.runtimeConstraints?.forcedClarificationField || input.runtimeConstraints?.structuralRepair ||
       input.session?.conversationMemory?.pendingQuestion || input.session?.conversationMemory?.pendingAction) return false;
   const message = String(input.request?.latestUserInput || "");
@@ -207,8 +208,12 @@ function createOpenAiOneBrainModelPortV2({executeStructured, userStylePreference
       const stage = input?.stage === "answer" ? "answer" : "tools";
       const allowClarification = input?.runtimeConstraints?.allowClarification !== false;
       const wardrobeV2 = Array.isArray(input?.toolResults?.wardrobeItems) ? input.toolResults.wardrobeItems : [];
+      const references = (input.referenceItems || []).slice(0, 6);
+      const referenceImageIds = references.filter((item) => item.catalogEvidenceUrl).map(({id}) => id);
       const payload = {
         request: input.request,
+        selectedWardrobeReferences: compactWardrobeForModelV2(references),
+        referenceImageIds,
         session: compactSessionForModelV2(input.session, stage === "tools" ? "plan" : "final"),
         toolResults: {
           ...(input.toolResults || {}),
@@ -240,7 +245,11 @@ function createOpenAiOneBrainModelPortV2({executeStructured, userStylePreference
           maxOutputTokens: stage === "tools" ? 850 : 1150,
           messages: [
             {role: "system", content: oneBrainPromptV2(stage)},
-            {role: "user", content: JSON.stringify(payload)},
+            {role: "user", content: referenceImageIds.length ? [
+              {type: "input_text", text: JSON.stringify(payload)},
+              ...references.filter((item) => item.catalogEvidenceUrl).map((item) =>
+                ({type: "input_image", image_url: item.catalogEvidenceUrl, detail: "low"})),
+            ] : JSON.stringify(payload)},
           ],
         }, {modelAttempt: quickAdvice ? 2 : 1});
       } finally {

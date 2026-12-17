@@ -34,7 +34,7 @@ const {applyDestinationDateV2, explicitPeriodV2, explicitTerrainHazardsV2,
 const {prepareOutingV2, outingQuestionV2, venueFactsV2, directOutingTimeV2} = require("./stylist_outing_context_v2");
 const {categoryMatches} = require("./firestore_wardrobe_tool_v2");
 const {routineHomeOutfitV2} = require("./stylist_selection_context_v2");
-const {KIND: PARTNER_PREVIEW, partnerNeedV2, partnerOfferV2, partnerPreviewTurnV2} =
+const {KIND: PARTNER_PREVIEW, partnerNeedV2, partnerOfferV2, partnerPreviewTurnV2, directPartnerIntakeV2} =
   require("./stylist_partner_preview_v2");
 const {exposedGroundV2} = require("./stylist_ground_evidence_v2");
 const {resolvePinnedItemV2, planPinnedEditV2, orderedPinnedIdsV2, narrowPinnedEditV2, itemLabel} =
@@ -689,6 +689,7 @@ function brainInputV2(request, state, stage, toolResults, runtimeConstraints) {
     },
     session: clone(state),
     toolResults: clone(toolResults),
+    referenceItems: request.referenceItems || [],
     runtimeConstraints: clone(runtimeConstraints),
   };
 }
@@ -1077,7 +1078,7 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
   return Object.freeze({
     async resolveTurn({uid, request: untrustedRequest, bootstrapInput = null, knownCanonicalState = null,
     knownWardrobeItems = null, knownWardrobeScope = "full_relevant"}) {
-      const request = validateTurnRequestV2(untrustedRequest);
+      let request = validateTurnRequestV2(untrustedRequest);
       const originalState = knownCanonicalState ? validateStylistSessionStateV2(knownCanonicalState) :
         await ensureCanonicalSessionV2({durableRepository, uid, request, bootstrapInput});
 
@@ -1088,17 +1089,44 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
       }
 
       let workingState = clone(originalState);
+      const attached = request.referencedWardrobeItemIds || [];
+      const referenceIds = attached.length ? attached : (workingState.conversationMemory.referenceWardrobeIds || []);
+      if (referenceIds.length) {
+        const owned = await wardrobeTool.retrieve({scope: "current_outfit", itemIds: referenceIds});
+        const byId = new Map(owned.map((item) => [item.id, item]));
+        const referenceItems = referenceIds.map((id) => byId.get(id)).filter(Boolean);
+        workingState.conversationMemory.referenceWardrobeIds = referenceItems.map(({id}) => id);
+        request = {...request, referenceItems};
+        if (attached.length && referenceItems.length !== attached.length) {
+          return commitResultV2({durableRepository, uid, request, originalState, workingState,
+            decision: {action: "chat", assistantText: "Niektorý priložený kúsok už neviem otvoriť. Skús ho vybrať zo šatníka znova.",
+              display: {kind: "none", itemIds: []}},
+            wardrobeItems: [], authorizedEditScope: null, preserveOutfitContext: true, preservePendingQuestion: true});
+        }
+      }
       const preview = workingState.conversationMemory.pendingAction;
-      if (preview?.kind === PARTNER_PREVIEW) {
+      if (preview?.kind === PARTNER_PREVIEW && !attached.length) {
         const response = request.clientCapabilities.shoppingEnabled === true ?
           partnerPreviewTurnV2(preview, request.latestUserInput, request.explicitUiActionId) : null;
         workingState.conversationMemory.pendingAction = response?.pending || null;
         if (response) {
           return commitResultV2({
             durableRepository, uid, request, originalState, workingState,
-            decision: {action: "chat", assistantText: response.reply, display: {kind: "none", itemIds: []}},
+            decision: {action: "chat", assistantText: response.reply, display: {kind: "none", itemIds: []},
+              quickReplies: response.quickReplies || [], quickReplyPrompt: response.quickReplyPrompt || null},
             wardrobeItems: [], authorizedEditScope: null, preserveOutfitContext: true,
           });
+        }
+      }
+      if (preview?.kind === PARTNER_PREVIEW && attached.length) workingState.conversationMemory.pendingAction = null;
+      if (request.clientCapabilities.shoppingEnabled === true) {
+        const intake = directPartnerIntakeV2(request.latestUserInput, request.referenceItems || []);
+        if (intake) {
+          workingState.conversationMemory.pendingAction = intake.pending || null;
+          return commitResultV2({durableRepository, uid, request, originalState, workingState,
+            decision: {action: "chat", assistantText: intake.reply, display: {kind: "none", itemIds: []},
+              quickReplies: intake.quickReplies || [], quickReplyPrompt: intake.quickReplyPrompt || null},
+            wardrobeItems: [], authorizedEditScope: null, preserveOutfitContext: true, preservePendingQuestion: true});
         }
       }
       const observation = request.freshClientObservations.currentLocationObservation;

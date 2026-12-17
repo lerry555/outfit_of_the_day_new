@@ -10,6 +10,8 @@ const NEEDS = {
   outerwear: {label: "vhodná bunda", sizeSystem: null},
   top: {label: "vhodný vrchný diel", sizeSystem: null},
   bottom: {label: "vhodné nohavice", sizeSystem: null},
+  accessory: {label: "vhodný doplnok", sizeSystem: null},
+  unspecified: {label: "vhodný kúsok", sizeSystem: null},
 };
 
 function norm(value) {
@@ -86,9 +88,53 @@ function filtersFromText(message, {sizeAnswer = false} = {}) {
   return {merchant, brand, size: n >= 15 && n <= 55 ? n : null};
 }
 
+function categoryFromRequestV2(text) {
+  // What follows "k týmto rifliam" describes the reference, not the product.
+  const term = norm(text).split(/\s+(?:k|ku|na zladenie s|aby ladil\w* s)\s+/u)[0];
+  if (/\b(?:turistick\w*|trekingov\w*)\s+(?:topank\w*|obuv|bot\w*)\b/u.test(term)) return "hiking_shoes";
+  if (/\bzimn\w*\s+(?:topank\w*|obuv|cizm\w*)\b/u.test(term)) return "winter_shoes";
+  if (/\b(?:topank\w*|boty|obuv|tenisk\w*|cizm\w*)\b/u.test(term)) return "shoes";
+  if (/\b(?:bund\w*|kabat\w*|plast\w*)\b/u.test(term)) return "outerwear";
+  if (/\b(?:nohavic\w*|rifl\w*|sukn\w*|kratasy)\b/u.test(term)) return "bottom";
+  if (/\b(?:trick\w*|kosel\w*|svetr\w*|mikin\w*|top)\b/u.test(term)) return "top";
+  if (/\b(?:dopln\w*|opas\w*|kabel\w*|satiek)\b/u.test(term)) return "accessory";
+  return "unspecified";
+}
+
+function directPartnerIntakeV2(message, references = []) {
+  const text = norm(message);
+  if (!text || /\b(?:nie|nechcem|nehladaj|nepozeraj|bez nakupu|len zo satnika|v mojom satniku|zo satnika)\b/u.test(text)) return null;
+  const wantsSearch = /\b(?:potrebujem|chcem|chcel by som|chcela by som|vies mi|pomoz mi)\s+(?:mi\s+)?(?:najst|vyhladat|pohladat|hladat|zohnat)\b/u.test(text) ||
+    /^(?:prosim,?\s+)?(?:najdi|vyhladaj|pohladaj|hladaj)\b/u.test(text);
+  const storeWords = /\b(?:obchod\w*|eshop\w*|e-shop\w*|predajn\w*)\b/u.test(text);
+  const shopping = /\b(?:kde|chcem|potrebujem|chcel by som|chcela by som|rad by som|rada by som|da sa)\s+(?:si\s+|sa\s+)?(?:kupit|kupim|nakupit|objednat)\b/u.test(text) ||
+    /\b(?:kupim kde|kde to kupim)\b/u.test(text) ||
+    storeWords && (wantsSearch || /\b(?:pozri|prehladaj|skus pozriet|zhanam|potrebujem|chcem)\b/u.test(text) &&
+      !/\b(?:kupil\w*|videl\w*|nosil\w*)\b/u.test(text));
+  if (!shopping && !wantsSearch) return null;
+  if (!shopping && /\b(?:miesto|mesto|pocasie|cas|kde som|trasu|v historii|moj outfit|stary outfit)\b/u.test(text)) return null;
+  const need = categoryFromRequestV2(text);
+  const offer = partnerOfferV2(need);
+  const referenceItemIds = references.map((item) => item.id);
+  const pending = {...offer.pending, referenceItemIds};
+  if (shopping) {
+    return partnerPreviewTurnV2({...pending, stage: need === "unspecified" ? "category" : "consent"},
+      message, "partner_preview_yes");
+  }
+  if (need === "unspecified") {
+    return {reply: references.length ?
+      "Čo chceš k priloženým kúskom doladiť? A mám hľadať v tvojom šatníku alebo v partnerských obchodoch?" :
+      "Čo presne hľadáš? Mám pozrieť tvoj šatník alebo partnerské obchody?", pending};
+  }
+  return {reply: references.length ?
+    "Rozumiem, má to ladiť s priloženými kúskami." : "Jasné, môžem pozrieť možnosti.",
+    pending, quickReplies: offer.quickReplies, quickReplyPrompt: offer.prompt};
+}
+
 function materializePartnerQueryV2(pending) {
   const {merchant, brand, size} = pending.filters;
   return {category: pending.need,
+    ...(pending.referenceItemIds?.length ? {referenceItemIds: pending.referenceItemIds} : {}),
     merchantScope: merchant ? {mode: "only", name: merchant} : {mode: "all"},
     brand: brand || null,
     size: size == null ? null : {system: "EU", value: size}};
@@ -117,16 +163,36 @@ function partnerPreviewTurnV2(pending, message, explicitAction) {
   const changed = filtersFromText(message, {sizeAnswer: pending.stage === "size"});
   const skipsSize = pending.stage === "size" && /^(?:neviem|bez velkosti|preskoc|je to jedno|hocijaka)\b/u.test(text);
   if (/\b(?:teraz\s+(?:iny|novy)\s+outfit|zmen\s+outfit|vymen\s+mi|co\s+si\s+mam\s+obliect|navrhni\s+mi\s+outfit)\b/u.test(text)) return null;
-  if (pending.stage === "consent" && !affirm && !changed.merchant && !changed.brand) return null;
+  const sourceIsWardrobe = /\b(?:v|z|zo|len|iba)\s+(?:mojom\s+|mojho\s+|moj\s+)?satnik\w*\b/u.test(text);
+  if (sourceIsWardrobe) return null;
+  const sourceIsPartner = /\b(?:obchod\w*|eshop\w*|e-shop\w*)\b/u.test(text) &&
+    /^(?:(?:radsej|len|iba)\s+)?(?:v|vo|z|zo|obchod\w*|partnersk\w*|eshop\w*)\b/u.test(text);
+  if (pending.stage === "consent" && !affirm && !sourceIsPartner && !changed.merchant && !changed.brand) {
+    const need = pending.need === "unspecified" ? categoryFromRequestV2(text) : "unspecified";
+    if (need !== "unspecified" && text.length < 45 && !/\b(?:outfit|satnik\w*|vymen\w*|zmen\w*)\b/u.test(text)) {
+      const offer = partnerOfferV2(need);
+      return {reply: "Jasné. Mám pozrieť partnerské obchody alebo to skombinovať z tvojho šatníka?",
+        pending: {...pending, need}, quickReplies: offer.quickReplies, quickReplyPrompt: offer.prompt};
+    }
+    return null;
+  }
   if (pending.stage === "size" && !skipsSize && !changed.size && !changed.merchant && !changed.brand) {
     if (affirm || /^(?:velkost\b|cislo\b|eu\b|\d)/u.test(text)) {
       return {reply: "Akú EU veľkosť mám hľadať? Môžeš napísať aj „bez veľkosti“.", pending};
     }
     return null;
   }
-  const next = {...pending, filters: {...pending.filters,
+  let next = {...pending, filters: {...pending.filters,
     ...Object.fromEntries(Object.entries(changed).filter(([, value]) => value != null))}};
-  if (NEEDS[pending.need].sizeSystem && next.filters.size == null && !skipsSize) {
+  if (pending.need === "unspecified") {
+    const category = categoryFromRequestV2(text);
+    if (category === "unspecified") {
+      return {reply: "Čo mám v obchodoch hľadať? Napríklad topánky, vrchný diel alebo doplnok.",
+        pending: {...next, stage: "category"}};
+    }
+    next = {...next, need: category};
+  }
+  if (NEEDS[next.need].sizeSystem && next.filters.size == null && !skipsSize) {
     return {reply: "Akú EU veľkosť topánok mám hľadať?", pending: {...next, stage: "size"}};
   }
   const query = materializePartnerQueryV2(next);
@@ -134,8 +200,9 @@ function partnerPreviewTurnV2(pending, message, explicitAction) {
     "iba v obchode " + nameForReply(query.merchantScope.name);
   const brand = query.brand ? ", iba značka " + nameForReply(query.brand) : "";
   const size = query.size ? ", veľkosť EU " + String(query.size.value).replace(".", ",") : "";
-  return {reply: "Mám to. Hľadal by som " + where + ": " + NEEDS[pending.need].label + brand + size +
+  return {reply: "Mám to. Hľadal by som " + where + ": " + NEEDS[query.category].label + brand + size +
+    (query.referenceItemIds?.length ? ", aby to ladilo s priloženými kúskami" : "") +
     ". Je to test, žiadny obchod som neprehľadal.", pending: null, query};
 }
 
-module.exports = {KIND, partnerNeedV2, partnerOfferV2, partnerPreviewTurnV2, planPartnerSearchTargetsV2};
+module.exports = {KIND, partnerNeedV2, partnerOfferV2, partnerPreviewTurnV2, planPartnerSearchTargetsV2, directPartnerIntakeV2};
