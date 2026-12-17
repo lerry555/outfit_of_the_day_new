@@ -339,8 +339,8 @@ test("legacy pinned jacket without a reason allows a scoped replacement beyond t
 
 test("an ordinary outfit gets one independently judged alternative even if selector rejects every group", async () => {
   const {send, outfit, calls, inventory} = harness({reject: "all", activity: "city_walk", paved: true,
-    absent: ["tee2", "hood2", "shoes2"]});
-  inventory.find((item) => item.id === "pants2").canonicalType = "chinos";
+    absent: ["hood2", "shoes2"]});
+  Object.assign(inventory.find((item) => item.id === "pants2"), {canonicalType: "chinos", category: ""});
   await outfit();
   const decision = await send("Tuto bundu nechaj, ostatne zmen.");
   assert.equal(decision.action, "edit_outfit");

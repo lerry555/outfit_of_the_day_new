@@ -110,7 +110,8 @@ function planPinnedEditV2(pinnedId, currentIds, wardrobeItems, eligible) {
     replaceItemIds: replacements.flatMap((group) => group.replaceItemIds),
     retainItemIds,
     allowedSlots: [...new Set(candidates.flatMap((item) => item.bodySlots || []))],
-    allowedCategories: [...new Set(candidates.map((item) => item.category).filter(Boolean))],
+    // Legacy wardrobe rows may have a canonical type but no category.
+    allowedCategories: [...new Set(candidates.map((item) => item.category || item.canonicalType).filter(Boolean))],
     allowRemovalOnly: false,
   };
   return {authorizedEditScope, pinnedEdit: {pinnedId, groups: replacements},
