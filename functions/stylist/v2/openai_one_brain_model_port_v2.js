@@ -243,14 +243,21 @@ function createOpenAiOneBrainModelPortV2({executeStructured, userStylePreference
           schema,
           schemaName: stage === "tools" ? "stylist_v2_one_brain_tools" : "stylist_v2_one_brain_answer",
           maxOutputTokens: stage === "tools" ? 850 : 1150,
-          messages: [
-            {role: "system", content: oneBrainPromptV2(stage)},
-            {role: "user", content: referenceImageIds.length ? [
+          // The cached messages path accepts JSON text only. Send typed
+          // multimodal input through the executor's explicit Responses input.
+          ...(referenceImageIds.length ? {input: [
+            {role: "developer", content: [{type: "input_text", text: oneBrainPromptV2(stage)}]},
+            {role: "user", content: [
               {type: "input_text", text: JSON.stringify(payload)},
-              ...references.filter((item) => item.catalogEvidenceUrl).map((item) =>
-                ({type: "input_image", image_url: item.catalogEvidenceUrl, detail: "low"})),
-            ] : JSON.stringify(payload)},
-          ],
+              ...references.filter((item) => item.catalogEvidenceUrl).flatMap((item) => [
+                {type: "input_text", text: "Katalógová fotka pre itemId " + item.id},
+                {type: "input_image", image_url: item.catalogEvidenceUrl, detail: "low"},
+              ]),
+            ]},
+          ]} : {messages: [
+            {role: "system", content: oneBrainPromptV2(stage)},
+            {role: "user", content: JSON.stringify(payload)},
+          ]}),
         }, {modelAttempt: quickAdvice ? 2 : 1});
       } finally {
         console.info("STYLIST_V2_ONE_BRAIN_MODEL_LATENCY", {

@@ -236,12 +236,16 @@ test("direct branded shopping preview needs no duplicate permission and retains 
 test("approved garment photos are attached in stable reference ID order, not original photos", async () => {
   const {createOpenAiOneBrainModelPortV2} = require("./openai_one_brain_model_port_v2");
   const {createEmptySessionStateV2} = require("./stylist_session_state_v2");
+  const {createOpenAiSimpleAgentExecutorV1} = require("../simple_stylist_agent_v1");
   const stop = new Error("fixture intercepted exactly one provider call");
   let providerInput;
-  const brain = createOpenAiOneBrainModelPortV2({async executeStructured(spec) {
-    providerInput = spec;
-    throw stop;
-  }});
+  const brain = createOpenAiOneBrainModelPortV2({executeStructured: createOpenAiSimpleAgentExecutorV1({
+    resolveOpenAISecret: () => "unused-fixture-secret",
+    async fetchImpl(_url, options) {
+      providerInput = JSON.parse(options.body);
+      throw stop;
+    },
+  })});
   await assert.rejects(brain.brainTurn({
     stage: "tools", session: createEmptySessionStateV2("visual-proof"),
     request: {latestUserInput: "Ako skombinovať tieto rifle a top?"},
@@ -249,11 +253,11 @@ test("approved garment photos are attached in stable reference ID order, not ori
       {...outfit[0], originalImageUrl: "https://private.example/original"},
       {...outfit[2], catalogEvidenceUrl: "https://approved.example/shoes"}],
   }), (error) => error === stop);
-  const content = providerInput.messages[1].content;
+  const content = providerInput.input[1].content;
   const payload = JSON.parse(content[0].text);
   assert.deepEqual(payload.referenceImageIds, ["pants", "shoes"]);
   assert.deepEqual(payload.selectedWardrobeReferences.map(({id}) => id), ["pants", "tee", "shoes"]);
-  assert.deepEqual(content.slice(1).map((part) => [part.type, part.image_url]),
+  assert.deepEqual(content.filter((part) => part.type === "input_image").map((part) => [part.type, part.image_url]),
     [["input_image", "https://approved.example/pants"], ["input_image", "https://approved.example/shoes"]]);
   assert.doesNotMatch(JSON.stringify(providerInput), /private\.example/);
 });
