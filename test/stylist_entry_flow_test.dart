@@ -127,16 +127,23 @@ class Entry {
     );
     await tester.pumpWidget(
       MaterialApp(
-        home: StylistChatScreen.offline((
-          agent: service,
-          store: store,
-          chat: StylistChatService(jobConsumer: consumer),
-          watchItem: (id) {
-            lookups.add(id);
-            return Stream<Json?>.value(null);
-          },
-          newJobId: () => 'job-${++jobSerial}',
-        )),
+        home: StylistChatScreen.offline(
+          (
+            agent: service,
+            store: store,
+            chat: StylistChatService(jobConsumer: consumer),
+            watchItem: (id) {
+              lookups.add(id);
+              return Stream<Json?>.value(null);
+            },
+            newJobId: () => 'job-${++jobSerial}',
+          ),
+          loadWardrobe: () async => [
+            {'id': 'dark-jeans', 'name': 'Tmavé rifle'},
+            {'id': 'grey-sweater', 'name': 'Sivý sveter'},
+            {'id': 'white-tee', 'name': 'Biele tričko'},
+          ],
+        ),
       ),
     );
     await tester.pump();
@@ -167,6 +174,54 @@ class Entry {
 void main() {
   setUp(notifications.resetForTest);
   tearDown(notifications.resetForTest);
+
+  testWidgets(
+    'composer attaches two exact wardrobe references without changing active outfit',
+    (tester) async {
+      final app = Entry();
+      await app.mount(tester);
+      await tester.tap(find.byTooltip('Priložiť zo šatníka'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Tmavé rifle'));
+      await tester.tap(find.text('Sivý sveter'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Priložiť (2/6)'));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('stylist-reference-preview-dark-jeans')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('stylist-reference-preview-grey-sweater')),
+        findsOneWidget,
+      );
+      await app.send(tester, 'Potrebujem niečo k týmto rifliam.');
+      expect(app.requests.single['referencedWardrobeItemIds'], [
+        'dark-jeans',
+        'grey-sweater',
+      ]);
+      expect(app.requests.single['currentOutfitItemIds'], isEmpty);
+      expect(
+        find.byKey(const ValueKey('stylist-reference-preview-dark-jeans')),
+        findsNothing,
+      );
+      final chat = app.store.chats.values.single;
+      final messages = chat['messages'] as List;
+      final userTurn = messages
+          .whereType<Map>()
+          .where((entry) => entry['isUser'] == true)
+          .single;
+      expect(
+        (userTurn['wardrobeReferences'] as List).map((item) => item['id']),
+        ['dark-jeans', 'grey-sweater'],
+      );
+      final body = <String, dynamic>{
+        'reply': 'K rifliam a svetru skús svetlejší kabát.',
+        'simpleAgent': true,
+      };
+      await app.resolve(tester, body);
+    },
+  );
 
   testWidgets('history does not apply or delete a job from another chat', (
     tester,

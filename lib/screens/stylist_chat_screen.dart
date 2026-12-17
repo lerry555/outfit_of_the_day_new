@@ -51,6 +51,7 @@ import '../utils/stylist_outfit_edit_routing.dart';
 import '../domain/wardrobe_v2/outfit_edit_plan_v1.dart';
 import '../utils/stylist_activity_terrain.dart';
 import '../utils/stylist_wardrobe_context_need.dart';
+import '../widgets/stylist_wardrobe_reference_picker.dart';
 import '../utils/stylist_conversation_signals.dart';
 import '../utils/stylist_weather_tip.dart';
 import '../utils/stylist_weather_adjustment.dart';
@@ -77,6 +78,7 @@ class StylistChatMessage {
   final bool isUser;
   final List<Map<String, dynamic>> suggestedItems;
   final List<StylistShoppingAttachment> attachments;
+  final List<Map<String, dynamic>> wardrobeReferences;
 
   /// Lokálny súbor fotky (kým prebieha upload) — zobrazí sa hneď v bubline.
   final File? localImage;
@@ -111,6 +113,7 @@ class StylistChatMessage {
     required this.isUser,
     this.suggestedItems = const <Map<String, dynamic>>[],
     this.attachments = const <StylistShoppingAttachment>[],
+    this.wardrobeReferences = const [],
     this.localImage,
     this.imageUrl,
     this.ephemeral = false,
@@ -137,6 +140,7 @@ class StylistChatMessage {
       isUser: isUser,
       suggestedItems: suggestedItems,
       attachments: attachments,
+      wardrobeReferences: wardrobeReferences,
       localImage: localImage,
       imageUrl: imageUrl,
       ephemeral: ephemeral,
@@ -156,6 +160,13 @@ class StylistChatMessage {
       'text': text,
       'isUser': isUser,
       if (suggestedItems.isNotEmpty) 'suggestedItems': suggestedItems,
+      if (wardrobeReferences.isNotEmpty)
+        'wardrobeReferences': [
+          for (final reference in wardrobeReferences.take(
+            stylistWardrobeReferenceLimit,
+          ))
+            {'id': reference['id'], 'name': stylistReferenceLabel(reference)},
+        ],
       if (imageUrl != null && imageUrl!.isNotEmpty) 'imageUrl': imageUrl,
       if (sourceJobId != null && sourceJobId!.isNotEmpty)
         'sourceJobId': sourceJobId,
@@ -191,6 +202,21 @@ class StylistChatMessage {
       // Shopping facts are session-local server DTOs. They are intentionally
       // not restored from client-writable chat documents.
       attachments: const <StylistShoppingAttachment>[],
+      wardrobeReferences: isUser && map['wardrobeReferences'] is List
+          ? [
+              for (final item
+                  in (map['wardrobeReferences'] as List).whereType<Map>().take(
+                    stylistWardrobeReferenceLimit,
+                  ))
+                if (item['id'] is String && item['id'].toString().isNotEmpty)
+                  {
+                    'id': item['id'],
+                    'name': stylistReferenceLabel(
+                      Map<String, dynamic>.from(item),
+                    ),
+                  },
+            ]
+          : const [],
       imageUrl: (map['imageUrl'] ?? '').toString().isEmpty
           ? null
           : map['imageUrl'].toString(),
@@ -237,13 +263,20 @@ typedef StylistChatOfflineBindings = ({
 class StylistChatScreen extends StatefulWidget {
   final Map<String, dynamic>? initialClothingData;
   final StylistChatOfflineBindings? _offline;
+  final Future<List<Map<String, dynamic>>> Function()? _offlineWardrobe;
 
-  const StylistChatScreen({super.key, this.initialClothingData}) : _offline = null;
+  const StylistChatScreen({super.key, this.initialClothingData})
+    : _offline = null,
+      _offlineWardrobe = null;
 
   @visibleForTesting
-  const StylistChatScreen.offline(StylistChatOfflineBindings bindings, {super.key})
-      : _offline = kDebugMode ? bindings : null,
-        initialClothingData = null;
+  const StylistChatScreen.offline(
+    StylistChatOfflineBindings bindings, {
+    Future<List<Map<String, dynamic>>> Function()? loadWardrobe,
+    super.key,
+  }) : _offline = kDebugMode ? bindings : null,
+       _offlineWardrobe = kDebugMode ? loadWardrobe : null,
+       initialClothingData = null;
 
   @override
   State<StylistChatScreen> createState() => _StylistChatScreenState();
@@ -258,14 +291,17 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
   late final _firestore = FirebaseFirestore.instance;
   late final _storage = FirebaseStorage.instance;
   final _imagePicker = ImagePicker();
-  late final _stylistChatService = widget._offline?.chat ?? StylistChatService();
-  late final _stylistSimpleAgentService = widget._offline?.agent ?? StylistSimpleAgentServiceV1();
+  late final _stylistChatService =
+      widget._offline?.chat ?? StylistChatService();
+  late final _stylistSimpleAgentService =
+      widget._offline?.agent ?? StylistSimpleAgentServiceV1();
   late final _shoppingWishlistService = ShoppingWishlistV2Service();
   late final _shoppingDetailsService = ShoppingCandidateDetailsService();
   late final _stylistChatOutfitService = StylistChatOutfitService();
   late final _chatStore = widget._offline?.store ?? StylistChatStore();
   final _hourlyWeatherService = HourlyWeatherService();
   final _controller = TextEditingController();
+  List<Map<String, dynamic>> _pendingWardrobeReferences = const [];
   final _scrollController = ScrollController();
 
   final List<StylistChatMessage> _messages = <StylistChatMessage>[];
@@ -354,7 +390,8 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
 
   /// Vygeneruje unikátne id pre asynchrónny job (na doručenie odpovede aj keď
   /// pôvodné volanie spadne, lebo appka šla na pozadie).
-  String _newJobId() => widget._offline?.newJobId() ??
+  String _newJobId() =>
+      widget._offline?.newJobId() ??
       _firestore.collection('stylistJobs').doc().id;
 
   // Older jobs can carry just the job ID saved on this thread. If the
@@ -543,8 +580,7 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
   bool _chatAlreadyHasJob(String jobId, {String? replyText}) {
     return stylistChatAlreadyHasJobResult(
       sourceJobIds: _messages.map((m) => m.sourceJobId),
-      assistantTexts: _messages
-          .reversed
+      assistantTexts: _messages.reversed
           .takeWhile((m) => !m.isUser)
           .where((m) => !m.ephemeral && m.sourceJobId == null)
           .map((m) => m.text),
@@ -732,6 +768,7 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
   }
 
   void _resetThreadContext() {
+    _pendingWardrobeReferences = const [];
     _shoppingState = const StylistShoppingSessionState();
     _currentOutfitUsedCompromise = false;
     _currentOutfitDecisionRationale = '';
@@ -905,7 +942,13 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
 
   Future<void> _sendMessage() async {
     if (_isSending || _isLoadingChat) return;
-    final text = _controller.text.trim();
+    final input = _controller.text.trim();
+    final references = List<Map<String, dynamic>>.of(
+      _pendingWardrobeReferences,
+    );
+    final text = input.isEmpty && references.isNotEmpty
+        ? 'Ako skombinovať priložené kúsky?'
+        : input;
     if (_pendingImage != null) {
       await _startPhotoConversation(text);
       return;
@@ -924,7 +967,14 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
 
     setState(() {
       _messages.removeWhere((message) => message.ephemeral);
-      _messages.add(StylistChatMessage(text: text, isUser: true));
+      _messages.add(
+        StylistChatMessage(
+          text: text,
+          isUser: true,
+          wardrobeReferences: references,
+        ),
+      );
+      _pendingWardrobeReferences = const [];
       _controller.clear();
       _userMessageCount += 1;
       _isSending = true;
@@ -949,8 +999,10 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
           .map((item) => (item['id'] ?? '').toString().trim())
           .where((id) => id.isNotEmpty)
           .toList(growable: false);
-      if (history.length <= 1 && currentIds.isEmpty) {
-        final local = StylistSimpleAgentServiceV1.localFastReplyForMessage(text);
+      if (history.length <= 1 && currentIds.isEmpty && references.isEmpty) {
+        final local = StylistSimpleAgentServiceV1.localFastReplyForMessage(
+          text,
+        );
         if (local != null) {
           _handleSimpleAgentResponse(local);
           await _persistNow();
@@ -977,6 +1029,9 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
         message: text,
         history: history,
         currentOutfitItemIds: currentIds,
+        referencedWardrobeItemIds: [
+          for (final item in references) item['id'] as String,
+        ],
         currentSelectionReasons: [
           for (final item in restoredCurrent)
             if ((item['stylistSelectionReason'] ?? '')
@@ -1147,14 +1202,17 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
       );
       _lastOutfitItemIds = Set<String>.unmodifiable(resultingIds);
     }
-    debugPrint('SIMPLE_AGENT_VALIDATED uiResult=${resultingIds.length} uiDisplay=${displayItems.length}');
+    debugPrint(
+      'SIMPLE_AGENT_VALIDATED uiResult=${resultingIds.length} uiDisplay=${displayItems.length}',
+    );
     setState(() {
       _messages.add(
         StylistChatMessage(
           text: reply,
           isUser: false,
           suggestedItems: displayItems,
-          independentDisplay: response['outfitChanged'] == false && displayItems.isNotEmpty,
+          independentDisplay:
+              response['outfitChanged'] == false && displayItems.isNotEmpty,
           resultingOutfitItems: resultingItems,
           quickReplyMode: response['quickReplyMode'] == 'yes_no'
               ? 'yes_no'
@@ -1168,6 +1226,43 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
       _isSending = false;
     });
     _scrollToBottom();
+  }
+
+  Future<List<Map<String, dynamic>>> _loadWardrobeReferences() async {
+    if (widget._offlineWardrobe case final load?) return load();
+    if (widget._offline != null) return const [];
+    final user = _auth.currentUser;
+    if (user == null) return const [];
+    final docs = await _firestore
+        .collection('users')
+        .doc(user.uid)
+        .collection('wardrobe')
+        .get();
+    if (_auth.currentUser?.uid != user.uid) return const [];
+    return [
+      for (final doc in docs.docs) {...doc.data(), 'id': doc.id},
+    ];
+  }
+
+  Future<void> _pickWardrobeReferences() async {
+    if (_isSending || _isLoadingChat || _photoStage != _PhotoStage.none) return;
+    final chatId = _activeChatId;
+    FocusScope.of(context).unfocus();
+    final selected = await showModalBottomSheet<List<Map<String, dynamic>>>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppSurfacePalette.of(context).bgMid,
+      builder: (_) => StylistWardrobeReferencePicker(
+        loadItems: _loadWardrobeReferences,
+        selected: _pendingWardrobeReferences,
+      ),
+    );
+    if (!mounted || selected == null || chatId != _activeChatId || _isSending)
+      return;
+    setState(() {
+      _pendingWardrobeReferences = selected;
+      if (selected.isNotEmpty) _pendingImage = null;
+    });
   }
 
   Future<void> _showImageSourceSheet() async {
@@ -1230,7 +1325,10 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
         maxHeight: 1600,
       );
       if (picked == null || !mounted) return;
-      setState(() => _pendingImage = File(picked.path));
+      setState(() {
+        _pendingWardrobeReferences = const [];
+        _pendingImage = File(picked.path);
+      });
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -3644,7 +3742,8 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
             .toList(growable: true);
         continue;
       }
-      if (message.independentDisplay || message.suggestedItems.isEmpty) continue;
+      if (message.independentDisplay || message.suggestedItems.isEmpty)
+        continue;
       final incoming = _sortStylistSuggestedItems(
         message.suggestedItems
             .map((item) => Map<String, dynamic>.from(item))
@@ -4342,7 +4441,8 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
   List<Map<String, String>> _buildHistoryForBackend() {
     final historyMessages = _messages
         .where(
-          (message) => !message.ephemeral &&
+          (message) =>
+              !message.ephemeral &&
               (message.isUser || !isStylistWelcomeMessage(message.text)),
         )
         .toList(growable: false);
@@ -5335,7 +5435,9 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
                                 isUser: message.isUser,
                                 isLatest: index == _messages.length - 1,
                                 isSending: _isSending,
-                                hasPendingImage: _pendingImage != null,
+                                hasPendingImage:
+                                    _pendingImage != null ||
+                                    _pendingWardrobeReferences.isNotEmpty,
                                 isPhotoConversationActive:
                                     _photoStage != _PhotoStage.none,
                                 hasAlternativeActions:
@@ -5351,6 +5453,44 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
                       },
                     ),
                   ),
+                  if (_pendingWardrobeReferences.isNotEmpty)
+                    SizedBox(
+                      height: 64,
+                      child: ListView(
+                        scrollDirection: Axis.horizontal,
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        children: [
+                          for (final item in _pendingWardrobeReferences)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 6),
+                              child: InputChip(
+                                key: ValueKey(
+                                  'stylist-reference-preview-${item['id']}',
+                                ),
+                                label: SizedBox(
+                                  width: 84,
+                                  child: Text(
+                                    stylistReferenceLabel(item),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                                avatar: StylistReferenceThumbnail(item: item),
+                                deleteButtonTooltipMessage: 'Odstrániť kúsok',
+                                onDeleted: () => setState(
+                                  () => _pendingWardrobeReferences =
+                                      _pendingWardrobeReferences
+                                          .where(
+                                            (entry) =>
+                                                entry['id'] != item['id'],
+                                          )
+                                          .toList(),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
                   if (_pendingImage != null)
                     Padding(
                       padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
@@ -5403,6 +5543,17 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
+                        IconButton(
+                          tooltip: 'Priložiť zo šatníka',
+                          onPressed:
+                              _isSending || _photoStage != _PhotoStage.none
+                              ? null
+                              : _pickWardrobeReferences,
+                          icon: Icon(
+                            Icons.checkroom_outlined,
+                            color: AppSurfacePalette.of(context).accent,
+                          ),
+                        ),
                         InkWell(
                           borderRadius: BorderRadius.circular(12),
                           onTap: _isSending ? null : _showImageSourceSheet,
@@ -5574,6 +5725,30 @@ class _MessageBubble extends StatelessWidget {
                                   ),
                                 ),
                         ),
+                      ),
+                      if (hasText) const SizedBox(height: 8),
+                    ],
+                    if (message.wardrobeReferences.isNotEmpty) ...[
+                      Wrap(
+                        spacing: 4,
+                        runSpacing: 4,
+                        children: [
+                          for (final item in message.wardrobeReferences)
+                            Tooltip(
+                              message: stylistReferenceLabel(item),
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: stylistBg,
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: StylistSavedWardrobeReferenceThumbnail(
+                                  key: ValueKey(item['id']),
+                                  item: item,
+                                  watchItem: watchItem,
+                                ),
+                              ),
+                            ),
+                        ],
                       ),
                       if (hasText) const SizedBox(height: 8),
                     ],
@@ -5869,7 +6044,11 @@ class _ShoppingPanel extends StatelessWidget {
 
 /// Bublina „Stylista píše …" s animovanými bodkami (•, ••, •••).
 class _TypingBubble extends StatefulWidget {
-  const _TypingBubble({super.key, required this.label, required this.isLongWait});
+  const _TypingBubble({
+    super.key,
+    required this.label,
+    required this.isLongWait,
+  });
 
   final String label;
   final bool isLongWait;
