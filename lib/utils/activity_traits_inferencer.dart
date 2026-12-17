@@ -64,6 +64,7 @@ abstract final class ActivityTraitsInferencer {
     (stem: 'skol', labelSk: 'škola'),
     (stem: 'obed', labelSk: 'obed'),
     (stem: 'vecera', labelSk: 'večera'),
+    (stem: 'veceru', labelSk: 'večera'),
     (stem: 'drink', labelSk: 'drink'),
     (stem: 'rande', labelSk: 'rande'),
     (stem: 'kav', labelSk: 'káva'),
@@ -73,7 +74,7 @@ abstract final class ActivityTraitsInferencer {
     (stem: 'stretnut', labelSk: 'stretnutie'),
     (stem: 'meet', labelSk: 'meeting'),
     (stem: 'posil', labelSk: 'posilňovňa'),
-    (stem: 'fitko', labelSk: 'fitko'),
+    (stem: 'fitk', labelSk: 'fitko'),
     (stem: 'fitness', labelSk: 'fitko'),
     (stem: 'gym', labelSk: 'fitko'),
     (stem: 'kader', labelSk: 'kaderník'),
@@ -220,7 +221,7 @@ abstract final class ActivityTraitsInferencer {
       .replaceAll('ž', 'z');
 
   static bool _stemMatch(String normBlob, String stem) {
-    if (stem.length < 3) return false;
+    if (stem.length < 3 || !normBlob.contains(stem)) return false;
     return RegExp(
       r'(?:^|[^a-z0-9])' + RegExp.escape(stem),
       caseSensitive: false,

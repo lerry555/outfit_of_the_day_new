@@ -89,7 +89,9 @@ class StylistSemanticActivity {
     if (_has(text, r'\b(?:pohreb\w*|kar\w*)\b')) return 'funeral';
     if (_has(text, r'\b(?:pohovor\w*|interview\w*)\b')) return 'interview';
     if (_has(text, r'\b(?:rande\w*|date night)\b')) return 'date';
-    if (_has(text, r'\b(?:kino\w*|cinema\w*|movie\w*)\b')) return 'cinema';
+    if (_has(text, r'\b(?:kin(?:o\w*|a|e|u|ach|ami)|cinema\w*|movie\w*)\b')) {
+      return 'cinema';
+    }
     if (_has(text, r'\b(?:koncert\w*|festival\w*)\b')) return 'concert';
     if (_has(text, r'\bzoo\b')) return 'zoo';
 

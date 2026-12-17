@@ -11,6 +11,8 @@ const {
   initializeTestEnvironment,
 } = require("@firebase/rules-unit-testing");
 const {deleteDoc, doc, getDoc, setDoc} = require("firebase/firestore");
+const {createGroundedStylistChatV2Handler} = require("./stylist_production_grounding_guard_v2");
+const {clearWardrobeCacheV2, createFirestoreWardrobeToolV2} = require("./firestore_wardrobe_tool_v2");
 const {clone, createEmptySessionStateV2} = require("./stylist_session_state_v2");
 const {
   StylistSessionRepositoryV2Error,
@@ -54,7 +56,7 @@ test.before(async () => {
 });
 
 test.after(async () => { await environment?.cleanup(); });
-test.beforeEach(async () => { await environment.clearFirestore(); });
+test.beforeEach(async () => { clearWardrobeCacheV2(); await environment.clearFirestore(); });
 
 test("canonical V2 sessions and receipts are server-only under the existing rules baseline", async () => {
   const fixture = adminRepository();
@@ -143,4 +145,112 @@ test("two different turns at the same revision serialize with one conflict", asy
   assert.equal(finalState.state.revision, 1);
 
   await deleteApp(fixture.app);
+});
+
+test("category lookup finds owned alternatives and active IDs beyond the full retrieval cap", async (t) => {
+  const {app} = adminRepository();
+  t.after(() => deleteApp(app));
+  const db = getFirestore(app);
+  const root = db.collection("users/owner/wardrobe");
+  const batch = db.batch();
+  for (let i = 0; i < 205; i++) {
+    batch.set(root.doc("extra-" + i), {canonicalType: "t_shirt", bodySlots: ["upper_body"], updatedAt: i});
+  }
+  for (const [id, type, slot] of [["z-hood", "hoodie", "upper_body"], ["z-pants", "pants", "lower_body"],
+    ["z-shoes", "sneakers", "feet"], ["z-active", "jacket", "upper_body"]]) {
+    batch.set(root.doc(id), {canonicalType: type, bodySlots: [slot], updatedAt: 300, layerPosition: "mid"});
+  }
+  batch.set(db.doc("users/another/wardrobe/other-pants"), {bodySlots: ["lower_body"]});
+  await batch.commit();
+  const tool = createFirestoreWardrobeToolV2({db, uid: "owner"});
+  assert.equal((await tool.retrieve({scope: "full_relevant"})).length, 200);
+  for (const [category, expected, types] of [["lower_body", "z-pants"], ["footwear", "z-shoes"],
+    ["layer", "z-hood", ["hoodie", "zip_hoodie", "sweatshirt"]]]) {
+    const subset = await tool.retrieve({scope: "current_outfit_plus_category", category, types,
+      itemIds: ["z-active", "unknown", "bad/doc/path", null]});
+    assert.deepEqual(new Set(subset.map((item) => item.id)), new Set(["z-active", expected]));
+  }
+});
+
+test("grounded handler and real Firestore retain a pinned ID, isolate new chats and deliver once", async (t) => {
+  const {app, repository} = adminRepository();
+  t.after(() => deleteApp(app));
+  const db = getFirestore(app);
+  const owner = db.doc("users/owner");
+  await owner.set({fcmTokens: ["emulator-only"]});
+  const items = [["tee", "Tričko", "t_shirt", "upper_body", "base"], ["jacket", "Bunda", "jacket", "upper_body", "outer"],
+    ["pants", "Nohavice", "pants", "lower_body", "base"], ["shoes", "Tenisky", "sneakers", "feet", "base"]];
+  const original = items.map(([id]) => id);
+  const batch = db.batch();
+  for (const [id, name, canonicalType, slot, layerPosition] of items) {
+    for (const suffix of ["", "2"]) {
+      batch.set(owner.collection("wardrobe").doc(id + suffix), {
+        name, canonicalType, category: slot, layerPosition, bodySlots: [slot], updatedAt: 1,
+      });
+    }
+  }
+  await batch.commit();
+  const calls = {plans: 0, selections: 0, judgments: 0, pushes: []};
+  function handler() {
+    return createGroundedStylistChatV2Handler({
+      sessionRepository: createServerOnlyFirestoreStylistSessionRepositoryV2(db), db, logger: {},
+      admin: {messaging: () => ({async sendEachForMulticast(value) {calls.pushes.push(value);}})},
+      resolveOpenAISecret() {throw new Error("offline only");},
+      locationResolver: {async resolve() {throw new Error("no lookup");}},
+      weatherTool: {async getForecast() {throw new Error("no weather");}},
+      shoppingToolFactory: () => ({}),
+      brainFactory: () => ({async brainTurn() {
+        calls.plans++;
+        return {kind: "tool_request", selectionAction: "generate_outfit",
+          selectionIntentSummary: "Neformálny obed", selectionConstraints: ["bez vzorov"],
+          statePatch: {context: {activity: {id: "lunch", label: "obed", source: "user"}, environment: "indoor"}},
+          requests: [{tool: "wardrobe", scope: "full_relevant", category: null, editScope: null}]};
+      }}),
+      selectorFactory: () => ({async select({selection}) {
+        calls.selections++;
+        const scope = selection.authorizedEditScope;
+        const ids = scope ? selection.currentOutfit.itemIds.map((id) =>
+          scope.replaceItemIds.includes(id) ? id.endsWith("2") ? id.slice(0, -1) : id + "2" : id) : original;
+        return {selectedItemIds: ids, selectionReasons: ids.map((itemId) => ({itemId, reason: "Pohodlný strih."})),
+          compromises: [], missingWardrobeNeeds: []};
+      }}),
+      judgeFactory: () => ({async judge() {calls.judgments++; return {verdict: "pass"};}}),
+      languageFactory: () => ({async render() {return "Bunda zvýrazní jednoduché tričko.";}}),
+    });
+  }
+  const send = (callable, turnId, message, chatId = "saved") =>
+    callable({message, chatId, v2SessionId: chatId, turnId, notifyJobId: turnId,
+      currentOutfitItemIds: ["nonexistent", "another/wardrobe/foreign"], supportsIndependentDisplayItems: true},
+    {auth: {uid: "owner"}});
+  const first = handler();
+  assert.equal((await send(first, "one", "Navrhni celý outfit na obed.")).action, "generate_outfit");
+  const second = handler();
+  const pin = () => send(second, "two", "Tá bunda sa mi páči, ostatné zmeň.");
+  const concurrent = await Promise.all([pin(), pin()]);
+  assert.deepEqual(concurrent[0], concurrent[1]);
+  assert.deepEqual(new Set(concurrent[0].displayItemIds), new Set(["tee2", "jacket", "pants2", "shoes2"]));
+  assert.equal(calls.selections, 2);
+  assert.equal(calls.judgments, 2);
+  const job = owner.collection("stylistJobs").doc("two");
+  const data = (await job.get()).data();
+  assert.equal(data.chatId, "saved");
+  assert.equal(data.status, "done");
+  assert.equal(data.result.sessionRevision, 2);
+  await job.delete();
+  const replay = await send(handler(), "two", "Tá bunda sa mi páči, ostatné zmeň.");
+  assert.equal(replay.sessionRevision, 2);
+  assert.equal((await job.get()).exists, false);
+  assert.equal(calls.pushes.length, 2);
+  const empty = await send(handler(), "three", "Nechaj bundu a zmeň zvyšok.", "other");
+  assert.equal(empty.outfitChanged, false);
+  assert.deepEqual(empty.resultingOutfitItemIds, []);
+  const swap = await send(handler(), "four", "Vymeň nohavice.");
+  assert.deepEqual(new Set(swap.displayItemIds), new Set(["tee2", "jacket", "pants", "shoes2"]));
+  const saved = (await repository.get({uid: "owner", chatId: "saved"})).state;
+  assert.equal(saved.revision, 3);
+  assert.equal(saved.context.activity.id, "lunch");
+  assert.equal(saved.currentOutfit.intentSummary, "Neformálny obed");
+  assert.deepEqual(saved.currentOutfit.requestedConstraints, ["bez vzorov"]);
+  assert.equal(calls.plans, 1);
+  assert.equal(calls.pushes.length, 4);
 });

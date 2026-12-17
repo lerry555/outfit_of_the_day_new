@@ -16,6 +16,8 @@ function list(value, max = 20) {
 }
 
 function imageUrlV2(item) {
+  if (item && Object.hasOwn(item, "catalogEvidenceUrl")) return item.catalogEvidenceUrl || null;
+  if (item?.storagePath?.startsWith("wardrobe/")) return null;
   for (const field of ["productImageUrl", "cutoutImageUrl", "cleanImageUrl", "imageUrl"]) {
     const value = clean(item?.[field], 3000);
     if (value) return value;
@@ -141,7 +143,13 @@ function buildSelectionContextV2({action, intentSummary, requestedConstraints, r
       action,
       ...(homeOnly ? {explicitIndoorOnly: true} : {}),
       intentSummary: clean(intentSummary, 800) || clean(request?.latestUserInput, 800),
-      requestedConstraints: list(requestedConstraints, 16),
+      ...(action === "edit_outfit" && session.currentOutfit.intentSummary ?
+        {originalIntentSummary: session.currentOutfit.intentSummary} : {}),
+      ...(toolResults?.pinnedEdit ? {pinnedEdit: toolResults.pinnedEdit} : {}),
+      requestedConstraints: list([
+        ...(action === "edit_outfit" ? list(session?.currentOutfit?.requestedConstraints, 16) : []),
+        ...list(requestedConstraints, 16),
+      ], 16),
       userStylePreferences: userStylePreferences && typeof userStylePreferences === "object" ?
         userStylePreferences : null,
       context: compactContextForModelV2(session?.context),

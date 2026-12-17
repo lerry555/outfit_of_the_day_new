@@ -35,10 +35,16 @@ class StylistSimpleAgentResultV1 {
 
   static List<String>? _ids(Object? raw) {
     if (raw is! List) return null;
-    final ids = raw.map((value) => value.toString().trim()).where((value) => value.isNotEmpty).toList(growable: false);
+    if (!raw.every(_isItemId)) return null;
+    final ids = raw.cast<String>().toList(growable: false);
     if (ids.length != raw.length || ids.toSet().length != ids.length) return null;
     return ids;
   }
+
+  static bool _isItemId(Object? value) =>
+      value is String && value.isNotEmpty && value.length <= 180 &&
+      value == value.trim() && !value.contains(RegExp(r'[/\x00-\x1f]')) &&
+      !const {'.', '..', 'null', 'undefined'}.contains(value.toLowerCase());
 
   static Map<String, Map<String, dynamic>>? _itemsById(Object? raw) {
     if (raw is! List) return null;
@@ -46,8 +52,8 @@ class StylistSimpleAgentResultV1 {
     for (final value in raw) {
       if (value is! Map) return null;
       final item = Map<String, dynamic>.from(value);
-      final id = (item['id'] ?? '').toString().trim();
-      if (id.isEmpty || out.containsKey(id)) return null;
+      final id = item['id'];
+      if (id is! String || !_isItemId(id) || out.containsKey(id)) return null;
       out[id] = item;
     }
     return out;
@@ -77,6 +83,7 @@ class StylistSimpleAgentResultV1 {
         data['outfitChanged'] == false;
     if (resultById.keys.toSet().length != resultIds.length || !resultIds.every(resultById.containsKey) ||
         displayById.keys.toSet().length != displayIds.length || !displayIds.every(displayById.containsKey) ||
+        (data['outfitChanged'] == true && resultIds.isEmpty) ||
         (!independentWardrobeDisplay && !displayIds.every(resultIds.contains))) {
       throw const FormatException('simple_agent_id_materialization_mismatch');
     }
@@ -98,13 +105,18 @@ class StylistSimpleAgentResultV1 {
   };
 }
 
+typedef StylistCallable = Future<Map> Function(Map<String, dynamic> payload);
+
 class StylistSimpleAgentServiceV1 {
-  StylistSimpleAgentServiceV1({FirebaseAuth? auth, UserStylePreferencesReader? stylePreferences})
+  StylistSimpleAgentServiceV1({FirebaseAuth? auth, UserStylePreferencesReader? stylePreferences,
+    StylistCallable? callable})
       : _authOverride = auth,
+        _callable = callable,
         _stylePreferences = stylePreferences ?? UserStylePreferencesReader(auth: auth),
         _provisionalV2SessionId = _newProvisionalSessionId();
 
   final FirebaseAuth? _authOverride;
+  final StylistCallable? _callable;
   final UserStylePreferencesReader _stylePreferences;
   String _provisionalV2SessionId;
   String? _lastV2SessionId;
@@ -113,6 +125,7 @@ class StylistSimpleAgentServiceV1 {
   Map<String, dynamic>? _cachedStylePreferencesPayload;
   DateTime? _stylePreferencesLoadedAt;
   Future<void>? _stylePreferencesLoad;
+  String? _preferencesOwner;
 
   FirebaseAuth get _auth => _authOverride ?? FirebaseAuth.instance;
 
@@ -159,7 +172,6 @@ class StylistSimpleAgentServiceV1 {
         r'\s+(poradiť|poradit|poradíš|poradis)$',
       ).hasMatch(normalized);
 
-  @visibleForTesting
   static Map<String, dynamic>? localFastReplyForMessage(String message) {
     final normalized = _normalizeLocalFastText(message);
     String? reply;
@@ -191,25 +203,45 @@ class StylistSimpleAgentServiceV1 {
   }
 
   void _refreshStylePreferencesInBackground() {
+    final uid = _callable != null && _authOverride == null ? null : _auth.currentUser?.uid;
+    if (uid != _preferencesOwner) {
+      _preferencesOwner = uid;
+      _cachedStylePreferencesPayload = null;
+      _stylePreferencesLoadedAt = null;
+      _stylePreferencesLoad = null;
+    }
+    if (uid == null) return;
     final loadedAt = _stylePreferencesLoadedAt;
     if (_stylePreferencesLoad != null) return;
     if (loadedAt != null && DateTime.now().difference(loadedAt) < const Duration(minutes: 5)) return;
-    final future = _loadStylePreferences();
+    final future = _loadStylePreferences(uid);
     _stylePreferencesLoad = future;
-    unawaited(future.whenComplete(() => _stylePreferencesLoad = null));
+    unawaited(future.whenComplete(() {
+      if (_stylePreferencesLoad == future) _stylePreferencesLoad = null;
+    }));
   }
 
-  Future<void> _loadStylePreferences() async {
+  Future<void> _loadStylePreferences(String uid) async {
     try {
-      final prefs = await _stylePreferences.loadForUid(_auth.currentUser?.uid)
+      final prefs = await _stylePreferences.loadForUid(uid)
           .timeout(const Duration(seconds: 3));
+      if (_preferencesOwner != uid) return;
       _cachedStylePreferencesPayload = StylePreferencesRuntime.stylistPayload(prefs);
     } catch (_) {
       // Optional personalization must never hold the chat response hostage to
       // Firestore/App Check/network retries.
     } finally {
-      _stylePreferencesLoadedAt = DateTime.now();
+      if (_preferencesOwner == uid) _stylePreferencesLoadedAt = DateTime.now();
     }
+  }
+
+  Future<Map> _callFirebase(Map<String, dynamic> payload) async {
+    final callable = FirebaseFunctions.instanceFor(region: 'us-east1').httpsCallable(
+      'stylistChatV2', options: HttpsCallableOptions(timeout: const Duration(seconds: 120)),
+    );
+    final response = await callable.call(payload);
+    if (response.data is! Map) throw const FormatException('simple_agent_response_not_map');
+    return response.data as Map;
   }
 
   Future<Map<String, dynamic>> sendTurn({
@@ -239,7 +271,6 @@ class StylistSimpleAgentServiceV1 {
     final stopwatch = Stopwatch()..start();
     debugPrint('SIMPLE_AGENT_REQUEST history=${history.length} current=${currentOutfitItemIds.length}');
     try {
-      final callable = FirebaseFunctions.instanceFor(region: 'us-east1').httpsCallable('stylistChatV2');
       final realChatId = chatId?.trim() ?? '';
       if (realChatId.isEmpty && _boundRealChatId != null) {
         _provisionalV2SessionId = _newProvisionalSessionId();
@@ -247,6 +278,7 @@ class StylistSimpleAgentServiceV1 {
         _lastV2SessionId = null;
       }
       final targetSessionId = realChatId.isNotEmpty ? realChatId : _provisionalV2SessionId;
+      final conversation = _provisionalV2SessionId;
       final previousSessionId = realChatId.isNotEmpty &&
               _lastV2SessionId == _provisionalV2SessionId &&
               _lastV2SessionId != targetSessionId
@@ -277,26 +309,30 @@ class StylistSimpleAgentServiceV1 {
       final stylePayload = _cachedStylePreferencesPayload;
       if (stylePayload != null) payload['userStylePreferences'] = Map<String, dynamic>.from(stylePayload);
 
-      final response = await callable.call(_jsonSafeMap(payload)).timeout(const Duration(seconds: 90));
-      if (response.data is! Map) throw const FormatException('simple_agent_response_not_map');
-      final rawData = Map<String, dynamic>.from(response.data as Map);
-      _lastV2SessionId = targetSessionId;
-      if (realChatId.isNotEmpty) _boundRealChatId = realChatId;
+      final response = await (_callable ?? _callFirebase)(_jsonSafeMap(payload))
+          .timeout(const Duration(seconds: 120));
+      final rawData = Map<String, dynamic>.from(response);
+      if (rawData['sessionId'] != null && rawData['sessionId'] != targetSessionId) {
+        throw const FormatException('simple_agent_wrong_thread');
+      }
+      if (_provisionalV2SessionId == conversation) {
+        _lastV2SessionId = targetSessionId;
+        if (realChatId.isNotEmpty) _boundRealChatId = realChatId;
+      }
       if (_shoppingActions.contains((rawData['action'] ?? '').toString())) {
         debugPrint('SIMPLE_AGENT_SHOPPING_HANDOFF action=${rawData['action']} latencyMs=${stopwatch.elapsedMilliseconds}');
         return rawData;
       }
-      debugPrint('SIMPLE_AGENT_RESULT received=true path=${rawData['modelPath'] ?? 'unknown'} latencyMs=${stopwatch.elapsedMilliseconds}');
+      debugPrint('SIMPLE_AGENT_RESULT received=true latencyMs=${stopwatch.elapsedMilliseconds}');
       final result = StylistSimpleAgentResultV1.fromCallableData(rawData);
       if (result.failClosed) {
         debugPrint('SIMPLE_AGENT_FAIL_CLOSED server=true');
       } else {
-        debugPrint('SIMPLE_AGENT_VALIDATED result=${result.resultingOutfitItemIds} display=${result.displayItemIds}');
+        debugPrint('SIMPLE_AGENT_VALIDATED result=${result.resultingOutfitItemIds.length} display=${result.displayItemIds.length}');
       }
       return result.toUiResponse();
-    } catch (error, stackTrace) {
-      debugPrint('SIMPLE_AGENT_FAIL_CLOSED client=$error latencyMs=${stopwatch.elapsedMilliseconds}');
-      debugPrint('$stackTrace');
+    } catch (error) {
+      debugPrint('SIMPLE_AGENT_FAIL_CLOSED client=${error.runtimeType} latencyMs=${stopwatch.elapsedMilliseconds}');
       final offline = error is TimeoutException ||
           (error is FirebaseFunctionsException && const {'unavailable', 'deadline-exceeded', 'internal'}.contains(error.code));
       return <String, dynamic>{
@@ -319,7 +355,10 @@ class StylistSimpleAgentServiceV1 {
   static Map<String, dynamic> normalizeJobResult(Map<String, dynamic> data) {
     if (_shoppingActions.contains((data['action'] ?? '').toString())) return Map<String, dynamic>.from(data);
     try {
-      return StylistSimpleAgentResultV1.fromCallableData(data).toUiResponse();
+      final result = StylistSimpleAgentResultV1.fromCallableData(data).toUiResponse();
+      final sessionId = data['sessionId'] ?? data['chatId'];
+      if (sessionId is String && sessionId.trim().isNotEmpty) result['chatId'] = sessionId.trim();
+      return result;
     } catch (_) {
       return const <String, dynamic>{
         'ok': false, 'simpleAgent': true, 'failClosed': true,

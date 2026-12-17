@@ -1,5 +1,7 @@
 "use strict";
 
+const {pinnedRolesMatchV2} = require("./stylist_pinned_edit_v2");
+
 const {isDeepStrictEqual} = require("node:util");
 
 const {buildSelectionContextV2, itemMatchesEditScopeV2} = require("./stylist_selection_context_v2");
@@ -69,6 +71,8 @@ function validateSelectionV2(selection, selectionContext) {
 
   if (selectionContext.selection?.action === "edit_outfit") {
     const scope = selectionContext.selection.authorizedEditScope;
+    const pinned = selectionContext.selection.pinnedEdit;
+    if (pinned && !pinnedRolesMatchV2(pinned, ids)) errors.push("edit_pinned_role_mismatch");
     const currentIds = list(selectionContext.selection.currentOutfit?.itemIds, 12);
     if (!scope) errors.push("edit_scope_missing");
     const replaceIds = list(scope?.replaceItemIds, 12);
@@ -190,10 +194,10 @@ function createStylistSelectionPipelineV2({selector, judge, logger = console,
       const equivalentSwap = !retryUsed && canUseEquivalentSwapV2(context, selection);
       try {
         if (!equivalentSwap) judgment = await judge.judge(context, selection);
-      } catch (error) {
+      } catch (_) {
         // A structurally valid selector result is the safe fallback if the
         // independent quality service is unavailable.
-        logger?.warn?.("STYLIST_V2_JUDGE_FALLBACK", {code: clean(error?.code || error?.message, 120)});
+        logger?.warn?.("STYLIST_V2_JUDGE_FALLBACK", {code: "judge_unavailable"});
       }
       let repairApproved = false;
       if (judgment?.verdict === "retry" && !retryUsed) {
@@ -217,10 +221,8 @@ function createStylistSelectionPipelineV2({selector, judge, logger = console,
               repairApproved = true;
             }
           }
-        } catch (error) {
-          logger?.warn?.("STYLIST_V2_SELECTOR_RETRY_FALLBACK", {
-            code: clean(error?.code || error?.message, 120),
-          });
+        } catch (_) {
+          logger?.warn?.("STYLIST_V2_SELECTOR_RETRY_FALLBACK", {code: "retry_unavailable"});
         }
       }
       if (judgment?.verdict === "retry" && !repairApproved) {
@@ -228,7 +230,7 @@ function createStylistSelectionPipelineV2({selector, judge, logger = console,
       }
       logger?.info?.("STYLIST_V2_SELECTION_FROZEN", {
         action: context.selection.action,
-        selectedItemIds: selection.selectedItemIds,
+        selectedCount: selection.selectedItemIds.length,
         selectorCalls: retryUsed ? 2 : 1,
         retryUsed,
         repairApproved,

@@ -1,13 +1,14 @@
 "use strict";
 
 const {AsyncLocalStorage} = require("node:async_hooks");
-const {scopedLocationQueryV2} = require("./guarded_location_resolver_v2");
+const {scopedLocationQueryV2, parseCountryScopedLocationQueryV2} = require("./guarded_location_resolver_v2");
 const {
   localCountryLocationHintV2,
   locationIsTooBroadForWeatherV2,
 } = require("./open_meteo_ports_v2");
 const {
   createStylistChatV2Handler,
+  safeId,
 } = require("./stylist_production_bridge_one_brain_v2");
 
 function cleanTextV2(value, max = 3000) {
@@ -24,7 +25,7 @@ function normalizeActivityFirstLocationOrderV2(value) {
 
 function qualifyPendingLocationQueryV2(query, sessionState) {
   const raw = cleanTextV2(query, 240);
-  if (!raw) return raw;
+  if (!raw || parseCountryScopedLocationQueryV2(raw).countryCode) return raw;
   const pendingField = sessionState?.conversationMemory?.pendingQuestion?.field || null;
   if (!["destination", "eventLocation"].includes(pendingField)) return raw;
   const parent = sessionState?.context?.[pendingField] || null;
@@ -33,16 +34,16 @@ function qualifyPendingLocationQueryV2(query, sessionState) {
   return scopedLocationQueryV2(raw, countryCode);
 }
 
-async function existingSessionStateV2(sessionRepository, data, context) {
+async function initialSessionV2(sessionRepository, data, context) {
   const uid = cleanTextV2(context?.auth?.uid, 180);
   if (!uid || !sessionRepository || typeof sessionRepository.get !== "function") return null;
   const ids = [data?.v2SessionId || data?.chatId, data?.previousV2SessionId]
-    .map((value) => cleanTextV2(value, 180))
+    .map(safeId)
     .filter(Boolean);
   for (const chatId of ids) {
     try {
       const existing = await sessionRepository.get({uid, chatId});
-      if (existing?.state) return existing.state;
+      if (existing?.state || chatId === ids.at(-1)) return {uid, chatId, record: existing || null};
     } catch (_) {}
   }
   return null;
@@ -89,13 +90,28 @@ function createGroundedStylistChatV2Handler({
     sessionRepository,
   });
 
-  return async function groundedStylistChatV2(data, context) {
-    const sessionState = await existingSessionStateV2(sessionRepository, data, context);
+  const inFlight = new Map();
+  async function run(data, context) {
+    const initial = await initialSessionV2(sessionRepository, data, context);
     const originalMessage = cleanTextV2(data?.message);
     const normalizedMessage = normalizeActivityFirstLocationOrderV2(originalMessage);
     const nextData = normalizedMessage && normalizedMessage !== originalMessage ?
       {...(data || {}), message: normalizedMessage} : data;
-    return turnContext.run({sessionState}, () => handler(nextData, context));
+    // The third parameter is internal. Never hydrate server state from data.
+    return turnContext.run({sessionState: initial?.record?.state}, () => handler(nextData, context, initial));
+  }
+  return async function groundedStylistChatV2(data, context) {
+    const uid = context?.auth?.uid;
+    const session = safeId(data?.v2SessionId || data?.chatId);
+    const turn = safeId(data?.turnId || data?.notifyJobId || data?.requestId);
+    if (!uid || !session || !turn) return run(data, context);
+    // Within a warm instance share model work. The transaction still arbitrates
+    // cross-instance retries and delivery after this promise has settled.
+    const key = JSON.stringify([uid, session, turn, safeId(data?.notifyJobId)]);
+    if (inFlight.has(key)) return inFlight.get(key);
+    const pending = run(data, context);
+    inFlight.set(key, pending);
+    try {return await pending;} finally {inFlight.delete(key);}
   };
 }
 

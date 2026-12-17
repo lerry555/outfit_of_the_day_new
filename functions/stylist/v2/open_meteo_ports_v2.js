@@ -10,6 +10,7 @@ const LOCATION_ALIASES_V2 = new Map(Object.entries({
   "kosic": "Košice",
   "ziliny": "Žilina",
   "martina": "Martin",
+  "martine": "Martin",
   "prahy": "Praha",
   "viedne": "Viedeň",
   "budapesti": "Budapešť",
@@ -68,6 +69,7 @@ function countryNameVariantsV2(label) {
   if (normalized.length > 3 && normalized.endsWith("a")) {
     const stem = normalized.slice(0, -1);
     for (const suffix of ["y", "e", "u", "ou"]) variants.add(stem + suffix);
+    if (normalized.endsWith("ia")) variants.add(stem + "i");
   }
   return [...variants];
 }
@@ -309,7 +311,7 @@ function openMeteoLocationFromJsonV2(json) {
   const result = Array.isArray(json?.results) ? json.results[0] : null;
   const lat = Number(result?.latitude);
   const lng = Number(result?.longitude);
-  if (!result || !Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  if (!result || !validCoordinatesV2(result.latitude, result.longitude)) return null;
   const labelParts = [result.name, result.admin1, result.country]
     .map((value) => String(value || "").trim())
     .filter(Boolean);
@@ -319,6 +321,7 @@ function openMeteoLocationFromJsonV2(json) {
     lat,
     lng,
     source: "open-meteo-geocoding",
+    ...(result.timezone ? {timezone: String(result.timezone).slice(0, 80)} : {}),
     granularity: openMeteoGranularityV2(result),
     countryCode: String(result.country_code || "").trim().toUpperCase() || null,
   };
@@ -328,7 +331,7 @@ function nominatimLocationFromJsonV2(json, query) {
   const result = Array.isArray(json) ? json[0] : null;
   const lat = Number(result?.lat);
   const lng = Number(result?.lon);
-  if (!result || !Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  if (!result || !validCoordinatesV2(result.lat, result.lon)) return null;
   const osmType = String(result.osm_type || "place").trim().toLowerCase() || "place";
   const osmId = String(result.osm_id || `${lat},${lng}`).trim();
   const label = String(result.display_name || result.name || query || "").trim().slice(0, 500);
@@ -388,11 +391,17 @@ function createOpenMeteoLocationResolverV2({fetchImpl = fetch} = {}) {
   });
 }
 
+function validCoordinatesV2(lat, lng) {
+  const valid = (value, limit) => (typeof value === "number" ||
+    (typeof value === "string" && value.trim().length > 0)) && Math.abs(Number(value)) <= limit;
+  return valid(lat, 90) && valid(lng, 180);
+}
+
 function createOpenMeteoWeatherToolV2({fetchImpl = fetch, clock = () => Date.now()} = {}) {
   return Object.freeze({
     async getForecast({location, date, timeWindow}) {
       const dateKey = String(date?.dateKey || "").trim();
-      if (!dateKey || !location || !Number.isFinite(Number(location.lat)) || !Number.isFinite(Number(location.lng))) {
+      if (!dateKey || !location || !validCoordinatesV2(location.lat, location.lng)) {
         throw new TypeError("open_meteo_weather_target_invalid");
       }
       const range = clockRangeKeyV2(timeWindow);
@@ -412,6 +421,8 @@ function createOpenMeteoWeatherToolV2({fetchImpl = fetch, clock = () => Date.now
       if (!response.ok) throw new Error(`open_meteo_weather_http_${response.status}`);
       const json = await response.json();
       const timeWindowKey = String(timeWindow?.key || "day");
+      const snapshot = buildSnapshot(json, timeWindowKey, {dateKey, timeWindow});
+      if (!snapshot.temperatureC.length) throw new Error("weather_window_unavailable");
       return {
         locationProviderId: location.providerId,
         dateKey,
@@ -419,13 +430,14 @@ function createOpenMeteoWeatherToolV2({fetchImpl = fetch, clock = () => Date.now
         fetchedAt: new Date(clock()).toISOString(),
         source: "open-meteo",
         clockRangeKey: range,
-        snapshot: buildSnapshot(json, timeWindowKey, {dateKey, timeWindow}),
+        snapshot,
       };
     },
   });
 }
 
 module.exports = {
+  validCoordinatesV2,
   buildSnapshot,
   matchesWeatherWindowV2,
   canonicalLocationQueryV2,

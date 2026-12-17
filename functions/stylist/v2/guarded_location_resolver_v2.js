@@ -6,6 +6,7 @@ const {
   nominatimLocationFromJsonV2,
   openMeteoLocationFromJsonV2,
   resolveNominatimLocationCandidateV2,
+  validCoordinatesV2,
 } = require("./open_meteo_ports_v2");
 
 const COUNTRY_SCOPE_PREFIX_V2 = "__ootd_country__:";
@@ -41,6 +42,7 @@ function broadGeographicRangeHintV2(value, countryCode = null) {
 function isActivityOnlyLocationQueryV2(value) {
   const normalized = normalizeLocationIntentTextV2(value);
   if (!normalized) return false;
+  if (/^(?:(?:na|do|v) )?(?:huby(?: do lesa)?|les[ae]?|sank\w*(?: s dcerou)?|kopec|kopci|svah)(?: (?:vecer|rano|poobede))?$/.test(normalized)) return true;
   return /^(?:tura|turu|turistika|turistiku|hiking|trek|treking|vylet|vyletu|dovolenka|dovolenku|koncert|koncertu|festival|festivalu|svadba|svadbu|pohovor|ples|lyzovacka|lyzovacku|divadlo|divadla|divadle|kino|kina|kine|cirkus|cirkusu|cirkuse)$/.test(normalized);
 }
 
@@ -66,12 +68,13 @@ function parseCountryScopedLocationQueryV2(value) {
 function embeddedCountryLocationScopeV2(value) {
   const raw = String(value || "").trim().replace(/\s+/g, " ").slice(0, 320);
   if (!raw) return {query: raw, countryCode: null};
-  const separators = [...raw.matchAll(/\s+(?:do|v|vo)\s+/giu)];
+  const separators = [...raw.matchAll(/,\s*|\s+(?:do|v|vo|na|in)\s+/giu)];
   for (let index = separators.length - 1; index >= 0; index -= 1) {
     const separator = separators[index];
     const place = raw.slice(0, separator.index).trim();
     const countryText = raw.slice(separator.index + separator[0].length).trim();
     if (!place || !countryText) continue;
+    if (countryText.length === 2 && !/^[A-Z]{2}$/.test(countryText)) continue;
     const country = localCountryLocationHintV2(countryText);
     const countryCode = String(country?.countryCode || "").trim().toUpperCase();
     if (/^[A-Z]{2}$/.test(countryCode)) return {query: place, countryCode};
@@ -84,6 +87,20 @@ function effectiveCountryLocationScopeV2(value) {
   const embedded = embeddedCountryLocationScopeV2(prefixed.query);
   if (embedded.countryCode) return embedded;
   return prefixed;
+}
+
+// Providers search for a locality name. Treat the region as an additional
+// hard constraint, even if a more populous namesake is returned first.
+function locationRegionScopeV2(value) {
+  const {query, countryCode} = effectiveCountryLocationScopeV2(value);
+  const parts = query.split(/\s*(?:,|\bv\s+(?:štáte|state|regióne|regione|provincii)\s+)\s*/iu);
+  return {query: parts[0].trim(), countryCode, region: parts.slice(1).join(", ").trim() || null};
+}
+
+function matchesRegionV2(region, ...labels) {
+  if (!region) return true;
+  const names = labels.filter(Boolean).map(normalizeLocationIntentTextV2);
+  return region.split(",").every((part) => names.includes(normalizeLocationIntentTextV2(part)));
 }
 
 function countryScopedLocativeFallbackQueriesV2(query, countryCode) {
@@ -143,9 +160,7 @@ function bestOpenMeteoResultV2(json, query, countryCode = null) {
   let bestScore = Number.NEGATIVE_INFINITY;
   for (let index = 0; index < results.length; index += 1) {
     const result = results[index];
-    const lat = Number(result?.latitude);
-    const lng = Number(result?.longitude);
-    if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+    if (!validCoordinatesV2(result?.latitude, result?.longitude)) continue;
     const resultCountryCode = String(result?.country_code || "").trim().toUpperCase();
     if (expectedCountryCode && resultCountryCode !== expectedCountryCode) continue;
     const score = locationResultScoreV2(result, query, index);
@@ -157,7 +172,7 @@ function bestOpenMeteoResultV2(json, query, countryCode = null) {
   return best;
 }
 
-async function resolveRankedOpenMeteoLocationV2(fetchImpl, query, countryCode = null) {
+async function resolveRankedOpenMeteoLocationV2(fetchImpl, query, countryCode = null, regionName = null) {
   const expectedCountryCode = String(countryCode || "").trim().toUpperCase();
   const params = {
     name: query,
@@ -169,13 +184,15 @@ async function resolveRankedOpenMeteoLocationV2(fetchImpl, query, countryCode = 
   const url = "https://geocoding-api.open-meteo.com/v1/search?" + new URLSearchParams(params).toString();
   const response = await fetchImpl(url, {headers: {Accept: "application/json"}});
   if (!response.ok) throw new Error(`open_meteo_geocoding_http_${response.status}`);
-  const json = await response.json();
+  const raw = await response.json();
+  const json = {results: (Array.isArray(raw?.results) ? raw.results : []).filter((hit) =>
+    matchesRegionV2(regionName, hit?.admin1, hit?.admin2) &&
+    validCoordinatesV2(hit?.latitude, hit?.longitude) &&
+    (!expectedCountryCode || expectedCountryCode === String(hit.country_code || "").toUpperCase()))};
   const best = bestOpenMeteoResultV2(json, query, expectedCountryCode);
   if (!best) return null;
   const exactName = normalizeLocationIntentTextV2(query);
-  const exact = (Array.isArray(json?.results) ? json.results : []).filter((hit) =>
-    normalizeLocationIntentTextV2(hit.name) === exactName &&
-    String(hit.country_code || "").toUpperCase() === String(best.country_code || "").toUpperCase());
+  const exact = json.results.filter((hit) => normalizeLocationIntentTextV2(hit.name) === exactName);
   const region = exact.find((hit) => /^ADM1/i.test(hit.feature_code || ""));
   const otherRegionCity = exact.find((hit) => /^PPL/i.test(hit.feature_code || "") &&
     hit.admin1 && normalizeLocationIntentTextV2(hit.admin1) !== exactName);
@@ -186,27 +203,30 @@ async function resolveRankedOpenMeteoLocationV2(fetchImpl, query, countryCode = 
     /^PPL/i.test(hit.feature_code || "") && hit.admin1 && Number(hit.population) >= 5000);
   const primary = region && otherRegionCity ? region : substantialCities[0];
   const alternative = region && otherRegionCity ? otherRegionCity :
-    substantialCities.find((hit) => normalizeLocationIntentTextV2(hit.admin1) !==
+    substantialCities.find((hit) => hit.country_code !== primary?.country_code ||
+      normalizeLocationIntentTextV2(hit.admin1) !==
       normalizeLocationIntentTextV2(primary?.admin1));
   if (primary && alternative) {
     return {
       providerId: `ambiguous:${primary.id}:${alternative.id}`,
       label: primary.name,
       source: "open-meteo-geocoding",
-      countryCode: String(primary.country_code || "").toUpperCase(),
+      countryCode: primary.country_code === alternative.country_code ?
+        String(primary.country_code || "").toUpperCase() : null,
+      regions: [...new Set(exact.map((hit) => hit.admin1).filter(Boolean))].slice(0, 5),
       granularity: "ambiguous",
     };
   }
   return openMeteoLocationFromJsonV2({results: [best]});
 }
 
-async function resolveCountryScopedNominatimLocationV2(fetchImpl, query, countryCode) {
+async function resolveCountryScopedNominatimLocationV2(fetchImpl, query, countryCode, region) {
   const url = "https://nominatim.openstreetmap.org/search?" + new URLSearchParams({
     q: query,
     format: "jsonv2",
     addressdetails: "1",
     limit: "5",
-    countrycodes: String(countryCode || "").trim().toLowerCase(),
+    ...(countryCode ? {countrycodes: countryCode.toLowerCase()} : {}),
     "accept-language": "sk,en",
   }).toString();
   const response = await fetchImpl(url, {headers: {
@@ -215,17 +235,19 @@ async function resolveCountryScopedNominatimLocationV2(fetchImpl, query, country
     "User-Agent": "OOTD-AI-Stylist-V2/1.0",
   }});
   if (!response.ok) return null;
-  const resolved = nominatimLocationFromJsonV2(await response.json(), query);
-  if (!resolved) return null;
-  return String(resolved.countryCode || "").trim().toUpperCase() === String(countryCode || "").trim().toUpperCase() ?
-    resolved : null;
+  const raw = await response.json();
+  const hits = (Array.isArray(raw) ? raw : []).filter((hit) =>
+    (!countryCode || String(hit.address?.country_code || "").toUpperCase() === countryCode) &&
+    matchesRegionV2(region, hit.address?.state, hit.address?.region, hit.address?.county) &&
+    validCoordinatesV2(hit.lat, hit.lon));
+  return nominatimLocationFromJsonV2(hits, query);
 }
 
 function createGuardedOpenMeteoLocationResolverV2({fetchImpl = fetch} = {}) {
   return Object.freeze({
     async resolve(query) {
-      const scoped = effectiveCountryLocationScopeV2(query);
-      if (isActivityOnlyLocationQueryV2(scoped.query)) return null;
+      const scoped = locationRegionScopeV2(query);
+      if (!scoped.query || isActivityOnlyLocationQueryV2(scoped.query)) return null;
       const broadRange = broadGeographicRangeHintV2(scoped.query, scoped.countryCode);
       if (broadRange !== undefined) return broadRange;
       const isDistrictAbbreviation = scoped.countryCode === "US" &&
@@ -239,10 +261,10 @@ function createGuardedOpenMeteoLocationResolverV2({fetchImpl = fetch} = {}) {
         }
       }
       for (const candidate of candidates) {
-        const openMeteo = await resolveRankedOpenMeteoLocationV2(fetchImpl, candidate, scoped.countryCode);
+        const openMeteo = await resolveRankedOpenMeteoLocationV2(fetchImpl, candidate, scoped.countryCode, scoped.region);
         if (openMeteo) return openMeteo;
-        const nominatim = scoped.countryCode ?
-          await resolveCountryScopedNominatimLocationV2(fetchImpl, candidate, scoped.countryCode) :
+        const nominatim = scoped.countryCode || scoped.region ?
+          await resolveCountryScopedNominatimLocationV2(fetchImpl, candidate, scoped.countryCode, scoped.region) :
           await resolveNominatimLocationCandidateV2(fetchImpl, candidate);
         if (nominatim) return nominatim;
       }
@@ -260,6 +282,7 @@ module.exports = {
   embeddedCountryLocationScopeV2,
   isActivityOnlyLocationQueryV2,
   locationResultScoreV2,
+  locationRegionScopeV2,
   normalizeLocationIntentTextV2,
   parseCountryScopedLocationQueryV2,
   scopedLocationQueryV2,

@@ -270,6 +270,7 @@ abstract final class StylistDestinationIntelligence {
     final entries = _subnationalRegions.entries.toList()
       ..sort((a, b) => b.key.length.compareTo(a.key.length));
     for (final entry in entries) {
+      if (!blob.contains(entry.key)) continue;
       final pattern = RegExp(
         r'(?:^|[^0-9a-záäčďéíĺľňóôřšťúýž])' +
             RegExp.escape(entry.key) +

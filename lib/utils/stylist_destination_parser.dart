@@ -315,9 +315,8 @@ class StylistDestinationParser {
     final blob = text.toLowerCase();
     if (blob.trim().isEmpty) return null;
     // Dlhšie výrazy majú prednosť („južná afrika" pred „afrika").
-    final entries = _broadRegions.entries.toList()
-      ..sort((a, b) => b.key.length.compareTo(a.key.length));
-    for (final entry in entries) {
+    for (final entry in _orderedRegions) {
+      if (!blob.contains(entry.key)) continue;
       // Hranica slova bez závislosti na \b (kvôli diakritike): pred/za výrazom
       // nesmie byť písmeno.
       final pattern = RegExp(
@@ -330,6 +329,9 @@ class StylistDestinationParser {
     }
     return null;
   }
+
+  static final _orderedRegions = _broadRegions.entries.toList()
+    ..sort((a, b) => b.key.length.compareTo(a.key.length));
 
   /// Doplňujúca otázka, keď máme len krajinu/región (nie mesto).
   static String broadRegionCityQuestion(String region) {
@@ -723,7 +725,7 @@ class StylistDestinationParser {
     MapEntry<String, String>? latestKnownCity;
     var latestKnownCityIndex = -1;
     for (final entry in _knownCityShortcuts.entries) {
-      if (isExcluded(entry.value)) continue;
+      if (!blob.contains(entry.key) || isExcluded(entry.value)) continue;
       final matches = RegExp(
         r'(?:^|[^0-9a-záäčďéíĺľňóôřšťúýž])' +
             RegExp.escape(entry.key) +

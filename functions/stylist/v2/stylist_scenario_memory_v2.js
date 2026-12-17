@@ -42,6 +42,7 @@ function snapshotFromStateV2(state, id) {
     weatherReference: weather ? {locationProviderId: weather.locationProviderId, dateKey: weather.dateKey,
       timeWindowKey: weather.timeWindowKey, fetchedAt: weather.fetchedAt, source: weather.source} : null,
     outfit: {itemIds: [...state.currentOutfit.itemIds], selectionReasonsByItemId: {...state.currentOutfit.selectionReasonsByItemId},
+      intentSummary: state.currentOutfit.intentSummary || null, requestedConstraints: bounded(state.currentOutfit.requestedConstraints),
       compromises: bounded(state.currentOutfit.compromises), missingWardrobeNeeds: bounded(state.currentOutfit.missingWardrobeNeeds)},
     updatedAtRevision: state.revision,
   };
@@ -80,7 +81,8 @@ function beginNewScenarioV2(state) {
   next.context = {currentLocationObservation, destination: null, eventLocation: null, date: null, timeWindow: null,
     activity: null, environment: null, terrain: emptyTerrain(), weather: null,
     groundingRequirements: {weatherRequired: false, weatherLocationField: null, terrainRequiredFields: []}};
-  next.currentOutfit = {...next.currentOutfit, itemIds: [], selectionReasonsByItemId: {}, compromises: [], missingWardrobeNeeds: []};
+  next.currentOutfit = {...next.currentOutfit, itemIds: [], selectionReasonsByItemId: {}, compromises: [], missingWardrobeNeeds: [],
+    intentSummary: null, requestedConstraints: []};
   next.scenarioMemory = next.scenarioMemory || {activeScenarioId: null, snapshots: []};
   next.scenarioMemory.activeScenarioId = null;
   clearScenarioClarificationsV2(next);
@@ -98,6 +100,8 @@ function restoreScenarioSnapshotV2(state, scenarioId) {
   next.context.groundingRequirements = clone(context.groundingRequirements || {weatherRequired: false, weatherLocationField: null, terrainRequiredFields: []});
   next.context.weather = null;
   next.currentOutfit.itemIds = [...snapshot.outfit.itemIds];
+  next.currentOutfit.intentSummary = snapshot.outfit.intentSummary || null;
+  next.currentOutfit.requestedConstraints = bounded(snapshot.outfit.requestedConstraints);
   next.currentOutfit.selectionReasonsByItemId = {...snapshot.outfit.selectionReasonsByItemId};
   next.currentOutfit.compromises = bounded(snapshot.outfit.compromises);
   next.currentOutfit.missingWardrobeNeeds = bounded(snapshot.outfit.missingWardrobeNeeds);

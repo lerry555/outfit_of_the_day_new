@@ -143,7 +143,7 @@ class StylistChatService {
           effectiveOutfitContextState = enrichment.outfitContextState;
           enrichedClientContext = enrichment.clientContext;
         } catch (error) {
-          debugPrint('STYLIST CHAT travel enrichment skipped: $error');
+          debugPrint('STYLIST CHAT travel enrichment skipped ${error.runtimeType}');
         }
       }
 
@@ -254,9 +254,8 @@ class StylistChatService {
           ..._outfitDecisionFieldsFromData(Map<String, dynamic>.from(data)),
         };
       }
-    } catch (error, stackTrace) {
-      debugPrint('STYLIST CHAT callable error: $error');
-      debugPrint('$stackTrace');
+    } catch (error) {
+      debugPrint('STYLIST CHAT callable error ${error.runtimeType}');
       return <String, dynamic>{
         'ok': false,
         'offline': _looksLikeConnectivityError(error),
@@ -466,7 +465,7 @@ class StylistChatService {
           rethrow;
         }
         debugPrint(
-          'STYLIST CHAT retry ${attempt + 1}/$maxAttempts po chybe: $error',
+          'STYLIST CHAT retry ${attempt + 1}/$maxAttempts ${error.runtimeType}',
         );
         await Future<void>.delayed(Duration(milliseconds: 600 * attempt));
       }

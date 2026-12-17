@@ -1,11 +1,19 @@
 "use strict";
 
+const {approvedCatalogObject} = require("../../home/home_ai_composer_v1");
+
 const HIKING_TECHNICAL_TYPES = new Set(["hiking_shoes", "hiking_boots", "trekking_shoes", "trekking_boots"]);
 const MAX_WARDROBE_ITEMS = 200;
 const wardrobeCacheByUid = new Map();
 
 function text(value, max = 2000) {
   return typeof value === "string" ? value.trim().slice(0, max) : "";
+}
+
+function wardrobeIdV2(value) {
+  if (typeof value !== "string" || value.length > 180 || !value.trim() ||
+      /[\/\u0000-\u001f]/u.test(value) || /^(?:\.{1,2}|__.*__|null|undefined)$/i.test(value.trim())) return null;
+  return value.trim();
 }
 
 function strings(value, max = 24) {
@@ -30,7 +38,24 @@ function timestampToken(value) {
   return text(String(value), 120);
 }
 
-function projectWardrobeItemV2(id, raw = {}) {
+function approvedStylistImageV2(item, uid, id) {
+  // Use the existing read-only object contract. Require that the published
+  // Firebase URL resolves to that very object, never a camera or shopping URL.
+  const photo = item.catalogPhoto;
+  const approved = approvedCatalogObject(item, uid, id);
+  if (!approved) return null;
+  const url = approved.path === photo.candidateStoragePath ?
+    photo.candidateImageUrl : photo.transparentVariant?.imageUrl;
+  try {
+    const parsed = new URL(url);
+    const object = parsed.pathname.match(/^\/v0\/b\/[^/]+\/o\/(.+)$/);
+    if (parsed.protocol !== "https:" || parsed.host !== "firebasestorage.googleapis.com" ||
+        parsed.username || parsed.password || !object || decodeURIComponent(object[1]) !== approved.path) return null;
+    return parsed.href;
+  } catch (_) {return null;}
+}
+
+function projectWardrobeItemV2(id, raw = {}, uid = null) {
   const item = safeMap(raw);
   const bodySlots = strings(item.bodySlots, 8);
   const canonicalType = text(item.canonicalType || item.type, 100).toLowerCase();
@@ -57,17 +82,17 @@ function projectWardrobeItemV2(id, raw = {}) {
     occasionFit: strings(item.occasionFit, 12),
     seasons: strings(item.seasons, 8),
     accessoryGroup: text(item.accessoryGroup, 80).toLowerCase() || null,
-    productImageUrl: text(item.productImageUrl, 2000),
-    cutoutImageUrl: text(item.cutoutImageUrl, 2000),
-    cleanImageUrl: text(item.cleanImageUrl, 2000),
-    imageUrl: text(item.imageUrl || item.originalImageUrl, 2000),
-    originalImageUrl: text(item.originalImageUrl, 2000),
-    storagePath: text(item.storagePath, 1000),
-    cleanStoragePath: text(item.cleanStoragePath, 1000),
-    productStoragePath: text(item.productStoragePath, 1000),
-    processing: {
-      product: text(safeMap(item.processing).product || item["processing.product"], 40),
-    },
+    ...(uid ? {catalogEvidenceUrl: approvedStylistImageV2(item, uid, id)} : {
+      productImageUrl: text(item.productImageUrl, 2000),
+      cutoutImageUrl: text(item.cutoutImageUrl, 2000),
+      cleanImageUrl: text(item.cleanImageUrl, 2000),
+      imageUrl: text(item.imageUrl || item.originalImageUrl, 2000),
+      originalImageUrl: text(item.originalImageUrl, 2000),
+      storagePath: text(item.storagePath, 1000),
+      cleanStoragePath: text(item.cleanStoragePath, 1000),
+      productStoragePath: text(item.productStoragePath, 1000),
+      processing: {product: text(safeMap(item.processing).product || item["processing.product"], 40)},
+    }),
     safety: {
       // Conservative authority: ordinary/winter boots are NOT promoted to
       // technical hiking footwear merely because the activity is a hike.
@@ -78,11 +103,11 @@ function projectWardrobeItemV2(id, raw = {}) {
 }
 
 function materializeStylistCardItemV2(item, reason = "") {
-  // Recommendation cards preserve product/cutout/clean lineage. The Flutter
-  // client can refresh stale Firebase URLs from storage paths; it must never
-  // disguise a raw/person original as a product image.
+  // Flutter reads the approved catalog from the live document by ID. Signed
+  // evidence URLs do not belong in job results or saved conversations.
+  const {catalogEvidenceUrl, ...card} = item;
   return {
-    ...item,
+    ...card,
     ...(typeof reason === "string" && reason.trim() ?
       {stylistSelectionReason: reason.trim()} : {}),
   };
@@ -180,7 +205,7 @@ function createFirestoreWardrobeToolV2({db, uid}) {
   const cacheKey = String(uid);
 
   async function loadExact(ids) {
-    const unique = [...new Set((ids || []).map((id) => text(id, 180)).filter(Boolean))].slice(0, 20);
+    const unique = [...new Set((ids || []).map(wardrobeIdV2).filter(Boolean))].slice(0, 20);
     if (!unique.length) return [];
     const cached = await readCachedWardrobeSubsetIfFreshV2({
       cacheKey,
@@ -192,12 +217,13 @@ function createFirestoreWardrobeToolV2({db, uid}) {
       await db.getAll(...unique.map((id) => root.doc(id))) :
       await Promise.all(unique.map((id) => root.doc(id).get()));
     return snapshots.filter((snapshot) => snapshot.exists)
-      .map((snapshot) => projectWardrobeItemV2(snapshot.id, snapshot.data() || {}));
+      .map((snapshot) => projectWardrobeItemV2(snapshot.id, snapshot.data() || {}, uid));
   }
 
   async function readAllFromFirestore() {
     const snapshot = await root.limit(MAX_WARDROBE_ITEMS).get();
-    return snapshot.docs.map((doc) => projectWardrobeItemV2(doc.id, doc.data() || {}));
+    return snapshot.docs.filter((doc) => wardrobeIdV2(doc.id) === doc.id)
+      .map((doc) => projectWardrobeItemV2(doc.id, doc.data() || {}, uid));
   }
 
   async function loadAll() {
@@ -208,17 +234,45 @@ function createFirestoreWardrobeToolV2({db, uid}) {
     });
   }
 
+  async function loadCategory(itemIds, category, types) {
+    const slot = new Map([["footwear", "feet"], ["layer", "upper_body"], ["lower_body", "lower_body"],
+      ["upper_body", "upper_body"], ["full_body", "full_body"]]).get(category);
+    const typeFilter = strings(types, 12);
+    const matches = (item) => (!typeFilter.length || typeFilter.includes(item.canonicalType)) &&
+      categoryMatches(item, category);
+    const cached = wardrobeCacheByUid.get(cacheKey);
+    // A truncated full read is never a complete category index.
+    if (cached?.items?.length < MAX_WARDROBE_ITEMS && itemIds.every((id) => cached.byId.has(id))) {
+      const revision = await readWardrobeRevisionTokenV2(root);
+      if (revision != null && revision === cached.revision) {
+        return cloneItems(cached.items.filter((item) => itemIds.includes(item.id) || matches(item)));
+      }
+      wardrobeCacheByUid.delete(cacheKey);
+    }
+    if (!slot || typeof root.where !== "function") {
+      return (await loadAll()).filter((item) => itemIds.includes(item.id) || matches(item));
+    }
+    const query = typeFilter.length ? root.where("canonicalType", "in", typeFilter) :
+      root.where("bodySlots", "array-contains", slot);
+    const [current, snapshot] = await Promise.all([loadExact(itemIds), query.limit(MAX_WARDROBE_ITEMS).get()]);
+    const items = new Map(current.map((item) => [item.id, item]));
+    for (const doc of snapshot.docs) {
+      if (items.has(doc.id) || wardrobeIdV2(doc.id) !== doc.id) continue;
+      const item = projectWardrobeItemV2(doc.id, doc.data() || {}, uid);
+      if (matches(item)) items.set(item.id, item);
+    }
+    return [...items.values()];
+  }
+
   return Object.freeze({
-    async retrieve({scope, itemIds = [], category = null}) {
+    async retrieve({scope, itemIds = [], category = null, types = []}) {
       if (scope === "none") return [];
       if (scope === "current_outfit") return loadExact(itemIds);
       if (scope === "current_outfit_plus_category") {
-        const all = await loadAll();
-        return all.filter((item) => itemIds.includes(item.id) || categoryMatches(item, category));
+        return loadCategory(itemIds, category, types);
       }
       if (scope === "category") {
-        const all = await loadAll();
-        return all.filter((item) => categoryMatches(item, category));
+        return loadCategory([], category, types);
       }
       if (scope === "full_relevant") return loadAll();
       throw new TypeError(`unsupported_wardrobe_scope:${scope}`);
@@ -232,6 +286,7 @@ function createFirestoreWardrobeToolV2({db, uid}) {
 }
 
 module.exports = {
+  wardrobeIdV2,
   HIKING_TECHNICAL_TYPES,
   categoryMatches,
   clearWardrobeCacheV2,

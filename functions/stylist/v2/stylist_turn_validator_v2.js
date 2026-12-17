@@ -1,5 +1,7 @@
 "use strict";
 
+const {pinnedRolesMatchV2} = require("./stylist_pinned_edit_v2");
+
 const {matchesWeatherWindowV2} = require("./open_meteo_ports_v2");
 
 const {isDeepStrictEqual} = require("node:util");
@@ -55,7 +57,8 @@ function validateWeatherAuthority(state) {
 
 function requiresHikingTechnicalFootwearV2(state) {
   const {terrain, activity} = state.context;
-  return activity?.id === "hiking" && (["steep", "technical"].includes(terrain.difficulty) ||
+  return ["hiking", "foraging", "outdoor_terrain", "sledding"].includes(activity?.id) &&
+    (["steep", "technical"].includes(terrain.difficulty) ||
     ["wet", "muddy", "snow", "ice"].includes(terrain.condition) || terrain.surface === "rock");
 }
 
@@ -75,7 +78,7 @@ function validateSafetyCriticalFootwear(state, resultingIds, wardrobeItems) {
 }
 
 function validateAuthoritativeTurnV2({rawResult, previousState, proposedState, wardrobeItems = [],
-  authorizedEditScope = null}) {
+  authorizedEditScope = null, preserveOutfitContext = false, pinnedEdit = null}) {
   let result;
   try {
     result = validateTurnResultContractV2(rawResult, previousState);
@@ -116,6 +119,23 @@ function validateAuthoritativeTurnV2({rawResult, previousState, proposedState, w
   }
 
   if (result.action === "edit_outfit") {
+    if (preserveOutfitContext) {
+      for (const field of ["activity", "environment", "date", "timeWindow", "destination",
+        "eventLocation", "terrain", "weather", "groundingRequirements"]) {
+        if (!isDeepStrictEqual(previousState.context[field], proposedState.context[field])) {
+          throw new SafetyCriticalTurnError("wardrobe edit changed the original scenario", {field: "scenario"});
+        }
+      }
+      for (const field of ["intentSummary", "requestedConstraints"]) {
+        if (previousState.currentOutfit[field] != null &&
+            !isDeepStrictEqual(previousState.currentOutfit[field], result.resultingOutfit[field])) {
+          throw new SafetyCriticalTurnError("wardrobe edit changed the original intent");
+        }
+      }
+    }
+    if (pinnedEdit && !pinnedRolesMatchV2(pinnedEdit, resultingIds)) {
+      throw new SafetyCriticalTurnError("edit changed the pinned ID or replacement roles");
+    }
     const scope = result.editScope;
     for (const key of Object.keys(scope)) {
       if (!EDIT_SCOPE_KEYS.has(key)) {

@@ -11,7 +11,8 @@ const {
   migrateProvisionalSession,
 } = require("./stylist_production_bridge_v2");
 const {createFirestoreStylistSessionRepositoryV2} = require("./stylist_session_repository_v2");
-const {createFirestoreWardrobeToolV2} = require("./firestore_wardrobe_tool_v2");
+const {createFirestoreWardrobeToolV2, wardrobeIdV2} = require("./firestore_wardrobe_tool_v2");
+const {wardrobeReadPlanV2} = require("./stylist_deterministic_shell_v2");
 const {
   createOpenMeteoLocationResolverV2,
   createOpenMeteoWeatherToolV2,
@@ -47,7 +48,7 @@ function safeMap(value) {
 
 function uniqueIds(value, max = 20) {
   return [...new Set((Array.isArray(value) ? value : [])
-    .map((entry) => clean(String(entry), 180)).filter(Boolean))].slice(0, max);
+    .map(wardrobeIdV2).filter(Boolean))].slice(0, max);
 }
 
 function reasonsMap(raw) {
@@ -125,28 +126,37 @@ function createDeterministicShellBrainV2(stylistBrain) {
 }
 
 async function writeJobResult({db, admin, uid, notifyJobId, result}) {
-  if (!notifyJobId || !db?.collection) return;
+  if (!notifyJobId || !db?.collection) return false;
   try {
     await db.collection("users").doc(uid).collection("stylistJobs").doc(notifyJobId).set({
       status: "done",
+      ...(result.sessionId ? {chatId: result.sessionId} : {}),
       updatedAt: admin?.firestore?.FieldValue?.serverTimestamp ?
         admin.firestore.FieldValue.serverTimestamp() : new Date(),
       result,
     }, {merge: true});
-  } catch (_) {}
+    return true;
+  } catch (_) {return false;}
 }
 
-async function sendPushBestEffort({db, admin, uid, notifyJobId, chatId, result}) {
-  if (!notifyJobId || !admin?.messaging || !db?.collection) return;
+async function notificationTokens({db, admin, uid, notifyJobId}) {
+  if (!notifyJobId || !admin?.messaging || !db?.collection) return [];
   try {
     const user = await db.collection("users").doc(uid).get();
-    const tokens = uniqueIds(user.data()?.fcmTokens, 50);
-    if (!tokens.length) return;
+    const raw = user.data()?.fcmTokens;
+    return [...new Set((Array.isArray(raw) ? raw : []).filter((token) =>
+      typeof token === "string" && token.trim() && token.length <= 4096))].slice(0, 50);
+  } catch (_) {return [];}
+}
+
+async function sendPushBestEffort({admin, tokens, notifyJobId, chatId}) {
+  if (!tokens.length) return;
+  try {
     await admin.messaging().sendEachForMulticast({
       tokens,
       notification: {
         title: "Tvoj stylista odpovedal 👗",
-        body: clean(result.reply, 140) || "Odpoveď je pripravená.",
+        body: "Odpoveď je pripravená v chate.",
       },
       data: {
         type: "stylist_reply",
@@ -154,6 +164,7 @@ async function sendPushBestEffort({db, admin, uid, notifyJobId, chatId, result})
         chatId: chatId || "",
       },
       android: {priority: "high", notification: {tag: `stylist_reply_${notifyJobId}`}},
+      apns: {headers: {"apns-collapse-id": hashValue([chatId, notifyJobId]).slice(0, 64)}},
     });
   } catch (_) {}
 }
@@ -186,7 +197,7 @@ function createStylistChatV2Handler({
     sessionStore: createFirestoreShoppingSessionStore(db),
   });
 
-  return async function stylistChatV2OneBrain(data, context) {
+  return async function stylistChatV2OneBrain(data, context, initial = null) {
     const uid = context?.auth?.uid;
     if (!uid) {
       const error = new Error("auth_required");
@@ -204,9 +215,11 @@ function createStylistChatV2Handler({
     }
 
     const turnStartedAt = Date.now();
+    const usageWrites = [];
     try {
       await migrateProvisionalSession({repository, uid, previousSessionId, sessionId});
-      const existing = await repository.get({uid, chatId: sessionId});
+      const existing = !previousSessionId && initial?.uid === uid && initial.chatId === sessionId ?
+        initial.record : await repository.get({uid, chatId: sessionId});
 
       // Shopping execution remains a typed tool workflow. It does not decide
       // stylist conversation or inject clarification questions above the Brain.
@@ -282,11 +295,13 @@ function createStylistChatV2Handler({
         logger,
         feature,
         cacheScope: `${uid}:${feature}`,
-        recordUsage: (event) => recordUsage?.({
-          ...event,
-          userKey: hashValue(uid),
-          requestKey: hashValue([uid, turnId, feature]),
-        }),
+        recordUsage: (event) => {
+          // Start each receipt before parsing/repair. Finish every write before
+          // returning from the callable, without serializing later model steps.
+          if (recordUsage) usageWrites.push(recordUsage({
+            ...event, userKey: hashValue(uid), requestKey: hashValue([uid, turnId, feature]),
+          }).catch(() => logger?.warn?.("STYLIST_V2_USAGE_WRITE_FAILED")));
+        },
       });
       const executeStructured = brainFactory ? null : executeForStage("stylist_v2_one_brain");
       const rawStylistBrain = brainFactory ? brainFactory({uid, turnId, data}) :
@@ -320,16 +335,10 @@ function createStylistChatV2Handler({
       const canonicalCurrentIds = uniqueIds(existing?.state?.currentOutfit?.itemIds, 12);
       const alreadyCommitted = existing?.state?.replay?.turns?.some((entry) => entry.turnId === turnId);
       let knownWardrobeItems = null;
-      if (!alreadyCommitted && (canonicalCurrentIds.length || currentIds.length)) {
-        try {
-          knownWardrobeItems = await wardrobeTool.retrieve({
-            scope: "full_relevant",
-            itemIds: canonicalCurrentIds.length ? canonicalCurrentIds : currentIds,
-            category: null,
-          });
-        } catch (_) {
-          knownWardrobeItems = null;
-        }
+      const activeIds = existing ? canonicalCurrentIds : currentIds;
+      const readPlan = wardrobeReadPlanV2(message, existing?.state?.conversationMemory?.pendingQuestion);
+      if (!alreadyCommitted && activeIds.length) {
+        knownWardrobeItems = await wardrobeTool.retrieve({...readPlan, itemIds: activeIds});
       }
       const locationResolver = locationOverride || createOpenMeteoLocationResolverV2({fetchImpl});
       const weatherTool = weatherOverride || createOpenMeteoWeatherToolV2({fetchImpl, clock});
@@ -338,12 +347,14 @@ function createStylistChatV2Handler({
       // Only the request that won the atomic turn commit emits completion side
       // effects. An identical retry can still get the receipt and outfit cards.
       let committedHere = false;
+      let finalState = existing?.state || null;
       const engine = createStylistOneBrainEngineV2({
         sessionRepository: {
           ...repository,
           async commitTurn(input) {
             const outcome = await repository.commitTurn(input);
             committedHere = outcome?.replayed === false;
+            finalState = committedHere ? input.nextState : (await repository.get({uid, chatId: sessionId}))?.state;
             return outcome;
           },
         },
@@ -380,20 +391,22 @@ function createStylistChatV2Handler({
         request,
         knownCanonicalState: existing?.state || null,
         knownWardrobeItems,
+        knownWardrobeScope: readPlan.scope,
         bootstrapInput: existing ? null : {
-          currentOutfitItemIds: currentIds,
+          currentOutfitItemIds: currentIds.filter((id) => knownWardrobeItems?.some((item) => item.id === id)),
           persistedSelectionReasonsByItemId: persistedReasonsByItemId,
           knownExplicitDurableChoices: {},
         },
       });
       const engineMs = Date.now() - engineStartedAt;
       const materializeStartedAt = Date.now();
-      const materialized = await legacyCompatibleResponse({
-        result, sessionId, wardrobeTool,
-        supportsIndependentDisplayItems: data?.supportsIndependentDisplayItems === true,
-      });
-      let finalState = null;
-      try { finalState = (await repository.get({uid, chatId: sessionId}))?.state || null; } catch (_) {}
+      const [materialized, tokens] = await Promise.all([
+        legacyCompatibleResponse({
+          result, sessionId, wardrobeTool,
+          supportsIndependentDisplayItems: data?.supportsIndependentDisplayItems === true,
+        }),
+        committedHere ? notificationTokens({db, admin, uid, notifyJobId}) : [],
+      ]);
       const weather = finalState?.context?.weather || null;
       const weatherField = finalState?.context?.groundingRequirements?.weatherLocationField || null;
       const weatherLocation = weatherField ? finalState?.context?.[weatherField] : null;
@@ -418,12 +431,7 @@ function createStylistChatV2Handler({
 
       logger?.info?.("STYLIST_V2_RESOLVED_CONTEXT", {
         action: result.action,
-        targetDateKey: resolvedContext.targetDateKey,
-        dateSource: resolvedContext.dateSource,
         weatherAvailable: resolvedContext.weatherAvailable,
-        weatherDateKey: resolvedContext.weatherDateKey,
-        weatherSource: resolvedContext.weatherSource,
-        weatherLocationLabel: resolvedContext.weatherLocationLabel,
       });
       logger?.info?.("STYLIST_V2_TURN_LATENCY", {
         path: "one_brain",
@@ -433,26 +441,22 @@ function createStylistChatV2Handler({
         action: result.action,
       });
       if (committedHere) {
-        await writeJobResult({db, admin, uid, notifyJobId, result: response});
-        await sendPushBestEffort({
-          db,
-          admin,
-          uid,
-          notifyJobId,
-          chatId: clean(data?.chatId, 160),
-          result: response,
-        });
+        const saved = await writeJobResult({db, admin, uid, notifyJobId, result: response});
+        if (saved) await sendPushBestEffort({admin, tokens, notifyJobId, chatId: sessionId});
       }
       return response;
     } catch (error) {
       logger?.warn?.("STYLIST_V2_ONE_BRAIN_FAIL_CLOSED", {
-        code: clean(error?.code || error?.message, 160),
+        code: ["selector_validation_failed", "SESSION_CONFLICT", "SAFETY_CRITICAL",
+          "simple_agent_provider_failed", "STALE_SESSION_REVISION"].includes(error?.code) ? error.code : "turn_failed",
         totalMs: Date.now() - turnStartedAt,
       });
       const response = error?.code === "selector_validation_failed" ?
         failClosedResponse("Nepodarilo sa mi vybrať kombináciu zo šatníka, za ktorou by som si stál. Nechcem ti poslať náhodný outfit.") : failClosedResponse();
-      await writeJobResult({db, admin, uid, notifyJobId, result: response});
+      await writeJobResult({db, admin, uid, notifyJobId, result: {...response, sessionId}});
       return response;
+    } finally {
+      await Promise.allSettled(usageWrites);
     }
   };
 }

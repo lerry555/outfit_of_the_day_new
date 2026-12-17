@@ -46,7 +46,6 @@ abstract final class ConversationReasoner {
     }
 
     final explicitLocation = _explicitResolvableLocation(
-      conversation,
       destination,
       excludeDestinations,
     );
@@ -140,7 +139,6 @@ abstract final class ConversationReasoner {
   }
 
   static String? _explicitResolvableLocation(
-    String conversation,
     ParsedDestination destination,
     Set<String> excludeDestinations,
   ) {
@@ -150,13 +148,8 @@ abstract final class ConversationReasoner {
         !excludeDestinations.contains(fromParser.toLowerCase())) {
       return fromParser;
     }
-    final inferred = StylistDestinationParser.inferFromConversation(
-      conversation,
-      exclude: excludeDestinations,
-    );
-    if (StylistDestinationParser.isConfidentResolvableCity(inferred)) {
-      return inferred;
-    }
+    // inferFromConversation delegates to the same parser with the same input.
+    // Repeating it here could also bring back an explicitly excluded place.
     return null;
   }
 

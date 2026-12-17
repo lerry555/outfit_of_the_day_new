@@ -1,0 +1,241 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const test = require("node:test");
+const {createGroundedStylistChatV2Handler} = require("./stylist_production_grounding_guard_v2");
+const {createGuardedOpenMeteoLocationResolverV2} = require("./guarded_location_resolver_v2");
+const {createMemoryStylistSessionRepositoryV2} = require("./stylist_session_repository_v2");
+const {createOpenAiStylistLanguageV2} = require("./openai_stylist_language_v2");
+const {createOpenMeteoWeatherToolV2, localCountryLocationHintV2} = require("./open_meteo_ports_v2");
+
+const clock = () => Date.parse("2026-09-10T16:30:00Z"); // Friday in Melbourne, Thursday in Slovakia
+const places = [
+  ["Melbourne", "AU", "Victoria", -37.81, 144.96, "Australia/Melbourne"],
+  ["Olinda", "BR", "Pernambuco", -8.01, -34.85, "America/Recife"],
+  ["Olinda", "AU", "Victoria", -37.86, 145.36, "Australia/Melbourne"],
+  ["Martin", "SK", "Žilinský kraj", 49.06, 18.92, "Europe/Bratislava"],
+  ["Springfield", "US", "Illinois", 39.78, -89.65, "America/Chicago"],
+  ["Springfield", "US", "Missouri", 37.21, -93.29, "America/Chicago"],
+].map(([name, country_code, admin1, latitude, longitude, timezone], index) =>
+  ({id: index + 10, name, country_code, admin1, latitude, longitude, timezone,
+    feature_code: "PPL", population: 150000 - index * 10000}));
+const clothes = [
+  {id: "top", name: "Tričko", category: "tops", bodySlots: ["upper_body"], canonicalType: "t_shirt"},
+  {id: "long", name: "Nohavice", category: "bottoms", bodySlots: ["lower_body"], canonicalType: "pants"},
+  {id: "pair", name: "Tenisky", category: "footwear", bodySlots: ["feet"], canonicalType: "sneakers"},
+];
+const wardrobeRequest = {tool: "wardrobe", scope: "full_relevant", category: null, editScope: null};
+const forest = "Čo si mám obliecť na huby do lesa?";
+const city = "Bude to v lese pri Melbourne v Austrálii.";
+
+function setup({plannedPlace, missingWeather = false, missingHistory = false, unsafe = false,
+  hallucination, initialPatch = {}, withTimezone = true} = {}) {
+  const repository = createMemoryStylistSessionRepositoryV2({now: clock});
+  const calls = {geo: [], rejected: 0, weather: [], wardrobes: 0, selection: [], brains: 0, judgments: 0};
+  const json = (body) => ({ok: true, json: async () => body});
+  // Record rejections outside the catch-and-fallback boundary. The fake accepts *only*
+  // clean locality names. Return wrong-country hits first to exercise hard scoping.
+  async function fetchImpl(value) {
+    const {hostname, searchParams: p} = new URL(value);
+    if (hostname === "geocoding-api.open-meteo.com") {
+      const name = p.get("name");
+      const hits = places.filter((place) => place.name === name);
+      calls.geo.push([name, p.get("countryCode")]);
+      if (!hits.length) calls.rejected++;
+      return json({results: hits.map((place) => withTimezone ? place : {...place, timezone: undefined})});
+    }
+    if (hostname !== "api.open-meteo.com") {
+      calls.rejected++;
+      return json([]);
+    }
+    const match = places.find((place) => place.latitude === Number(p.get("latitude")) &&
+      place.longitude === Number(p.get("longitude")));
+    const start = p.get("start_date");
+    const end = p.get("end_date");
+    calls.weather.push({name: match?.name, region: match?.admin1, start, end, zone: p.get("timezone")});
+    if (missingWeather || !match) return {ok: false, status: 503};
+    const time = Array.from({length: 72}, (_, i) =>
+      new Date(Date.parse(start) + i * 3600000).toISOString().slice(0, 16));
+    const snowy = match.name === "Martin";
+    const blank = () => time.map(() => 0);
+    const hourly = {time, temperature_2m: time.map((_, i) => snowy ? -1 : i % 24),
+      precipitation_probability: blank(), wind_speed_10m: blank(), weather_code: blank(),
+      rain: blank(), showers: blank(), snowfall: blank(), snow_depth: time.map(() => snowy ? 0.06 : 0)};
+    if (snowy) hourly.snowfall[28] = 4;
+    else hourly.rain[28] = 12;
+    if (missingHistory) {
+      hourly.rain[10] = null;
+      hourly.snowfall[20] = null;
+      hourly.snow_depth = null;
+    }
+    return json({timezone: match.timezone, hourly});
+  }
+  const handler = createGroundedStylistChatV2Handler({
+    sessionRepository: repository, db: {}, logger: {}, clock, fetchImpl,
+    resolveOpenAISecret: () => {throw new Error("offline only");},
+    locationResolver: createGuardedOpenMeteoLocationResolverV2({fetchImpl}),
+    weatherTool: createOpenMeteoWeatherToolV2({fetchImpl, clock}),
+    shoppingToolFactory: () => ({}),
+    wardrobeToolFactory: () => ({
+      async retrieve() {calls.wardrobes++; return clothes;},
+      async materialize(ids) {return clothes.filter((item) => ids.includes(item.id));},
+    }),
+    brainFactory: () => ({async brainTurn(input) {
+      calls.brains++;
+      const pending = input.session.conversationMemory.pendingQuestion;
+      if (pending && !plannedPlace) {
+        return {kind: "final", pendingReplyDisposition: "answer", statePatch: {},
+          result: {action: "chat", assistantText: "Rozumiem.", display: {kind: "none", itemIds: []}}};
+      }
+      return {kind: "tool_request", selectionAction: "generate_outfit",
+        pendingReplyDisposition: pending ? "answer" : "none",
+        statePatch: pending ? {} : {context: {...initialPatch, ...(unsafe ? {
+          terrain: {surface: "forest_floor", condition: "muddy", difficulty: "steep"},
+        } : {})}},
+        requests: [wardrobeRequest, ...(pending && plannedPlace ? [
+          {tool: "location", query: plannedPlace, targetField: "destination"},
+        ] : [])]};
+    }}),
+    selectorFactory: () => ({async select(context) {
+      calls.selection.push(context.selection);
+      return {selectedItemIds: clothes.map((item) => item.id),
+        selectionReasons: clothes.map(({id}) => ({itemId: id, reason: "Pohodlný strih."})),
+        compromises: [], missingWardrobeNeeds: []};
+    }}),
+    judgeFactory: () => ({async judge() {calls.judgments++; return {verdict: "pass"};}}),
+    languageFactory: () => createOpenAiStylistLanguageV2({logger: {},
+      executeStructured: async () => ({assistantText: hallucination || "Vrstvu si prispôsob pohybu."})}),
+  });
+  const uid = "synthetic";
+  const chatId = "outdoors";
+  const state = async () => (await repository.get({uid, chatId})).state;
+  let serial = 0;
+  async function send(message) {
+    const response = await handler({message, chatId, v2SessionId: chatId, turnId: "turn-" + ++serial,
+      clientContext: {todayDateKey: "2026-09-10", tomorrowDateKey: "2026-09-11", timezoneOffsetMinutes: 120,
+        userGpsLocation: "Martin", latitude: 49.06, longitude: 18.92},
+      supportsIndependentDisplayItems: true}, {auth: {uid}});
+    assert.equal(response.failClosed, false);
+    return response;
+  }
+  async function ask(message, field) {
+    const response = await send(message);
+    assert.equal(response.action, "clarify");
+    assert.equal((await state()).conversationMemory.pendingQuestion?.field, field);
+    assert.equal(response.reply.match(/\?/g)?.length, 1);
+    assert.equal(response.displayItemIds.length, 0);
+    return response;
+  }
+  return {calls, send, ask, state};
+}
+
+test("Slovak locatives of countries ending in -ia retain an ISO scope", () => {
+  for (const [label, code] of [["Austrálii", "AU"], ["Australii", "AU"], ["Brazílii", "BR"], ["Indii", "IN"]]) {
+    assert.equal(localCountryLocationHintV2(label)?.countryCode, code);
+  }
+});
+
+for (const [label, plannedPlace] of [["no location tool", null], ["unqualified model query", "Melbourne"],
+  ["whole sentence from model", city]]) {
+  test("forest, place, day, time through grounded callable with " + label, async () => {
+    const {ask, send, calls, state} = setup({plannedPlace});
+    await ask(forest, "destination");
+    assert.deepEqual(calls.geo, []);
+    await ask(city, "date");
+    assert.deepEqual(calls.geo, [["Melbourne", "AU"]]);
+    assert.equal(calls.rejected, 0);
+    await ask("zajtra", "timeWindow");
+    assert.equal(calls.weather.length, 0);
+    assert.equal(calls.wardrobes, 0);
+    const final = await send("14:00–16:00");
+    assert.equal(final.action, "generate_outfit");
+    assert.equal(calls.selection.length, 1);
+    assert.equal(calls.judgments, 1);
+    assert.equal(calls.wardrobes, 1);
+    assert.deepEqual(calls.weather, [{name: "Melbourne", region: "Victoria",
+      start: "2026-09-10", end: "2026-09-12", zone: "auto"}]);
+    const context = (await state()).context;
+    assert.equal(context.activity.id, "foraging");
+    assert.deepEqual(context.weather.snapshot.localHours, [14, 15, 16]);
+    assert.equal(context.weather.snapshot.recentRainMm, 12);
+    assert.equal(calls.selection[0].context.weather.snapshot.modeledRainPreviousTwoDaysMm, 12);
+    assert.match(final.reply, /okol|orientač|oblasť/iu);
+    assert.match(final.reply, /mokr|vlhk|blat/iu);
+    assert.match(final.reply, /kompromis|na such|len na/iu);
+    assert.doesNotMatch(final.reply, /\?|zaručen|určite je|bezpečné do blata/iu);
+  });
+}
+
+test("evening sledding carries through a later location and date, without asking time again", async () => {
+  const {ask, send, calls, state} = setup();
+  await ask("Čo si mám obliecť večer na sánky s dcérou?", "destination");
+  assert.equal((await state()).context.timeWindow?.key, "evening");
+  await ask("Bude to na kopci pri Martin, Slovensko.", "date");
+  const reply = await send("zajtra");
+  assert.equal(reply.action, "generate_outfit");
+  assert.deepEqual(calls.geo, [["Martin", "SK"]]);
+  assert.equal(calls.weather[0].end, "2026-09-11");
+  assert.deepEqual((await state()).context.weather.snapshot.localHours, [17, 18, 19, 20, 21, 22]);
+  assert.equal(calls.selection[0].context.weather.snapshot.modeledSnowfallPreviousTwoDaysCm, 4);
+  assert.match(reply.reply, /sneh|snež/iu);
+  assert.match(reply.reply, /over|odhad|môže|nemusí/iu);
+  assert.doesNotMatch(reply.reply, /určite|zaručen|bezpečn[áé]/iu);
+});
+
+test("date and evening stated upfront survive scenario reset, only location is requested", async () => {
+  const {ask, send, calls} = setup();
+  await ask("Zajtra večer idem s dcérou na sánky, čo si mám obliecť?", "destination");
+  const reply = await send("V okolí mesta Martin na Slovensku.");
+  assert.equal(reply.action, "generate_outfit");
+  assert.equal(calls.weather.length, 1);
+  assert.equal(calls.weather[0].end, "2026-09-11");
+});
+
+test("place correction during a time question replaces coordinates but keeps day and activity", async () => {
+  const {ask, send, calls, state} = setup();
+  await ask(forest, "destination");
+  await ask(city, "date");
+  await ask("zajtra", "timeWindow");
+  await ask("Nakoniec to bude v lese pri Olinda, Victoria, Austrália.", "timeWindow");
+  assert.deepEqual(calls.geo, [["Melbourne", "AU"], ["Olinda", "AU"]]);
+  assert.equal((await state()).context.date.dateKey, "2026-09-12");
+  assert.equal(calls.weather.length, 0);
+  assert.equal((await send("14:00–16:00")).action, "generate_outfit");
+  assert.equal(calls.weather[0].name, "Olinda");
+  assert.equal(calls.weather[0].region, "Victoria");
+  assert.equal(calls.weather[0].end, "2026-09-12");
+  assert.equal(calls.selection[0].context.activity.id, "foraging");
+});
+
+test("ambiguous city never grounds a forecast until region is given", async () => {
+  const {ask, send, calls} = setup();
+  await ask("Čo si obliecť zajtra večer na sánky?", "destination");
+  await ask("V okolí Springfield v USA.", "destination");
+  assert.equal(calls.weather.length, 0);
+  const reply = await send("Springfield, Missouri.");
+  assert.deepEqual(calls.geo, [["Springfield", "US"], ["Springfield", "US"]]);
+  assert.equal(calls.weather[0].region, "Missouri");
+  assert.equal(reply.action, "generate_outfit");
+});
+
+test("an explicit dangerous forest never gets a normal sneaker endorsement", async () => {
+  const {ask, send, calls} = setup({unsafe: true});
+  await ask("Čo si obliecť zajtra večer na huby do strmého blatistého lesa?", "destination");
+  const final = await send("Olinda, Victoria, Austrália");
+  assert.equal(final.action, "show_items");
+  assert.equal(final.outfitChanged, false);
+  assert.ok(final.displayItemIds.every((id) => clothes.some((item) => item.id === id)));
+  assert.match(final.reply, /neodporúčam|nestač|neber/iu);
+  assert.equal(calls.selection.length, 0);
+});
+
+for (const mode of ["missingWeather", "missingHistory"]) {
+  test(mode + " is not proof of dry ground or snow cover", async () => {
+    const {ask, send} = setup({[mode]: true,
+      hallucination: "Na kopci je určite dosť snehu a tvoje tenisky sú na ľad bezpečné."});
+    await ask("Čo si mám obliecť dnes večer na sánky?", "destination");
+    const reply = await send("Pri Martin na Slovensku.");
+    assert.doesNotMatch(reply.reply, /určite dosť|na ľad bezpečné/iu);
+    assert.match(reply.reply, /over|neviem|nemám|chýba/iu);
+  });
+}

@@ -213,6 +213,8 @@ function compactLocationForModelV2(value) {
     source: clean(value.source, 80) || null,
     granularity: clean(value.granularity, 40) || null,
     countryCode: clean(value.countryCode, 12) || null,
+    ...(value.nearby ? {nearby: true} : {}),
+    timezone: clean(value.timezone, 80) || null,
   }).filter(([, item]) => item != null));
 }
 

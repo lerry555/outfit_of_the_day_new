@@ -67,32 +67,8 @@ class StylistChatStore {
     return snap.data();
   }
 
-  /// Vytvorí nový prázdny chat a vráti jeho id.
-  ///
-  /// Pozn.: na zápis NEČAKÁME ack zo servera. Firestore write Future sa
-  /// dokončí až po potvrdení backendom — offline by „visel" donekonečna.
-  /// Lokálna cache sa aktualizuje okamžite, takže UI (a id) máme hneď.
-  Future<String?> createChat({
-    required String title,
-    bool awaitWrite = false,
-  }) async {
-    final col = _col;
-    if (col == null) return null;
-    final doc = col.doc();
-    final now = FieldValue.serverTimestamp();
-    final write = doc.set(<String, dynamic>{
-      'title': title,
-      'createdAt': now,
-      'updatedAt': now,
-      'messages': <Map<String, dynamic>>[],
-    });
-    if (awaitWrite) {
-      await write;
-    } else {
-      unawaited(write.catchError((_) {}));
-    }
-    return doc.id;
-  }
+  /// Vytvorí lokálne ID. Prvý zápis už obsahuje správu a prípadnú čakajúcu odpoveď.
+  String? allocateChatId() => _col?.doc().id;
 
   /// Uloží (prepíše) stav chatu. Volané s debounce z obrazovky.
   Future<void> saveChat({
@@ -105,10 +81,12 @@ class StylistChatStore {
     int? userMessageCount,
     String? pendingTextJobId,
     bool awaitWrite = false,
+    bool create = false,
   }) async {
     final col = _col;
-    if (col == null) return;
+    if (col == null) throw StateError('stylist_chat_signed_out');
     final data = <String, dynamic>{
+      if (create) 'createdAt': FieldValue.serverTimestamp(),
       'messages': messages,
       'updatedAt': FieldValue.serverTimestamp(),
       'photoStage': photoStage,

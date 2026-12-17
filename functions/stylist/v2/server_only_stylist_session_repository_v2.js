@@ -118,7 +118,8 @@ function createServerOnlyFirestoreStylistSessionRepositoryV2(
       turnId = requiredId(turnId, "turn_id");
       const {sessionRef, turnRef} = refs(uid, chatId, turnId);
       return db.runTransaction(async (transaction) => {
-        const priorTurn = await transaction.get(turnRef);
+        const [priorTurn, currentSnapshot] = typeof transaction.getAll === "function" ?
+          await transaction.getAll(turnRef, sessionRef) : [await transaction.get(turnRef)];
         if (priorTurn.exists) {
           const decoded = decodeTurnReceipt(priorTurn.data(), {uid, chatId, turnId});
           return {
@@ -135,7 +136,7 @@ function createServerOnlyFirestoreStylistSessionRepositoryV2(
           nextState,
           result,
         });
-        const snapshot = await transaction.get(sessionRef);
+        const snapshot = currentSnapshot || await transaction.get(sessionRef);
         if (!snapshot.exists) {
           throw new StylistSessionRepositoryV2Error("SESSION_NOT_FOUND");
         }

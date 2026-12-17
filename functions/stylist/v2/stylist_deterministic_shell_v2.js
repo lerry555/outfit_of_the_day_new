@@ -215,7 +215,7 @@ function applyDeterministicDateFromTextV2(state, text, todayDateKey) {
 const EDIT_TERMS = Object.freeze([
   {category: "layer", kind: "hoodie", re: /\b(mikinu|mikina|mikiny|hoodie)\b/},
   {category: "layer", kind: "sweater", re: /\b(sveter|svetra|svetre|pulover|pulovera)\b/},
-  {category: "layer", kind: "jacket", re: /\b(bundu|bunda|bundy)\b/},
+  {category: "layer", kind: "jacket", re: /\b(bundu|bunda|bundy|bunde)\b/},
   {category: "layer", kind: "coat", re: /\b(kabat|kabata|kabaty)\b/},
   {category: "layer", kind: null, re: /\b(vrchnu vrstvu|vrstva|vrstvu)\b/},
   {category: "upper_body", kind: "tshirt", re: /\b(tricko|tricka|tee)\b/},
@@ -228,7 +228,7 @@ const EDIT_TERMS = Object.freeze([
   {category: "lower_body", kind: null, re: /\b(gate|nohavice|nohavic)\b/},
   {category: "footwear", kind: "sneakers", re: /\b(tenisky|tenisku|sneakers)\b/},
   {category: "footwear", kind: "boots", re: /\b(cizmy|cizmu|boots)\b/},
-  {category: "footwear", kind: null, re: /\b(topanky|topanku|obuv)\b/},
+  {category: "footwear", kind: null, re: /\b(topanky|topanku|topanok|obuv|obuvi)\b/},
   {category: "full_body", kind: "dress", re: /\b(saty|saty)\b/},
   {category: "full_body", kind: "jumpsuit", re: /\b(overal|overalu)\b/},
 ]);
@@ -271,6 +271,26 @@ function itemMatchesEditKindV2(item, kind) {
 const PLAIN_ALTERNATIVE_SENTENCE_V2 = /^(?:(?:mozes|mohol by si|vedel by si)(?: mi)?(?: k tomu)? dat|daj(?: mi)?(?: k tomu)?|skus(?: mi)?(?: k tomu)?) (?:ine|iny|inu) (.+?)(?: prosim)?$/;
 const SWEATSHIRT_SWAP_TYPES_V2 = new Set(["hoodie", "zip_hoodie", "sweatshirt", "crewneck_sweatshirt"]);
 
+function changesRestV2(message) {
+  const text = normalizeShellTextV2(message).replace(/[.]+/g, " ");
+  const rest = "(?:(?:vsetko )?(?:ostatn\\w*|zvys\\w*)(?: kusky| veci)?|vsetko okrem)";
+  const verb = "(?:zmen|vymen|nahrad|vyber|vyskladaj|poskladaj|zostav|navrhni|prehod)\\w*";
+  return new RegExp("\\b(?:" + rest + " (?:mi |prosim )?" + verb + "|" +
+    verb + " (?:mi |prosim )?" + rest + ")\\b").test(text);
+}
+
+function wardrobeReadPlanV2(message, pendingQuestion) {
+  const current = {scope: "current_outfit", category: null};
+  if (pendingQuestion || changesRestV2(message)) return current;
+  const text = normalizeShellTextV2(message);
+  if (!STRONG_EDIT_VERB_RE.test(text) && !REQUEST_ALTERNATIVE_RE.test(text)) return current;
+  const terms = EDIT_TERMS.filter((entry) => entry.re.test(text));
+  if (terms.length !== 1) return current;
+  const [term] = terms;
+  return {scope: "current_outfit_plus_category", category: term.category,
+    ...(term.kind === "hoodie" ? {types: [...SWEATSHIRT_SWAP_TYPES_V2]} : {})};
+}
+
 function sweatshirtSwapTypeV2(item) {
   return String(item?.canonicalType || "").trim().toLowerCase();
 }
@@ -283,7 +303,8 @@ function hasMissingNamedSwapTargetV2(normalized, term, currentItems, currentIds)
 }
 
 function detectDeterministicEditScopeV2(message, state, wardrobeItems) {
-  const normalized = normalizeShellTextV2(message);
+  if (changesRestV2(message)) return null;
+  const normalized = normalizeShellTextV2(message).replace(/\.+$/, "").trim();
   const asksForAnother = REQUEST_ALTERNATIVE_RE.test(normalized);
   if (!STRONG_EDIT_VERB_RE.test(normalized) && !asksForAnother) return null;
   const currentIds = Array.isArray(state?.currentOutfit?.itemIds) ? state.currentOutfit.itemIds : [];
@@ -363,7 +384,7 @@ const WHY_CURRENT_PIECE_RE = /^(?:a )?preco (?:si (?:mi )?(?:vybral|vybrala|dal|
 
 function storedOutfitPieceExplanationV2(message, state, wardrobeItems) {
   if (state?.conversationMemory?.pendingQuestion || !Array.isArray(wardrobeItems)) return null;
-  const piece = normalizeShellTextV2(message).match(WHY_CURRENT_PIECE_RE)?.[1];
+  const piece = normalizeShellTextV2(message).replace(/\.+$/, "").match(WHY_CURRENT_PIECE_RE)?.[1];
   const term = piece && EDIT_TERMS.find((entry) => piece.match(entry.re)?.[0] === piece);
   if (!term) return null;
   const outfit = state?.currentOutfit;
@@ -377,6 +398,10 @@ function storedOutfitPieceExplanationV2(message, state, wardrobeItems) {
 }
 
 module.exports = {
+  changesRestV2,
+  EDIT_TERMS,
+  itemMatchesEditKindV2,
+  wardrobeReadPlanV2,
   storedOutfitPieceExplanationV2,
   addDaysV2,
   applyDeterministicDateFromTextV2,

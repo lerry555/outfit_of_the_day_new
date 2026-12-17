@@ -87,7 +87,7 @@ function projectWardrobeForStylistV2(items, {logger = console} = {}) {
     logger?.warn?.("STYLIST_V2_WARDROBE_INTEGRITY", {
       itemCount: projectedItems.length,
       diagnosticCount: diagnostics.length,
-      diagnostics,
+      codes: [...new Set(diagnostics.map((entry) => entry.code))],
     });
   }
   return {items: projectedItems, diagnostics};

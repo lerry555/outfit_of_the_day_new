@@ -41,6 +41,61 @@ function upperRole(item) {
   return "base";
 }
 
+// Forecast cells describe an area, not the state of a trail or the depth of
+// snow on an individual hill. Missing precipitation series are never zeros.
+function nearbyWeatherV2(context) {
+  const w = context.weather?.snapshot;
+  const name = clean(context.destination?.label).split(",")[0];
+  if (!w || !Number.isFinite(w.representativeTempC)) {
+    return "Predpoveď pre toto miesto nemám. Pred odchodom si over počasie aj podmienky priamo na mieste.";
+  }
+  const range = Number.isFinite(w.minTempC) && Number.isFinite(w.maxTempC) &&
+      Math.round(w.maxTempC) !== Math.round(w.minTempC) ?
+    Math.round(w.minTempC) + " až " + Math.round(w.maxTempC) : Math.round(w.representativeTempC);
+  const time = w.exactLocalTime ? " na " + w.exactLocalTime : "";
+  const place = name ? " (" + name + ")" : "";
+  const conditions = [w.willSnow ? "sneženie" : w.willRain ? "možný dážď" : null,
+    w.isWindy ? "silnejší vietor" : null].filter(Boolean);
+  const forecast = "Predpoveď pre okolie" + place + time + " uvádza približne " + range + " °C" +
+    (conditions.length ? " a " + conditions.join(" aj ") : "") + ".";
+  const rain = w.recentRainMm > 0;
+  const snow = w.recentSnowfallCm > 0 || w.localSnowDepthM > 0;
+  if (context.activity?.id === "sledding") {
+    const cover = snow ? "Model naznačuje sneh v okolí, ale pokrývku na kopci si over priamo na mieste." :
+      "Či je na kopci dosť snehu na sánkovanie, si over priamo na mieste.";
+    return [forecast, rain ? "Po daždi z predošlých dní môže byť povrch mokrý." : "", cover]
+      .filter(Boolean).join(" ");
+  }
+  const ground = snow ? "Miestami môže zostať sneh alebo sa tvoriť poľadovica." :
+    rain ? "Po daždi z predošlých dní môžu byť chodníky ešte mokré alebo blatisté." :
+      "Stav chodníkov sa z predpovede nedá spoľahlivo určiť.";
+  return forecast + " " + ground;
+}
+
+function outdoorRecommendationV2({rendered, action, state, wardrobeItems, selectedIds}) {
+  const {context} = state;
+  if (!["foraging", "outdoor_terrain", "sledding"].includes(context.activity?.id)) return rendered;
+  const shoe = wardrobeItems.find((item) => selectedIds.includes(item.id) && supportsSlot(item, "feet"));
+  const editing = action === "edit_outfit";
+  const changedShoes = editing && shoe && !state.currentOutfit.itemIds.includes(shoe.id);
+  // Keep the styling explanation. Own the weather and footwear claims here
+  // even if the language model tries to guarantee safety or snow cover.
+  const styling = (String(rendered || "").match(/[^.!?]+[.!?]?/gu) || [])
+    .map((s) => s.trim()).filter((s) => s && !/[?°]/u.test(s) &&
+      !/(?:terén|chodník|blat|mokr|such[ýáéo]|sneh|snež|ľad|povrch|svah|kopci|bezpeč|zaruč|šmyk|priľnav|obuv|topán|tenis[k]|čižm|počas|predpove|teplot|dážď|daž[ďd]|prš|vietor|vet[re]|nepremok)/iu.test(s))
+    .slice(0, 2).join(" ");
+  if (editing && !changedShoes) return styling || "Vymenil som len vybrané kúsky. Zvyšok zostáva.";
+  const caution = !shoe ? "Obuv v šatníku chýba. Na túto aktivitu si zabezpeč vhodné topánky." :
+    isHikingTechnicalFootwearV2(shoe) ? "Priľnavosť podrážky si over podľa skutočného povrchu." :
+      context.activity.id === "sledding" && /winter_boots|snow_boots/.test(garmentType(shoe)) ?
+        "Pri zimnej obuvi si ešte over priľnavosť a odolnosť voči vode." :
+        context.activity.id === "sledding" ?
+          "Zobrazená obuv je kompromis na presun. Na sneh ju neodporúčam, zvoľ zateplenú obuv s priľnavou podrážkou." :
+          "Túto obuv ber len ako kompromis na suchý, ľahký úsek. Do blata zvoľ pevnú obuv s priľnavou podrážkou.";
+  return [editing && !styling ? "Mením obuv." : styling, editing ? "" : nearbyWeatherV2(context), caution]
+    .filter(Boolean).join(" ");
+}
+
 function buildHikingWardrobeCompromiseV2(state, field, wardrobeItems) {
   const items = (Array.isArray(wardrobeItems) ? wardrobeItems : [])
     .filter((item) => item?.id && Array.isArray(item.bodySlots));
@@ -83,7 +138,11 @@ function buildHikingWardrobeCompromiseV2(state, field, wardrobeItems) {
   }
 
   let reply;
-  if (field === "footwear") {
+  if (["foraging", "outdoor_terrain", "sledding"].includes(state.context.activity?.id)) {
+    reply = "Toto je najbližšia dostupná kombinácia zo šatníka. " +
+      (footwear ? "Zobrazenú obuv na tento náročný povrch neodporúčam." : "Obuv vhodná na tento povrch ti chýba.") +
+      " " + nearbyWeatherV2(state.context);
+  } else if (field === "footwear") {
     const shoes = shoeName ? `Z obuvi je najbližšia voľba: ${shoeName}. ` :
       footwear ? "Priložená obuv je najbližšia dostupná voľba. " : "Obuv v šatníku chýba. ";
     const upgrade = footwear && isHikingTechnicalFootwearV2(footwear) ?
@@ -101,4 +160,4 @@ function buildHikingWardrobeCompromiseV2(state, field, wardrobeItems) {
   };
 }
 
-module.exports = {buildHikingWardrobeCompromiseV2};
+module.exports = {buildHikingWardrobeCompromiseV2, outdoorRecommendationV2};

@@ -23,6 +23,7 @@ function languagePromptV2() {
     "Pri ľahkej debate alebo úprimnom komplimente môžeš použiť jeden nenútený smajlík, napríklad 🙂. Nevkladaj ho mechanicky a pri riziku alebo vážnom upozornení ho vynechaj.",
     "Nadviaž na poslednú správu. Ak používateľ zmenil cieľ, použi nový cieľ a nevracaj sa k pôvodnému. Predpoveď na celý deň neprezentuj ako presný čas začiatku.",
     "Write one cohesive comment for the whole outfit. Photos and names are already displayed, so mention individual garments only to explain a useful choice or a material compromise. Never mention internal scores or rating scales.",
+    "Pri aktivitách foraging, outdoor_terrain a sledding napíš najmä jednu užitočnú vetu o zvolenom oblečení a prípadnej chýbajúcej vrstve. Predpoveď, stav terénu a obmedzenia obuvi vysvetlí server z overených údajov. Netvrď, že poznáš stav chodníka alebo svahu.",
     "Do not tell the user to omit any displayed, selected garment. If a selected piece is only the best available compromise, say that explicitly without saying it is absent from the result. A removable outer layer that is used for travel is fine.",
     "Pri edit_outfit odpovedz priamo na žiadanú zmenu: čo konkrétne vymeníš a prečo sa to hodí. Nevysvetľuj celý outfit znova. Neopakuj počasie ani nákupné rady, pokiaľ sa zmenou nemení dôležitý kompromis.",
     "Nepoužívaj em dash, en dash ani bodkočiarku ako konverzačnú interpunkciu. Použi bodku, čiarku, dvojbodku alebo zátvorku.",
@@ -33,6 +34,7 @@ function languagePromptV2() {
 }
 
 function formatTemperatureRangeSkV2(minimum, maximum) {
+  if (minimum == null || maximum == null) return null;
   const min = Number(minimum);
   const max = Number(maximum);
   if (!Number.isFinite(min) || !Number.isFinite(max)) return null;
@@ -177,8 +179,8 @@ function createOpenAiStylistLanguageV2({executeStructured, logger = console} = {
           !contradictsAppliedSwapV2(text, selectionContext, frozenSelection) &&
           !contradictsDisplayedFootwearV2(text, selectionContext, frozenSelection) ? text :
           deterministicLanguageFallbackV2(selectionContext, frozenSelection);
-      } catch (error) {
-        logger?.warn?.("STYLIST_V2_LANGUAGE_FALLBACK", {code: clean(error?.code || error?.message, 120)});
+      } catch (_) {
+        logger?.warn?.("STYLIST_V2_LANGUAGE_FALLBACK", {code: "language_unavailable"});
         return deterministicLanguageFallbackV2(selectionContext, frozenSelection);
       } finally {
         logger?.info?.("STYLIST_V2_LANGUAGE_LATENCY", {

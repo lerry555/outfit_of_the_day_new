@@ -28,13 +28,15 @@ const {
   restoreScenarioSnapshotV2,
   upsertScenarioSnapshotV2,
 } = require("./stylist_scenario_memory_v2");
-const {locationIsTooBroadForWeatherV2, localCountryLocationHintV2, matchesWeatherWindowV2} = require("./open_meteo_ports_v2");
+const {locationIsTooBroadForWeatherV2, localCountryLocationHintV2, matchesWeatherWindowV2, validCoordinatesV2} = require("./open_meteo_ports_v2");
+const {applyDestinationDateV2, explicitPeriodV2, outdoorPlaceV2} = require("./stylist_outdoor_context_v2");
 const {categoryMatches} = require("./firestore_wardrobe_tool_v2");
-const {buildHikingWardrobeCompromiseV2} = require("./stylist_outfit_compromise_v2");
-const {broadGeographicRangeHintV2, isActivityOnlyLocationQueryV2} = require("./guarded_location_resolver_v2");
+const {resolvePinnedItemV2, planPinnedEditV2, orderedPinnedIdsV2} = require("./stylist_pinned_edit_v2");
+const {buildHikingWardrobeCompromiseV2, outdoorRecommendationV2} = require("./stylist_outfit_compromise_v2");
+const {broadGeographicRangeHintV2, isActivityOnlyLocationQueryV2, locationRegionScopeV2} = require("./guarded_location_resolver_v2");
 const {ONE_BRAIN_MAX_MODEL_CALLS} = require("./openai_one_brain_model_port_v2");
 const {
-  applyDeterministicDateFromTextV2,
+  parseDeterministicDateV2,
   detectDeterministicEditScopeV2,
   storedOutfitPieceExplanationV2,
 } = require("./stylist_deterministic_shell_v2");
@@ -221,8 +223,7 @@ function preserveUserPlaceQualifierV2(userInput, proposedQuery) {
 function specificRemoteLocationV2(location, field) {
   return location && !locationIsTooBroadForWeatherV2(location) &&
     !(field === "eventLocation" && location.granularity === "region") &&
-    location.lat != null && location.lng != null &&
-    Number.isFinite(Number(location.lat)) && Number.isFinite(Number(location.lng));
+    validCoordinatesV2(location.lat, location.lng);
 }
 
 function remoteOutfitClarificationV2(state, field, resumeAction) {
@@ -246,6 +247,10 @@ function remoteOutfitClarificationV2(state, field, resumeAction) {
         context.activity?.id === "hiking" ?
           `${location.label}, rozumiem. V ktorej časti krajiny bude túra? Stačí obec alebo názov trasy.` :
           `${location.label}, rozumiem. Kam v tej krajine máš namierené?`;
+    } else if (weatherSensitiveTerrainActivityV2(context.activity?.id)) {
+      question = location ? "Toto miesto sa mi nepodarilo overiť. Vieš doplniť obec a krajinu?" :
+        context.activity.id === "sledding" ? "Kam sa pôjdete sánkovať? Stačí najbližšia obec." :
+          "Kam máš namierené? Kvôli počasiu mi stačí najbližšia obec.";
     } else if (field === "eventLocation") {
       question = !location && !KNOWN_WEATHER_WINDOWS.has(context.timeWindow?.key) ?
         "V ktorom meste sa to koná a o koľkej približne?" : "V ktorom meste sa to koná?";
@@ -254,12 +259,15 @@ function remoteOutfitClarificationV2(state, field, resumeAction) {
     }
   } else if (!context.date?.dateKey && knownUnknown.date?.status !== "unknown") {
     missingField = "date";
-    question = field === "eventLocation" ? "V ktorý deň sa to koná?" : "V ktorý deň tam ideš?";
+    question = field === "eventLocation" ? "V ktorý deň sa to koná?" :
+      weatherSensitiveTerrainActivityV2(context.activity?.id) ?
+        "Pozriem počasie pre okolie " + location.label.split(",")[0] + ". V ktorý deň tam ideš?" :
+        "V ktorý deň tam ideš?";
   } else if (weatherSensitiveTerrainActivityV2(context.activity?.id) &&
         !["deterministic_user_time", "user_time_period", "user_time_unknown"].includes(context.timeWindow?.source) &&
         knownUnknown.timeWindow?.status !== "unknown") {
     missingField = "timeWindow";
-    question = "O koľkej približne ideš? Stačí aj ráno, poobede alebo večer.";
+    question = "Kedy tam približne budeš? Stačí aj ráno, poobede alebo večer.";
   } else if ((field === "eventLocation" || context.timeWindow?.source === "departure_only" ||
        (context.activity?.id === "hiking" && location.granularity === "poi")) &&
        !KNOWN_WEATHER_WINDOWS.has(context.timeWindow?.key) &&
@@ -482,7 +490,7 @@ function restoreTrustedExplicitLocationV2(state, trustedExplicitLocation) {
   const location = trustedExplicitLocation?.location;
   const specific = ["destination", "eventLocation"].includes(field) && location &&
     !locationIsTooBroadForWeatherV2(location) &&
-    Number.isFinite(Number(location.lat)) && Number.isFinite(Number(location.lng));
+    validCoordinatesV2(location.lat, location.lng);
   if (!specific) return state;
 
   const next = clone(state);
@@ -557,6 +565,9 @@ function applyAcceptedResultV2(state, result, {preservePendingQuestion = false} 
     next.currentOutfit.itemIds = [...incoming.itemIds];
     next.currentOutfit.selectionReasonsByItemId = {...incoming.selectionReasonsByItemId};
     next.currentOutfit.revision = old.revision + 1;
+    next.currentOutfit.intentSummary = incoming.intentSummary || null;
+    next.currentOutfit.requestedConstraints = bounded(incoming.requestedConstraints, 16);
+    delete next.conversationMemory.outfitBrief;
     next.currentOutfit.compromises = bounded(incoming.compromises || old.compromises);
     next.currentOutfit.missingWardrobeNeeds = bounded(incoming.missingWardrobeNeeds || old.missingWardrobeNeeds);
   }
@@ -566,14 +577,16 @@ function applyAcceptedResultV2(state, result, {preservePendingQuestion = false} 
       actionId: result.clarification.actionId,
       field: result.clarification.field,
       question: result.clarification.question,
+      ...(result.clarification.field === "pinnedItem" && Array.isArray(result.clarification.candidateIds) ?
+        {candidateIds: result.clarification.candidateIds.filter((id) => next.currentOutfit.itemIds.includes(id)).slice(0, 12)} : {}),
       acceptsYesNo: Boolean(result.clarification.acceptsYesNo),
       resumeAction: ["generate_outfit", "edit_outfit"].includes(result.clarification.resumeAction) ?
         result.clarification.resumeAction : null,
     };
   } else if (!preservePendingQuestion) {
-  next.conversationMemory.pendingQuestion = null;
-}
-if (result.action === "shop") next.conversationMemory.pendingAction = null;
+    next.conversationMemory.pendingQuestion = null;
+  }
+  if (result.action === "shop") next.conversationMemory.pendingAction = null;
   next.replay.turns = [
     ...next.replay.turns,
     {turnId: result.turnId, result: clone(result)},
@@ -765,6 +778,11 @@ async function executeRequestedToolsV2({envelope, state, wardrobeTool, locationR
       return {workingState, toolResults, wardrobeItems};
     }
     if (resolved) {
+      if (workingState.context[locationRequest.targetField]?.providerId !== resolved.providerId) {
+        workingState.context.weather = null;
+        if (locationRequest.correction) workingState.context.terrain = emptyTerrain();
+      }
+      if (locationRequest.nearby) resolved = {...resolved, nearby: true};
       workingState.context[locationRequest.targetField] = clone(resolved);
       workingState.conversationMemory.answeredClarificationFields[locationRequest.targetField] = clone(resolved);
       toolResults.resolvedLocations.push({
@@ -773,7 +791,7 @@ async function executeRequestedToolsV2({envelope, state, wardrobeTool, locationR
       });
       toolResults.locationStatus = locationIsTooBroadForWeatherV2(resolved) ? "broad" : "resolved";
     } else {
-      const semantic = semanticLocationFallbackV2(locationRequest.query, locationRequest.targetField);
+      const semantic = semanticLocationFallbackV2(locationRegionScopeV2(locationRequest.query).query, locationRequest.targetField);
       if (semantic) {
         workingState.context[locationRequest.targetField] = semantic;
         workingState.conversationMemory.answeredClarificationFields[locationRequest.targetField] = clone(semantic);
@@ -783,6 +801,7 @@ async function executeRequestedToolsV2({envelope, state, wardrobeTool, locationR
   }
 
   if (requiredRemoteField) {
+    applyDestinationDateV2(workingState.context, workingState.context[requiredRemoteField]?.timezone);
     const updatedDestination = workingState.context.destination;
     if (requiredRemoteField === "destination" && previousHikeDestinationWhileAskingTime &&
         workingState.context.activity?.id === "hiking" &&
@@ -849,11 +868,17 @@ async function executeRequestedToolsV2({envelope, state, wardrobeTool, locationR
           toolResults.weather = clone(cached);
           toolResults.weatherStatus = "cached";
         } else try {
-          const forecast = await weatherTool.getForecast({
+          const fetchForecast = () => weatherTool.getForecast({
             location,
             date: workingState.context.date,
             timeWindow: workingState.context.timeWindow,
           });
+          let forecast = await fetchForecast();
+          // Some geocoders do not supply a time zone. Re-query only when
+          // the provider's local calendar actually changes the requested day.
+          if (applyDestinationDateV2(workingState.context, forecast?.snapshot?.timezone)) {
+            forecast = await fetchForecast();
+          }
           workingState.context.weather = clone(forecast);
           toolResults.weather = clone(forecast);
           toolResults.weatherStatus = "resolved";
@@ -875,22 +900,28 @@ async function executeRequestedToolsV2({envelope, state, wardrobeTool, locationR
 }
 
 async function commitResultV2({durableRepository, uid, request, originalState, workingState, decision,
-  wardrobeItems, authorizedEditScope, preservePendingQuestion = false}) {
+  wardrobeItems, authorizedEditScope, preservePendingQuestion = false, preserveOutfitContext = false, pinnedEdit = null}) {
   const validate = (candidate) => validateAuthoritativeTurnV2({
     rawResult: normalizeDecisionV2(candidate, workingState, originalState.revision + 1, request.turnId),
     previousState: originalState,
     proposedState: workingState,
     wardrobeItems,
     authorizedEditScope,
+    preserveOutfitContext,
+    pinnedEdit,
   });
   let validatedResult;
   try {
     validatedResult = validate(decision);
   } catch (error) {
     const field = error?.details?.field;
-    if (!(error instanceof SafetyCriticalTurnError) || workingState.context.activity?.id !== "hiking" ||
+    if (!(error instanceof SafetyCriticalTurnError) ||
+        !(workingState.context.activity?.id === "hiking" || requiresHikingTechnicalFootwearV2(workingState)) ||
         !["footwear", "weather"].includes(field)) throw error;
-    validatedResult = validate(buildHikingWardrobeCompromiseV2(workingState, field, wardrobeItems));
+    validatedResult = validate(decision.action === "edit_outfit" ? {
+      action: "chat", display: {kind: "none", itemIds: []},
+      assistantText: "Na tento terén neviem potvrdiť vhodnú náhradu. Pôvodný outfit nemením a na trasu si najprv over podmienky aj obuv.",
+    } : buildHikingWardrobeCompromiseV2(workingState, field, wardrobeItems));
   }
   const nextState = applyAcceptedResultV2(workingState, validatedResult, {preservePendingQuestion});
   try {
@@ -929,9 +960,16 @@ async function selectionDecisionV2({selectionPipeline, languageGenerator, action
     singleReplacementOnly,
   });
   const selection = resolved.selection;
+  const pinned = toolResults.pinnedEdit;
+  if (pinned && selection.qualityReviewUnresolved) {
+    return {action: "chat", assistantText: "K ponechanému kúsku som nenašiel vhodnú kombináciu. Pôvodný outfit zostáva.",
+      display: {kind: "none", itemIds: []}};
+  }
   const previousIds = workingState.currentOutfit.itemIds;
   let orderedIds = [...selection.selectedItemIds];
-  if (action === "edit_outfit" && previousIds.length === orderedIds.length) {
+  if (pinned) {
+    orderedIds = orderedPinnedIdsV2(pinned, previousIds, orderedIds);
+  } else if (action === "edit_outfit" && previousIds.length === orderedIds.length) {
     const removed = previousIds.filter((id) => !orderedIds.includes(id));
     const added = orderedIds.filter((id) => !previousIds.includes(id));
     if (removed.length === 1 && added.length === 1) {
@@ -941,18 +979,29 @@ async function selectionDecisionV2({selectionPipeline, languageGenerator, action
   const reasons = Object.fromEntries(selection.selectionReasons.map((entry) =>
     [entry.itemId, entry.reason]));
   for (const id of selection.selectedItemIds) {
-    if (!Object.hasOwn(reasons, id) && workingState.currentOutfit.itemIds.includes(id) &&
+    if (workingState.currentOutfit.itemIds.includes(id) &&
         Object.hasOwn(workingState.currentOutfit.selectionReasonsByItemId, id)) {
       reasons[id] = workingState.currentOutfit.selectionReasonsByItemId[id];
     }
   }
-  const assistantText = await languageGenerator.render(resolved.context, selection);
+  const rendered = await languageGenerator.render(resolved.context, selection);
+  let assistantText = outdoorRecommendationV2({rendered, action, state: workingState, wardrobeItems,
+    selectedIds: orderedIds});
+  if (pinned && toolResults.unchangedNames.length) {
+    assistantText += " Bez vhodnej náhrady zatiaľ zostáva " + toolResults.unchangedNames.join(", ") + ".";
+  }
+  const editing = action === "edit_outfit";
+  const summary = editing ? workingState.currentOutfit.intentSummary :
+    intentSummary !== request.latestUserInput && typeof intentSummary === "string" ? intentSummary.trim().slice(0, 800) : null;
   return {
     action,
     assistantText,
     resultingOutfit: {
       itemIds: orderedIds,
       selectionReasonsByItemId: reasons,
+      intentSummary: summary || null,
+      requestedConstraints: editing ? workingState.currentOutfit.requestedConstraints || [] :
+        bounded(resolved.context?.selection?.requestedConstraints, 16),
       compromises: [...selection.compromises],
       missingWardrobeNeeds: [...selection.missingWardrobeNeeds],
     },
@@ -980,7 +1029,7 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
 
   return Object.freeze({
     async resolveTurn({uid, request: untrustedRequest, bootstrapInput = null, knownCanonicalState = null,
-    knownWardrobeItems = null}) {
+    knownWardrobeItems = null, knownWardrobeScope = "full_relevant"}) {
       const request = validateTurnRequestV2(untrustedRequest);
       const originalState = knownCanonicalState ? validateStylistSessionStateV2(knownCanonicalState) :
         await ensureCanonicalSessionV2({durableRepository, uid, request, bootstrapInput});
@@ -1000,11 +1049,15 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
           workingState.context.currentLocationObservation = clone(observation);
         }
       }
-      workingState = applyDeterministicDateFromTextV2(
-        workingState,
+      const parsedDate = parseDeterministicDateV2(
         request.latestUserInput,
-        request.clientCapabilities?.todayDateKey,
+        request.clientCapabilities?.todayDateKey || new Date(clock()).toISOString().slice(0, 10),
       );
+      if (parsedDate) {
+        parsedDate.spokenAt = clock();
+        workingState.context.date = parsedDate;
+        if (workingState.context.weather?.dateKey !== parsedDate.dateKey) workingState.context.weather = null;
+      }
       workingState = applyDayDefaultV2(workingState);
 
       const pendingQuestion = workingState.conversationMemory.pendingQuestion;
@@ -1030,6 +1083,15 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
           clarification: {...decision.clarification, question: reply}} : decision;
       }
       const providedClock = userClockWindowV2(request.latestUserInput);
+      const textActivity = weatherSensitiveTerrainActivityV2(request.latestUserInput);
+      const tripActivity = textActivity || weatherSensitiveTerrainActivityV2(workingState.context.activity?.id);
+      const requestedNewOutdoorOutfit = Boolean(textActivity &&
+        /\b(?:outfit|obliec\w*|oblecen\w*|co si mam dat|co na seba)\b/.test(
+          normalizeConversationTextV2(request.latestUserInput)) && !pendingQuestion);
+      const userPlace = tripActivity && outdoorPlaceV2(request.latestUserInput, {
+        pendingPlace: pendingQuestion?.field === "destination", previous: workingState.context.destination,
+        newRequest: requestedNewOutdoorOutfit,
+      });
       const isDepartureClock = departureClockV2(request.latestUserInput);
       const clarificationExplanation = explainPendingWeatherQuestionV2(
         request.latestUserInput, pendingQuestion, workingState,
@@ -1157,6 +1219,40 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
         }
       }
 
+      const pin = !bestEffortDirective && (!pendingQuestionAtBrain || pendingQuestionAtBrain.field === "pinnedItem") ?
+        resolvePinnedItemV2(request.latestUserInput, workingState, knownWardrobeItems) : null;
+      if (pin) {
+        workingState = clearPendingQuestionV2(originalState);
+        const finish = (decision, plan = {}) => commitResultV2({
+          durableRepository, uid, request, originalState, workingState, decision,
+          wardrobeItems: plan.wardrobeItems || [], authorizedEditScope: plan.authorizedEditScope || null,
+          pinnedEdit: plan.pinnedEdit, preserveOutfitContext: true,
+        });
+        const unchanged = (assistantText) => finish({action: "chat", assistantText, display: {kind: "none", itemIds: []}});
+        if (pin.clarification) return finish({action: "clarify", assistantText: pin.clarification.question,
+          clarification: pin.clarification, display: {kind: "none", itemIds: []}});
+        if (pin.notice) return unchanged(pin.notice);
+        const ids = workingState.currentOutfit.itemIds;
+        const all = knownWardrobeScope === "full_relevant" ? knownWardrobeItems :
+          await wardrobeTool.retrieve({scope: "full_relevant", itemIds: ids, category: null});
+        const technical = requiresHikingTechnicalFootwearV2(workingState);
+        const plan = planPinnedEditV2(pin.id, ids, [...all, ...knownWardrobeItems], (item) =>
+          !workingState.conversationMemory.rejectedWardrobeItemIds.includes(item.id) &&
+          (!technical || !item.bodySlots?.includes("feet") || isHikingTechnicalFootwearV2(item)));
+        const unavailable = "K tomuto kúsku nemám v šatníku vhodnú náhradu za ostatné časti. Outfit nechávam tak.";
+        if (!plan.authorizedEditScope.replaceItemIds.length || !selectionPipeline) return unchanged(unavailable);
+        try {
+          const decision = await selectionDecisionV2({
+            selectionPipeline, languageGenerator, action: "edit_outfit", intentSummary: request.latestUserInput,
+            requestedConstraints: [], request, workingState, toolResults: plan, wardrobeItems: plan.wardrobeItems, userStylePreferences,
+          });
+          return finish(decision, plan);
+        } catch (error) {
+          if (error?.code === "selector_validation_failed") return unchanged(unavailable);
+          throw error;
+        }
+      }
+
       const storedReason = !pendingQuestionAtBrain && !bestEffortDirective ?
         storedOutfitPieceExplanationV2(request.latestUserInput, workingState, knownWardrobeItems) : null;
       if (storedReason) {
@@ -1167,7 +1263,8 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
         });
       }
 
-      const deterministicEdit = !pendingQuestionAtBrain && !bestEffortDirective ?
+      const deterministicEdit = !pendingQuestionAtBrain && !bestEffortDirective && !parsedDate &&
+        knownWardrobeScope !== "current_outfit" ?
         detectDeterministicEditScopeV2(request.latestUserInput, workingState, knownWardrobeItems) : null;
       if (deterministicEdit) {
         if (!deterministicEdit.replacementItemIds.length) {
@@ -1184,6 +1281,20 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
           });
         }
         const exactItemIds = new Set([...workingState.currentOutfit.itemIds, ...deterministicEdit.replacementItemIds]);
+        const editItems = knownWardrobeItems.filter((item) => exactItemIds.has(item.id));
+        if (selectionPipeline) {
+          workingState = clone(originalState);
+          const authorizedEditScope = deterministicEdit.editScope;
+          const decision = await selectionDecisionV2({
+            selectionPipeline, languageGenerator, action: "edit_outfit", intentSummary: request.latestUserInput,
+            requestedConstraints: [], request, workingState, toolResults: {authorizedEditScope},
+            wardrobeItems: editItems, userStylePreferences, singleReplacementOnly: true,
+          });
+          return commitResultV2({
+            durableRepository, uid, request, originalState, workingState, decision,
+            wardrobeItems: editItems, authorizedEditScope, preserveOutfitContext: true,
+          });
+        }
         const editEnvelope = {
           kind: "tool_request",
           statePatch: {},
@@ -1200,29 +1311,9 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
           wardrobeTool,
           locationResolver,
           weatherTool,
-          knownWardrobeItems: knownWardrobeItems.filter((item) => exactItemIds.has(item.id)),
+          knownWardrobeItems: editItems,
         });
         workingState = executed.workingState;
-        if (selectionPipeline) {
-          const decision = await selectionDecisionV2({
-            selectionPipeline,
-            languageGenerator,
-            action: "edit_outfit",
-            intentSummary: request.latestUserInput,
-            requestedConstraints: [],
-            request,
-            workingState,
-            toolResults: executed.toolResults,
-            wardrobeItems: executed.wardrobeItems,
-            userStylePreferences,
-            singleReplacementOnly: true,
-          });
-          return commitResultV2({
-            durableRepository, uid, request, originalState, workingState, decision,
-            wardrobeItems: executed.wardrobeItems,
-            authorizedEditScope: executed.toolResults.authorizedEditScope,
-          });
-        }
         const answerConstraints = {
           maxModelCalls: ONE_BRAIN_MAX_MODEL_CALLS,
           modelCallsRemaining: 1,
@@ -1261,7 +1352,7 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
       let forcedBroadClarification = null;
       let trustedExplicitLocation = confirmedHikeCorrection;
       if (!pendingQuestionAtBrain && !bestEffortDirective) {
-        const explicitDestination = explicitStylingDestinationCandidateV2(request.latestUserInput);
+        const explicitDestination = !requestedNewOutdoorOutfit && explicitStylingDestinationCandidateV2(request.latestUserInput);
         if (explicitDestination) {
           // Country-level destinations must be deterministic even when the
           // external geocoder is unavailable or cannot understand an inflected
@@ -1327,7 +1418,15 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
       const exactPendingAnswer = pendingQuestionAtBrain?.resumeAction === "generate_outfit" &&
         (pendingTimeAnswer || pendingDateAnswer) && !bestEffortDirective;
       let toolEnvelope;
-      if (exactPendingAnswer) {
+      if (userPlace?.correction && !bestEffortDirective &&
+          (pendingQuestionAtBrain?.resumeAction === "generate_outfit" || workingState.currentOutfit.itemIds.length)) {
+        toolEnvelope = {
+          kind: "tool_request", pendingReplyDisposition: pendingQuestionAtBrain ? "answer" : "none",
+          selectionAction: "generate_outfit",
+          requests: [{tool: "location", targetField: "destination", ...userPlace},
+            {tool: "wardrobe", scope: "full_relevant", category: null, editScope: null}],
+        };
+      } else if (exactPendingAnswer) {
         if (pendingTimeAnswer) workingState.context.timeWindow = pendingTimeAnswer;
         toolEnvelope = {
           kind: "tool_request",
@@ -1399,7 +1498,18 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
       const requests = Array.isArray(toolEnvelope.requests) ? clone(toolEnvelope.requests) : [];
       const plannedLocation = requests.find((entry) => entry?.tool === "location" &&
         entry.targetField === pendingQuestionAtBrain.field);
-      if (plannedLocation) {
+      if (tripActivity && pendingQuestionAtBrain.field === "destination") {
+        const place = outdoorPlaceV2(request.latestUserInput, {
+          pendingPlace: true, previous: workingState.context.destination, proposedQuery: plannedLocation?.query,
+        });
+        if (place) {
+          const entry = {tool: "location", targetField: "destination", ...place};
+          if (plannedLocation) Object.assign(plannedLocation, entry);
+          else requests.push(entry);
+        } else if (plannedLocation) {
+          requests.splice(requests.indexOf(plannedLocation), 1);
+        }
+      } else if (plannedLocation) {
         plannedLocation.query = preserveUserPlaceQualifierV2(request.latestUserInput, plannedLocation.query);
       } else {
         requests.push({
@@ -1408,7 +1518,7 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
           targetField: pendingQuestionAtBrain.field,
         });
       }
-      if (!requests.some((entry) => entry?.tool === "wardrobe") && !Array.isArray(knownWardrobeItems)) {
+      if (!requests.some((entry) => entry?.tool === "wardrobe") && (!requests.length || !Array.isArray(knownWardrobeItems))) {
         requests.push({tool: "wardrobe", scope: "full_relevant", category: null, editScope: null});
       }
       effectiveToolEnvelope = {...toolEnvelope, kind: "tool_request", requests,
@@ -1443,23 +1553,23 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
     workingState = applyBrainStatePatchV2(workingState, effectiveToolEnvelope.statePatch);
     workingState = restoreTrustedExplicitLocationV2(workingState, trustedExplicitLocation);
     if (pendingDisposition === "answer" || !pendingQuestionAtBrain) {
+      if (parsedDate) workingState.context.date = parsedDate;
+      const period = tripActivity && explicitPeriodV2(request.latestUserInput);
       if (isDepartureClock) {
         workingState.context.timeWindow = KNOWN_WEATHER_WINDOWS.has(previousWindow?.key) ?
           previousWindow : hikeDepartureUsesFullDay ? fullDayAfterHikeFollowupV2() :
             {key: "day", source: "departure_only"};
       } else if (providedClock) {
         workingState.context.timeWindow = providedClock;
-      } else if (previousWindow?.source === "deterministic_user_time" &&
+      } else if (period) {
+        workingState.context.timeWindow = period;
+      } else if (["deterministic_user_time", "user_time_period"].includes(previousWindow?.source) &&
           !["new", "restore"].includes(effectiveToolEnvelope.statePatch?.scenarioMode)) {
         workingState.context.timeWindow = previousWindow;
       }
     }
 
-    const textActivity = weatherSensitiveTerrainActivityV2(request.latestUserInput);
-    const requestedNewOutdoorOutfit = Boolean(textActivity &&
-      /\b(?:outfit|obliec\w*|oblecen\w*|co si mam dat|co na seba)\b/.test(
-        normalizeConversationTextV2(request.latestUserInput)) && !pendingQuestionAtBrain);
-    const outdoorActivity = textActivity ||
+    const outdoorActivity = tripActivity ||
       weatherSensitiveTerrainActivityV2(workingState.context.activity?.id) ||
       weatherSensitiveTerrainActivityV2(workingState.context.activity?.label);
     if (!bestEffortDirective && outdoorActivity && (requestedNewOutdoorOutfit ||
@@ -1469,6 +1579,15 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
       workingState.context.environment = "outdoor";
       const field = "destination";
       workingState.context.groundingRequirements = {weatherRequired: true, weatherLocationField: field, terrainRequiredFields: []};
+      if (requestedNewOutdoorOutfit) {
+        // A forest or a sledding hill alone is not a destination. Require a
+        // user-supplied place even when planning guessed a city from GPS.
+        effectiveToolEnvelope = {kind: "tool_request", selectionAction: "generate_outfit",
+          selectionIntentSummary: effectiveToolEnvelope.selectionIntentSummary,
+          selectionConstraints: effectiveToolEnvelope.selectionConstraints,
+          requests: [...(userPlace ? [{tool: "location", targetField: field, ...userPlace}] : []),
+            {tool: "wardrobe", scope: "full_relevant", category: null, editScope: null}]};
+      }
       if (!effectiveToolEnvelope.requests?.some((entry) => entry.tool === "location")) {
         const outdoorQuestion = remoteOutfitClarificationV2(workingState, field, "generate_outfit");
         if (outdoorQuestion) {
@@ -1497,7 +1616,7 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
           ? {
             field: parentField,
             location: parentLocation,
-            explicitCountryCode: localCountryLocationHintV2(request.latestUserInput)?.countryCode || null,
+            explicitCountryCode: userPlace?.countryCode || localCountryLocationHintV2(request.latestUserInput)?.countryCode || null,
           }
           : null;
       const plannedLocationField = effectiveToolEnvelope.requests.find((item) => item?.tool === "location")?.targetField;
@@ -1519,7 +1638,9 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
         wardrobeTool,
         locationResolver,
         weatherTool,
-        knownWardrobeItems,
+        knownWardrobeItems: knownWardrobeScope === "full_relevant" ||
+          !effectiveToolEnvelope.requests.some((entry) => entry.tool === "wardrobe" && entry.scope !== "current_outfit") ?
+          knownWardrobeItems : null,
         trustedExplicitLocation,
         pendingLocationParent,
         requiredRemoteField,
@@ -1534,7 +1655,7 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
       if (executed.clarification) {
         return commitResultV2({
           durableRepository, uid, request, originalState, workingState,
-          decision: await phraseGroundedQuestion(executed.clarification, requiredRemoteField,
+          decision: outdoorActivity ? executed.clarification : await phraseGroundedQuestion(executed.clarification, requiredRemoteField,
             runtimeConstraints.modelCallsRemaining),
           wardrobeItems: [], authorizedEditScope: null,
         });
