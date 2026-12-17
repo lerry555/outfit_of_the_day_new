@@ -13,6 +13,15 @@ service firebase.storage {
       allow update: if false;
       allow delete: if owns(uid);
     }
+    // Chat selfies are private to the account and do not enter catalog processing.
+    match /stylist_chat_photos/{uid}/{filename} {
+      allow read, delete: if owns(uid);
+      allow create: if owns(uid) && resource == null
+        && filename.matches('stylist_[0-9]{10,18}[.]jpg')
+        && request.resource.size > 0 && request.resource.size <= 10 * 1024 * 1024
+        && request.resource.contentType == 'image/jpeg';
+      allow update: if false;
+    }
     match /wardrobe_clean/{uid}/{path=**} { allow read: if owns(uid); allow write: if false; }
     match /wardrobe_product/{uid}/{path=**} { allow read: if owns(uid); allow write: if false; }
     match /wardrobe_ai_candidates/{uid}/{itemId}/{path=**} { allow read: if owns(uid); allow write: if false; }

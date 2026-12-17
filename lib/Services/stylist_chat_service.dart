@@ -106,6 +106,9 @@ class StylistChatService {
     Map<String, dynamic>? stylistOpinion,
     String? imageUrl,
     bool wardrobeAccess = false,
+    bool photoDiscussionV2 = false,
+    bool askPhotoOccasion = false,
+    bool photoShoppingEnabled = false,
     String? improveHint,
     String? notifyJobId,
     String? chatId,
@@ -143,7 +146,9 @@ class StylistChatService {
           effectiveOutfitContextState = enrichment.outfitContextState;
           enrichedClientContext = enrichment.clientContext;
         } catch (error) {
-          debugPrint('STYLIST CHAT travel enrichment skipped ${error.runtimeType}');
+          debugPrint(
+            'STYLIST CHAT travel enrichment skipped ${error.runtimeType}',
+          );
         }
       }
 
@@ -164,6 +169,11 @@ class StylistChatService {
       }
       if (imageUrl != null && imageUrl.trim().isNotEmpty) {
         payload['imageUrl'] = imageUrl.trim();
+      }
+      if (photoDiscussionV2 && mode == 'rate_photo') {
+        payload['photoDiscussionV2'] = true;
+        payload['askOccasion'] = askPhotoOccasion;
+        payload['shoppingEnabled'] = photoShoppingEnabled;
       }
       if (wardrobeAccess) {
         payload['wardrobeAccess'] = true;
@@ -224,7 +234,7 @@ class StylistChatService {
         // Brain/context clarification is authoritative. A transport failure
         // must surface rather than silently create a second conversational
         // decision with potentially different clarification state.
-        maxAttempts: mode == 'chat' ? 1 : 3,
+        maxAttempts: mode == 'chat' || photoDiscussionV2 ? 1 : 3,
       );
 
       final data = result.data;
@@ -241,6 +251,8 @@ class StylistChatService {
                     .toList(growable: false)
               : const <Map<String, dynamic>>[],
           'action': (data['action'] ?? 'chat').toString(),
+          'photoDiscussionV2': data['photoDiscussionV2'] == true,
+          'photoAwaitsOccasion': data['photoAwaitsOccasion'] == true,
           'offerWardrobe': data['offerWardrobe'] == true,
           'improveHint': (data['improveHint'] ?? '').toString(),
           'eventContext': resolvedEventContextFromData(data),
@@ -384,6 +396,8 @@ class StylistChatService {
                 .toList(growable: false)
           : const <Map<String, dynamic>>[],
       'action': (data['action'] ?? 'chat').toString(),
+      'photoDiscussionV2': data['photoDiscussionV2'] == true,
+      'photoAwaitsOccasion': data['photoAwaitsOccasion'] == true,
       'offerWardrobe': data['offerWardrobe'] == true,
       'improveHint': (data['improveHint'] ?? '').toString(),
       'eventContext': resolvedEventContextFromData(data),

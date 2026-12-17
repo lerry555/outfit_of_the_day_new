@@ -17,6 +17,8 @@ const admin = require("firebase-admin");
 const crypto = require("crypto");
 const sharp = require("sharp");
 const {routeStylistRequest} = require("./stylist/ai_router");
+const {runPhotoStylistTurnV2} = require("./stylist/photo_stylist_discussion_v2");
+const {createFirestoreWardrobeToolV2} = require("./stylist/v2/firestore_wardrobe_tool_v2");
 const {buildChatSystemPrompt} = require("./stylist/chat_prompts");
 const {wardrobeDocToSummaryLine} = require("./stylist/wardrobe_doc_summary");
 const {OUTFIT_FIELD_CATALOG} = require("./stylist/field_catalog");
@@ -4159,6 +4161,22 @@ exports.attachCleanImageOnWardrobeWrite = functions
       // používateľ dostal odpoveď aj keď medzitým odišiel z appky.
       const notifyJobId = String(data?.notifyJobId || "").trim();
       const chatId = String(data?.chatId || "").trim();
+
+      if (isRatePhoto && data?.photoDiscussionV2 === true) {
+        if (!uid) throw new functions.https.HttpsError("unauthenticated", "Najprv sa prihlás.");
+        try {
+          const result = await runPhotoStylistTurnV2({uid, bucket: admin.storage().bucket().name, data,
+            wardrobeTool: createFirestoreWardrobeToolV2({db, uid}),
+            complete: async (messages) => extractFirstJsonObject(await callStylistChatOpenAi(messages,
+              {temperature: 0.35, max_tokens: 540})),
+            sanitize: sanitizeStylistChatReply,
+          });
+          return await finalizeStylistResult(uid, notifyJobId, chatId, result);
+        } catch (_) {
+          logger.warn("STYLIST_PHOTO_DISCUSSION_FAILED");
+          throw new functions.https.HttpsError("internal", "Fotku sa teraz nepodarilo spracovať.");
+        }
+      }
 
       if (uid && (includeWardrobe || (isRatePhoto && wardrobeAccess))) {
         try {

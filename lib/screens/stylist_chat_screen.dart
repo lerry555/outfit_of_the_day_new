@@ -68,6 +68,7 @@ import 'package:url_launcher/url_launcher.dart';
 /// hodnotenie fotky (a v ktorej fáze), alebo ako bežný chat.
 enum _PhotoStage {
   none,
+  discussing,
   awaitingContext, // čakáme na intent + miesto (po fáze 1)
   awaitingWardrobeConsent, // po hodnotení sme ponúkli pohľad do šatníka
   awaitingOutfitConsent, // po návrhu kúsku sme ponúkli zloženie celého outfitu
@@ -134,7 +135,11 @@ class StylistChatMessage {
           (text.trim().isNotEmpty &&
               (isUser || !isStylistWelcomeMessage(text))));
 
-  StylistChatMessage copyWith({String? sourceJobId, String? outfitUpdateSlot}) {
+  StylistChatMessage copyWith({
+    String? sourceJobId,
+    String? outfitUpdateSlot,
+    String? uploadedImageUrl,
+  }) {
     return StylistChatMessage(
       text: text,
       isUser: isUser,
@@ -142,7 +147,7 @@ class StylistChatMessage {
       attachments: attachments,
       wardrobeReferences: wardrobeReferences,
       localImage: localImage,
-      imageUrl: imageUrl,
+      imageUrl: uploadedImageUrl ?? imageUrl,
       ephemeral: ephemeral,
       sourceJobId: sourceJobId ?? this.sourceJobId,
       outfitUpdateSlot: outfitUpdateSlot ?? this.outfitUpdateSlot,
@@ -615,6 +620,10 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
     Map<String, dynamic> response,
   ) async {
     _messages.removeWhere((message) => message.ephemeral);
+    if (response['photoDiscussionV2'] == true) {
+      _appendPhotoDiscussionReply(response);
+      return;
+    }
     if (_isShoppingAction((response['action'] ?? '').toString())) {
       _handleShoppingResponse(response);
       return;
@@ -955,8 +964,17 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
     }
     if (_photoStage != _PhotoStage.none) {
       if (text.isEmpty) return;
-      await _continuePhotoConversation(text);
-      return;
+      final lower = _foldDiacritics(text.toLowerCase());
+      final leavesPhoto = _leavesPhotoDiscussion(lower);
+      final courtesy = _photoCourtesy(lower);
+      if (leavesPhoto) {
+        _photoStage = _PhotoStage.none;
+        _activePhotoUrl = null;
+        _photoImproveHint = null;
+      } else if (!courtesy || _photoStage != _PhotoStage.discussing) {
+        await _continuePhotoConversation(text);
+        return;
+      }
     }
     if (text.isEmpty) return;
 
@@ -1340,11 +1358,9 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
   Future<String?> _uploadStylistPhoto(File file) async {
     final user = _auth.currentUser;
     if (user == null) return null;
-    // Pozn.: zámerne nahrávame do už povolenej cesty wardrobe/{uid}/ (rovnaké
-    // Storage pravidlo ako pridávanie oblečenia). Prefix `stylist_` odlíši
-    // foto z chatu; do šatníka sa nedostane (ten sa riadi Firestore).
+    // Chat photos never enter the catalog upload triggers.
     final fileName = 'stylist_${DateTime.now().millisecondsSinceEpoch}.jpg';
-    final storagePath = 'wardrobe/${user.uid}/$fileName';
+    final storagePath = 'stylist_chat_photos/${user.uid}/$fileName';
     final ref = _storage.ref().child(storagePath);
     final bytes = await file.readAsBytes();
     final task = await ref
@@ -1365,10 +1381,13 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
       return;
     }
 
+    final photoMessage = StylistChatMessage(
+      text: text,
+      isUser: true,
+      localImage: image,
+    );
     setState(() {
-      _messages.add(
-        StylistChatMessage(text: text, isUser: true, localImage: image),
-      );
+      _messages.add(photoMessage);
       _controller.clear();
       _pendingImage = null;
       _userMessageCount += 1;
@@ -1382,6 +1401,9 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
       if (imageUrl == null || imageUrl.isEmpty) {
         throw Exception('upload_failed');
       }
+      if (!mounted || !_messages.contains(photoMessage)) return;
+      final index = _messages.indexOf(photoMessage);
+      _messages[index] = photoMessage.copyWith(uploadedImageUrl: imageUrl);
       _activePhotoUrl = imageUrl;
       _photoImproveHint = null;
     } catch (_) {
@@ -1399,66 +1421,17 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
       return;
     }
 
-    // Ak už poznáme miesto, alebo z textu vidno jasný zámer (chce názor na
-    // outfit, prípadne spomenul príležitosť ako pohreb/svadbu), netreba sa
-    // pýtať — rovno hodnotíme. Počasie sa vyrieši z konverzácie alebo z polohy.
-    final conversation = _conversationHintText();
-    final knownPlace = StylistDestinationParser.inferFromConversation(
-      conversation,
-      exclude: _unresolvableDestinations,
-    );
-    final placeKnown =
-        knownPlace != null &&
-        StylistDestinationParser.isPlausibleDestination(knownPlace);
-    if (placeKnown || _photoTextHasClearRatingIntent(text)) {
-      _photoStage = _PhotoStage.awaitingContext;
-      await _runPhotoRating(text, wardrobeAccess: false);
-      return;
-    }
-
-    // Nepoznáme ani zámer, ani miesto → položíme jednu prirodzenú otázku.
-    if (!mounted) return;
-    const askText =
-        'Pekná fotka 📸 Mám zhodnotiť celý outfit, alebo sa '
-        'zamerať na niečo konkrétne? A kam to ideš / čo máš v pláne?';
-    setState(() {
-      _messages.add(const StylistChatMessage(text: askText, isUser: false));
-      _photoStage = _PhotoStage.awaitingContext;
-      _isSending = false;
-    });
-    _scrollToBottom();
+    _photoStage = _PhotoStage.awaitingContext;
+    await _runPhotoRating(text, wardrobeAccess: false, firstPhotoTurn: true);
   }
 
-  /// Heuristika: rozpozná, či používateľ v texte k fotke už jasne žiada
-  /// zhodnotenie celého outfitu (nech sa appka nepýta zbytočne „čo s fotkou").
-  bool _photoTextHasClearRatingIntent(String text) {
-    final t = _foldDiacritics(text.toLowerCase());
-    if (t.trim().isEmpty) return false;
-    const cues = <String>[
-      'co si mysl',
-      'co tomu hovor',
-      'co povies',
-      'co hovoris',
-      'ohodnot',
-      'zhodnot',
-      'hodnot',
-      'nazor',
-      'ako sa ti paci',
-      'paci sa ti',
-      'sedi mi to',
-      'pristane mi',
-      'vyzeram',
-      'cely outfit',
-      'moj outfit',
-      'mojom outfite',
-      'na outfit',
-      'ako vyzera',
-      // Príležitosti — keď ich spomenie, vie, že chce hodnotiť outfit naň.
-      'pohreb', 'svadb', 'pohovor', 'rande', 'oslav', 'stuzkov', 'maturit',
-      'do prace', 'do roboty', 'do divadla', 'do kostola', 'na koncert',
-    ];
-    return cues.any(t.contains);
-  }
+  bool _leavesPhotoDiscussion(String folded) => RegExp(
+    r'\b(bez (tejto )?fotky|novy outfit|nova tema|ina tema|zmenme temu|zabudni na fotku)\b',
+  ).hasMatch(folded);
+
+  bool _photoCourtesy(String folded) => RegExp(
+    r'^(dakujem|dik|vdaka|super|perfektne)[!. ]*$',
+  ).hasMatch(folded.trim());
 
   String _foldDiacritics(String input) {
     const map = {
@@ -1506,6 +1479,9 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
     _scrollToBottom();
 
     switch (_photoStage) {
+      case _PhotoStage.discussing:
+        await _runPhotoRating(text, wardrobeAccess: false);
+        break;
       case _PhotoStage.awaitingContext:
         await _runPhotoRating(text, wardrobeAccess: false);
         break;
@@ -1537,6 +1513,7 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
   Future<void> _runPhotoRating(
     String text, {
     required bool wardrobeAccess,
+    bool firstPhotoTurn = false,
   }) async {
     final imageUrl = _activePhotoUrl;
     if (imageUrl == null) {
@@ -1551,41 +1528,52 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
             : StylistWaitingCopy.photoReview,
       );
     }
+    final jobId = _newJobId();
+    String? chatId;
     try {
-      final history = _buildHistoryForBackend();
-      final weatherContext = await _resolveWeatherContextForRequest(
-        lightweight: true,
+      final first = _messages.lastIndexWhere(
+        (m) => m.isUser && m.imageUrl == imageUrl,
       );
-      final clientContext = _buildClientContext(
-        cityName: weatherContext['cityName']?.toString(),
-      );
-      final jobId = _newJobId();
+      final photoTurns = _messages
+          .skip(first < 0 ? 0 : first)
+          .where((m) => !m.ephemeral)
+          .toList();
+      final bounded = photoTurns.length <= 12
+          ? photoTurns
+          : [...photoTurns.take(4), ...photoTurns.skip(photoTurns.length - 8)];
+      final history = [
+        for (final m in bounded)
+          {'role': m.isUser ? 'user' : 'assistant', 'content': m.text},
+      ];
       _inFlightJobId = jobId;
+      _pendingTextJobId = jobId;
+      await _persistNow();
+      if (!mounted || _inFlightJobId != jobId) return;
+      chatId = _activeChatId;
       var response = await _stylistChatService.sendMessage(
         text,
         history: history,
-        weatherContext: weatherContext,
-        clientContext: clientContext,
         mode: 'rate_photo',
         imageUrl: imageUrl,
         wardrobeAccess: wardrobeAccess,
-        improveHint: wardrobeAccess ? _photoImproveHint : null,
+        photoDiscussionV2: true,
+        askPhotoOccasion: firstPhotoTurn,
+        photoShoppingEnabled: ShoppingUiFeatureFlags.mayExposeCatalog,
         notifyJobId: jobId,
-        chatId: _activeChatId,
+        chatId: chatId,
       );
       // Appka mohla ísť počas analýzy fotky na pozadie — server dobehol a
       // výsledok je vo Firestore, dotiahneme ho.
       response = await _recoverIfOffline(response, jobId);
-      if (!mounted) {
-        _inFlightJobId = null;
+      if (!mounted || _activeChatId != chatId || _inFlightJobId != jobId)
         return;
-      }
 
       // Bez internetu callable zlyhá a vráti prázdnu odpoveď — namiesto mätúceho
       // „zamotal som sa" povieme jasne, že je problém s pripojením.
       if (response['ok'] != true) {
         _inFlightJobId = null;
-        _photoStage = wardrobeAccess ? _photoStage : _PhotoStage.none;
+        if (response['offline'] != true) _pendingTextJobId = null;
+        _photoStage = _PhotoStage.discussing;
         setState(() {
           _messages.add(
             StylistChatMessage(
@@ -1602,77 +1590,57 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
         return;
       }
 
-      final reply = _sanitizeStylistReplyForDisplay(
-        (response['reply'] ?? '').toString(),
-      );
-      final suggestedRaw = response['suggestedItems'];
-      final suggestedItems = _sortStylistSuggestedItems(
-        suggestedRaw is List
-            ? suggestedRaw
-                  .whereType<Map>()
-                  .map((item) => Map<String, dynamic>.from(item))
-                  .take(4)
-                  .toList(growable: false)
-            : const <Map<String, dynamic>>[],
-      );
-      final offerWardrobe = response['offerWardrobe'] == true;
-      debugPrint(
-        'STYLIST CHAT rate_photo wardrobeAccess=$wardrobeAccess '
-        'offerWardrobe=$offerWardrobe suggested=${suggestedItems.length}',
-      );
-
-      setState(() {
-        _messages.add(
-          StylistChatMessage(
-            text: reply,
-            isUser: false,
-            suggestedItems: suggestedItems,
-            sourceJobId: jobId,
-          ),
-        );
-        _isSending = false;
-      });
-      _scrollToBottom();
-      if (response['ok'] == true) {
-        await _completeSuccessfulJob(jobId);
-      }
-      _inFlightJobId = null;
-
-      if (!wardrobeAccess) {
-        // Fáza 2 → ak AI ponúkla šatník, čakáme na súhlas; inak koniec.
-        // Uložíme, čoho sa má vylepšenie týkať, nech fáza 3 nemení iný kúsok.
-        _photoImproveHint = (response['improveHint'] ?? '').toString().trim();
-        _photoStage = offerWardrobe
-            ? _PhotoStage.awaitingWardrobeConsent
-            : _PhotoStage.none;
-      } else {
-        // Fáza 3 → kritika + konkrétne náhrady zo šatníka (a zmienka, čo si
-        // môže nechať) sú kompletná odpoveď. Druhý „celý outfit" už NEskladáme
-        // — mátol používateľa a strácal kontext príležitosti (napr. pohreb).
-        if (suggestedItems.isNotEmpty) {
-          _lastOutfitItemIds = suggestedItems
-              .map((e) => (e['id'] ?? '').toString().trim())
-              .where((id) => id.isNotEmpty)
-              .toSet();
-        }
-        _photoStage = _PhotoStage.none;
-      }
+      _pendingTextJobId = null;
+      _appendPhotoDiscussionReply(response, jobId: jobId);
+      await _completeSuccessfulJob(jobId);
+      if (_inFlightJobId == jobId) _inFlightJobId = null;
     } catch (_) {
+      if (!mounted ||
+          _inFlightJobId != jobId ||
+          (chatId != null && _activeChatId != chatId))
+        return;
       _inFlightJobId = null;
-      if (!mounted) return;
-      _photoStage = _PhotoStage.none;
-      setState(() {
-        _messages.add(
-          const StylistChatMessage(
-            text:
-                'Fotku sa mi nepodarilo spracovať 😅 Skús to prosím ešte raz.',
-            isUser: false,
-          ),
-        );
-        _isSending = false;
-      });
-      _scrollToBottom();
+      _pendingTextJobId = null;
+      _photoStage = _PhotoStage.discussing;
+      _addStylistMessage(
+        'Fotku sa mi teraz nepodarilo spracovať. Skús otázku poslať ešte raz.',
+      );
+      setState(() => _isSending = false);
     }
+  }
+
+  void _appendPhotoDiscussionReply(
+    Map<String, dynamic> response, {
+    String? jobId,
+  }) {
+    final reply = (response['reply'] ?? '').toString().trim();
+    final raw = response['suggestedItems'];
+    final items = _sortStylistSuggestedItems(
+      raw is List
+          ? raw
+                .whereType<Map>()
+                .take(3)
+                .map((item) => Map<String, dynamic>.from(item))
+                .toList()
+          : const <Map<String, dynamic>>[],
+    );
+    _photoStage = response['photoAwaitsOccasion'] == true
+        ? _PhotoStage.awaitingContext
+        : _PhotoStage.discussing;
+    _photoImproveHint = null;
+    setState(() {
+      _messages.add(
+        StylistChatMessage(
+          text: reply.isEmpty ? 'Fotku neviem teraz zhodnotiť.' : reply,
+          isUser: false,
+          suggestedItems: items,
+          independentDisplay: items.isNotEmpty,
+          sourceJobId: jobId,
+        ),
+      );
+      _isSending = false;
+    });
+    _scrollToBottom();
   }
 
   /// Fáza 4: po návrhu kúsku zložíme celý outfit cez existujúci hybrid flow.

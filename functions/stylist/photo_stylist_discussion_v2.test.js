@@ -1,0 +1,130 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const {ownedPhotoUrlV2, classifyPhotoTurnV2, photoCategoryMatchesV2, runPhotoStylistTurnV2} =
+  require("./photo_stylist_discussion_v2");
+
+const bucket = "test.firebasestorage.app";
+const uid = "fake-owner";
+const token = "b9e50c83-63da-4633-99e9-e2791da1aa71";
+const urlFor = (path, bucketName = bucket) =>
+  "https://firebasestorage.googleapis.com/v0/b/" + bucketName + "/o/" +
+  encodeURIComponent(path) + "?alt=media&token=" + token;
+const photo = urlFor("stylist_chat_photos/fake-owner/stylist_1797535600000.jpg");
+const items = [
+  {id: "owned-chinos", name: "Tmavosivé chino nohavice", bodySlots: ["lower_body"], colors: ["grey"], catalogEvidenceUrl: "https://unused"},
+  {id: "owned-jeans", name: "Tmavé rifle", bodySlots: ["lower_body"], colors: ["blue"]},
+  {id: "owned-jacket", name: "Modrá bunda", bodySlots: ["upper_body"], layerPosition: "outer"},
+  {id: "owned-hoodie", name: "Olivová mikina", bodySlots: ["upper_body"], layerPosition: "mid"},
+];
+function fixture({modelReply, wardrobe = items} = {}) {
+  const calls = {vision: [], wardrobe: []};
+  return {calls, run: (message, extra = {}) => runPhotoStylistTurnV2({
+    uid, bucket, data: {imageUrl: photo, message, shoppingEnabled: true, ...extra},
+    wardrobeTool: {async retrieve(query) {calls.wardrobe.push(query); return wardrobe;}},
+    async complete(messages) {
+      calls.vision.push(messages);
+      return modelReply || {reply: "K olivovej mikine a svetlým rifliam by som zvolil krátku tmavomodrú bundu.",
+        suggestedItemIds: ["owned-chinos", "outside", "owned-jacket", "owned-chinos"]};
+    },
+  })};
+}
+
+test("only user's generated-in-chat Storage object in configured bucket is accepted", () => {
+  assert.equal(ownedPhotoUrlV2(photo, uid, bucket), photo);
+  assert(ownedPhotoUrlV2(urlFor("wardrobe/fake-owner/stylist_1797535600000.jpg"), uid, bucket));
+  for (const invalid of [urlFor("wardrobe/other/stylist_1797535600000.jpg"), urlFor("wardrobe/fake-owner/normal.jpg"),
+    urlFor("wardrobe/fake-owner/other/stylist_1797535600000.jpg"), urlFor("wardrobe/fake-owner/stylist_1797535600000.jpg", "else.app"),
+    photo.replace("firebasestorage.googleapis.com", "example.com"), photo.replace("https:", "http:"),
+    photo.replace("alt=media", "alt=other"), photo.replace(token, "bad"), photo + "#extra"]) {
+    assert.equal(ownedPhotoUrlV2(invalid, uid, bucket), null);
+  }
+  assert.equal(ownedPhotoUrlV2(photo, null, bucket), null);
+});
+
+test("vague rating asks once about the occasion without wardrobe access or model spend", async () => {
+  const f = fixture();
+  for (const message of ["Ohodnoť mi outfit.", "Čo si myslíš?", ""]) {
+    const reply = await f.run(message, {askOccasion: true});
+    assert.equal(reply.photoAwaitsOccasion, true);
+    assert.match(reply.reply, /príležitosť/u);
+  }
+  assert.equal(f.calls.vision.length, 0);
+  assert.equal(f.calls.wardrobe.length, 0);
+});
+
+test("given occasion or a specific improvement gets a grounded answer directly", async () => {
+  const f = fixture();
+  for (const message of ["Zhodnoť outfit na rande.", "Ohodnoť to do práce.", "Čo by si zlepšil?", "Len ohodnoť ako to vyzerá."]) {
+    const reply = await f.run(message, {askOccasion: true});
+    assert.equal(reply.photoAwaitsOccasion, undefined);
+    assert.match(reply.reply, /olivovej/u);
+  }
+  assert.equal(f.calls.vision.length, 4);
+  assert.equal(f.calls.wardrobe.length, 0);
+});
+
+test("occasion reply and later improvement reuse the same photo and preserve the occasion", async () => {
+  const f = fixture();
+  const history = [{role: "user", content: "Ohodnoť outfit."},
+    {role: "assistant", content: "Na čo ho máš?"}, {role: "user", content: "Na neformálne rande."}];
+  await f.run("Na neformálne rande.", {history});
+  await f.run("A čo by si vylepšil?", {history});
+  for (const messages of f.calls.vision) {
+    assert.equal(messages[1].content[1].image_url.url, photo);
+    assert.equal(JSON.parse(messages[1].content[0].text).history.at(-1).content, "Na neformálne rande.");
+  }
+});
+
+test("pants follow-up loads only lower body, rejects invented IDs and does not serialize image token", async () => {
+  const f = fixture();
+  for (const message of ["Ktoré gate by boli lepšie?", "Ktoré nohavice z môjho šatníka?", "Vyber mi iné rifle."]) {
+    const result = await f.run(message);
+    assert.deepEqual(result.suggestedItems.map((item) => item.id), ["owned-chinos"]);
+    assert.equal(result.suggestedItems[0].catalogEvidenceUrl, undefined);
+  }
+  assert(f.calls.wardrobe.every((req) => req.scope === "category" && req.category === "lower_body"));
+});
+
+test("empty owned category is honestly acknowledged even with invented model output", async () => {
+  const f = fixture({wardrobe: []});
+  const result = await f.run("Ktoré gate z môjho šatníka by boli lepšie?");
+  assert.deepEqual(result.suggestedItems, []);
+  assert.match(result.reply, /nenašiel/u);
+});
+
+test("shopping can start at upload or during feedback, always visual advice and preview, never wardrobe lookup", async () => {
+  const f = fixture();
+  for (const message of ["Vedel by si nájsť nejakú bundu v obchodoch, ktorá sa k tomu hodí?",
+    "Nájdi bundu k tejto fotke iba v obchode Nike.", "Chcem kúpiť iba bundy Nike k tomu."]) {
+    const result = await f.run(message, {askOccasion: true});
+    assert.match(result.reply, /tmavomodrú bundu/u);
+    assert.match(result.reply, /neprehľadal/u);
+    assert.deepEqual(result.suggestedItems, []);
+  }
+  assert.match((await f.run("Nájdi bundu iba v obchode Nike.")).reply, /iba v obchode Nike/u);
+  assert.equal(f.calls.wardrobe.length, 0);
+});
+
+test("shopping negation and historical shopping language never become consent", () => {
+  for (const message of ["Nehľadaj nič v obchodoch, len povedz farbu.",
+    "Mikinu som kúpil v obchode, čo na ňu hovoríš?", "Aká bunda by sa hodila?"]) {
+    assert.equal(classifyPhotoTurnV2({message, shoppingEnabled: true}).kind, "advice");
+  }
+  assert.equal(classifyPhotoTurnV2({message:"Nechcem v obchodoch, vyber gate z môjho šatníka.", shoppingEnabled:true}).kind, "owned");
+  assert.equal(classifyPhotoTurnV2({message:"Nájdi bundu v obchodoch.", shoppingEnabled:false}).kind, "shop_off");
+});
+
+test("foreign and broken URLs do not reach the vision provider or wardrobe", async () => {
+  const f = fixture();
+  for (const imageUrl of [urlFor("wardrobe/other/stylist_1797535600000.jpg"), "file:///etc/whatever", ""]) {
+    assert.match((await f.run("Nájdi gate zo šatníka", {imageUrl})).reply, /priložiť znova/u);
+  }
+  assert.equal(f.calls.vision.length + f.calls.wardrobe.length, 0);
+});
+
+test("a jacket is not a mid layer and one requested item role cannot leak another", () => {
+  assert(photoCategoryMatchesV2(items[2], "outerwear"));
+  assert(!photoCategoryMatchesV2(items[3], "outerwear"));
+  assert(!photoCategoryMatchesV2(items[2], "bottom"));
+});
