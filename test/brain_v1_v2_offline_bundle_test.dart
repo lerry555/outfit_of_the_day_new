@@ -219,7 +219,14 @@ void main() {
       ]) {
         expect(progress, contains(phase));
       }
-      expect(screen, contains('onProgress: _setSendingProgress'));
+      // The callable returns a final response, without streaming phases.
+      // Screen copy is client-only. The legacy composer still reports phases.
+      expect(screen, contains('stylistTextWaitingLabelSk('));
+      expect(screen, contains("ValueKey('stylist-waiting')"));
+      expect(screen, contains('label: _sendingStatusLabel'));
+      for (final phase in ['analyzingWardrobe', 'buildingOutfit', 'finalizing']) {
+        expect(outfitService, contains('onProgress?.call(StylistChatProgressPhase.$phase)'));
+      }
       expect(
         outfitService,
         contains('StylistChatProgressCallback? onProgress'),

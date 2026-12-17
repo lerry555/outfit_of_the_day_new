@@ -19,6 +19,30 @@ function explicitPeriodV2(value) {
   return {key: PERIODS.get(normalized(label)), label, source: "user_time_period"};
 }
 
+// Keep explicit hazards as independent facts even when planning omitted them.
+// Forecast rain or snow alone never establishes the condition of the ground.
+function explicitTerrainHazardsV2(value) {
+  const facts = {};
+  for (const clause of String(value || "").split(/[,.;!?]|\b(?:ale|avšak|no)\b/iu)) {
+    const words = normalized(clause).split(" ");
+    for (let i = 0; i < words.length; i++) {
+      const word = words[i];
+      const prefix = words.slice(Math.max(0, i - 4), i);
+      if (prefix.some((w) => /^(?:nie|ani|bez|ziadn\w*|nebude\w*|nebol\w*|nehrozi|ak|keby)$/.test(w))) continue;
+      if (/^strm[aeiouy]/.test(word)) facts.difficulty = "steep";
+      if (/^narocn[aeiouy]/.test(word) &&
+          words.slice(Math.max(0, i - 1), i + 3).some((w) => /^(?:teren|tras|chodnik|vystup)/.test(w))) {
+        facts.difficulty = "technical";
+      }
+      if (/^(?:blatist|zablat|rozblat)/.test(word) ||
+          (/^blat[aoeu]$/.test(word) && /^(?:po|do|v|cez)$/.test(words[i - 1]))) facts.condition = "muddy";
+      if (/^(?:zladovat|namrzn|poladovic)/.test(word) ||
+          (word === "lade" && /^(?:po|na)$/.test(words[i - 1]))) facts.condition = "ice";
+    }
+  }
+  return facts;
+}
+
 const CORRECTION = /^(?:(?:nie|pardon|prepáč|prepac|oprava|zmena plánu|zmena planu|tak nakoniec|nakoniec|vlastne|radšej|radsej|myslel(?:a)? som)[,:\s]+)+/iu;
 const PLACE_PREFIX = /^(?:(?:to\s+)?(?:bude(?:\s+to)?|je to|idem[e]?|p[oô]jdem[e]?|cie[ľl] je|miesto je)\s+)?(?:(?:v lese|do lesa|na kopci|na svahu|na s[aá]nky)\s+)?(?:pri|neďaleko|nedaleko|v okol[ií]|okolo|do|vo?|na)\s+(?:(?:mesta|obce|meste|obci)\s+)?/iu;
 
@@ -86,4 +110,4 @@ function applyDestinationDateV2(context, zone) {
   return changed;
 }
 
-module.exports = {applyDestinationDateV2, explicitPeriodV2, outdoorPlaceV2};
+module.exports = {applyDestinationDateV2, explicitPeriodV2, explicitTerrainHazardsV2, outdoorPlaceV2};

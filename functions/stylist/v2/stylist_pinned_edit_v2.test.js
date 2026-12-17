@@ -6,6 +6,7 @@ const {createMemoryStylistSessionRepositoryV2} = require("./stylist_session_repo
 const {createGroundedStylistChatV2Handler} = require("./stylist_production_grounding_guard_v2");
 const {categoryMatches} = require("./firestore_wardrobe_tool_v2");
 const {validateAuthoritativeTurnV2} = require("./stylist_turn_validator_v2");
+const {planPinnedEditV2} = require("./stylist_pinned_edit_v2");
 
 const original = ["tee", "hood", "jacket", "pants", "shoes"];
 const clock = () => Date.parse("2026-09-10T10:00:00Z");
@@ -203,6 +204,23 @@ test("final validator independently rejects an altered original plan", async () 
   await send("Nechaj bundu a zmeň zvyšok.");
   const after = await state();
   const rawResult = after.replay.turns.at(-1).result;
+  const {pinnedEdit, authorizedEditScope} = planPinnedEditV2("jacket", original, inventory, () => true);
+  const validate = (result) => validateAuthoritativeTurnV2({
+    rawResult: result, proposedState: before, previousState: before, wardrobeItems: inventory,
+    authorizedEditScope, preserveOutfitContext: true, pinnedEdit,
+  });
+  assert.doesNotThrow(() => validate(rawResult));
+  const switched = structuredClone(rawResult);
+  const replace = (id) => id === "jacket" ? "jacket2" : id;
+  switched.resultingOutfit.itemIds = switched.resultingOutfit.itemIds.map(replace);
+  switched.display.itemIds = switched.display.itemIds.map(replace);
+  const reasons = switched.resultingOutfit.selectionReasonsByItemId;
+  reasons.jacket2 = reasons.jacket;
+  delete reasons.jacket;
+  assert.throws(() => validate(switched), {code: "SAFETY_CRITICAL", message: /pinned ID/});
+  const altered = structuredClone(rawResult);
+  altered.resultingOutfit.intentSummary = "Nový plán";
+  assert.throws(() => validate(altered), {code: "SAFETY_CRITICAL", message: /original intent/});
   for (const field of ["activity", "date", "eventLocation", "timeWindow", "weather"]) {
     const tampered = structuredClone(before);
     tampered.context[field] = null;

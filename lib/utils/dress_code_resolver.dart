@@ -78,7 +78,10 @@ class DressCodeResolver {
     if (!blob.contains('koncert')) return false;
     // At a known start time a flexible layer can cover either venue.
     // The destination and weather checks remain independent.
-    if (RegExp(r'\b(?:o|okolo|od)\s*(?:[01]?\d|2[0-3])(?::[0-5]\d)?\b').hasMatch(blob)) {
+    if (RegExp(
+      r'\b(?:o|okolo|od)\s*(?:[01]?\d|2[0-3])(?::[0-5]\d)?\b'
+      r'(?!:|\.\s*\d|\s*min(?:út|ut)?\b)',
+    ).hasMatch(blob)) {
       return false;
     }
     return !_hasConcertVenueHint(blob);

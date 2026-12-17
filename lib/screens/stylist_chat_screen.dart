@@ -357,6 +357,16 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
   String _newJobId() => widget._offline?.newJobId() ??
       _firestore.collection('stylistJobs').doc().id;
 
+  // Older jobs can carry just the job ID saved on this thread. If the
+  // server also identifies the thread, both must agree before consumption.
+  bool _jobMatchesThread(Map<String, dynamic>? result, String? chatId) {
+    for (final key in ['chatId', 'sessionId']) {
+      final id = result?[key]?.toString().trim();
+      if (id != null && id.isNotEmpty && id != chatId) return false;
+    }
+    return true;
+  }
+
   /// Keď callable zlyhal kvôli pripojeniu, server mohol napriek tomu dobehnúť
   /// a výsledok zapísať do `stylistJobs/{jobId}`. Skúsime ho odtiaľ dotiahnuť,
   /// kým ostáva zobrazené „Stylista píše…". Inak vrátime pôvodnú odpoveď.
@@ -367,10 +377,13 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
     final failed = response['ok'] != true;
     final offline = response['offline'] == true;
     if (!failed || !offline) return response;
+    final chatId = _activeChatId;
+    if (_inFlightJobId != jobId) return response;
     if (mounted && _isSending) {
       setState(() => _sendingStatusLabel = StylistWaitingCopy.reconnecting);
     }
     final recovered = await _stylistChatService.awaitJobResult(jobId);
+    if (!_jobMatchesThread(recovered, chatId)) return response;
     return recovered ?? response;
   }
 
@@ -565,6 +578,7 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
   Future<void> _applyNormalizedJobResponse(
     Map<String, dynamic> response,
   ) async {
+    _messages.removeWhere((message) => message.ephemeral);
     if (_isShoppingAction((response['action'] ?? '').toString())) {
       _handleShoppingResponse(response);
       return;
@@ -827,7 +841,8 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
           _activeChatId != chatId ||
           _pendingTextJobId != jobId ||
           snapshot.status != StylistJobStatus.done ||
-          snapshot.response == null) {
+          snapshot.response == null ||
+          !_jobMatchesThread(snapshot.response, chatId)) {
         return;
       }
       if (!_chatAlreadyHasJob(jobId)) {
@@ -908,6 +923,7 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
     }
 
     setState(() {
+      _messages.removeWhere((message) => message.ephemeral);
       _messages.add(StylistChatMessage(text: text, isUser: true));
       _controller.clear();
       _userMessageCount += 1;
@@ -990,11 +1006,15 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
       } else {
         _handleSimpleAgentResponse(response);
       }
-      _stampMessagesWithJobId(start, jobId);
-      if (response['offline'] != true) _pendingTextJobId = null;
-      if (response['simpleAgent'] == true ||
-          _isShoppingAction((response['action'] ?? '').toString())) {
-        if (response['offline'] != true) await _completeSuccessfulJob(jobId);
+      // A transport failure is not the job's answer. Keep the pending ID so
+      // that a later notification can replace the transient connection hint.
+      if (response['offline'] != true) {
+        _stampMessagesWithJobId(start, jobId);
+        _pendingTextJobId = null;
+        if (response['simpleAgent'] == true ||
+            _isShoppingAction((response['action'] ?? '').toString())) {
+          await _completeSuccessfulJob(jobId);
+        }
       }
       if (_inFlightJobId == jobId) _inFlightJobId = null;
     } catch (_) {
@@ -1084,7 +1104,10 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
       setState(() {
         _messages.add(
           StylistChatMessage(
-            text: reply.isEmpty
+            ephemeral: response['offline'] == true,
+            text: response['offline'] == true
+                ? 'Spojenie sa prerušilo. Keď odpoveď dorazí, nájdeš ju tu.'
+                : reply.isEmpty
                 ? 'Túto požiadavku sa mi nepodarilo bezpečne dokončiť, takže aktuálny outfit nemením.'
                 : reply,
             isUser: false,
@@ -4316,7 +4339,8 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
   List<Map<String, String>> _buildHistoryForBackend() {
     final historyMessages = _messages
         .where(
-          (message) => message.isUser || !isStylistWelcomeMessage(message.text),
+          (message) => !message.ephemeral &&
+              (message.isUser || !isStylistWelcomeMessage(message.text)),
         )
         .toList(growable: false);
     final start = historyMessages.length > _historyLimit

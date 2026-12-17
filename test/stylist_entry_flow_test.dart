@@ -6,6 +6,7 @@ import 'package:outfitofTheDay/Services/stylist_chat_store.dart';
 import 'package:outfitofTheDay/Services/stylist_job_consumer.dart';
 import 'package:outfitofTheDay/Services/stylist_notification_intent.dart';
 import 'package:outfitofTheDay/Services/stylist_simple_agent_service_v1.dart';
+import 'package:outfitofTheDay/models/stylist_chat_progress.dart';
 import 'package:outfitofTheDay/screens/stylist_chat_screen.dart';
 import 'package:outfitofTheDay/widgets/stylist_suggested_item_card.dart';
 
@@ -23,13 +24,24 @@ class MemoryThreads implements StylistChatStore {
 
   @override
   Future<void> saveChat({
-    required String chatId, required List<Json> messages, String? title, String? photoStage,
-    String? activePhotoUrl, String? photoImproveHint, int? userMessageCount, String? pendingTextJobId,
-    bool awaitWrite = false, bool create = false,
+    required String chatId,
+    required List<Json> messages,
+    String? title,
+    String? photoStage,
+    String? activePhotoUrl,
+    String? photoImproveHint,
+    int? userMessageCount,
+    String? pendingTextJobId,
+    bool awaitWrite = false,
+    bool create = false,
   }) async {
     writes++;
-    chats[chatId] = {'messages': messages, 'title': title, 'userMessageCount': userMessageCount,
-      'pendingTextJobId': pendingTextJobId};
+    chats[chatId] = {
+      'messages': messages,
+      'title': title,
+      'userMessageCount': userMessageCount,
+      'pendingTextJobId': pendingTextJobId,
+    };
     if (awaitWrite && ack != null) await ack!.future;
   }
 
@@ -38,22 +50,45 @@ class MemoryThreads implements StylistChatStore {
 
   @override
   Stream<List<StylistChatThread>> watchThreads() => Stream.value([
-    for (final entry in chats.entries) StylistChatThread(id: entry.key, title: entry.value['title']),
+    for (final entry in chats.entries)
+      StylistChatThread(id: entry.key, title: entry.value['title']),
   ]);
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-Json answer(String text, {List<String> ids = const [], String? chatId, bool independent = false}) {
-  final pieces = [for (final id in ids) {'id': id, 'name': 'Kúsok $id', 'stylistSelectionReason': 'Samostatný dôvod $id'}];
+Json answer(
+  String text, {
+  List<String> ids = const [],
+  String? chatId,
+  bool independent = false,
+}) {
+  final pieces = [
+    for (final id in ids)
+      {
+        'id': id,
+        'name': 'Kúsok $id',
+        'stylistSelectionReason': 'Samostatný dôvod $id',
+      },
+  ];
   return {
-    'ok': true, 'simpleAgent': true, 'v2': true, 'failClosed': false, 'stylistComment': text,
-    if (chatId != null) 'sessionId': chatId,
-    'action': independent ? 'show_items' : ids.isEmpty ? 'chat' : 'generate_outfit',
+    'ok': true,
+    'simpleAgent': true,
+    'v2': true,
+    'failClosed': false,
+    'stylistComment': text,
+    'sessionId': ?chatId,
+    'action': independent
+        ? 'show_items'
+        : ids.isEmpty
+        ? 'chat'
+        : 'generate_outfit',
     'resultingOutfitItemIds': independent ? <String>[] : ids,
-    'displayItemIds': ids, 'outfitChanged': !independent && ids.isNotEmpty,
-    'resultingOutfitItems': independent ? <Json>[] : pieces, 'displayItems': pieces,
+    'displayItemIds': ids,
+    'outfitChanged': !independent && ids.isNotEmpty,
+    'resultingOutfitItems': independent ? <Json>[] : pieces,
+    'displayItems': pieces,
   };
 }
 
@@ -68,26 +103,42 @@ class Entry {
   Future<Map> Function(Json)? transport;
 
   Future<void> mount(WidgetTester tester) async {
-    final service = StylistSimpleAgentServiceV1(callable: (payload) {
-      requests.add(payload);
-      if (transport != null) return transport!(payload);
-      final response = Completer<Json>();
-      responses.add(response);
-      return response.future;
-    });
+    final service = StylistSimpleAgentServiceV1(
+      callable: (payload) {
+        requests.add(payload);
+        if (transport != null) return transport!(payload);
+        final response = Completer<Json>();
+        responses.add(response);
+        return response.future;
+      },
+    );
     final consumer = StylistJobConsumer(
-      watch: (id) => Stream.value(jobs.containsKey(id)
-          ? StylistJobRaw(exists: true, status: 'done', result: jobs[id])
-          : const StylistJobRaw.missing()),
-      delete: (id) async {deleted.add(id); jobs.remove(id);},
+      watch: (id) => Stream.value(
+        jobs.containsKey(id)
+            ? StylistJobRaw(exists: true, status: 'done', result: jobs[id])
+            : const StylistJobRaw.missing(),
+      ),
+      delete: (id) async {
+        deleted.add(id);
+        jobs.remove(id);
+      },
       normalize: StylistChatService.normalizeJobResult,
       hydrationMissingGrace: const Duration(milliseconds: 50),
     );
-    await tester.pumpWidget(MaterialApp(home: StylistChatScreen.offline((
-      agent: service, store: store, chat: StylistChatService(jobConsumer: consumer),
-      watchItem: (id) {lookups.add(id); return Stream<Json?>.value(null);},
-      newJobId: () => 'job-${++jobSerial}',
-    ))));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: StylistChatScreen.offline((
+          agent: service,
+          store: store,
+          chat: StylistChatService(jobConsumer: consumer),
+          watchItem: (id) {
+            lookups.add(id);
+            return Stream<Json?>.value(null);
+          },
+          newJobId: () => 'job-${++jobSerial}',
+        )),
+      ),
+    );
     await tester.pump();
   }
 
@@ -117,7 +168,67 @@ void main() {
   setUp(notifications.resetForTest);
   tearDown(notifications.resetForTest);
 
-  testWidgets('a local greeting creates one complete thread without a job', (tester) async {
+  testWidgets('history does not apply or delete a job from another chat', (
+    tester,
+  ) async {
+    final app = Entry();
+    app.store.chats['saved'] = {
+      'title': 'Rozpracovaný chat',
+      'pendingTextJobId': 'pending',
+      'messages': [
+        {'text': 'Poradíš mi?', 'isUser': true},
+      ],
+    };
+    app.jobs['pending'] = answer('Cudzia odpoveď.', chatId: 'different');
+    await app.mount(tester);
+    await app.openHistory(tester, 'Rozpracovaný chat');
+    expect(waiting, findsNothing);
+    expect(find.text('Cudzia odpoveď.'), findsNothing);
+    expect(app.store.chats['saved']!['messages'], hasLength(1));
+    expect(app.deleted, isEmpty);
+  });
+
+  for (final wrongThread in [false, true]) {
+    testWidgets(
+      'interrupted callable recovers only its own late reply, mismatched job $wrongThread',
+      (tester) async {
+        final app = Entry();
+        app.transport = (_) async => throw TimeoutException('offline');
+        if (wrongThread) {
+          app.jobs['job-1'] = answer('Cudzia odpoveď.', chatId: 'different');
+        }
+        await app.mount(tester);
+        await app.send(tester, 'Pomôžeš s farbami?');
+        await tester.pump(const Duration(minutes: 3, seconds: 1));
+        await tester.pumpAndSettle();
+        await tester.pump(const Duration(seconds: 1));
+        expect(waiting, findsNothing);
+        expect(find.text('Cudzia odpoveď.'), findsNothing);
+        expect(app.deleted, isEmpty);
+        expect(app.store.chats['chat-1']!['pendingTextJobId'], 'job-1');
+        expect(app.store.chats['chat-1']!['messages'], hasLength(1));
+
+        app.jobs['job-1'] = answer('Skús bielu.', chatId: 'chat-1');
+        const tap = StylistNotificationIntent(jobId: 'job-1', chatId: 'chat-1');
+        notifications.replace(tap);
+        await tester.pumpAndSettle();
+        notifications.replace(tap);
+        await tester.pumpAndSettle();
+        expect(find.text('Skús bielu.'), findsOneWidget);
+        expect(app.store.chats['chat-1']!['messages'], hasLength(2));
+        expect(
+          app.store.chats['chat-1']!['messages'].last['sourceJobId'],
+          'job-1',
+        );
+        expect(app.store.chats['chat-1']!['pendingTextJobId'], isNull);
+        expect(app.deleted, ['job-1']);
+      },
+    );
+  }
+
+  testWidgets('a local greeting creates one complete thread without a job', (
+    tester,
+  ) async {
     final app = Entry();
     await app.mount(tester);
     await app.send(tester, 'Ahoj!');
@@ -131,94 +242,132 @@ void main() {
     expect(app.store.chats.values.single['messages'], hasLength(2));
   });
 
-  testWidgets('one waiting bubble, a shared comment, exact swaps and a clean new chat', (tester) async {
-    final app = Entry();
-    await app.mount(tester);
-    await app.send(tester, 'Navrhni outfit.');
-    expect(waiting, findsOneWidget);
-    final initialBubble = tester.element(waiting);
-    await tester.pump(const Duration(seconds: 12));
-    expect(waiting, findsOneWidget);
-    expect(tester.element(waiting), same(initialBubble));
-    expect(app.store.chats['chat-1']!['pendingTextJobId'], 'job-1');
-    expect(app.requests.single['v2SessionId'], 'chat-1');
-    await app.resolve(tester, answer('K sebe ladia.', ids: ['jacket', 'pants', 'shoes']));
-    expect(find.text('K sebe ladia.'), findsOneWidget);
-    expect(find.textContaining('Samostatný dôvod'), findsNothing);
-    expect(app.lookups, containsAll(['jacket', 'pants', 'shoes']));
-    expect(find.byType(StylistSuggestedOutfitList), findsOneWidget);
-    await app.send(tester, 'Tá bunda sa mi páči, ostatné zmeň.');
-    expect(app.requests.last['currentOutfitItemIds'], ['jacket', 'pants', 'shoes']);
-    await app.resolve(tester, answer('Bunda zostáva.', ids: ['jacket', 'pants2', 'shoes2']));
-    await tester.tap(find.byTooltip('Nový chat'));
-    await tester.pumpAndSettle();
-    await app.send(tester, 'Iný outfit.');
-    expect(app.requests.last['v2SessionId'], 'chat-2');
-    expect(app.requests.last.containsKey('previousV2SessionId'), isFalse);
-    expect(app.requests.last['currentOutfitItemIds'], isEmpty);
-    await app.resolve(tester, answer('Nový výber.', ids: ['dress', 'heels']));
-    await app.openHistory(tester, 'Navrhni outfit.');
-    await app.send(tester, 'Vymeň nohavice.');
-    expect(app.requests.last['v2SessionId'], 'chat-1');
-    expect(app.requests.last['currentOutfitItemIds'], ['jacket', 'pants2', 'shoes2']);
-    await app.resolve(tester, answer('Iné nohavice.', ids: ['jacket', 'pants', 'shoes2']));
-    expect(app.deleted, ['job-1', 'job-2', 'job-3', 'job-4']);
-    expect(app.store.writes, 8);
-  });
+  testWidgets(
+    'one waiting bubble, a shared comment, exact swaps and a clean new chat',
+    (tester) async {
+      final app = Entry();
+      await app.mount(tester);
+      await app.send(tester, 'Navrhni outfit.');
+      expect(waiting, findsOneWidget);
+      final initialBubble = tester.element(waiting);
+      expect(find.textContaining(StylistWaitingCopy.outfit), findsOneWidget);
+      expect(find.textContaining(StylistWaitingCopy.longWait), findsNothing);
+      await tester.pump(const Duration(seconds: 12));
+      expect(waiting, findsOneWidget);
+      expect(tester.element(waiting), same(initialBubble));
+      expect(find.textContaining(StylistWaitingCopy.longWait), findsOneWidget);
+      expect(app.requests, hasLength(1));
+      expect(app.store.chats['chat-1']!['messages'], hasLength(1));
+      expect(app.store.chats['chat-1']!['pendingTextJobId'], 'job-1');
+      expect(app.requests.single['v2SessionId'], 'chat-1');
+      await app.resolve(
+        tester,
+        answer('K sebe ladia.', ids: ['jacket', 'pants', 'shoes']),
+      );
+      expect(find.text('K sebe ladia.'), findsOneWidget);
+      expect(find.textContaining('Samostatný dôvod'), findsNothing);
+      expect(app.lookups, containsAll(['jacket', 'pants', 'shoes']));
+      expect(find.byType(StylistSuggestedOutfitList), findsOneWidget);
+      await app.send(tester, 'Tá bunda sa mi páči, ostatné zmeň.');
+      expect(app.requests.last['currentOutfitItemIds'], [
+        'jacket',
+        'pants',
+        'shoes',
+      ]);
+      await app.resolve(
+        tester,
+        answer('Bunda zostáva.', ids: ['jacket', 'pants2', 'shoes2']),
+      );
+      await tester.tap(find.byTooltip('Nový chat'));
+      await tester.pumpAndSettle();
+      await app.send(tester, 'Iný outfit.');
+      expect(app.requests.last['v2SessionId'], 'chat-2');
+      expect(app.requests.last.containsKey('previousV2SessionId'), isFalse);
+      expect(app.requests.last['currentOutfitItemIds'], isEmpty);
+      await app.resolve(tester, answer('Nový výber.', ids: ['dress', 'heels']));
+      await app.openHistory(tester, 'Navrhni outfit.');
+      await app.send(tester, 'Vymeň nohavice.');
+      expect(app.requests.last['v2SessionId'], 'chat-1');
+      expect(app.requests.last['currentOutfitItemIds'], [
+        'jacket',
+        'pants2',
+        'shoes2',
+      ]);
+      await app.resolve(
+        tester,
+        answer('Iné nohavice.', ids: ['jacket', 'pants', 'shoes2']),
+      );
+      expect(app.deleted, ['job-1', 'job-2', 'job-3', 'job-4']);
+      expect(app.store.writes, 8);
+    },
+  );
 
-  testWidgets('a delayed write acknowledgement never blocks the next callable', (tester) async {
-    final app = Entry();
-    await app.mount(tester);
-    app.store.ack = Completer<void>();
-    await app.send(tester, 'Pomôž s farbami.');
-    await app.resolve(tester, answer('Skús sivú.'));
-    expect(app.deleted, isEmpty);
-    await app.send(tester, 'A modrá?');
-    final sent = app.requests.length;
-    app.store.ack!.complete();
-    await tester.pump();
-    await app.resolve(tester, answer('Aj modrá sa hodí.'));
-    expect(sent, 2);
-    expect(app.deleted, containsAll(['job-1', 'job-2']));
-  });
+  testWidgets(
+    'a delayed write acknowledgement never blocks the next callable',
+    (tester) async {
+      final app = Entry();
+      await app.mount(tester);
+      app.store.ack = Completer<void>();
+      await app.send(tester, 'Pomôž s farbami.');
+      await app.resolve(tester, answer('Skús sivú.'));
+      expect(app.deleted, isEmpty);
+      await app.send(tester, 'A modrá?');
+      final sent = app.requests.length;
+      app.store.ack!.complete();
+      await tester.pump();
+      await app.resolve(tester, answer('Aj modrá sa hodí.'));
+      expect(sent, 2);
+      expect(app.deleted, containsAll(['job-1', 'job-2']));
+    },
+  );
 
-  testWidgets('a job-only tap finds its saved thread, including a repeated sentence', (tester) async {
-    final app = Entry();
-    app.store.chats['saved'] = {
-      'title': 'Uložený chat', 'pendingTextJobId': 'latest',
-      'messages': [
-        {'text': 'Pomôž mi.', 'isUser': true},
-        {'text': 'Skús modrú.', 'isUser': false, 'sourceJobId': 'old'},
-        {'text': 'Zopakuj tip.', 'isUser': true},
-      ],
-    };
-    app.jobs['latest'] = answer('Skús modrú.', chatId: 'saved');
-    await app.mount(tester);
-    await app.send(tester, 'Iná otázka.');
-    await app.resolve(tester, answer('Prvá odpoveď.'));
-    const intent = StylistNotificationIntent(jobId: 'latest');
-    notifications.replace(intent);
-    await tester.pumpAndSettle();
-    notifications.replace(intent);
-    await tester.pumpAndSettle();
-    expect(waiting, findsNothing);
-    expect(find.text('Skús modrú.'), findsNWidgets(2));
-    expect(find.text('Prvá odpoveď.'), findsNothing);
-    expect(app.deleted.where((id) => id == 'latest'), hasLength(1));
-    expect(app.store.chats['saved']!['pendingTextJobId'], isNull);
-    expect(app.store.chats['chat-1']!['messages'], hasLength(2));
-  });
+  testWidgets(
+    'a job-only tap finds its saved thread, including a repeated sentence',
+    (tester) async {
+      final app = Entry();
+      app.store.chats['saved'] = {
+        'title': 'Uložený chat',
+        'pendingTextJobId': 'latest',
+        'messages': [
+          {'text': 'Pomôž mi.', 'isUser': true},
+          {'text': 'Skús modrú.', 'isUser': false, 'sourceJobId': 'old'},
+          {'text': 'Zopakuj tip.', 'isUser': true},
+        ],
+      };
+      app.jobs['latest'] = answer('Skús modrú.', chatId: 'saved');
+      await app.mount(tester);
+      await app.send(tester, 'Iná otázka.');
+      await app.resolve(tester, answer('Prvá odpoveď.'));
+      const intent = StylistNotificationIntent(jobId: 'latest');
+      notifications.replace(intent);
+      await tester.pumpAndSettle();
+      notifications.replace(intent);
+      await tester.pumpAndSettle();
+      expect(waiting, findsNothing);
+      expect(find.text('Skús modrú.'), findsNWidgets(2));
+      expect(find.text('Prvá odpoveď.'), findsNothing);
+      expect(app.deleted.where((id) => id == 'latest'), hasLength(1));
+      expect(app.store.chats['saved']!['pendingTextJobId'], isNull);
+      expect(app.store.chats['chat-1']!['messages'], hasLength(2));
+    },
+  );
 
-  testWidgets('independent compromise cards never become the active outfit on reopen', (tester) async {
-    final app = Entry();
-    await app.mount(tester);
-    await app.send(tester, 'Do lesa.');
-    await app.resolve(tester, answer('Chýba obuv.', ids: ['tee', 'pants'], independent: true));
-    await tester.tap(find.byTooltip('Nový chat'));
-    await tester.pumpAndSettle();
-    await app.openHistory(tester, 'Do lesa.');
-    await app.send(tester, 'Čo mi chýba?');
-    expect(app.requests.last['currentOutfitItemIds'], isEmpty);
-    await app.resolve(tester, answer('Vhodná obuv.'));
-  });
+  testWidgets(
+    'independent compromise cards never become the active outfit on reopen',
+    (tester) async {
+      final app = Entry();
+      await app.mount(tester);
+      await app.send(tester, 'Do lesa.');
+      await app.resolve(
+        tester,
+        answer('Chýba obuv.', ids: ['tee', 'pants'], independent: true),
+      );
+      await tester.tap(find.byTooltip('Nový chat'));
+      await tester.pumpAndSettle();
+      await app.openHistory(tester, 'Do lesa.');
+      await app.send(tester, 'Čo mi chýba?');
+      expect(app.requests.last['currentOutfitItemIds'], isEmpty);
+      await app.resolve(tester, answer('Vhodná obuv.'));
+    },
+  );
 }

@@ -6,6 +6,7 @@ const {createGroundedStylistChatV2Handler} = require("./stylist_production_groun
 const {createGuardedOpenMeteoLocationResolverV2} = require("./guarded_location_resolver_v2");
 const {createMemoryStylistSessionRepositoryV2} = require("./stylist_session_repository_v2");
 const {createOpenAiStylistLanguageV2} = require("./openai_stylist_language_v2");
+const {explicitTerrainHazardsV2} = require("./stylist_outdoor_context_v2");
 const {createOpenMeteoWeatherToolV2, localCountryLocationHintV2} = require("./open_meteo_ports_v2");
 
 const clock = () => Date.parse("2026-09-10T16:30:00Z"); // Friday in Melbourne, Thursday in Slovakia
@@ -166,11 +167,34 @@ for (const [label, plannedPlace] of [["no location tool", null], ["unqualified m
   });
 }
 
+test("missing geocoder timezone uses the forecast's local date before selection", async () => {
+  const {ask, send, state, calls} = setup({withTimezone: false});
+  await ask(forest, "destination");
+  await ask(city, "date");
+  await ask("zajtra", "timeWindow");
+  const reply = await send("14:00–16:00");
+  assert.equal(reply.action, "generate_outfit");
+  assert.equal(calls.weather.at(-1).end, "2026-09-12");
+  assert.equal((await state()).context.weather.dateKey, "2026-09-12");
+  assert.equal(calls.selection.length, 1);
+  assert.equal(calls.judgments, 1);
+});
+
+test("one complete forest request uses its scoped place without a planner query", async () => {
+  const {send, calls, state} = setup();
+  const reply = await send("Čo si mám obliecť zajtra na huby do lesa pri Melbourne v Austrálii od 14:00 do 16:00?");
+  assert.equal(reply.action, "generate_outfit");
+  assert.deepEqual(calls.geo, [["Melbourne", "AU"]]);
+  assert.equal(calls.rejected, 0);
+  assert.equal(calls.weather[0].end, "2026-09-12");
+  assert.deepEqual((await state()).context.weather.snapshot.localHours, [14, 15, 16]);
+});
+
 test("evening sledding carries through a later location and date, without asking time again", async () => {
   const {ask, send, calls, state} = setup();
   await ask("Čo si mám obliecť večer na sánky s dcérou?", "destination");
   assert.equal((await state()).context.timeWindow?.key, "evening");
-  await ask("Bude to na kopci pri Martin, Slovensko.", "date");
+  await ask("Bude to na kopci pri Martine na Slovensku.", "date");
   const reply = await send("zajtra");
   assert.equal(reply.action, "generate_outfit");
   assert.deepEqual(calls.geo, [["Martin", "SK"]]);
@@ -218,23 +242,34 @@ test("ambiguous city never grounds a forecast until region is given", async () =
   assert.equal(reply.action, "generate_outfit");
 });
 
-test("an explicit dangerous forest never gets a normal sneaker endorsement", async () => {
-  const {ask, send, calls} = setup({unsafe: true});
-  await ask("Čo si obliecť zajtra večer na huby do strmého blatistého lesa?", "destination");
-  const final = await send("Olinda, Victoria, Austrália");
-  assert.equal(final.action, "show_items");
-  assert.equal(final.outfitChanged, false);
-  assert.ok(final.displayItemIds.every((id) => clothes.some((item) => item.id === id)));
-  assert.match(final.reply, /neodporúčam|nestač|neber/iu);
-  assert.equal(calls.selection.length, 0);
+test("explicit terrain facts are distinct from negation, hypotheticals and forecast", () => {
+  assert.deepEqual(explicitTerrainHazardsV2("Nie je strmý ani blatistý. Možno bude pršať."), {});
+  assert.deepEqual(explicitTerrainHazardsV2("Ak bude zľadovatený, nejdeme."), {});
+  assert.deepEqual(explicitTerrainHazardsV2("Bez blata, ale chodník je zľadovatený."), {condition: "ice"});
+  assert.deepEqual(explicitTerrainHazardsV2("Je to náročný terén."), {difficulty: "technical"});
 });
+
+for (const unsafe of [true, false]) {
+  test("an explicit dangerous forest never gets a normal sneaker endorsement, planner terrain " + unsafe, async () => {
+    const {ask, send, calls, state} = setup({unsafe});
+    await ask("Čo si obliecť zajtra večer na huby do strmého blatistého lesa?", "destination");
+    const final = await send("Olinda, Victoria, Austrália");
+    assert.equal((await state()).context.terrain.difficulty, "steep");
+    assert.equal((await state()).context.terrain.condition, "muddy");
+    assert.equal(final.action, "show_items");
+    assert.equal(final.outfitChanged, false);
+    assert.ok(final.displayItemIds.every((id) => clothes.some((item) => item.id === id)));
+    assert.match(final.reply, /neodporúčam|nestač|neber/iu);
+    assert.equal(calls.selection.length, 0);
+  });
+}
 
 for (const mode of ["missingWeather", "missingHistory"]) {
   test(mode + " is not proof of dry ground or snow cover", async () => {
     const {ask, send} = setup({[mode]: true,
       hallucination: "Na kopci je určite dosť snehu a tvoje tenisky sú na ľad bezpečné."});
     await ask("Čo si mám obliecť dnes večer na sánky?", "destination");
-    const reply = await send("Pri Martin na Slovensku.");
+    const reply = await send("Pri Martine na Slovensku.");
     assert.doesNotMatch(reply.reply, /určite dosť|na ľad bezpečné/iu);
     assert.match(reply.reply, /over|neviem|nemám|chýba/iu);
   });

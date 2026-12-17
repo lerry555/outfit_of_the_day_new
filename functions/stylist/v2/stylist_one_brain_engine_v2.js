@@ -29,7 +29,8 @@ const {
   upsertScenarioSnapshotV2,
 } = require("./stylist_scenario_memory_v2");
 const {locationIsTooBroadForWeatherV2, localCountryLocationHintV2, matchesWeatherWindowV2, validCoordinatesV2} = require("./open_meteo_ports_v2");
-const {applyDestinationDateV2, explicitPeriodV2, outdoorPlaceV2} = require("./stylist_outdoor_context_v2");
+const {applyDestinationDateV2, explicitPeriodV2, explicitTerrainHazardsV2,
+  outdoorPlaceV2} = require("./stylist_outdoor_context_v2");
 const {categoryMatches} = require("./firestore_wardrobe_tool_v2");
 const {resolvePinnedItemV2, planPinnedEditV2, orderedPinnedIdsV2} = require("./stylist_pinned_edit_v2");
 const {buildHikingWardrobeCompromiseV2, outdoorRecommendationV2} = require("./stylist_outfit_compromise_v2");
@@ -740,7 +741,7 @@ function broadLocationClarificationDecisionV2(locationRequest, toolResults, resu
 async function executeRequestedToolsV2({envelope, state, wardrobeTool, locationResolver, weatherTool,
   knownWardrobeItems = null, trustedExplicitLocation = null, pendingLocationParent = null,
   requiredRemoteField = null, resumeAction = null, skipWeather = false,
-  previousHikeDestinationWhileAskingTime = null}) {
+  previousHikeDestinationWhileAskingTime = null, userTerrain = {}}) {
   let workingState = applyBrainStatePatchV2(state, envelope.statePatch);
   workingState = restoreTrustedExplicitLocationV2(workingState, trustedExplicitLocation);
   const preloadedWardrobe = Array.isArray(knownWardrobeItems) ? clone(knownWardrobeItems) : null;
@@ -780,7 +781,7 @@ async function executeRequestedToolsV2({envelope, state, wardrobeTool, locationR
     if (resolved) {
       if (workingState.context[locationRequest.targetField]?.providerId !== resolved.providerId) {
         workingState.context.weather = null;
-        if (locationRequest.correction) workingState.context.terrain = emptyTerrain();
+        if (locationRequest.correction) workingState.context.terrain = {...emptyTerrain(), ...userTerrain};
       }
       if (locationRequest.nearby) resolved = {...resolved, nearby: true};
       workingState.context[locationRequest.targetField] = clone(resolved);
@@ -1572,6 +1573,11 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
     const outdoorActivity = tripActivity ||
       weatherSensitiveTerrainActivityV2(workingState.context.activity?.id) ||
       weatherSensitiveTerrainActivityV2(workingState.context.activity?.label);
+    const userTerrain = outdoorActivity || workingState.context.activity?.id === "hiking" ?
+      explicitTerrainHazardsV2(request.latestUserInput) : {};
+    if (Object.keys(userTerrain).length) {
+      workingState.context.terrain = {...emptyTerrain(), ...workingState.context.terrain, ...userTerrain};
+    }
     if (!bestEffortDirective && outdoorActivity && (requestedNewOutdoorOutfit ||
         pendingDisposition === "answer" && pendingQuestionAtBrain?.resumeAction === "generate_outfit")) {
       workingState.context.activity = {id: outdoorActivity,
@@ -1635,6 +1641,7 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
       const executed = await executeRequestedToolsV2({
         envelope: {...effectiveToolEnvelope, statePatch: {}},
         state: workingState,
+        userTerrain,
         wardrobeTool,
         locationResolver,
         weatherTool,
