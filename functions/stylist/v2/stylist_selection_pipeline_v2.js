@@ -193,7 +193,9 @@ function createStylistSelectionPipelineV2({selector, judge, logger = console,
           const sameRole = (before, after) => before.canonicalType === after.canonicalType ||
             (before.bodySlots.includes("lower_body") && after.bodySlots.includes("lower_body") &&
               walkingTrouser.has(before.canonicalType) && walkingTrouser.has(after.canonicalType));
-          if (ordinary && surfaceSuitable && !terrain.difficulty && !terrain.condition) {
+          const terrainSuitable = surfaceSuitable && (!terrain.difficulty || terrain.difficulty === "easy") &&
+            (!terrain.condition || terrain.condition === "dry");
+          if ((ordinary || terrain.surface === "paved") && terrainSuitable) {
             const byId = new Map(context.candidateItems.map((item) => [item.id, item]));
             const candidates = pinned.groups.flatMap(({replaceItemIds, candidateIds}) => replaceItemIds.flatMap((id) => {
               const before = byId.get(id);
@@ -210,6 +212,8 @@ function createStylistSelectionPipelineV2({selector, judge, logger = console,
               selectionReasons: [{itemId: alternate.after.id, reason: "Nahrádza pôvodný kúsok v rovnakej časti outfitu."}],
             }, context), pinnedFallback: true};
           }
+          logger?.info?.("STYLIST_V2_PIN_NO_REVIEWABLE_ALTERNATE", {ordinary, terrainSuitable,
+            activityKnown: Boolean(activity), replaceableGroups: pinned.groups.length});
           throw Object.assign(new Error("pin_declined"), {code: "pin_declined"});
         }
         return normalizeSelectionV2(raw, context);

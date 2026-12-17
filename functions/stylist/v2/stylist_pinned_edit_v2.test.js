@@ -61,7 +61,7 @@ function harness({absent = [], twoJackets = false, corrupt = null, reject = fals
       return {kind: "tool_request", selectionAction: "generate_outfit",
         selectionIntentSummary: purpose, selectionConstraints: constraints,
         statePatch: {context: {activity: {id: activity, label: activity, source: "user"},
-          environment: "outdoor", ...(paved ? {terrain: {surface: "paved"}} : {}), groundingRequirements: {
+          environment: "outdoor", ...(paved ? {terrain: {surface: "paved", difficulty: "easy", condition: "dry"}} : {}), groundingRequirements: {
             weatherRequired: true, weatherLocationField: "eventLocation", terrainRequiredFields: [],
           }}},
         requests: [{tool: "location", query: "Praha", targetField: "eventLocation"},
