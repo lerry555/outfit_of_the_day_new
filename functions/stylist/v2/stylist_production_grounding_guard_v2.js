@@ -67,12 +67,12 @@ function createGroundedStylistChatV2Handler({
 
   const turnContext = new AsyncLocalStorage();
   const contextualLocationResolver = Object.freeze({
-    async resolve(query) {
+    async resolve(query, options) {
       const sessionState = turnContext.getStore()?.sessionState || null;
       const contextualQuery = qualifyPendingLocationQueryV2(query, sessionState);
       if (contextualQuery && contextualQuery !== query) {
         try {
-          const contextual = await locationResolver.resolve(contextualQuery);
+          const contextual = await locationResolver.resolve(contextualQuery, options);
           if (contextual) return contextual;
         } catch (_) {}
         // A refinement of a broad parent country must never silently escape
@@ -81,7 +81,7 @@ function createGroundedStylistChatV2Handler({
         // an unscoped lookup and replace the previous country context.
         if (!localCountryLocationHintV2(query)) return null;
       }
-      return locationResolver.resolve(query);
+      return locationResolver.resolve(query, options);
     },
   });
   const handler = handlerFactory({

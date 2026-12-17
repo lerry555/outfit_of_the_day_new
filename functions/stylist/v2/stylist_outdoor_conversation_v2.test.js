@@ -12,9 +12,11 @@ const {createOpenMeteoWeatherToolV2, localCountryLocationHintV2} = require("./op
 const clock = () => Date.parse("2026-09-10T16:30:00Z"); // Friday in Melbourne, Thursday in Slovakia
 const places = [
   ["Melbourne", "AU", "Victoria", -37.81, 144.96, "Australia/Melbourne"],
+  ["Melbourne", "US", "Florida", 28.08, -80.61, "America/New_York"],
   ["Olinda", "BR", "Pernambuco", -8.01, -34.85, "America/Recife"],
   ["Olinda", "AU", "Victoria", -37.86, 145.36, "Australia/Melbourne"],
   ["Martin", "SK", "Žilinský kraj", 49.06, 18.92, "Europe/Bratislava"],
+  ["Martin", "US", "Tennessee", 36.34, -88.85, "America/Chicago"],
   ["Springfield", "US", "Illinois", 39.78, -89.65, "America/Chicago"],
   ["Springfield", "US", "Missouri", 37.21, -93.29, "America/Chicago"],
 ].map(([name, country_code, admin1, latitude, longitude, timezone], index) =>
@@ -30,7 +32,7 @@ const forest = "Čo si mám obliecť na huby do lesa?";
 const city = "Bude to v lese pri Melbourne v Austrálii.";
 
 function setup({plannedPlace, missingWeather = false, missingHistory = false, unsafe = false,
-  hallucination, initialPatch = {}, withTimezone = true} = {}) {
+  hallucination, initialPatch = {}, withTimezone = true, withGps = true} = {}) {
   const repository = createMemoryStylistSessionRepositoryV2({now: clock});
   const calls = {geo: [], rejected: 0, weather: [], wardrobes: 0, selection: [], brains: 0, judgments: 0};
   const json = (body) => ({ok: true, json: async () => body});
@@ -114,7 +116,7 @@ function setup({plannedPlace, missingWeather = false, missingHistory = false, un
   async function send(message) {
     const response = await handler({message, chatId, v2SessionId: chatId, turnId: "turn-" + ++serial,
       clientContext: {todayDateKey: "2026-09-10", tomorrowDateKey: "2026-09-11", timezoneOffsetMinutes: 120,
-        userGpsLocation: "Martin", latitude: 49.06, longitude: 18.92},
+        ...(withGps ? {userGpsLocation: "Martin", latitude: 49.06, longitude: 18.92} : {})},
       supportsIndependentDisplayItems: true}, {auth: {uid}});
     assert.equal(response.failClosed, false);
     return response;
@@ -274,3 +276,60 @@ for (const mode of ["missingWeather", "missingHistory"]) {
     assert.match(reply.reply, /over|neviem|nemám|chýba/iu);
   });
 }
+
+for (const place of ["V Martine", "Pri Martine"]) {
+  test("Mushroom picking accepts city or its surroundings without asking for a forest: " + place, async () => {
+    const { ask, send, calls } = setup({plannedPlace: null});
+    await ask(forest, "destination");
+    await ask(place, "date");
+    await ask("Zajtra", "timeWindow");
+    const result = await send("14:00-16:00");
+    assert.equal(result.action, "generate_outfit");
+    assert.match(result.resolvedContext.weatherLocationLabel, /^Martin(?:,|$)/);
+    assert.deepEqual(calls.geo.map(([name]) => name), ["Martin"]);
+    assert.equal(calls.weather[0].name, "Martin");
+  });
+}
+
+test("country-only follow-up scopes Melbourne without asking for the same city again", async () => {
+  const { ask, send, calls } = setup({plannedPlace: null});
+  await ask(forest, "destination");
+  await ask("Melbourne", "destination");
+  assert.equal(calls.weather.length, 0);
+  await ask("V Australii", "date");
+  await ask("Zajtra", "timeWindow");
+  const result = await send("14:00-16:00");
+  assert.equal(result.action, "generate_outfit");
+  assert.deepEqual(calls.geo, [["Melbourne", null], ["Melbourne", "AU"]]);
+  assert.equal(calls.weather[0].name, "Melbourne");
+  assert.equal(calls.weather[0].region, "Victoria");
+});
+
+test("uncertain country never replaces the city or triggers a forecast", async () => {
+  const { ask, calls, state } = setup({plannedPlace: null});
+  await ask(forest, "destination");
+  await ask("Melbourne", "destination");
+  await ask("V Rakusku", "destination");
+  assert.equal((await state()).context.destination.label, "Melbourne");
+  assert.equal(calls.weather.length, 0);
+  assert.equal(calls.wardrobes, 0);
+  await ask("V Australii", "date");
+});
+
+test("country confirmation completes a trip that already has a date and time", async () => {
+  const { ask, send, calls } = setup({plannedPlace: null});
+  await ask("Čo si mám obliecť zajtra od 14:00 do 16:00 na huby do lesa?", "destination");
+  await ask("Melbourne", "destination");
+  const result = await send("V Australii");
+  assert.equal(result.action, "generate_outfit");
+  assert.equal(calls.weather[0].name, "Melbourne");
+  assert.equal(calls.weather[0].region, "Victoria");
+});
+
+test("a shared city name without device position still asks instead of assuming", async () => {
+  const { ask, calls } = setup({plannedPlace: null, withGps: false});
+  await ask(forest, "destination");
+  await ask("Pri Martine", "destination");
+  assert.equal(calls.weather.length, 0);
+  await ask("Na Slovensku", "date");
+});

@@ -172,7 +172,28 @@ function bestOpenMeteoResultV2(json, query, countryCode = null) {
   return best;
 }
 
-async function resolveRankedOpenMeteoLocationV2(fetchImpl, query, countryCode = null, regionName = null) {
+function nearbyExactLocalityV2(exact, observation) {
+  if (observation?.source !== "device_gps" ||
+      !validCoordinatesV2(observation.lat, observation.lng)) return null;
+  const radians = (value) => value * Math.PI / 180;
+  const distance = (hit) => {
+    const dLat = radians(hit.latitude - observation.lat);
+    const dLng = radians(hit.longitude - observation.lng);
+    const h = Math.sin(dLat / 2) ** 2 + Math.cos(radians(observation.lat)) *
+      Math.cos(radians(hit.latitude)) * Math.sin(dLng / 2) ** 2;
+    return 12742 * Math.asin(Math.sqrt(Math.min(1, h)));
+  };
+  const ranked = exact.filter((hit) => /^PPL/i.test(hit.feature_code || ""))
+    .map((hit) => ({hit, km: distance(hit)})).sort((a, b) => a.km - b.km);
+  const closest = ranked[0];
+  if (!closest || closest.km > 35) return null;
+  const differentPlace = ranked.find((entry) => entry.hit.country_code !== closest.hit.country_code ||
+    normalizeLocationIntentTextV2(entry.hit.admin1) !== normalizeLocationIntentTextV2(closest.hit.admin1));
+  return !differentPlace || differentPlace.km > 100 ? closest.hit : null;
+}
+
+async function resolveRankedOpenMeteoLocationV2(fetchImpl, query, countryCode = null, regionName = null,
+  nearbyObservation = null) {
   const expectedCountryCode = String(countryCode || "").trim().toUpperCase();
   const params = {
     name: query,
@@ -207,6 +228,11 @@ async function resolveRankedOpenMeteoLocationV2(fetchImpl, query, countryCode = 
       normalizeLocationIntentTextV2(hit.admin1) !==
       normalizeLocationIntentTextV2(primary?.admin1));
   if (primary && alternative) {
+    // Limit this cue to the result ranking. Device coordinates are not sent
+    // to the geocoding service and never override an explicitly named region.
+    const nearby = !expectedCountryCode && !regionName ?
+      nearbyExactLocalityV2(exact, nearbyObservation) : null;
+    if (nearby) return openMeteoLocationFromJsonV2({results: [nearby]});
     return {
       providerId: `ambiguous:${primary.id}:${alternative.id}`,
       label: primary.name,
@@ -245,7 +271,7 @@ async function resolveCountryScopedNominatimLocationV2(fetchImpl, query, country
 
 function createGuardedOpenMeteoLocationResolverV2({fetchImpl = fetch} = {}) {
   return Object.freeze({
-    async resolve(query) {
+    async resolve(query, {nearbyObservation = null} = {}) {
       const scoped = locationRegionScopeV2(query);
       if (!scoped.query || isActivityOnlyLocationQueryV2(scoped.query)) return null;
       const broadRange = broadGeographicRangeHintV2(scoped.query, scoped.countryCode);
@@ -261,7 +287,7 @@ function createGuardedOpenMeteoLocationResolverV2({fetchImpl = fetch} = {}) {
         }
       }
       for (const candidate of candidates) {
-        const openMeteo = await resolveRankedOpenMeteoLocationV2(fetchImpl, candidate, scoped.countryCode, scoped.region);
+        const openMeteo = await resolveRankedOpenMeteoLocationV2(fetchImpl, candidate, scoped.countryCode, scoped.region, nearbyObservation);
         if (openMeteo) return openMeteo;
         const nominatim = scoped.countryCode || scoped.region ?
           await resolveCountryScopedNominatimLocationV2(fetchImpl, candidate, scoped.countryCode, scoped.region) :

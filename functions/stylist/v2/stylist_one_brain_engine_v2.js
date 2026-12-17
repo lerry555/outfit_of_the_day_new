@@ -34,7 +34,7 @@ const {applyDestinationDateV2, explicitPeriodV2, explicitTerrainHazardsV2,
 const {categoryMatches} = require("./firestore_wardrobe_tool_v2");
 const {resolvePinnedItemV2, planPinnedEditV2, orderedPinnedIdsV2} = require("./stylist_pinned_edit_v2");
 const {buildHikingWardrobeCompromiseV2, outdoorRecommendationV2} = require("./stylist_outfit_compromise_v2");
-const {broadGeographicRangeHintV2, isActivityOnlyLocationQueryV2, locationRegionScopeV2} = require("./guarded_location_resolver_v2");
+const {broadGeographicRangeHintV2, isActivityOnlyLocationQueryV2, locationRegionScopeV2, scopedLocationQueryV2} = require("./guarded_location_resolver_v2");
 const {ONE_BRAIN_MAX_MODEL_CALLS} = require("./openai_one_brain_model_port_v2");
 const {
   parseDeterministicDateV2,
@@ -237,7 +237,9 @@ function remoteOutfitClarificationV2(state, field, resumeAction) {
     if (location?.granularity === "continent") {
       question = "V ktorej krajine a meste to bude?";
     } else if (location?.granularity === "ambiguous") {
-      question = `Ktoré miesto myslíš pod „${location.label}“? Dopíš mesto alebo oblasť, aby som zobral správne počasie.`;
+      question = location.countryCode ?
+        `V ktorej oblasti je ${location.label}? Tak vyberiem správne miesto pre predpoveď.` :
+        `V ktorej krajine je ${location.label}? Na predpoveď mi stačí mesto a krajina.`;
     } else if (location?.granularity === "range") {
       question = field === "eventLocation" ?
         `Rozumiem, ${location.label}. Kde presne v tej oblasti sa to koná?` :
@@ -759,8 +761,12 @@ async function executeRequestedToolsV2({envelope, state, wardrobeTool, locationR
   if (locationRequest) {
     let resolved = null;
     try {
+      const localOutdoor = locationRequest.targetField === "destination" &&
+        ["foraging", "sledding", "outdoor_terrain"].includes(workingState.context.activity?.id);
       resolved = broadConversationLocationV2(locationRequest.query) ||
-        await locationResolver.resolve(locationRequest.query);
+        await locationResolver.resolve(locationRequest.query, localOutdoor ? {
+          nearbyObservation: workingState.context.currentLocationObservation,
+        } : undefined);
     } catch (_) {
       resolved = null;
     }
@@ -1109,6 +1115,7 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
       const isResolvingTrip = [...REMOTE_LOCATION_FIELDS, "date", "timeWindow"].includes(pendingWeatherField);
       const explicitBroadPlace = isResolvingTrip && !userRequestsBestEffortV2(request.latestUserInput) &&
         broadPlaceFromUserTextV2(request.latestUserInput);
+      let resolvedCountryFollowup = null;
       if (explicitBroadPlace) {
         const requestedField = workingState.context.groundingRequirements?.weatherLocationField;
         const field = REMOTE_LOCATION_FIELDS.includes(pendingWeatherField) ? pendingWeatherField :
@@ -1116,36 +1123,83 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
           workingState.context.eventLocation || SCHEDULED_EVENT_ACTIVITY_V2.test(
             normalizeConversationTextV2(workingState.context.activity?.id),
           ) ? "eventLocation" : "destination";
-        const country = workingState.context[field]?.countryCode || null;
-        const scopedPlace = explicitBroadPlace.granularity === "range" && country ?
-          broadGeographicRangeHintV2(explicitBroadPlace.label, country) : explicitBroadPlace;
-        if (!scopedPlace) {
-          const label = workingState.context[field].label;
-          const question = `${explicitBroadPlace.label} a ${label} mi nesedia dokopy. Ktorý cieľ platí?`;
+        const previousPlace = workingState.context[field];
+        if (previousPlace?.granularity === "ambiguous" &&
+            REMOTE_LOCATION_FIELDS.includes(pendingWeatherField) &&
+            pendingQuestion.resumeAction === "generate_outfit" &&
+            explicitBroadPlace.granularity === "country" && explicitBroadPlace.countryCode) {
+          let resolvedPlace = null;
+          try {
+            resolvedPlace = await locationResolver.resolve(
+              scopedLocationQueryV2(previousPlace.label, explicitBroadPlace.countryCode),
+            );
+          } catch (_) {
+            // Keep the named city even if the scoped lookup is unavailable.
+          }
+          const sameCity = normalizeConversationTextV2(resolvedPlace?.label?.split(",")[0]) ===
+            normalizeConversationTextV2(previousPlace.label);
+          if (sameCity && resolvedPlace?.countryCode === explicitBroadPlace.countryCode &&
+              specificRemoteLocationV2(resolvedPlace, field)) {
+            resolvedCountryFollowup = {field, location: resolvedPlace};
+            workingState = restoreTrustedExplicitLocationV2(workingState, resolvedCountryFollowup);
+            workingState.context.groundingRequirements = {
+              weatherRequired: true, weatherLocationField: field, terrainRequiredFields: [],
+            };
+            workingState = clearPendingQuestionV2(workingState);
+            const nextQuestion = remoteOutfitClarificationV2(workingState, field, "generate_outfit");
+            if (nextQuestion) {
+              return commitResultV2({
+                durableRepository, uid, request, originalState, workingState,
+                decision: await phraseGroundedQuestion(nextQuestion, field),
+                wardrobeItems: [], authorizedEditScope: null,
+              });
+            }
+          } else {
+            const location = sameCity && resolvedPlace?.granularity === "ambiguous" ? resolvedPlace : {
+              ...previousPlace, countryCode: explicitBroadPlace.countryCode,
+            };
+            workingState.context[field] = location;
+            workingState.context.weather = null;
+            workingState.conversationMemory.answeredClarificationFields[field] = location;
+            const nextQuestion = remoteOutfitClarificationV2(workingState, field, "generate_outfit");
+            return commitResultV2({
+              durableRepository, uid, request, originalState, workingState, decision: nextQuestion,
+              wardrobeItems: [], authorizedEditScope: null,
+            });
+          }
+        }
+        if (!resolvedCountryFollowup) {
+          const country = workingState.context[field]?.countryCode || null;
+          const scopedPlace = explicitBroadPlace.granularity === "range" && country ?
+            broadGeographicRangeHintV2(explicitBroadPlace.label, country) : explicitBroadPlace;
+          if (!scopedPlace) {
+            const label = workingState.context[field].label;
+            const question = `${explicitBroadPlace.label} a ${label} mi nesedia dokopy. Ktorý cieľ platí?`;
+            return commitResultV2({
+              durableRepository, uid, request, originalState, workingState,
+              decision: {
+                action: "clarify", assistantText: question,
+                clarification: {field, question,
+                  actionId: `clarify_${field}`, resumeAction: pendingQuestion.resumeAction || "generate_outfit"},
+                display: {kind: "none", itemIds: []},
+              },
+              wardrobeItems: [], authorizedEditScope: null,
+            });
+          }
+          workingState.context[field] = scopedPlace;
+          workingState.context.weather = null;
+          workingState.conversationMemory.answeredClarificationFields[field] = scopedPlace;
+          workingState.context.groundingRequirements = {
+            weatherRequired: true, weatherLocationField: field, terrainRequiredFields: [],
+          };
+          if (providedClock && !isDepartureClock) workingState.context.timeWindow = providedClock;
           return commitResultV2({
             durableRepository, uid, request, originalState, workingState,
-            decision: {
-              action: "clarify", assistantText: question,
-              clarification: {field, question,
-                actionId: `clarify_${field}`, resumeAction: pendingQuestion.resumeAction || "generate_outfit"},
-              display: {kind: "none", itemIds: []},
-            },
+            decision: await phraseGroundedQuestion(remoteOutfitClarificationV2(workingState, field,
+              pendingQuestion.resumeAction || "generate_outfit"), field),
             wardrobeItems: [], authorizedEditScope: null,
           });
         }
-        workingState.context[field] = scopedPlace;
-        workingState.context.weather = null;
-        workingState.conversationMemory.answeredClarificationFields[field] = scopedPlace;
-        workingState.context.groundingRequirements = {
-          weatherRequired: true, weatherLocationField: field, terrainRequiredFields: [],
-        };
-        if (providedClock && !isDepartureClock) workingState.context.timeWindow = providedClock;
-        return commitResultV2({
-          durableRepository, uid, request, originalState, workingState,
-          decision: await phraseGroundedQuestion(remoteOutfitClarificationV2(workingState, field,
-            pendingQuestion.resumeAction || "generate_outfit"), field),
-          wardrobeItems: [], authorizedEditScope: null,
-        });
       }
 
       const hikeDepartureUsesFullDay = pendingWeatherField === "timeWindow" &&
@@ -1351,7 +1405,7 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
       // We therefore let the Brain parse explicit activity/date/environment into
       // statePatch, then deterministically commit the one useful location question.
       let forcedBroadClarification = null;
-      let trustedExplicitLocation = confirmedHikeCorrection;
+      let trustedExplicitLocation = resolvedCountryFollowup || confirmedHikeCorrection;
       if (!pendingQuestionAtBrain && !bestEffortDirective) {
         const explicitDestination = !requestedNewOutdoorOutfit && explicitStylingDestinationCandidateV2(request.latestUserInput);
         if (explicitDestination) {
@@ -1432,6 +1486,13 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
         toolEnvelope = {
           kind: "tool_request",
           pendingReplyDisposition: "answer",
+          selectionAction: "generate_outfit",
+          requests: [{tool: "wardrobe", scope: "full_relevant", category: null, editScope: null}],
+        };
+      } else if (resolvedCountryFollowup) {
+        toolEnvelope = {
+          kind: "tool_request",
+          pendingReplyDisposition: "none",
           selectionAction: "generate_outfit",
           requests: [{tool: "wardrobe", scope: "full_relevant", category: null, editScope: null}],
         };
