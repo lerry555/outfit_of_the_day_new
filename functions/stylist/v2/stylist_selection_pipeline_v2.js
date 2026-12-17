@@ -183,22 +183,31 @@ function createStylistSelectionPipelineV2({selector, judge, logger = console,
         if (pinned && raw?.decision === "reject_all") {
           const contract = context.selection;
           const activity = contract.context.activity?.id;
-          const ordinary = ORDINARY_ACTIVITIES_V2.has(activity) || ["outing", "walk", "errands", "daily"].includes(activity);
-          if (ordinary && !Object.values(contract.context.terrain || {}).some(Boolean)) {
+          const normalize = (text) => clean(text, 800).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+          const purpose = normalize(contract.originalIntentSummary || contract.context.activity?.label);
+          const ordinary = ORDINARY_ACTIVITIES_V2.has(activity) || ["outing", "walk", "errands", "daily", "walking", "urban_walk"].includes(activity) ||
+            /\b(?:mestsk\w*|prechadzk\w* po meste|city walk)\b/.test(purpose);
+          const terrain = contract.context.terrain || {};
+          const surfaceSuitable = !terrain.surface || ["paved", "street", "asphalt", "indoor"].includes(terrain.surface);
+          const walkingTrouser = new Set(["pants", "trousers", "jeans", "chinos", "chino_pants", "denim_jeans"]);
+          const sameRole = (before, after) => before.canonicalType === after.canonicalType ||
+            (before.bodySlots.includes("lower_body") && after.bodySlots.includes("lower_body") &&
+              walkingTrouser.has(before.canonicalType) && walkingTrouser.has(after.canonicalType));
+          if (ordinary && surfaceSuitable && !terrain.difficulty && !terrain.condition) {
             const byId = new Map(context.candidateItems.map((item) => [item.id, item]));
             const candidates = pinned.groups.flatMap(({replaceItemIds, candidateIds}) => replaceItemIds.flatMap((id) => {
               const before = byId.get(id);
               if (!before?.bodySlots?.some((slot) => ["upper_body", "lower_body"].includes(slot))) return [];
               return candidateIds.map((candidateId) => ({id, before, after: byId.get(candidateId)}))
-                .filter(({before, after}) => after && before.canonicalType === after.canonicalType &&
-                  before.layerPosition === after.layerPosition);
+                .filter(({before, after}) => after && sameRole(before, after) &&
+                  (before.bodySlots.includes("lower_body") || before.layerPosition === after.layerPosition));
             }));
             // The alternate still has to pass the same safety and quality checks.
             const priority = ({before}) => before.bodySlots.includes("lower_body") ? 0 : 1;
             const alternate = candidates.sort((a, b) => priority(a) - priority(b))[options.attempt - 1];
             if (alternate) return {...normalizeSelectionV2({
               selectedItemIds: contract.currentOutfit.itemIds.map((id) => id === alternate.id ? alternate.after.id : id),
-              selectionReasons: [{itemId: alternate.after.id, reason: "Je to iný kúsok rovnakého typu."}],
+              selectionReasons: [{itemId: alternate.after.id, reason: "Nahrádza pôvodný kúsok v rovnakej časti outfitu."}],
             }, context), pinnedFallback: true};
           }
           throw Object.assign(new Error("pin_declined"), {code: "pin_declined"});

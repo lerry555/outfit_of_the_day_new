@@ -23,7 +23,7 @@ const items = [
 const constraints = ["bez výrazných farieb"];
 const purpose = "Večerný koncert pod holým nebom";
 function harness({absent = [], twoJackets = false, corrupt = null, reject = false, blankReasons = false,
-  partial = false, judgeIssue = false, cap = false, activity = "concert"} = {}) {
+  partial = false, judgeIssue = false, cap = false, activity = "concert", paved = false} = {}) {
   const uid = "fixture";
   const chatId = "evening";
   const repository = createMemoryStylistSessionRepositoryV2({now: clock});
@@ -61,7 +61,7 @@ function harness({absent = [], twoJackets = false, corrupt = null, reject = fals
       return {kind: "tool_request", selectionAction: "generate_outfit",
         selectionIntentSummary: purpose, selectionConstraints: constraints,
         statePatch: {context: {activity: {id: activity, label: activity, source: "user"},
-          environment: "outdoor", groundingRequirements: {
+          environment: "outdoor", ...(paved ? {terrain: {surface: "paved"}} : {}), groundingRequirements: {
             weatherRequired: true, weatherLocationField: "eventLocation", terrainRequiredFields: [],
           }}},
         requests: [{tool: "location", query: "Praha", targetField: "eventLocation"},
@@ -338,8 +338,9 @@ test("legacy pinned jacket without a reason allows a scoped replacement beyond t
 });
 
 test("an ordinary outfit gets one independently judged alternative even if selector rejects every group", async () => {
-  const {send, outfit, calls} = harness({reject: "all", activity: "city_walk",
+  const {send, outfit, calls, inventory} = harness({reject: "all", activity: "city_walk", paved: true,
     absent: ["tee2", "hood2", "shoes2"]});
+  inventory.find((item) => item.id === "pants2").canonicalType = "chinos";
   await outfit();
   const decision = await send("Tuto bundu nechaj, ostatne zmen.");
   assert.equal(decision.action, "edit_outfit");
