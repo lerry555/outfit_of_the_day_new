@@ -117,6 +117,28 @@ function selectorInputV2(selectionContext, feedback = null) {
   ];
 }
 
+// Narrow first pass only: keep the same model, every candidate and visual,
+// all structural checks, and the independent medium-effort quality Judge.
+// Non-trivial outfits and any selector/judge retry keep the original setting.
+function routineNewOutfitV2(selectionContext) {
+  const {action, context, requestedConstraints, explicitIndoorOnly, intentSummary} = selectionContext.selection || {};
+  if (action !== "generate_outfit" || requestedConstraints?.length ||
+      Object.values(context?.terrain || {}).some(Boolean)) return false;
+  const activity = context?.activity?.id;
+  const ordinary = ["everyday", "casual", "cafe", "city_walk", "walk", "outing", "cinema", "home", "stay_home"].includes(activity);
+  if (!ordinary && explicitIndoorOnly !== true) return false;
+  const text = [intentSummary, context?.activity?.label].join(" ").normalize("NFD")
+    .replace(/[\u0300-\u036f]/gu, "").toLowerCase();
+  if (/\b(?:svadb\w*|wedding|pohovor|interview|gala|black tie|festival\w*|tura|turu|turistik\w*|hiking|trek\w*|sank\w*|huby|lad|namraz\w*|sneh\w*|burk\w*|safety|bezpecnos\w*)\b/u.test(text)) return false;
+  if (context?.environment === "indoor" || explicitIndoorOnly === true) {
+    return !context?.weather && !context?.groundingRequirements?.weatherRequired;
+  }
+  const w = context?.weather?.snapshot;
+  return Boolean(w && [w.minTempC, w.maxTempC, w.maxWindKph, w.precipitationProbabilityMax].every(Number.isFinite) &&
+    w.minTempC > 0 && w.maxTempC <= 28 && w.maxWindKph < 22 && w.precipitationProbabilityMax < 30 &&
+    w.willRain === false && w.willSnow === false && w.isWindy === false);
+}
+
 function createOpenAiOutfitSelectorV2({executeStructured, logger = console} = {}) {
   if (typeof executeStructured !== "function") throw new TypeError("selector_executor_required");
   return Object.freeze({
@@ -124,7 +146,8 @@ function createOpenAiOutfitSelectorV2({executeStructured, logger = console} = {}
       const startedAt = Date.now();
       const single = selectionContext.singleReplacement;
       const pinned = selectionContext.selection.pinnedEdit;
-      const reasoningEffort = single && attempt === 1 ? "low" : SELECTOR_REASONING_EFFORT;
+      const reasoningEffort = attempt === 1 && (single || routineNewOutfitV2(selectionContext)) ?
+        "low" : SELECTOR_REASONING_EFFORT;
       try {
         const raw = await executeStructured({
           model: SELECTOR_MODEL,

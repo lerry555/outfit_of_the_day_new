@@ -1181,3 +1181,47 @@ test("large pinned edit keeps all IDs but balances a smaller image payload acros
   assert.ok(judgeVisualEvidenceV2(ctx, {selectedItemIds: ["lock", "tee8", "pants8", "shoes8"]})
     .some((e) => e.id === "pants8"), "a selected alternative outside the selector sample still reaches the judge");
 });
+
+test("routine full outfits use a faster first selector, but retain images and independent medium review", async () => {
+  const submitted = [];
+  const selectedIds = ["shirt", "pants", "shoes"];
+  const selector = createOpenAiOutfitSelectorV2({logger: {}, async executeStructured(request) {
+    submitted.push(request);
+    return output(selectedIds);
+  }});
+  const base = inputFor([item("shirt", "t_shirt"), item("pants", "jeans"), item("shoes", "sneakers"), item("layer", "hoodie")]);
+  const weather = {snapshot: {minTempC: 6, maxTempC: 12, maxWindKph: 10, precipitationProbabilityMax: 10,
+    willRain: false, willSnow: false, isWindy: false}};
+  const review = [];
+  const judge = require("./openai_outfit_quality_judge_v2").createOpenAiOutfitQualityJudgeV2({logger: {}, async executeStructured(request) {
+    review.push(request);
+    return {verdict: "pass", problems: [], retryGuidance: null};
+  }});
+  const fixture = (patch, change = {}) => ({...base, intentSummary: "An outfit", ...change,
+    session: {...base.session, context: {...base.session.context, activity: {id: "city_walk"},
+      environment: "mixed", weather, ...patch}}});
+  const pipeline = createStylistSelectionPipelineV2({selector, judge, logger: {}});
+  const live = await pipeline.resolve(fixture({}));
+  assert.deepEqual(live.selection.selectedItemIds, selectedIds);
+  assert.equal(submitted[0].reasoningEffort, "low");
+  assert.equal(review[0].reasoningEffort, "medium");
+  const ctx = live.context;
+  await selector.select(ctx, {attempt: 2, feedback: {source: "quality_judge"}});
+  assert.equal(submitted.at(-1).reasoningEffort, "medium");
+  const pictures = (call) => call.input[1].content.filter((entry) => entry.type === "input_image");
+  assert.deepEqual(pictures(submitted[0]), pictures(submitted[1]));
+  for (const [patch, change] of [
+    [{activity: {id: "hiking"}}, {}],
+    [{weather: {snapshot: {...weather.snapshot, minTempC: -2}}}, {}],
+    [{weather: {snapshot: {...weather.snapshot, willRain: true}}}, {}],
+    [{weather: null}, {}],
+    [{terrain: {surface: "grass"}}, {}],
+    [{}, {intentSummary: "outfit for a festival"}],
+    [{}, {requestedConstraints: ["white shoes only"]}],
+  ]) {
+    await selector.select(buildSelectionContextV2(fixture(patch, change)));
+    assert.equal(submitted.at(-1).reasoningEffort, "medium");
+  }
+  await selector.select(buildSelectionContextV2(fixture({activity: {id: "home"}, environment: "indoor", weather: null})));
+  assert.equal(submitted.at(-1).reasoningEffort, "low");
+});
