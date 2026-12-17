@@ -153,3 +153,16 @@ test("photo model receives the supportive style brief and original context in a 
   assert.equal(payload.plan.target, "bottom");
   assert.equal(input.content[1].image_url.url, photo);
 });
+test("an answer to the occasion question is a rating, but its follow-up can request a change", async () => {
+  const f = fixture();
+  const question = {role: "assistant", content: "Na akú príležitosť je ten outfit? Stačí napríklad oslava."};
+  await f.run("Idem do kancelárie.", {history: [question]});
+  await f.run("Čo by si zlepšil na nohaviciach?", {history: [question]});
+  await f.run("Ktoré gate z môjho šatníka?", {history: [question]});
+  const prompts = f.calls.vision.map((request) => request[0].content);
+  assert.match(prompts[0], /IBA HODNOTENIE/u);
+  assert.doesNotMatch(prompts[0], /JEDNA ÚPRAVA/u);
+  assert.match(prompts[1], /JEDNA ÚPRAVA/u);
+  assert.doesNotMatch(prompts[1], /IBA HODNOTENIE/u);
+  assert.match(prompts[2], /VÝBER ZO ŠATNÍKA/u);
+});
