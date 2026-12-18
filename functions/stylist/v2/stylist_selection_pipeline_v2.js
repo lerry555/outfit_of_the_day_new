@@ -1,5 +1,6 @@
 "use strict";
 
+const {observeRetryV2} = require("./stylist_retry_observation_v2");
 const {narrowPinnedEditV2} = require("./stylist_pinned_edit_v2");
 
 const {isDeepStrictEqual} = require("node:util");
@@ -220,16 +221,23 @@ function createStylistSelectionPipelineV2({selector, judge, logger = console,
       };
       let selection = await choose({attempt: 1});
       let validation = validateSelectionV2(selection, context);
+      let observation;
       if (!validation.valid) {
         logger?.warn?.("STYLIST_V2_SELECTOR_VALIDATION_REJECTED", {attempt: 1, action: context.selection.action,
           codes: [...new Set(validation.errors.map((code) => code.split(":")[0]))]});
         retryUsed = true;
-        selection = await choose({
-          attempt: 2,
-          feedback: {source: "deterministic_contract", problems: validation.errors},
-        });
+        const feedback = {source: "deterministic_contract", problems: validation.errors};
+        observation = observeRetryV2(logger, selection, feedback);
+        try {
+          selection = await choose({attempt: 2, feedback});
+        } catch (error) {
+          observation.failed();
+          throw error;
+        }
+        observation.selected(selection);
         validation = validateSelectionV2(selection, context);
         if (!validation.valid) {
+          observation.discarded(false);
           logger?.warn?.("STYLIST_V2_SELECTOR_VALIDATION_REJECTED", {attempt: 2, action: context.selection.action,
             codes: [...new Set(validation.errors.map((code) => code.split(":")[0]))]});
           const error = new Error("selector_validation_failed");
@@ -243,7 +251,9 @@ function createStylistSelectionPipelineV2({selector, judge, logger = console,
       const equivalentSwap = !retryUsed && canUseEquivalentSwapV2(context, selection);
       try {
         if (!equivalentSwap) judgment = await judge.judge(context, selection);
+        observation?.reviewed(judgment);
       } catch (error) {
+        observation?.failed();
         if (pinned && error?.code === "simple_agent_provider_failed" && error.providerStatus === 429) throw error;
         if (pinned) throw Object.assign(new Error("pin_review_unavailable"), {code: "pin_review_unavailable"});
         // A structurally valid selector result is the safe fallback if the
@@ -254,25 +264,29 @@ function createStylistSelectionPipelineV2({selector, judge, logger = console,
       if (judgment?.verdict === "retry" && !retryUsed) {
         retryUsed = true;
         try {
-          const retried = await choose({
-            attempt: 2,
-            feedback: {
-              source: "quality_judge",
-              problems: list(judgment.problems, 10),
-              guidance: clean(judgment.retryGuidance, 600) || null,
-            },
-          });
+          const feedback = {
+            source: "quality_judge",
+            problems: list(judgment.problems, 10),
+            guidance: clean(judgment.retryGuidance, 600) || null,
+          };
+          observation = observeRetryV2(logger, selection, feedback);
+          const retried = await choose({attempt: 2, feedback});
+          observation.selected(retried);
           const retriedValidation = validateSelectionV2(retried, context);
           if (retriedValidation.valid && !isDeepStrictEqual(retried, selection)) {
             // A structural pass does not imply the material problem that prompted
             // the retry was fixed. Independently recheck before replacing it.
             const repairedJudgment = await judge.judge(context, retried, {forceFull: true});
+            observation.reviewed(repairedJudgment);
             if (repairedJudgment?.verdict === "pass") {
               selection = retried;
               repairApproved = true;
             }
+          } else {
+            observation.discarded(retriedValidation.valid);
           }
         } catch (_) {
+          observation?.failed();
           logger?.warn?.("STYLIST_V2_SELECTOR_RETRY_FALLBACK", {code: "retry_unavailable"});
         }
       }
