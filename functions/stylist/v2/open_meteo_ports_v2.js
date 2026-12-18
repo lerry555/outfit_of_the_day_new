@@ -45,6 +45,8 @@ const COUNTRY_INPUT_ALIASES_V2 = new Map(Object.entries({
   "united states of america": "US", "spojene staty americke": "US",
   "uk": "GB", "u k": "GB", "britain": "GB", "great britain": "GB",
   "velka britania": "GB", "spojene kralovstvo": "GB",
+  // England is not a separate ISO country. Use the UK as geocoder scope.
+  "anglicko": "GB", "anglicka": "GB", "anglicku": "GB", "england": "GB",
   "uae": "AE", "u a e": "AE", "emiraty": "AE", "spojene arabske emiraty": "AE",
 }));
 

@@ -268,7 +268,11 @@ function remoteOutfitClarificationV2(state, field, resumeAction) {
     }
   } else if (!context.date?.dateKey && knownUnknown.date?.status !== "unknown") {
     missingField = "date";
-    question = field === "eventLocation" ? "V ktorý deň sa to koná?" :
+    const match = /\b(?:sports match|football match|hockey match|zapas\w*)\b/u.test(
+      normalizeConversationTextV2([context.activity?.id, context.activity?.label].join(" ")));
+    question = field === "eventLocation" && match ? (KNOWN_WEATHER_WINDOWS.has(context.timeWindow?.key) ?
+      "V ktorý deň je zápas?" : "Kedy je zápas? Stačí deň a približný čas začiatku.") :
+      field === "eventLocation" ? "V ktorý deň sa to koná?" :
       weatherSensitiveTerrainActivityV2(context.activity?.id) ?
         "Pozriem počasie pre okolie " + location.label.split(",")[0] + ". V ktorý deň tam ideš?" :
         "V ktorý deň tam ideš?";
@@ -1987,7 +1991,11 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
           selectionPipeline,
           languageGenerator,
           action: requestedSelectionAction,
-          intentSummary: effectiveToolEnvelope.selectionIntentSummary || request.latestUserInput,
+          intentSummary: (pendingDisposition === "answer" && requestedSelectionAction === "generate_outfit" &&
+            /\b(?:sports match|football match|hockey match|zapas\w*)\b/u.test(normalizeConversationTextV2(
+              [workingState.context.activity?.id, workingState.context.activity?.label].join(" "))) ?
+            workingState.conversationMemory.outfitBrief?.summary : null) ||
+            effectiveToolEnvelope.selectionIntentSummary || request.latestUserInput,
           requestedConstraints: effectiveToolEnvelope.selectionConstraints || [],
           request,
           workingState,

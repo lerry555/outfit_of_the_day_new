@@ -279,3 +279,8 @@ test("an empty assistant tool plan asks a clear question instead of asking for c
   assert.equal(outcome.result.clarification.field, "activity");
   assert.match(outcome.result.assistantText, /Na akú príležitosť/u);
 });
+test("the ordinary Slovak answer ‘v Anglicku’ scopes an ambiguous city to the UK", () => {
+  const {localCountryLocationHintV2} = require("./open_meteo_ports_v2");
+  assert.equal(localCountryLocationHintV2("Anglicku")?.countryCode, "GB");
+  assert.equal(localCountryLocationHintV2("Londýn"), null);
+});
