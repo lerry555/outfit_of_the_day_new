@@ -376,3 +376,9 @@ test("spectator or wedding guest is not an answer to which team or dress code", 
   assert.equal(occasionAnswerV2("dress", "Som hosť.").kind, "nonanswer");
   assert.equal(occasionAnswerV2("dress", "Som hosť a dress code je cocktail.").kind, "answer");
 });
+test("do not ask the surface again when the initial festival message already says paved square", async () => {
+  const {send, calls} = conversation({activity: "festival"});
+  const result = await send("Zajtra o 15:00 idem na festival na vydláždenom námestí vonku v Bratislave. Včera pršalo. Čo si mám obliecť?");
+  assert.equal(result.action, "generate_outfit", JSON.stringify(result));
+  assert.equal(calls.weather.at(-1)[3], false);
+});

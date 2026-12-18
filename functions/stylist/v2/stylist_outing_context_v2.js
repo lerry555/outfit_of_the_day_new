@@ -31,7 +31,7 @@ const NON_PLACE = /^(?:parku|meste|centre|mesta|centra|haly|hale|sale|saly|lese|
 const LOCATION = /(?:^|\s)(?:v|vo|pri|do)\s+([\p{L}.'’-]+(?:\s+(?:nad|pod|na|[A-ZÁ-Ž])[\p{L}.'’-]*){0,4})/gu;
 function outingPlaceV2(input, pending, proposedQuery) {
   const raw = String(input).replace(/^(?:V|Vo|Pri|Do) /u, (s) => s.toLowerCase())
-    .replace(/([.!?])\s+(?=(?:Čo|Co|Ako|Chcem|Potrebujem|Nechcem|Fandím|Fandim|Nefandím|Môžeš|Mozes)\b)/gu, "$1, ");
+    .replace(/(?<!\b(?:St|Sv|Mt|Dr|Mr|Jr|Sr|st|sv|mt))([.!?])\s+(?=\p{Lu})/gu, "$1, ");
   const mentions = [...raw.matchAll(LOCATION)].filter((m) => !NON_PLACE.test(normalize(m[1])));
   const last = mentions.at(-1);
   const city = mentions.findLast((m) => !localCountryLocationHintV2(m[1]));

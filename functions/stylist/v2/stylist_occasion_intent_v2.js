@@ -26,7 +26,7 @@ function occasionKindV2(input) {
   if (/\b(?:pohovor\w*|pracovn\w+ vecer\w*)\b/u.test(x)) return "formality";
   if (/\b(?:tematick\w+ (?:party|vecier\w*|oslava|koncert)|kostymov\w*)\b/u.test(x)) return "theme";
   if (/\b(?:festival\w*|open air|zahradn\w+ slavnost)\b/u.test(x) &&
-      /\b(?:vonku|outdoor|open air|na trave|na asfalte|na dlazbe)\b/u.test(x) &&
+      /\b(?:vonku|outdoor|open air|na trave|na asfalte|na dlazbe|na vydlazden\w*)\b/u.test(x) &&
       /\b(?:dnes|zajtra|pozajtra|sobot\w*|nedel\w*|piatok|pondel\w*|utorok|stred\w*|stvrtok)\b/u.test(x) &&
       /\b(?:rano|vecer|popoludni|poobede|o \d{1,2})\b/u.test(x) &&
       /\b(?:v|vo|do|pri)\s+\p{Lu}/u.test(String(input))) return "surface";
@@ -62,7 +62,7 @@ function occasionQuestionV2(kind, input) {
     kind === "dress" ? DRESS.test(x) || NEUTRAL.test(x) :
       kind === "formality" ? DRESS.test(x) || /\b(?:v banke|v dielni|v kancelarii|startup\w*|korporat\w*|do obleku)\b/u.test(x) :
         kind === "theme" ? /\b(?:tema je|v style|ako kostym|bez kostym\w*|dress code|retro|osemdesiat\w*|80 roky)\b/u.test(x) :
-          /\b(?:na trave|travnat\w*|asfalt\w*|dlazb\w*|spevnen\w*|beton\w*|v hale|vnutri|neviem aky je povrch)\b/u.test(x)) return null;
+          /\b(?:na trave|travnat\w*|asfalt\w*|dlazb\w*|vydlazd\w*|spevnen\w*|beton\w*|v hale|vnutri|neviem aky je povrch)\b/u.test(x)) return null;
   return QUESTIONS[kind];
 }
 function occasionAnswerV2(kind, input) {
