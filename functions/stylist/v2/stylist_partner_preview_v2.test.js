@@ -289,3 +289,15 @@ test("a real footwear gap at a work event names the social alternative", () => {
   assert.match(offer.prompt, /spoločenské poltopánky/u);
   assert.doesNotMatch(offer.prompt, /vhodná obuv/u);
 });
+test("do not offer another jacket for a dry ordinary match when the outfit already contains outerwear", () => {
+  const {partnerNeedV2} = require("./stylist_partner_preview_v2");
+  const result = {action: "generate_outfit", display: {itemIds: ["jacket"]},
+    resultingOutfit: {missingWardrobeNeeds: ["ľahká nepremokavá bunda"]}};
+  const wardrobe = [{id: "jacket", name: "Zimná bunda", canonicalType: "winter_jacket", layerPosition: "outer"}];
+  const state = {context: {activity: {id: "sports_match"}, weather: {snapshot: {
+    representativeTempC: 8, willRain: false, willSnow: false, isWindy: false,
+  }}}};
+  assert.equal(partnerNeedV2(result, state, wardrobe), null);
+  state.context.weather.snapshot.willRain = true;
+  assert.equal(partnerNeedV2(result, state, wardrobe), "outerwear");
+});

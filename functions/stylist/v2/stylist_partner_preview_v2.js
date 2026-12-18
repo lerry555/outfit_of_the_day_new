@@ -41,7 +41,16 @@ function partnerNeedV2(result, state, wardrobeItems) {
       (footwear || requiresHikingTechnicalFootwearV2(state) && !hasTechnical)) return "hiking_shoes";
   if (activity === "sledding" && footwear) return "winter_shoes";
   if (footwear && !ordinaryColdRainFootwearV2(state.context, wardrobeItems)) return "shoes";
-  if (/\b(?:bunda|bundu|bundy|plast\w*|kab[aá]t\w*|outerwear|jacket)\b/u.test(evidence)) return "outerwear";
+  if (/\b(?:bunda|bundu|bundy|plast\w*|kab[aá]t\w*|outerwear|jacket)\b/u.test(evidence)) {
+    const forecast = state.context.weather?.snapshot;
+    const displayedOuter = wardrobeItems.some((item) => seen.has(item.id) &&
+      (["outer", "shell"].includes(item.layerPosition) || /(?:jacket|parka|coat|shell)/u.test(item.canonicalType || "")));
+    const weatherGapOnly = displayedOuter && Number.isFinite(forecast?.representativeTempC) &&
+      forecast.representativeTempC >= 8 && !forecast.willRain && !forecast.willSnow && !forecast.isWindy &&
+      !["work_event", "wedding", "hiking", "foraging", "outdoor_terrain", "sledding"].includes(activity) &&
+      !/\b(?:povinn\w*|dress code|formal\w*|spolocensk\w*)\b/u.test(evidence);
+    if (!weatherGapOnly) return "outerwear";
+  }
   if (/\b(?:nohavic\w*|rifl\w*|pants|trousers)\b/u.test(evidence)) return "bottom";
   if (/\b(?:trick\w*|kosel\w*|mikin\w*|shirt|sweater)\b/u.test(evidence)) return "top";
   return null;

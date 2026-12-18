@@ -45,7 +45,7 @@ const QUESTIONS = Object.freeze({
   team: "Komu fandíš, alebo chceš radšej neutrálny outfit bez klubových znakov?",
   dress: "Je na pozvánke dress code alebo určená farba?",
   formality: "Bude to skôr formálne, alebo stačí upravené neformálne oblečenie?",
-  theme: "Aká je téma večierka, alebo chceš outfit bez kostýmu?",
+  theme: "Aká je téma večierka? Môžem ju decentne naznačiť aj bez kostýmu.",
   surface: "Budeš hlavne na tráve, alebo na spevnenom povrchu?",
 });
 const WHYS = Object.freeze({
@@ -88,7 +88,7 @@ function occasionAnswerV2(kind, input) {
   }
   if (kind === "surface" && /^neviem\b/u.test(x)) return {kind: "answer", detail: "Neviem, aký je povrch. Nehádaj ho."};
   if (kind === "dress" && /\b(?:som host|ako host|idem ako host|som svedok)\b/u.test(x) && !DRESS.test(x)) {
-    return {kind: "nonanswer", detail: raw, lead: "Rozumiem, ideš ako hosť."};
+    return {kind: "nonanswer", detail: raw, lead: /\bsvedok\b/u.test(x) ? "Rozumiem, ideš ako svedok." : "Rozumiem, ideš ako hosť."};
   }
   if (kind === "dress" && /\b(?:paci sa mi|mam rad|preferujem|najradsej|idealne|ak sa da)\b/u.test(x) && !DRESS.test(x)) {
     return {kind: "nonanswer", detail: raw, lead: "Farbu beriem ako tvoju preferenciu."};

@@ -20,7 +20,7 @@ function languagePromptV2() {
   return [
     GROUND_GUIDANCE_V2,
     "Si posledná LANGUAGE fáza slovenského AI Stylistu. Outfitové IDs sú už zmrazené a nesmieš ich meniť ani vracať.",
-    "Napíš iba stručnú prirodzenú odpoveď používateľovi, zvyčajne 2 až 4 úplné vety.",
+    "Napíš iba stručnú prirodzenú odpoveď používateľovi, zvyčajne 2 až 4 úplné vety. Použi bežné slovenské slová, nie módne anglicizmy ako party-casual. Názov dress codu z pozvánky môžeš zopakovať doslova.",
     "Tykanie a tón kamaráta, ktorý sa vyzná v oblečení. Odborný úsudok, ale normálna reč. Keď sa to hodí, povedz napríklad „K tomu by som dal…“ alebo „Tu by som nechal…“ namiesto holého rozkazu.",
     "Pri ľahkej debate alebo úprimnom komplimente môžeš použiť jeden nenútený smajlík, napríklad 🙂. Nevkladaj ho mechanicky a pri riziku alebo vážnom upozornení ho vynechaj.",
     "Nadviaž na poslednú správu. Ak používateľ zmenil cieľ, použi nový cieľ a nevracaj sa k pôvodnému. Predpoveď na celý deň neprezentuj ako presný čas začiatku.",
@@ -94,7 +94,34 @@ function contradictsAppliedSwapV2(text, selectionContext, selection) {
   return /\b(?:nemas|nemam|nenasiel som|nenasla som|nenasli sme)\b[^.!?]{0,40}\b(?:vhodn\w*|ziadn\w*)\b[^.!?]{0,26}\b(?:alternativ\w*|nahrad\w*)\b/u.test(normalized);
 }
 
+function groundedWorkFootwearGapV2(selectionContext, selection) {
+  const activity = selectionContext.selection?.context?.activity?.id;
+  if (activity !== "work_event" || selectionContext.selection?.action !== "generate_outfit") return "";
+  const normalize = (value) => String(value || "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  const gap = normalize([...(selection.compromises || []), ...(selection.missingWardrobeNeeds || [])].join(" "));
+  if (!/\b(?:spolocensk\w*|formal\w*)\b/u.test(gap) ||
+      !/\b(?:obuv\w*|topank\w*|tenisk\w*|poltopank\w*|cizm\w*)\b/u.test(gap)) return "";
+  const selected = (selectionContext.candidateItems || []).filter((item) => selection.selectedItemIds.includes(item.id));
+  const shoe = selected.find((item) => item.bodySlots?.includes("feet") || item.category === "footwear");
+  if (!shoe || !/(?:sneaker|running_shoes|trainer|winter_boot|snow_boot)/u.test(shoe.canonicalType || "") ||
+      (selectionContext.candidateItems || []).some((item) =>
+        /(?:dress_shoes?|oxfords?|derbys?|derbies|formal_shoes?|pumps)/u.test(item.canonicalType || ""))) return "";
+  const shirt = selected.find((item) => /(?:shirt|blouse)/u.test(item.canonicalType || "") &&
+    !/(?:t_shirt|sweatshirt)/u.test(item.canonicalType || ""));
+  const first = shirt ? "Košeľa je upravený základ na tento pohovor." : "Toto je najbližšia dostupná kombinácia na pohovor.";
+  const name = sentenceFragmentV2(shoe.name);
+  if (!name) return "";
+  const what = /(?:sneaker|running_shoes|trainer)/u.test(shoe.canonicalType || "") ?
+    "Na formálny pohovor sú však tieto tenisky príliš ležérne." :
+    "Tieto čižmy sú skôr praktická obuv na presun než spoločenské topánky na pohovor.";
+  const suit = /\b(?:sako|oblek)\b/u.test(gap) && /\b(?:chyba|absencia|nemas|nie je)\b/u.test(gap);
+  return [first, what, "Zo šatníka tu nevidím vhodnejšiu spoločenskú obuv.",
+    suit ? "Ak je dress code prísne formálny, chýba aj spoločenské sako." : ""].filter(Boolean).join(" ");
+}
+
 function deterministicLanguageFallbackV2(selectionContext, frozenSelection) {
+  const formalGap = groundedWorkFootwearGapV2(selectionContext, frozenSelection);
+  if (formalGap) return formalGap;
   const byId = new Map((selectionContext.candidateItems || []).map((item) => [item.id, item]));
   if (selectionContext.selection?.action === "edit_outfit") {
 
@@ -140,6 +167,8 @@ function createOpenAiStylistLanguageV2({executeStructured, logger = console} = {
   return Object.freeze({
     async render(selectionContext, frozenSelection) {
       if (frozenSelection.qualityReviewUnresolved) {
+        const preciseGap = groundedWorkFootwearGapV2(selectionContext, frozenSelection);
+        if (preciseGap) return preciseGap;
         const fallback = deterministicLanguageFallbackV2(selectionContext, frozenSelection);
         if (/kompromis|najbližšia dostupná voľba/iu.test(fallback)) return fallback;
         return fallback + " Ber to ako kompromis z dostupn\u00fdch k\u00faskov, nie ako plne vhodn\u00fa kombin\u00e1ciu.";
