@@ -248,6 +248,7 @@ function createStylistSelectionPipelineV2({selector, judge, logger = console,
       }
 
       let judgment = {verdict: "pass", problems: [], retryGuidance: null};
+      let qualityReviewUnavailable = false;
       const equivalentSwap = !retryUsed && canUseEquivalentSwapV2(context, selection);
       try {
         if (!equivalentSwap) judgment = await judge.judge(context, selection);
@@ -256,7 +257,8 @@ function createStylistSelectionPipelineV2({selector, judge, logger = console,
         observation?.failed();
         if (pinned && error?.code === "simple_agent_provider_failed" && error.providerStatus === 429) throw error;
         if (pinned) throw Object.assign(new Error("pin_review_unavailable"), {code: "pin_review_unavailable"});
-        // A structurally valid selector result is the safe fallback if the
+        qualityReviewUnavailable = true;
+        // A structurally valid selector result is only an unreviewed fallback if the
         // independent quality service is unavailable.
         logger?.warn?.("STYLIST_V2_JUDGE_FALLBACK", {code: "judge_unavailable"});
       }
@@ -276,7 +278,13 @@ function createStylistSelectionPipelineV2({selector, judge, logger = console,
           if (retriedValidation.valid && !isDeepStrictEqual(retried, selection)) {
             // A structural pass does not imply the material problem that prompted
             // the retry was fixed. Independently recheck before replacing it.
-            const repairedJudgment = await judge.judge(context, retried, {forceFull: true});
+            let repairedJudgment;
+            try {
+              repairedJudgment = await judge.judge(context, retried, {forceFull: true});
+            } catch (error) {
+              qualityReviewUnavailable = true;
+              throw error;
+            }
             observation.reviewed(repairedJudgment);
             if (repairedJudgment?.verdict === "pass") {
               selection = retried;
@@ -290,7 +298,9 @@ function createStylistSelectionPipelineV2({selector, judge, logger = console,
           logger?.warn?.("STYLIST_V2_SELECTOR_RETRY_FALLBACK", {code: "retry_unavailable"});
         }
       }
-      if (judgment?.verdict === "retry" && !repairApproved) {
+      if (qualityReviewUnavailable) {
+        selection = {...selection, qualityReviewUnresolved: true, qualityReviewUnavailable: true};
+      } else if (judgment?.verdict === "retry" && !repairApproved) {
         selection = {...selection, qualityReviewUnresolved: true};
       }
       logger?.info?.("STYLIST_V2_SELECTION_FROZEN", {
@@ -299,7 +309,8 @@ function createStylistSelectionPipelineV2({selector, judge, logger = console,
         selectorCalls: retryUsed ? 2 : 1,
         retryUsed,
         repairApproved,
-        judgeVerdict: equivalentSwap ? "equivalence_checked" : judgment?.verdict === "retry" ? "retry" : "pass",
+        judgeVerdict: equivalentSwap ? "equivalence_checked" : qualityReviewUnavailable ? "unavailable" :
+          judgment?.verdict === "retry" ? "retry" : "pass",
         integrityDiagnosticCount: context.diagnostics.length,
       });
       return {selection: deepFreeze(selection), context};

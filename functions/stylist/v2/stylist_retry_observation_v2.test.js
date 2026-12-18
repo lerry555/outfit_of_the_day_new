@@ -102,7 +102,8 @@ test("decline, invalid ID, unavailable providers and rejected full recheck retai
     [repaired, retry, "rejected", false], [repaired, {verdict: marker}, "unknown_review", false],
   ]) {
     const run = await simulate({picks: [first, pick], judgments: [retry, review]});
-    assert.deepEqual(run.selection, {...first, qualityReviewUnresolved: true});
+    assert.deepEqual(run.selection, {...first, qualityReviewUnresolved: true,
+      ...(outcome === "review_error" ? {qualityReviewUnavailable: true} : {})});
     assert.equal(run.selections.length, 2);
     assert.equal(run.reviews.length, pick === repaired ? 2 : 1);
     summary(run, "quality_judge", "weather_thermal", same, outcome);

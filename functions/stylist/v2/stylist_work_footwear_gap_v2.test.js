@@ -36,7 +36,7 @@ function proposal(ids = outfit, disclose = true) {
 
 // Real callable, model request builders, validation, wardrobe projection and materialization.
 // All transport is in memory. A scripted provider tests the contract, not model behavior.
-function fixture({rows = wardrobe, count = rows.length, select = () => proposal(), judge = () => pass,
+function fixture({shoppingEnabled = false, rows = wardrobe, count = rows.length, select = () => proposal(), judge = () => pass,
   language = "Košeľa ladí so sivými nohavicami. " + disclosure} = {}) {
   clearWardrobeCacheV2();
   const calls = [], docs = rows.map((row) => ({id: row.id, exists: true, data: () => row}));
@@ -72,7 +72,7 @@ function fixture({rows = wardrobe, count = rows.length, select = () => proposal(
   });
   return {calls, db, uid, reads: () => reads, send: async (message = interview, chatId = "interview") => {
     const result = await handler({message, chatId, turnId: "turn" + ++turns, supportsIndependentDisplayItems: true,
-      shoppingEnabled: false, verifiedWardrobeGap: gap}, {auth: {uid}});
+      shoppingEnabled, verifiedWardrobeGap: gap}, {auth: {uid}});
     assert.equal(result.failClosed, false);
     return result;
   }};
@@ -316,4 +316,14 @@ test("documented casual winter boots do not imply a formal alternative", async (
   const genuine = fixture({rows: [...wardrobe, boot, formal]});
   await genuine.send();
   assert.equal(genuine.calls[0].data.verifiedWardrobeGap, undefined);
+});
+
+test("an unavailable full review displays a provisional outfit without unverified reasons or shop offers", async () => {
+  const f = fixture({shoppingEnabled: true, judge: () => ({verdict: "pass", problems: ["material mismatch"], retryGuidance: null})});
+  const reply = await f.send();
+  assert.deepEqual(reply.displayItemIds.toSorted(), outfit.toSorted());
+  assert.match(reply.reply, /nepodarilo overi\u0165/u);
+  assert.doesNotMatch(reply.reply, /spolo\u010densk\u00e1 obuv|pr\u00edli\u0161 le\u017e\u00e9rne|Chce\u0161/u);
+  assert.equal(reply.quickReplyPrompt, null);
+  assert.deepEqual(f.calls.map(({stage}) => stage), ["outfit_selection", "outfit_quality_judgment"]);
 });

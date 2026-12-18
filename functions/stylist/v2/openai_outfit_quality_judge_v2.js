@@ -160,6 +160,15 @@ function judgeInputV2(selectionContext, selection, {focused = false} = {}) {
   ];
 }
 
+function validTerminalJudgmentV2(result) {
+  if (!result || typeof result !== "object" || Array.isArray(result) || Object.keys(result).length !== 3 ||
+      !Array.isArray(result.problems) || result.problems.length > 10 ||
+      !result.problems.every((problem) => typeof problem === "string" && problem.trim())) return false;
+  if (result.verdict === "pass") return result.problems.length === 0 && result.retryGuidance === null;
+  return result.verdict === "retry" && result.problems.length > 0 &&
+    typeof result.retryGuidance === "string" && Boolean(result.retryGuidance.trim());
+}
+
 function createOpenAiOutfitQualityJudgeV2({executeStructured, logger = console} = {}) {
   if (typeof executeStructured !== "function") throw new TypeError("judge_executor_required");
   return Object.freeze({
@@ -169,12 +178,18 @@ function createOpenAiOutfitQualityJudgeV2({executeStructured, logger = console} 
         const effort = JUDGE_REASONING_EFFORT;
         const input = judgeInputV2(selectionContext, selection, {focused});
         try {
-          return await executeStructured({
+          const result = await executeStructured({
             model: JUDGE_MODEL, reasoningEffort: effort,
             schema: focused ? FOCUSED_JUDGE_SCHEMA : JUDGE_SCHEMA,
             schemaName: focused ? "stylist_v2_focused_quality_judgment" : "stylist_v2_outfit_quality_judgment",
             maxOutputTokens: 700, input,
           }, {modelAttempt: attempt});
+          // Incomplete provider results may be returned as a transport sentinel.
+          // A full review must never approve anything without a valid verdict.
+          if (!focused && !validTerminalJudgmentV2(result)) {
+            throw Object.assign(new Error("stylist_quality_review_invalid"), {code: "stylist_quality_review_invalid"});
+          }
+          return result;
         } finally {
           logger?.info?.("STYLIST_V2_JUDGE_LATENCY", {
             model: JUDGE_MODEL, reasoningEffort: effort, stage: focused ? "focused" : "full",

@@ -6,7 +6,7 @@ const {enrichIdentity} = require("../../wardrobe_ontology_v2");
 const {createOpenAiSimpleAgentExecutorV1} = require("../simple_stylist_agent_v1");
 const {SELECTOR_MODEL, SELECTOR_REASONING_EFFORT, selectorPromptV2, createOpenAiOutfitSelectorV2} =
   require("./openai_outfit_selector_v2");
-const {JUDGE_MODEL, JUDGE_REASONING_EFFORT, judgeInputV2, judgePromptV2, judgeVisualEvidenceV2} =
+const {JUDGE_MODEL, JUDGE_REASONING_EFFORT, judgeInputV2, judgePromptV2, judgeVisualEvidenceV2, createOpenAiOutfitQualityJudgeV2} =
   require("./openai_outfit_quality_judge_v2");
 const {
   LANGUAGE_MODEL,
@@ -1224,4 +1224,70 @@ test("routine full outfits use a faster first selector, but retain images and in
   }
   await selector.select(buildSelectionContextV2(fixture({activity: {id: "home"}, environment: "indoor", weather: null})));
   assert.equal(submitted.at(-1).reasoningEffort, "low");
+});
+
+const fullPassForValidity = {verdict: "pass", problems: [], retryGuidance: null};
+const fullRetryForValidity = {verdict: "retry", problems: ["material mismatch"], retryGuidance: "Correct the mismatch."};
+const incompleteJudgeSentinel = {stylistComment: "", resultingOutfitItemIds: null, displayItemIds: null};
+
+test("full judge accepts only complete internally consistent terminal verdicts", async () => {
+  const context = buildSelectionContextV2(inputFor([item("tee", "t_shirt"), item("pants", "jeans"), item("boots", "boots")]));
+  for (const result of [fullPassForValidity, fullRetryForValidity]) {
+    let calls = 0;
+    const judge = createOpenAiOutfitQualityJudgeV2({logger: {}, async executeStructured() { calls++; return result; }});
+    assert.deepEqual(await judge.judge(context, output(["tee", "pants", "boots"]), {forceFull: true}), result);
+    assert.equal(calls, 1);
+  }
+  for (const result of [incompleteJudgeSentinel, null, {verdict: "pass"}, {...fullPassForValidity, problems: ["mismatch"]},
+    {...fullPassForValidity, retryGuidance: "replace"}, {...fullRetryForValidity, problems: [" "]},
+    {...fullRetryForValidity, retryGuidance: null}, {...fullRetryForValidity, verdict: "review_full"},
+    {...fullPassForValidity, other: true}, {...fullRetryForValidity, problems: [null]}]) {
+    let calls = 0;
+    const judge = createOpenAiOutfitQualityJudgeV2({logger: {}, async executeStructured() { calls++; return result; }});
+    await assert.rejects(judge.judge(context, output(["tee", "pants", "boots"]), {forceFull: true}),
+      {code: "stylist_quality_review_invalid"});
+    assert.equal(calls, 1);
+  }
+});
+
+test("real incomplete provider result leaves the initial outfit unreviewed without extra selection", async () => {
+  const wardrobe = [item("tee", "t_shirt"), item("pants", "jeans"), item("boots", "boots")];
+  const before = inputFor(wardrobe);
+  const logs = [];
+  let requests = 0;
+  let selects = 0;
+  const executeStructured = createOpenAiSimpleAgentExecutorV1({logger: {}, resolveOpenAISecret: () => "test",
+    async fetchImpl() {
+      requests++;
+      return {ok: true, status: 200, json: async () => ({status: "incomplete", output_text: JSON.stringify(fullPassForValidity)})};
+    }});
+  const judge = createOpenAiOutfitQualityJudgeV2({executeStructured, logger: {}});
+  const pipeline = createStylistSelectionPipelineV2({logger: {info(event, data) {logs.push([event, data]);}},
+    selector: {async select() {selects++; return output(["tee", "pants", "boots"]);}}, judge});
+  const result = await pipeline.resolve({...before, session: {...before.session, context: {activity: {id: "work_event"}}}});
+  assert.equal(result.selection.qualityReviewUnresolved, true);
+  assert.equal(result.selection.qualityReviewUnavailable, true);
+  assert.equal(requests, 1);
+  assert.equal(selects, 1);
+  assert.equal(logs.find(([event]) => event === "STYLIST_V2_SELECTION_FROZEN")[1].judgeVerdict, "unavailable");
+  const language = createOpenAiStylistLanguageV2({logger: {}, async executeStructured() {assert.fail("Unavailable review is rendered locally.");}});
+  assert.match(await language.render(result.context, result.selection), /nepodarilo overi\u0165/u);
+});
+
+test("an incomplete full recheck never approves the proposed repair", async () => {
+  const wardrobe = [item("top-a", "t_shirt"), item("top-b", "t_shirt"), item("pants", "jeans"), item("boots", "boots")];
+  const before = inputFor(wardrobe);
+  let requests = 0;
+  let selects = 0;
+  const judge = createOpenAiOutfitQualityJudgeV2({logger: {}, async executeStructured() {
+    return ++requests === 1 ? fullRetryForValidity : incompleteJudgeSentinel;
+  }});
+  const pipeline = createStylistSelectionPipelineV2({logger: {}, judge,
+    selector: {async select() {return output([++selects === 1 ? "top-a" : "top-b", "pants", "boots"]);}}});
+  const result = await pipeline.resolve({...before, session: {...before.session, context: {activity: {id: "work_event"}}}});
+  assert.deepEqual(result.selection.selectedItemIds, ["top-a", "pants", "boots"]);
+  assert.equal(result.selection.qualityReviewUnresolved, true);
+  assert.equal(result.selection.qualityReviewUnavailable, true);
+  assert.equal(requests, 2);
+  assert.equal(selects, 2);
 });

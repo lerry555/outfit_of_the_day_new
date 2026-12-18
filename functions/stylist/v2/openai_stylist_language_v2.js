@@ -196,6 +196,9 @@ function createOpenAiStylistLanguageV2({executeStructured, logger = console} = {
   if (typeof executeStructured !== "function") throw new TypeError("language_executor_required");
   return Object.freeze({
     async render(selectionContext, frozenSelection) {
+      if (frozenSelection.qualityReviewUnavailable) {
+        return "Vhodnos\u0165 tejto kombin\u00e1cie sa mi nepodarilo overi\u0165. Zobrazen\u00e9 k\u00fasky ber len ako neoveren\u00fd n\u00e1vrh, nie ako potvrden\u00e9 odpor\u00fa\u010danie.";
+      }
       if (frozenSelection.qualityReviewUnresolved) {
         const preciseGap = groundedWorkFootwearGapV2(selectionContext, frozenSelection);
         if (preciseGap) return preciseGap;

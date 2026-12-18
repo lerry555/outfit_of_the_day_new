@@ -4,6 +4,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const {createMemoryStylistSessionRepositoryV2} = require("./stylist_session_repository_v2");
 const {createGroundedStylistChatV2Handler} = require("./stylist_production_grounding_guard_v2");
+const {createOpenAiOutfitQualityJudgeV2} = require("./openai_outfit_quality_judge_v2");
 const {categoryMatches} = require("./firestore_wardrobe_tool_v2");
 const {validateAuthoritativeTurnV2} = require("./stylist_turn_validator_v2");
 const {planPinnedEditV2} = require("./stylist_pinned_edit_v2");
@@ -90,6 +91,9 @@ function harness({absent = [], twoJackets = false, corrupt = null, reject = fals
       calls.judges++;
       if (context.selection.pinnedEdit) {
         if (judgeIssue === "offline") throw new Error("unavailable");
+        if (judgeIssue === "malformed") return createOpenAiOutfitQualityJudgeV2({logger: {},
+          async executeStructured() {return {verdict: "pass"};},
+        }).judge(context, selection, {forceFull: true});
         if (judgeIssue && selection.selectedItemIds.includes("shoes2")) {
           return {verdict: "retry", problems: ["footwear"], retryGuidance: "Preserve original footwear."};
         }
@@ -180,7 +184,7 @@ for (const partial of [true, "repair"]) {
 }
 
 for (const [kind, options] of [["invalid IDs", {corrupt: "id"}], ["review retry", {judgeIssue: true}],
-  ["judge unavailable", {judgeIssue: "offline"}]]) {
+  ["judge unavailable", {judgeIssue: "offline"}], ["malformed pass", {judgeIssue: "malformed"}]]) {
   test("unsuccessful pin is not blamed on missing clothes: " + kind, async () => {
     const {send, outfit, state} = harness(options);
     const before = await outfit();

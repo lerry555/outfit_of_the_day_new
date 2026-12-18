@@ -552,6 +552,7 @@ function unchangedOutfitV2(state) {
 
 function normalizeDecisionV2(decision, state, resultingRevision, turnId) {
   const raw = clone(decision);
+  delete raw.qualityReviewUnavailable; // Internal, never put it on the response wire.
   if (typeof raw.assistantText === "string") raw.assistantText = collapseDuplicateTemperatureRangesSkV2(raw.assistantText);
   raw.turnId = turnId;
   raw.resultingSessionRevision = resultingRevision;
@@ -969,7 +970,8 @@ async function commitResultV2({durableRepository, uid, request, originalState, w
       assistantText: "Na tento terén neviem potvrdiť vhodnú náhradu. Pôvodný outfit nemením a na trasu si najprv over podmienky aj obuv.",
     } : buildHikingWardrobeCompromiseV2(workingState, field, wardrobeItems));
   }
-  if (request.clientCapabilities.shoppingEnabled === true && !validatedResult.quickReplies.length &&
+  if (!decision.qualityReviewUnavailable && request.clientCapabilities.shoppingEnabled === true &&
+      !validatedResult.quickReplies.length &&
       !workingState.conversationMemory.pendingAction) {
     const need = partnerNeedV2(validatedResult, workingState, wardrobeItems);
     if (need) {
@@ -1073,8 +1075,9 @@ async function selectionDecisionV2({selectionPipeline, languageGenerator, action
       orderedIds = previousIds.map((id) => id === removed[0] ? added[0] : id);
     }
   }
-  const reasons = Object.fromEntries(selection.selectionReasons.map((entry) =>
-    [entry.itemId, entry.reason]));
+  const unreviewed = selection.qualityReviewUnavailable === true;
+  const reasons = Object.fromEntries(selection.selectionReasons.map((entry) => [entry.itemId,
+    unreviewed ? "Vhodnos\u0165 nebola nez\u00e1visle overen\u00e1." : entry.reason]));
   for (const id of selection.selectedItemIds) {
     if (workingState.currentOutfit.itemIds.includes(id) &&
         Object.hasOwn(workingState.currentOutfit.selectionReasonsByItemId, id)) {
@@ -1087,9 +1090,9 @@ async function selectionDecisionV2({selectionPipeline, languageGenerator, action
   // Partial results say exactly what changed; never describe kept garments as new.
   const rendered = kept.length ? "Ponechávam vybraný kúsok: " + itemLabel(byId.get(pinned.pinnedId)) +
     ". Nové kúsky: " + changed.join(", ") + "." : await languageGenerator.render(resolved.context, selection);
-  let assistantText = outdoorRecommendationV2({rendered, action, state: workingState, wardrobeItems,
+  let assistantText = unreviewed ? rendered : outdoorRecommendationV2({rendered, action, state: workingState, wardrobeItems,
     selectedIds: orderedIds});
-  const spectatorLine = spectatorStylingLineV2({action, context: workingState.context,
+  const spectatorLine = unreviewed ? null : spectatorStylingLineV2({action, context: workingState.context,
     intentSummary: eventIntent, wardrobeItems, selectedIds: orderedIds});
   if (spectatorLine) assistantText = [spectatorLine, assistantText].filter(Boolean).join(" ");
   if (action === "generate_outfit" && toolResults.outing && workingState.context.groundingRequirements?.weatherRequired) {
@@ -1115,10 +1118,11 @@ async function selectionDecisionV2({selectionPipeline, languageGenerator, action
       intentSummary: summary || null,
       requestedConstraints: editing ? workingState.currentOutfit.requestedConstraints || [] :
         bounded(resolved.context?.selection?.requestedConstraints, 16),
-      compromises: [...selection.compromises],
-      missingWardrobeNeeds: [...selection.missingWardrobeNeeds],
+      compromises: unreviewed ? [] : [...selection.compromises],
+      missingWardrobeNeeds: unreviewed ? [] : [...selection.missingWardrobeNeeds],
     },
     display: {kind: "outfit", itemIds: [...orderedIds]},
+    ...(unreviewed ? {qualityReviewUnavailable: true} : {}),
     ...(action === "edit_outfit" ? {editScope: clone(narrowed?.authorizedEditScope || toolResults.authorizedEditScope)} : {}),
   };
 }
