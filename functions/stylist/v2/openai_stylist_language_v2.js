@@ -171,6 +171,19 @@ function contradictsDisplayedLayerV2(text, selectionContext, selection) {
   return /\b(?:(?:dalsi\w*|vrchn\w*|vonkajs\w*) vrstv\w*|bund\w*|kabat\w*) (?:nie je|netreba|nemusis)\s*(?:nutn\w*|potrebn\w*|brat\w*|obliek\w*)?\b/u.test(normalized);
 }
 
+function mentionsUnverifiedFasteningV2(text, selectionContext, selection) {
+  const spoken = clean(text).normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  if (!/\b(?:na zips|rozopnut\w*|odopnut\w*|mikina so zipsom|bunda so zipsom)\b/u.test(spoken)) return false;
+  const displayed = new Set(selection.selectedItemIds || []);
+  return !(selectionContext.candidateItems || []).some((item) => {
+    if (!displayed.has(item.id) || !item.bodySlots?.includes("upper_body")) return false;
+    const evidence = [item.name, item.canonicalType, item.stylingVisualEvidence].join(" ")
+      .normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+    return /\b(?:zips\w*|zip(?:per|ped|up)?|zip_[a-z_]+|full_zip)\b/u.test(evidence) &&
+      !/\bbez zipsu\b/u.test(evidence);
+  });
+}
+
 function createOpenAiStylistLanguageV2({executeStructured, logger = console} = {}) {
   if (typeof executeStructured !== "function") throw new TypeError("language_executor_required");
   return Object.freeze({
@@ -220,7 +233,8 @@ function createOpenAiStylistLanguageV2({executeStructured, logger = console} = {
         return text && !containsForbiddenLanguageV2(text) &&
           !contradictsAppliedSwapV2(text, selectionContext, frozenSelection) &&
           !contradictsDisplayedFootwearV2(text, selectionContext, frozenSelection) &&
-          !contradictsDisplayedLayerV2(text, selectionContext, frozenSelection) ? text :
+          !contradictsDisplayedLayerV2(text, selectionContext, frozenSelection) &&
+          !mentionsUnverifiedFasteningV2(text, selectionContext, frozenSelection) ? text :
           deterministicLanguageFallbackV2(selectionContext, frozenSelection);
       } catch (_) {
         logger?.warn?.("STYLIST_V2_LANGUAGE_FALLBACK", {code: "language_unavailable"});
@@ -242,6 +256,7 @@ module.exports = {
   LANGUAGE_SCHEMA,
   containsForbiddenLanguageV2,
   contradictsDisplayedLayerV2,
+  mentionsUnverifiedFasteningV2,
   createOpenAiStylistLanguageV2,
   deterministicLanguageFallbackV2,
   formatTemperatureRangeSkV2,

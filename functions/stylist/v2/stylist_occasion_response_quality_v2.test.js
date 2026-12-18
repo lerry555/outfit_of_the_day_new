@@ -23,3 +23,12 @@ test("do not dismiss a layer in prose while displaying it as selected", () => {
   assert.equal(contradictsDisplayedLayerV2("Bundu môžeš zložiť, ak ti bude teplo.", ctx, selection), false);
   assert.equal(contradictsDisplayedLayerV2("Ďalšia vrstva nie je nutná.", ctx, {selectedItemIds: []}), false);
 });
+test("do not invent a zipper on a selected pullover", () => {
+  const {mentionsUnverifiedFasteningV2} = require("./openai_stylist_language_v2");
+  const ctx = {candidateItems: [{id: "pullover", name: "Biela mikina s kapucňou", canonicalType: "hoodie", bodySlots: ["upper_body"]},
+    {id: "zip", name: "Mikina na zips", canonicalType: "zip_up_hoodie", bodySlots: ["upper_body"]}]};
+  const text = "Mikina na zips je praktická vrstva, ktorú môžeš rozopnúť.";
+  assert.equal(mentionsUnverifiedFasteningV2(text, ctx, {selectedItemIds: ["pullover"]}), true);
+  assert.equal(mentionsUnverifiedFasteningV2(text, ctx, {selectedItemIds: ["zip"]}), false);
+  assert.equal(mentionsUnverifiedFasteningV2("Mikinu môžeš odložiť.", ctx, {selectedItemIds: ["pullover"]}), false);
+});
