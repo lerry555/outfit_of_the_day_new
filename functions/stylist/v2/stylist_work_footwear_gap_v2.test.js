@@ -299,3 +299,21 @@ test("a second rejected review never promotes the repair or hides an additional 
   assert.ok(reply.reply.includes(other));
   assert.doesNotMatch(reply.reply, /Košeľ/u);
 });
+
+test("documented casual winter boots do not imply a formal alternative", async () => {
+  const boot = item("winter", "winter_boots", 3, "Winter boots");
+  const f = fixture({rows: [...wardrobe, boot]});
+  assert.deepEqual((await f.send()).displayItemIds.toSorted(), outfit.toSorted());
+  assert.deepEqual(f.calls[0].data.verifiedWardrobeGap, gap);
+  assert.deepEqual(f.calls[1].data.contract.verifiedWardrobeGap, gap);
+  for (const patch of [{formality: 5}, {formality: null}, {formality: "3"},
+    {fieldConfidence: {formality: 0.3}}, {name: "Elegant winter boots"},
+    {occasionFit: ["business_formal"]}, {canonicalType: "chelsea_boots"}]) {
+    const guarded = fixture({rows: [...wardrobe, {...boot, ...patch}]});
+    await guarded.send();
+    assert.equal(guarded.calls[0].data.verifiedWardrobeGap, undefined);
+  }
+  const genuine = fixture({rows: [...wardrobe, boot, formal]});
+  await genuine.send();
+  assert.equal(genuine.calls[0].data.verifiedWardrobeGap, undefined);
+});

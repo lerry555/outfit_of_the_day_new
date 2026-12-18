@@ -27,9 +27,13 @@ function recordFootwearEvidenceV2(items, rows) {
       continue;
     }
     const range = type.formalityRange;
+    // A documented winter boot may still be clearly casual even though
+    // its generic range touches the lower edge of formal footwear.
+    const ratedCasualWinterBoot = type.canonicalType === "winter_boots" &&
+      Number.isInteger(raw.formality) && raw.formality < dressMinimum;
     if (raw.bodySlots.length !== 1 || raw.canonicalFamily !== "footwear" ||
         /\b(?:tops?|bottoms?|outerwear|apparel|accessories|clothing)\b/u.test(categories) ||
-        !Number.isInteger(range?.max) || range.max >= dressMinimum ||
+        !Number.isInteger(range?.max) || (range.max >= dressMinimum && !ratedCasualWinterBoot) ||
         !Number.isInteger(raw.formality) || raw.formality < range.min || raw.formality > range.max) return;
     for (const key of ["canonicalType", "formality"]) {
       const confidence = raw.fieldConfidence?.[key];
