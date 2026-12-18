@@ -88,8 +88,8 @@ const selection = (ids = chosen) => ({
   compromises: [], missingWardrobeNeeds: [],
 });
 
-function fixture({hang, message, retry = false} = {}) {
-  const calls = [], events = [];
+function fixture({hang, message, retry = false, recover = false, quota = false} = {}) {
+  const calls = [], events = [], requests = [], signals = [];
   const reply = (value) => ({ok: true, status: 200, json: async () =>
     ({status: "completed", output_text: JSON.stringify(value)})});
   const sessionRepository = createMemoryStylistSessionRepositoryV2();
@@ -102,20 +102,26 @@ function fixture({hang, message, retry = false} = {}) {
     resolveOpenAISecret: () => "offline",
     wardrobeToolFactory: () => ({retrieve: async () => wardrobe,
       materialize: async (ids) => ids.map((id) => wardrobe.find((item) => item.id === id))}),
-    modelDeadlineOptions: {turnBudgetMs: 1_000, stageBudgetsMs: {
+    modelDeadlineOptions: {turnBudgetMs: 100_000, maxRecoveryMs: recover ? 40 : 0,
+      minRecoveryMs: 15, stageBudgetsMs: {
       stylist_v2_selector: 25, stylist_v2_quality_judge: 25, stylist_v2_language: 25,
     }},
     async fetchImpl(url, options) {
       assert.equal(new URL(url).hostname, "api.openai.com");
       const name = JSON.parse(options.body).text.format.name;
       calls.push(name);
+      requests.push(options.body);
+      signals.push(options.signal);
+      if (quota) return {ok: false, status: 429, json: async () => ({error: {
+        code: "credit_balance_exhausted", type: "insufficient_quota",
+      }})};
       const nth = calls.filter((entry) => entry === name).length;
       if (hang(name, nth)) {
         // Model stall after headers. Neither a result nor an approval exists.
         return {ok: true, status: 200, json: forever};
       }
       if (/outfit_selection/.test(name)) {
-        return reply(selection(nth === 2 ? [chosen[0], wardrobe[3].id, chosen[2]] : chosen));
+        return reply(selection(nth >= 2 ? [chosen[0], wardrobe[3].id, chosen[2]] : chosen));
       }
       if (/quality_judgment/.test(name)) return reply(retry && nth === 1 ?
         {verdict: "retry", problems: ["Pants are incorrect"], retryGuidance: "Choose different pants."} :
@@ -124,7 +130,7 @@ function fixture({hang, message, retry = false} = {}) {
       assert.fail("Unexpected model stage: " + name);
     },
   });
-  return {calls, events,
+  return {calls, events, requests, signals,
     send: () => handler({message: message || "Co si mam obliect na formalny pohovor v banke na manazersku poziciu?",
       chatId: "deadline-chat", turnId: "turn", supportsIndependentDisplayItems: true}, {auth: {uid: "uid"}}),
     read: () => sessionRepository.get({uid: "uid", chatId: "deadline-chat"}),
@@ -176,4 +182,87 @@ test("a focused review deadline does not start a full review", async () => {
   }};
   await assert.rejects(judge.judge(context, selection()), {code: DEADLINE});
   assert.deepEqual(calls, ["stylist_v2_focused_quality_judgment"]);
+});
+
+test("configured callable automatically recovers stalled selection and reviews before commit", async () => {
+  const f = fixture({recover: true, hang: (name, nth) => name.endsWith("outfit_selection") && nth === 1});
+  const result = await f.send();
+  assert.equal(result.failClosed, false);
+  assert.deepEqual(result.displayItemIds.toSorted(), [chosen[0], wardrobe[3].id, chosen[2]].toSorted());
+  assert.deepEqual(f.calls, ["outfit_selection", "outfit_selection", "outfit_quality_judgment", "language"]
+    .map((name) => "stylist_v2_" + name));
+  assert.equal(f.requests[0], f.requests[1]);
+  assert.equal(f.signals[0].aborted, true);
+  assert.equal(f.signals[1].aborted, false);
+  assert.equal((await f.read()).state.revision, 1);
+  const replay = await f.send();
+  assert.deepEqual(replay.displayItemIds, result.displayItemIds);
+  assert.equal(f.calls.length, 4);
+  assert.equal((await f.read()).state.revision, 1);
+});
+
+test("stalled full review is retried with the same evidence and approval is still required", async () => {
+  const f = fixture({recover: true, hang: (name, nth) => name.endsWith("outfit_quality_judgment") && nth === 1});
+  const result = await f.send();
+  assert.equal(result.failClosed, false);
+  assert.deepEqual(result.displayItemIds.toSorted(), chosen.toSorted());
+  assert.equal(f.requests[1], f.requests[2]);
+  assert.equal(f.signals[1].aborted, true);
+  assert.equal((await f.read()).state.revision, 1);
+});
+
+test("a stalled second selection can recover and its change still receives a full second review", async () => {
+  const f = fixture({recover: true, retry: true, hang: (name, nth) => name.endsWith("outfit_selection") && nth === 2});
+  const result = await f.send();
+  assert.equal(result.failClosed, false);
+  assert.equal(f.calls.filter((name) => name.endsWith("outfit_selection")).length, 3);
+  assert.equal(f.calls.filter((name) => name.endsWith("outfit_quality_judgment")).length, 2);
+  assert.equal(f.requests[2], f.requests[3]);
+  assert.equal((await f.read()).state.revision, 1);
+});
+
+test("a persistent stall gets one extra call for the whole turn; no unreviewed outfit or shopping action", async () => {
+  for (const hang of [
+    (name) => name.endsWith("outfit_selection"),
+    (name, nth) => (name.endsWith("outfit_selection") && nth === 1) || name.endsWith("outfit_quality_judgment"),
+  ]) {
+    const f = fixture({recover: true, hang});
+    const result = await f.send();
+    assert.equal(result.failClosed, true);
+    assert.deepEqual(result.displayItemIds, []);
+    assert.deepEqual((await f.read()).state.currentOutfit.itemIds, []);
+    assert.equal(f.events.filter((e) => e.name === "STYLIST_V2_MODEL_RECOVERY" && e.value.outcome === "started").length, 1);
+  }
+});
+
+test("a permanent provider quota rejection does not trigger a recovery attempt", async () => {
+  const f = fixture({recover: true, quota: true, hang: () => false});
+  assert.equal((await f.send()).failClosed, true);
+  assert.equal(f.calls.length, 1);
+  assert.equal(f.events.filter((e) => e.name === "STYLIST_V2_MODEL_RECOVERY").length, 0);
+});
+
+test("a late stage timeout cannot spend the time reserved for independent review", async () => {
+  const {createStylistModelRecoveryV2} = require("./stylist_model_deadline_v2");
+  const now = () => 85_000;
+  const options = {feature: stage, logger: off, turnStartedAt: 0, now, stageBudgetsMs: {[stage]: 20}};
+  const wrap = createStylistModelRecoveryV2(options);
+  let calls = 0;
+  const run = wrap(async () => { calls++; return forever(); }, options);
+  await assert.rejects(run(input), {code: DEADLINE, deadlineLimit: "stage"});
+  assert.equal(calls, 1);
+});
+
+test("an isolated second-selection stall leaves time to recover and review", async () => {
+  const {createStylistModelRecoveryV2} = require("./stylist_model_deadline_v2");
+  const events = [];
+  const logger = {warn(name, value) {events.push({name, value});}, info() {}};
+  const options = {feature: stage, logger, turnStartedAt: Date.now(), stageBudgetsMs: {[stage]: 150}};
+  const wrap = createStylistModelRecoveryV2({...options, repairSelectionBudgetMs: 25,
+    minRecoveryMs: 15, maxRecoveryMs: 45});
+  let calls = 0;
+  const run = wrap(async () => ++calls === 1 ? forever() : "completed", options);
+  assert.equal(await run(input, {modelAttempt: 2}), "completed");
+  assert.equal(calls, 2);
+  assert.equal(events[0].value.budgetMs, 25);
 });

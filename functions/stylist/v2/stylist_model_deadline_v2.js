@@ -2,6 +2,9 @@
 
 const STYLIST_MODEL_DEADLINE_CODE_V2 = "stylist_v2_model_deadline";
 const MODEL_TURN_BUDGET_MS_V2 = 100_000; // Leave room under the 120 s callable limit.
+const RECOVERABLE_STAGES = new Set([
+  "stylist_v2_one_brain", "stylist_v2_selector", "stylist_v2_quality_judge",
+]);
 const MODEL_STAGE_BUDGET_MS_V2 = Object.freeze({
   stylist_v2_one_brain: 35_000,
   stylist_v2_selector: 45_000,
@@ -42,6 +45,7 @@ function withStylistModelDeadlineV2(execute, {
     const timeout = () => {
       const error = Object.assign(new Error(STYLIST_MODEL_DEADLINE_CODE_V2), {
         code: STYLIST_MODEL_DEADLINE_CODE_V2,
+        deadlineLimit: remaining <= stageMs ? "turn" : "stage",
       });
       try {
         logger?.warn?.("STYLIST_V2_MODEL_DEADLINE", {
@@ -74,7 +78,54 @@ function withStylistModelDeadlineV2(execute, {
   };
 }
 
+// A timed-out model can be replaced once per turn. Retry the same contract with
+// a fresh abort signal; never replay application writes or waive kind of review.
+function createStylistModelRecoveryV2({
+  turnStartedAt, turnBudgetMs = MODEL_TURN_BUDGET_MS_V2, now = Date.now,
+  maxRecoveryMs = 20_000, minRecoveryMs = 12_000, repairSelectionBudgetMs = 28_000, logger = console,
+} = {}) {
+  let used = false;
+  return (execute, options) => {
+    const {feature} = options;
+    const run = withStylistModelDeadlineV2(execute, options);
+    if (!RECOVERABLE_STAGES.has(feature)) return run;
+    return async (input, callOptions = {}) => {
+      // The second selection needs time for a complete second review. Avoid
+      // letting a single hung repair spend that whole window.
+      const configuredStageMs = options.stageBudgetsMs?.[feature] ?? MODEL_STAGE_BUDGET_MS_V2[feature];
+      const repair = feature === "stylist_v2_selector" && callOptions.modelAttempt === 2;
+      const attempt = repair && repairSelectionBudgetMs < configuredStageMs ?
+        withStylistModelDeadlineV2(execute, {...options, stageBudgetsMs: {[feature]: repairSelectionBudgetMs}}) :
+        run;
+      try {
+        return await attempt(input, callOptions);
+      } catch (error) {
+        if (error?.code !== STYLIST_MODEL_DEADLINE_CODE_V2 || error.deadlineLimit !== "stage" ||
+            used || callOptions.signal?.aborted) throw error;
+        // A recovered selection still needs a meaningful window for review.
+        const reserveMs = feature === "stylist_v2_one_brain" ? 30_000 :
+          feature === "stylist_v2_selector" ? 18_000 : 0;
+        const remaining = turnBudgetMs - Math.max(0, now() - turnStartedAt);
+        const budgetMs = Math.min(maxRecoveryMs, remaining - reserveMs);
+        if (budgetMs < minRecoveryMs) throw error;
+        used = true;
+        logger?.info?.("STYLIST_V2_MODEL_RECOVERY", {feature, budgetMs, outcome: "started"});
+        const recover = withStylistModelDeadlineV2(execute, {...options,
+          stageBudgetsMs: {[feature]: budgetMs}});
+        try {
+          const result = await recover(input, callOptions);
+          logger?.info?.("STYLIST_V2_MODEL_RECOVERY", {feature, outcome: "responded"});
+          return result;
+        } catch (recoveryError) {
+          logger?.info?.("STYLIST_V2_MODEL_RECOVERY", {feature, outcome: "unavailable"});
+          throw recoveryError;
+        }
+      }
+    };
+  };
+}
+
 module.exports = {
   STYLIST_MODEL_DEADLINE_CODE_V2, isStylistModelDeadlineV2,
-  guardedStylistModelFetchV2, withStylistModelDeadlineV2,
+  guardedStylistModelFetchV2, withStylistModelDeadlineV2, createStylistModelRecoveryV2,
 };

@@ -27,7 +27,7 @@ const {createStylistOneBrainEngineV2} = require("./stylist_one_brain_engine_v2")
 const {createStylistSelectionPipelineV2} = require("./stylist_selection_pipeline_v2");
 const {deterministicRemoteOutfitClarificationV2} = require("./stylist_turn_coordinator_v2");
 const {createOpenAiSimpleAgentExecutorV1} = require("../simple_stylist_agent_v1");
-const {guardedStylistModelFetchV2, withStylistModelDeadlineV2, isStylistModelDeadlineV2,
+const {guardedStylistModelFetchV2, createStylistModelRecoveryV2, isStylistModelDeadlineV2,
   STYLIST_MODEL_DEADLINE_CODE_V2} = require("./stylist_model_deadline_v2");
 const {createFirestoreCatalogSearchRepository} = require("../../shopping/catalog_search_repository");
 const {createFirestoreShoppingSessionStore} = require("../../shopping/shopping_session_store");
@@ -299,7 +299,8 @@ function createStylistChatV2Handler({
       }
 
       const modelFetch = guardedStylistModelFetchV2(fetchImpl);
-      const executeForStage = (feature) => withStylistModelDeadlineV2(createOpenAiSimpleAgentExecutorV1({
+      const wrapStage = createStylistModelRecoveryV2({...modelDeadlineOptions, logger, turnStartedAt});
+      const executeForStage = (feature) => wrapStage(createOpenAiSimpleAgentExecutorV1({
         fetchImpl: modelFetch,
         resolveOpenAISecret,
         logger,
