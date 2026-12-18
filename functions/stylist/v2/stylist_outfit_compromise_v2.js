@@ -1,7 +1,7 @@
 "use strict";
 
 const {isHikingTechnicalFootwearV2} = require("./stylist_turn_validator_v2");
-const {groundSignalV2, footwearPreferenceV2} = require("./stylist_ground_evidence_v2");
+const {groundSignalV2, footwearPreferenceV2, everydayClosedFootwearV2, ordinaryColdRainFootwearV2} = require("./stylist_ground_evidence_v2");
 
 const MID_TYPES = /(?:hoodie|sweater|cardigan|sweatshirt|fleece|pullover)/;
 const OUTER_TYPES = /(?:jacket|parka|anorak|coat|shell|windbreaker)/;
@@ -109,16 +109,34 @@ function spectatorStylingLineV2({action, context, intentSummary, wardrobeItems, 
   return match ? "Na zápas by som zvolil túto kombináciu zo šatníka." : "";
 }
 
+function ordinaryBootChoiceLineV2(shoe, wardrobeItems, context, signal) {
+  if (!shoe || !ordinaryColdRainFootwearV2(context, wardrobeItems) || !/boot/u.test(garmentType(shoe))) return "";
+  const closedSneakers = wardrobeItems.find((item) => item.id !== shoe.id &&
+    /sneaker|trainer/u.test(garmentType(item)) && supportsSlot(item, "feet") && everydayClosedFootwearV2(item));
+  const warmBoots = /winter|snow/u.test(garmentType(shoe)) || warmth(shoe) >= 4;
+  const name = clean(shoe.name, 70);
+  const label = name ? name[0].toLowerCase() + name.slice(1) : "čižmy";
+  const detail = `Vybral som ${label}, lebo sú uzavreté` +
+    (signal === "wet" ? " a povrch môže byť po daždi ešte mokrý." : ".");
+  const warmthNote = warmBoots ? " Pri tejto teplote zateplenie nie je nutné." : "";
+  const alternative = closedSneakers ?
+    " Ak pôjdeš najmä po chodníkoch, uzavreté tenisky zo šatníka sú ľahšia alternatíva, pokiaľ sa na mokrom nešmýkajú." : "";
+  return detail + warmthNote + alternative;
+}
+
 function outdoorRecommendationV2({rendered, action, state, wardrobeItems, selectedIds}) {
   const {context} = state;
   const signal = groundSignalV2(context);
   const classic = ["foraging", "outdoor_terrain", "sledding"].includes(context.activity?.id);
+  const shoe = wardrobeItems.find((item) => selectedIds.includes(item.id) && supportsSlot(item, "feet"));
+  const ordinaryBootChoice = action === "generate_outfit" ? ordinaryBootChoiceLineV2(shoe, wardrobeItems, context, signal) : "";
   if (!signal) {
     const sentences = String(rendered || "").split(/(?<=[.!?])\s+/u);
-    return sentences.filter((s) => !/(?:\bnebez\.|blat(?:o|ist)|rozmočen)/iu.test(s)).join(" ") ||
+    const safeText = sentences.filter((s) => !/(?:\bnebez\.|blat(?:o|ist)|rozmočen)/iu.test(s))
+      .filter((s) => !ordinaryBootChoice || !/(?:obuv|topán|tenis[k]|čižm|kompromis)/iu.test(s)).join(" ");
+    return [safeText, ordinaryBootChoice].filter(Boolean).join(" ") ||
       "Vybral som kúsky podľa tvojho plánu.";
   }
-  const shoe = wardrobeItems.find((item) => selectedIds.includes(item.id) && supportsSlot(item, "feet"));
   const editing = action === "edit_outfit";
   const changedShoes = editing && shoe && !state.currentOutfit.itemIds.includes(shoe.id);
   // Keep the styling explanation. Own the weather and footwear claims here
@@ -129,6 +147,7 @@ function outdoorRecommendationV2({rendered, action, state, wardrobeItems, select
     .slice(0, 2).join(" ");
   if (editing && !changedShoes) return styling || "Vymenil som len vybrané kúsky. Zvyšok zostáva.";
   if (!classic) {
+    if (ordinaryBootChoice) return [styling, nearbyWeatherV2(context), ordinaryBootChoice].filter(Boolean).join(" ");
     const footwear = !shoe ? "V šatníku chýba obuv. Zvoľ uzavreté topánky podľa povrchu." :
       ["snow", "wet"].includes(signal) && footwearPreferenceV2(shoe, context) <= 0 ?
         "Zobrazená obuv je kompromis. Pred odchodom si over podrážku a odolnosť voči vode." : "";

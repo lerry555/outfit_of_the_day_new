@@ -98,3 +98,30 @@ test("club details come only from the selected wardrobe item and its observed ma
   assert.equal(spectatorStylingLineV2({...args, action: "edit_outfit"}), "");
   assert.equal(materializeStylistCardItemV2(hoodie).stylingVisualEvidence, undefined);
 });
+test("wet city match explains why boots were chosen and offers owned sneakers instead of stores", () => {
+  const {outdoorRecommendationV2} = require("./stylist_outfit_compromise_v2");
+  const {partnerNeedV2} = require("./stylist_partner_preview_v2");
+  const candidateShoes = [
+    {...item("boots", "winter_boots", "feet", 5), name: "Čierne členkové čižmy"},
+    {...item("trainers", "sneakers", "feet", 2), name: "Biele uzavreté tenisky"},
+  ];
+  const city = {context: {activity: {id: "sports_match"}, environment: "outdoor",
+    groundingRequirements: {weatherLocationField: "eventLocation"}, eventLocation: {label: "Londýn"},
+    weather: {snapshot: {representativeTempC: 9, groundHistory: {rainMm: 17, wetDays: 3, snowfallCm: 0}}}}};
+  const action = "generate_outfit";
+  const result = {action, display: {itemIds: ["boots"]},
+    resultingOutfit: {missingWardrobeNeeds: ["vhodná obuv"], compromises: []}};
+  const reply = outdoorRecommendationV2({rendered: "Zobrazená obuv je kompromis.", action,
+    state: city, wardrobeItems: candidateShoes, selectedIds: ["boots"]});
+  assert.match(reply, /čižmy, lebo sú uzavreté/u);
+  assert.match(reply, /zateplenie nie je nutné/u);
+  assert.match(reply, /uzavreté tenisky zo šatníka/u);
+  assert.doesNotMatch(reply, /obuv je kompromis|sú nepremokavé/u);
+  assert.equal(partnerNeedV2(result, city, candidateShoes), null);
+  const trail = structuredClone(city);
+  trail.context.activity.id = "hiking";
+  trail.context.terrain = {surface: "trail", condition: "muddy"};
+  assert.equal(partnerNeedV2(result, trail, candidateShoes), "hiking_shoes");
+  assert.doesNotMatch(outdoorRecommendationV2({rendered: "", action, state: trail,
+    wardrobeItems: candidateShoes, selectedIds: ["boots"]}), /uzavreté tenisky zo šatníka/u);
+});

@@ -44,4 +44,26 @@ function rankForGroundV2(items, context) {
   return items.map((item) => item.bodySlots?.includes("feet") ? footwear[i++] : item);
 }
 
-module.exports = {exposedGroundV2, groundSignalV2, rankForGroundV2, footwearPreferenceV2, GROUND_GUIDANCE_V2};
+function footwearDetailsV2(item) {
+  return [item?.canonicalType, item?.name, item?.stylingVisualEvidence].join(" ")
+    .normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+}
+
+function everydayClosedFootwearV2(item) {
+  return /(?:boots?|sneaker|trainer|trekking_shoes|hiking_shoes|trail_running|ankle_boot)/u.test(item?.canonicalType || "") &&
+    !/(?:mesh|sietk|perfor|sandals?|slides|flip.flop|platform|high.heel)/u.test(footwearDetailsV2(item));
+}
+
+// Wet history alone is not proof of mud, nor a reason to buy specialist footwear
+// for ordinary outings. Do not waive protection for snow, technical terrain or a clear hazard.
+function ordinaryColdRainFootwearV2(context, wardrobeItems) {
+  const temperature = context.weather?.snapshot?.representativeTempC;
+  return (context.environment === "indoor" || groundSignalV2(context) !== "snow" && !context.weather?.snapshot?.willSnow &&
+      !["grass", "trail", "forest_floor"].includes(context.terrain?.surface) &&
+      !["muddy", "snow", "ice", "standing_water"].includes(context.terrain?.condition)) &&
+    !["hiking", "foraging", "outdoor_terrain", "sledding"].includes(context.activity?.id) &&
+    Number.isFinite(temperature) && temperature >= 8 &&
+    wardrobeItems.some((item) => item?.bodySlots?.includes("feet") && everydayClosedFootwearV2(item));
+}
+
+module.exports = {exposedGroundV2, groundSignalV2, rankForGroundV2, footwearPreferenceV2, GROUND_GUIDANCE_V2, everydayClosedFootwearV2, ordinaryColdRainFootwearV2};

@@ -2,6 +2,7 @@
 
 const {isHikingTechnicalFootwearV2, requiresHikingTechnicalFootwearV2} = require("./stylist_turn_validator_v2");
 
+const {ordinaryColdRainFootwearV2} = require("./stylist_ground_evidence_v2");
 const KIND = "partner_shopping_preview";
 const NEEDS = {
   hiking_shoes: {label: "turistická obuv", sizeSystem: "EU"},
@@ -39,7 +40,7 @@ function partnerNeedV2(result, state, wardrobeItems) {
       !shoes.some(isHikingTechnicalFootwearV2) &&
       (footwear || requiresHikingTechnicalFootwearV2(state) && !hasTechnical)) return "hiking_shoes";
   if (activity === "sledding" && footwear) return "winter_shoes";
-  if (footwear) return "shoes";
+  if (footwear && !ordinaryColdRainFootwearV2(state.context, wardrobeItems)) return "shoes";
   if (/\b(?:bunda|bundu|bundy|plast\w*|kab[aá]t\w*|outerwear|jacket)\b/u.test(evidence)) return "outerwear";
   if (/\b(?:nohavic\w*|rifl\w*|pants|trousers)\b/u.test(evidence)) return "bottom";
   if (/\b(?:trick\w*|kosel\w*|mikin\w*|shirt|sweater)\b/u.test(evidence)) return "top";
