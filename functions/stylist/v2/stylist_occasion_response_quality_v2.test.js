@@ -14,3 +14,12 @@ test("formal interview fallback names the useful shirt and the actual footwear g
   assert.match(text, /Košeľa.*tenisky príliš ležérne.*nevidím vhodnejšiu spoločenskú obuv/u);
   assert.doesNotMatch(text, /nenoste|viete|odporučil túto kombináciu/u);
 });
+
+test("do not dismiss a layer in prose while displaying it as selected", () => {
+  const {contradictsDisplayedLayerV2} = require("./openai_stylist_language_v2");
+  const ctx = {candidateItems: [{id: "bomber", canonicalType: "bomber_jacket", layerPosition: "outer"}]};
+  const selection = {selectedItemIds: ["bomber"]};
+  assert.equal(contradictsDisplayedLayerV2("Dážď sa neočakáva, takže ďalšia vrstva nie je nutná.", ctx, selection), true);
+  assert.equal(contradictsDisplayedLayerV2("Bundu môžeš zložiť, ak ti bude teplo.", ctx, selection), false);
+  assert.equal(contradictsDisplayedLayerV2("Ďalšia vrstva nie je nutná.", ctx, {selectedItemIds: []}), false);
+});

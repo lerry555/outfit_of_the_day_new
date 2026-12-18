@@ -211,7 +211,7 @@ function outdoorRecommendationV2({rendered, action, state, wardrobeItems, select
     if (ordinaryBootChoice) return [styling, nearbyWeatherV2(context), ordinaryBootChoice].filter(Boolean).join(" ");
     const footwear = !shoe ? "V šatníku chýba obuv. Zvoľ uzavreté topánky podľa povrchu." :
       ["snow", "wet"].includes(signal) && footwearPreferenceV2(shoe, context) <= 0 ?
-        "Zobrazená obuv je kompromis. Pred odchodom si over podrážku a odolnosť voči vode." : "";
+        "Táto obuv je kompromis: zo šatníka neviem potvrdiť, že podrážka drží na mokrom povrchu alebo že topánky neprepustia vodu." : "";
     return [styling, nearbyWeatherV2(context), footwear].filter(Boolean).join(" ");
   }
   const caution = !shoe ? "Obuv v šatníku chýba. Na túto aktivitu si zabezpeč vhodné topánky." :

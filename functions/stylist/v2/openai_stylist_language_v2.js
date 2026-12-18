@@ -162,6 +162,15 @@ function contradictsDisplayedFootwearV2(text, selectionContext, selection) {
   return normalized.split(/[.!?]/u).some((sentence) => footwear.test(sentence) && omission.test(sentence));
 }
 
+function contradictsDisplayedLayerV2(text, selectionContext, selection) {
+  const displayed = new Set(selection.selectedItemIds || []);
+  const hasOuter = (selectionContext.candidateItems || []).some((item) => displayed.has(item.id) &&
+    (["outer", "shell"].includes(item.layerPosition) || /(?:jacket|parka|coat|shell)/u.test(item.canonicalType || "")));
+  if (!hasOuter) return false;
+  const normalized = clean(text).normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  return /\b(?:(?:dalsi\w*|vrchn\w*|vonkajs\w*) vrstv\w*|bund\w*|kabat\w*) (?:nie je|netreba|nemusis)\s*(?:nutn\w*|potrebn\w*|brat\w*|obliek\w*)?\b/u.test(normalized);
+}
+
 function createOpenAiStylistLanguageV2({executeStructured, logger = console} = {}) {
   if (typeof executeStructured !== "function") throw new TypeError("language_executor_required");
   return Object.freeze({
@@ -210,7 +219,8 @@ function createOpenAiStylistLanguageV2({executeStructured, logger = console} = {
         const text = clean(raw?.assistantText);
         return text && !containsForbiddenLanguageV2(text) &&
           !contradictsAppliedSwapV2(text, selectionContext, frozenSelection) &&
-          !contradictsDisplayedFootwearV2(text, selectionContext, frozenSelection) ? text :
+          !contradictsDisplayedFootwearV2(text, selectionContext, frozenSelection) &&
+          !contradictsDisplayedLayerV2(text, selectionContext, frozenSelection) ? text :
           deterministicLanguageFallbackV2(selectionContext, frozenSelection);
       } catch (_) {
         logger?.warn?.("STYLIST_V2_LANGUAGE_FALLBACK", {code: "language_unavailable"});
@@ -231,6 +241,7 @@ module.exports = {
   LANGUAGE_REASONING_EFFORT,
   LANGUAGE_SCHEMA,
   containsForbiddenLanguageV2,
+  contradictsDisplayedLayerV2,
   createOpenAiStylistLanguageV2,
   deterministicLanguageFallbackV2,
   formatTemperatureRangeSkV2,
