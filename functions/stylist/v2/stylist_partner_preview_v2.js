@@ -2,7 +2,7 @@
 
 const {isHikingTechnicalFootwearV2, requiresHikingTechnicalFootwearV2} = require("./stylist_turn_validator_v2");
 
-const {ordinaryColdRainFootwearV2} = require("./stylist_ground_evidence_v2");
+const {ordinaryColdRainFootwearV2, groundSignalV2} = require("./stylist_ground_evidence_v2");
 const KIND = "partner_shopping_preview";
 const NEEDS = {
   hiking_shoes: {label: "turistická obuv", sizeSystem: "EU"},
@@ -47,12 +47,54 @@ function partnerNeedV2(result, state, wardrobeItems) {
   return null;
 }
 
-function partnerOfferV2(need) {
+const SEARCH_DETAILS = Object.freeze({
+  mud: {label: "uzavretú turistickú obuv s priľnavou podrážkou do blata",
+    criteria: ["closed_toe", "trail_traction", "mud"]},
+  trail: {label: "uzavretú turistickú obuv s pevnou, priľnavou podrážkou",
+    criteria: ["closed_toe", "trail_traction"]},
+  snow: {label: "zateplenú obuv s priľnavou podrážkou do snehu",
+    criteria: ["insulated", "snow_traction"]},
+  rain_shoes: {label: "uzavretú obuv odolnú voči dažďu, s priľnavou podrážkou",
+    criteria: ["closed_toe", "rain_resistant", "wet_traction"]},
+  wet_shoes: {label: "uzavretú obuv s priľnavou podrážkou na mokrý povrch",
+    criteria: ["closed_toe", "wet_traction"]},
+  rain_layer: {label: "vrchnú bundu, ktorá ochráni pred dažďom", criteria: ["rain_protection"]},
+  wind_layer: {label: "vetruodolnú vrchnú bundu", criteria: ["wind_protection"]},
+  cold_layer: {label: "teplejšiu vrchnú bundu vhodnú do chladu", criteria: ["warm_layer"]},
+});
+
+function partnerSearchDetailV2(need, context) {
+  const snapshot = context?.weather?.snapshot || {};
+  const ground = groundSignalV2(context || {});
+  if (need === "hiking_shoes") return context?.terrain?.condition === "muddy" ||
+    ground === "wet" && ["grass", "trail", "forest_floor"].includes(context?.terrain?.surface) ? "mud" : "trail";
+  if (need === "winter_shoes") return "snow";
+  if (need === "shoes" && context?.environment !== "indoor") {
+    if (ground === "snow" || snapshot.willSnow === true) return "snow";
+    if (snapshot.willRain === true) return "rain_shoes";
+    if (ground === "wet" || ["wet", "muddy"].includes(context?.terrain?.condition)) return "wet_shoes";
+  }
+  if (need === "outerwear" && context?.environment !== "indoor") {
+    if (snapshot.willRain === true) return "rain_layer";
+    if (snapshot.isWindy === true) return "wind_layer";
+    if (snapshot.willSnow === true || Number.isFinite(snapshot.representativeTempC) && snapshot.representativeTempC <= 6) return "cold_layer";
+  }
+  return null;
+}
+
+function trustedSearchDetailV2(key) {
+  return typeof key === "string" && Object.hasOwn(SEARCH_DETAILS, key) ? SEARCH_DETAILS[key] : null;
+}
+
+function partnerOfferV2(need, context = null) {
+  const detailKey = context ? partnerSearchDetailV2(need, context) : null;
+  const detail = trustedSearchDetailV2(detailKey);
   return {
-    prompt: "Chceš, aby som pozrel možnosti v partnerských obchodoch? (" + NEEDS[need].label + ")",
+    prompt: detail ? "V partnerských obchodoch by som hľadal " + detail.label + ". Chceš, aby som sa pozrel?" :
+      "Chceš, aby som v partnerských obchodoch hľadal tento typ kúsku: " + NEEDS[need].label + "?",
     quickReplies: [{actionId: "partner_preview_yes", label: "Áno"}, {actionId: "partner_preview_no", label: "Nie"}],
     pending: {type: "action", kind: KIND, actionId: "partner_preview_consent", stage: "consent",
-      need, filters: {merchant: null, brand: null, size: null}},
+      need, ...(detail ? {detailKey} : {}), filters: {merchant: null, brand: null, size: null}},
   };
 }
 
@@ -134,7 +176,9 @@ function directPartnerIntakeV2(message, references = []) {
 
 function materializePartnerQueryV2(pending) {
   const {merchant, brand, size} = pending.filters;
+  const detail = trustedSearchDetailV2(pending.detailKey);
   return {category: pending.need,
+    ...(detail ? {criteria: [...detail.criteria]} : {}),
     ...(pending.referenceItemIds?.length ? {referenceItemIds: pending.referenceItemIds} : {}),
     merchantScope: merchant ? {mode: "only", name: merchant} : {mode: "all"},
     brand: brand || null,
@@ -149,7 +193,8 @@ function planPartnerSearchTargetsV2(query, registry) {
   const targets = query.merchantScope.mode === "all" ? enabled :
     enabled.filter((p) => [p.name, ...(p.aliases || [])].some((n) => norm(n) === norm(query.merchantScope.name)));
   if (query.merchantScope.mode === "only" && targets.length !== 1) return [];
-  return targets.map((p) => ({partnerId: p.id, category: query.category, brand: query.brand, size: query.size}));
+  return targets.map((p) => ({partnerId: p.id, category: query.category, brand: query.brand, size: query.size,
+    ...(query.criteria?.length ? {criteria: [...query.criteria]} : {})}));
 }
 
 function partnerPreviewTurnV2(pending, message, explicitAction) {
@@ -201,7 +246,8 @@ function partnerPreviewTurnV2(pending, message, explicitAction) {
     "iba v obchode " + nameForReply(query.merchantScope.name);
   const brand = query.brand ? ", iba značka " + nameForReply(query.brand) : "";
   const size = query.size ? ", veľkosť EU " + String(query.size.value).replace(".", ",") : "";
-  return {reply: "Mám to. Hľadal by som " + where + ": " + NEEDS[query.category].label + brand + size +
+  const target = trustedSearchDetailV2(next.detailKey)?.label || NEEDS[query.category].label;
+  return {reply: "Mám to. Hľadal by som " + where + ": " + target + brand + size +
     (query.referenceItemIds?.length ? ", aby to ladilo s priloženými kúskami" : "") +
     ". Je to test, žiadny obchod som neprehľadal.", pending: null, query};
 }

@@ -198,7 +198,9 @@ async function resolveRankedOpenMeteoLocationV2(fetchImpl, query, countryCode = 
   const params = {
     name: query,
     count: expectedCountryCode ? "10" : "5",
-    language: "sk",
+    // The Slovak endpoint localizes London as Londýn, while London Colney
+    // stays literal. Once Britain is confirmed, resolve the canonical city name.
+    language: expectedCountryCode === "GB" && normalizeLocationIntentTextV2(query) === "london" ? "en" : "sk",
     format: "json",
   };
   if (/^[A-Z]{2}$/.test(expectedCountryCode)) params.countryCode = expectedCountryCode;

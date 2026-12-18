@@ -188,3 +188,22 @@ test("known large ranges cannot turn into a nearby point forecast, while a named
   assert.equal(peak.lat, 47.0744);
   assert.deepEqual(calls, ["Grossglockner"]);
 });
+
+test("after Britain is confirmed, London resolves to the capital instead of London Colney", async () => {
+  const {createGuardedOpenMeteoLocationResolverV2, scopedLocationQueryV2} = require("./guarded_location_resolver_v2");
+  const resolver = createGuardedOpenMeteoLocationResolverV2({fetchImpl: async (url) => {
+    const params = new URL(url).searchParams;
+    assert.equal(params.get("countryCode"), "GB");
+    assert.equal(params.get("name"), "London");
+    assert.equal(params.get("language"), "en");
+    return {ok: true, json: async () => ({results: [
+      {id: 2643738, name: "London Colney", country_code: "GB", feature_code: "PPL", admin1: "England",
+        latitude: 51.72, longitude: -0.3, population: 9800},
+      {id: 2643743, name: "London", country_code: "GB", feature_code: "PPLC", admin1: "England",
+        latitude: 51.51, longitude: -0.12, population: 8961989},
+    ]})};
+  }});
+  const result = await resolver.resolve(scopedLocationQueryV2("Londýne", "GB"));
+  assert.equal(result.lat, 51.51);
+  assert.equal(result.countryCode, "GB");
+});

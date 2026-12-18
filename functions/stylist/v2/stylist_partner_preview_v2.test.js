@@ -161,7 +161,7 @@ test("a real safety fallback displays the wardrobe compromise together with the 
   assert.equal(reply.action, "show_items");
   assert.equal(reply.quickReplyMode, "yes_no");
   assert.ok(reply.displayItemIds.includes("shoes"));
-  assert.match(reply.quickReplyPrompt, /turistick\u00e1 obuv/u);
+  assert.match(reply.quickReplyPrompt, /turistick\u00fa obuv.*pri\u013enavou podr\u00e1\u017ekou/u);
   assert.equal(calls.shop, 0);
 });
 
@@ -263,4 +263,23 @@ test("approved garment photos are attached in stable reference ID order, not ori
   assert.deepEqual(content.filter((part) => part.type === "input_image").map((part) => [part.type, part.image_url]),
     [["input_image", "https://approved.example/pants"], ["input_image", "https://approved.example/shoes"]]);
   assert.doesNotMatch(JSON.stringify(providerInput), /private\.example/);
+});
+
+test("the offer names the relevant properties and keeps them after consent and size", () => {
+  const {partnerOfferV2, partnerPreviewTurnV2, planPartnerSearchTargetsV2} = require("./stylist_partner_preview_v2");
+  const offer = partnerOfferV2("hiking_shoes", {terrain: {condition: "muddy"}});
+  assert.match(offer.prompt, /uzavretú turistickú obuv s priľnavou podrážkou do blata/u);
+  const approved = partnerPreviewTurnV2(offer.pending, "Áno, len v obchode Nike.");
+  assert.match(approved.reply, /veľkosť/u);
+  const done = partnerPreviewTurnV2(approved.pending, "42");
+  assert.match(done.reply, /iba v obchode Nike.*do blata.*EU 42/u);
+  assert.match(done.reply, /žiadny obchod som neprehľadal/u);
+  assert.deepEqual(done.query.criteria, ["closed_toe", "trail_traction", "mud"]);
+  assert.deepEqual(planPartnerSearchTargetsV2(done.query,
+    [{id: "nike", name: "Nike", enabled: true}, {id:"other", name:"Other", enabled: true}])[0].criteria,
+  done.query.criteria);
+  const lightRain = partnerOfferV2("outerwear", {weather: {snapshot: {willRain: true}}});
+  assert.match(lightRain.prompt, /bundu, ktorá ochráni pred dažďom/u);
+  const generic = partnerOfferV2("shoes", {weather: {snapshot: {representativeTempC: 19}}});
+  assert.doesNotMatch(generic.prompt, /blat|sneh|priľnav/u);
 });
