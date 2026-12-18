@@ -1,0 +1,179 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const {createOpenAiSimpleAgentExecutorV1} = require("../simple_stylist_agent_v1");
+const {createGroundedStylistChatV2Handler} = require("./stylist_production_grounding_guard_v2");
+const {createMemoryStylistSessionRepositoryV2} = require("./stylist_session_repository_v2");
+const {enrichIdentity} = require("../../wardrobe_ontology_v2");
+const {guardedStylistModelFetchV2, withStylistModelDeadlineV2,
+  STYLIST_MODEL_DEADLINE_CODE_V2: DEADLINE} = require("./stylist_model_deadline_v2");
+
+const stage = "stylist_v2_selector";
+const off = {info() {}, warn() {}};
+const forever = () => new Promise(() => {});
+const input = {model: "test-model", reasoningEffort: "medium", input: [], schema: {type: "object"}};
+function defer() {
+  let resolve;
+  const promise = new Promise((done) => {resolve = done;});
+  return {promise, resolve};
+}
+
+test("a hung model aborts its signal even if the operation ignores it; provider errors otherwise survive", async () => {
+  let observed;
+  const execute = withStylistModelDeadlineV2((_, options) => {
+    observed = options.signal;
+    return forever();
+  }, {feature: stage, logger: off, turnStartedAt: Date.now(), stageBudgetsMs: {[stage]: 25}});
+  await assert.rejects(execute(input), {code: DEADLINE});
+  assert.equal(observed.aborted, true);
+  assert.equal(observed.reason.code, DEADLINE);
+
+  const error = Object.assign(new Error("quota"), {code: "simple_agent_provider_failed", providerStatus: 429});
+  const normal = withStylistModelDeadlineV2(async () => {throw error;},
+    {feature: stage, logger: off, turnStartedAt: Date.now()});
+  await assert.rejects(normal(input), (thrown) => thrown === error);
+});
+
+test("whole-turn exhaustion avoids starting a later stage, and original caller cancellation is preserved", async () => {
+  let calls = 0;
+  let current = 1_000;
+  const events = [];
+  const execute = withStylistModelDeadlineV2(async () => ++calls,
+    {feature: stage, logger: {warn(_, event) {events.push(event);}}, turnStartedAt: 1_000,
+      turnBudgetMs: 200, stageBudgetsMs: {[stage]: 170}, now: () => current});
+  assert.equal(await execute(input), 1);
+  current += 211;
+  await assert.rejects(execute(input), {code: DEADLINE});
+  assert.deepEqual(events, [{feature: stage, limit: "turn", budgetMs: 0}]);
+  const caller = new AbortController();
+  const reason = new Error("caller_cancelled");
+  caller.abort(reason);
+  await assert.rejects(execute(input, {signal: caller.signal}), (error) => error === reason);
+  assert.equal(calls, 1);
+});
+
+test("a deadline during existing provider backoff never dispatches a second provider call", async () => {
+  let calls = 0;
+  const sleeping = defer();
+  const resume = defer();
+  const execute = createOpenAiSimpleAgentExecutorV1({
+    fetchImpl: guardedStylistModelFetchV2(async () => {
+      calls++;
+      return {ok: false, status: 503, json: async () => ({})};
+    }),
+    sleepImpl: () => {
+      sleeping.resolve();
+      return resume.promise;
+    },
+    resolveOpenAISecret: () => "fake",
+    logger: off,
+  });
+  const timed = withStylistModelDeadlineV2(execute,
+    {feature: stage, logger: off, turnStartedAt: Date.now(), stageBudgetsMs: {[stage]: 45}});
+  const rejected = assert.rejects(timed(input), {code: DEADLINE});
+  await sleeping.promise;
+  await rejected;
+  resume.resolve();
+  await new Promise(setImmediate);
+  assert.equal(calls, 1);
+});
+
+const wardrobe = ["dress_shirt", "trousers", "sneakers", "jeans"].map((type, i) => ({
+  ...enrichIdentity(type), id: "piece" + i, name: "Clothing " + i,
+}));
+const chosen = [wardrobe[0].id, wardrobe[1].id, wardrobe[2].id];
+const selection = (ids = chosen) => ({
+  selectedItemIds: ids, selectionReasons: ids.map((itemId) => ({itemId, reason: "Dopĺňa kombináciu."})),
+  compromises: [], missingWardrobeNeeds: [],
+});
+
+function fixture({hang, message, retry = false} = {}) {
+  const calls = [], events = [];
+  const reply = (value) => ({ok: true, status: 200, json: async () =>
+    ({status: "completed", output_text: JSON.stringify(value)})});
+  const sessionRepository = createMemoryStylistSessionRepositoryV2();
+  const handler = createGroundedStylistChatV2Handler({
+    sessionRepository, db: {collection: () => ({doc: () => ({collection: () => ({doc: () => ({
+      create: async () => {}, set: async () => {},
+    })}), create: async () => {}})})},
+    logger: {info(name, value) {events.push({name, value});}, warn(name, value) {events.push({name, value});}},
+    locationResolver: {resolve: assert.fail}, weatherTool: {getForecast: assert.fail},
+    resolveOpenAISecret: () => "offline",
+    wardrobeToolFactory: () => ({retrieve: async () => wardrobe,
+      materialize: async (ids) => ids.map((id) => wardrobe.find((item) => item.id === id))}),
+    modelDeadlineOptions: {turnBudgetMs: 1_000, stageBudgetsMs: {
+      stylist_v2_selector: 25, stylist_v2_quality_judge: 25, stylist_v2_language: 25,
+    }},
+    async fetchImpl(url, options) {
+      assert.equal(new URL(url).hostname, "api.openai.com");
+      const name = JSON.parse(options.body).text.format.name;
+      calls.push(name);
+      const nth = calls.filter((entry) => entry === name).length;
+      if (hang(name, nth)) {
+        // Model stall after headers. Neither a result nor an approval exists.
+        return {ok: true, status: 200, json: forever};
+      }
+      if (/outfit_selection/.test(name)) {
+        return reply(selection(nth === 2 ? [chosen[0], wardrobe[3].id, chosen[2]] : chosen));
+      }
+      if (/quality_judgment/.test(name)) return reply(retry && nth === 1 ?
+        {verdict: "retry", problems: ["Pants are incorrect"], retryGuidance: "Choose different pants."} :
+        {verdict: "pass", problems: [], retryGuidance: null});
+      if (name === "stylist_v2_language") return reply({assistantText: "Toto je upravená kombinácia zo šatníka."});
+      assert.fail("Unexpected model stage: " + name);
+    },
+  });
+  return {calls, events,
+    send: () => handler({message: message || "Co si mam obliect na formalny pohovor v banke na manazersku poziciu?",
+      chatId: "deadline-chat", turnId: "turn", supportsIndependentDisplayItems: true}, {auth: {uid: "uid"}}),
+    read: () => sessionRepository.get({uid: "uid", chatId: "deadline-chat"}),
+  };
+}
+
+test("real callable fails closed without saving an outfit, for selector, first judge, and replacement judge timeout", async () => {
+  for (const [hung, retry, expected] of [
+    ["outfit_selection", false, ["outfit_selection"]],
+    ["outfit_quality_judgment", false, ["outfit_selection", "outfit_quality_judgment"]],
+    ["outfit_quality_judgment", true, ["outfit_selection", "outfit_quality_judgment", "outfit_selection", "outfit_quality_judgment"]],
+  ]) {
+    const f = fixture({retry, hang: (name, nth) => name === "stylist_v2_" + hung && nth === (retry ? 2 : 1)});
+    const result = await f.send();
+    assert.equal(result.failClosed, true);
+    assert.deepEqual(result.displayItemIds, []);
+    assert.deepEqual(f.calls, expected.map((name) => "stylist_v2_" + name));
+    assert.equal(f.events.filter((event) => event.name === "STYLIST_V2_MODEL_DEADLINE").length, 1);
+    assert.equal(f.events.some((event) => event.name === "STYLIST_V2_SELECTION_FROZEN"), false);
+    const stored = await f.read();
+    assert.deepEqual(stored.state.currentOutfit.itemIds, []);
+    assert.equal(stored.state.revision, 0);
+    assert.deepEqual(stored.state.replay.turns, []);
+  }
+});
+
+test("the approved selection is still delivered using deterministic wording if only the language stage stalls", async () => {
+  const f = fixture({hang: (name) => name === "stylist_v2_language"});
+  const result = await f.send();
+  assert.equal(result.failClosed, false);
+  assert.deepEqual(result.displayItemIds.toSorted(), chosen.toSorted());
+  assert.deepEqual(f.calls, ["stylist_v2_outfit_selection", "stylist_v2_outfit_quality_judgment", "stylist_v2_language"]);
+  assert.equal(f.events.some((event) => event.name === "STYLIST_V2_SELECTION_FROZEN" && event.value.judgeVerdict === "pass"), true);
+});
+
+test("a focused review deadline does not start a full review", async () => {
+  const {createOpenAiOutfitQualityJudgeV2} = require("./openai_outfit_quality_judge_v2");
+  const calls = [];
+  const executeStructured = withStylistModelDeadlineV2((request) => {
+    calls.push(request.schemaName);
+    return forever();
+  }, {feature: "stylist_v2_quality_judge", logger: off, turnStartedAt: Date.now(),
+    stageBudgetsMs: {stylist_v2_quality_judge: 25}});
+  const judge = createOpenAiOutfitQualityJudgeV2({executeStructured, logger: off});
+  const candidates = wardrobe.map((item) => ({...item, catalogEvidenceUrl: "https://fixture.invalid/" + item.id}));
+  const context = {candidateItems: candidates, visualEvidence: [], selection: {
+    action: "generate_outfit", context: {activity: {id: "theatre"}, environment: "indoor"},
+    candidateItems: candidates, requestedConstraints: [],
+  }};
+  await assert.rejects(judge.judge(context, selection()), {code: DEADLINE});
+  assert.deepEqual(calls, ["stylist_v2_focused_quality_judgment"]);
+});

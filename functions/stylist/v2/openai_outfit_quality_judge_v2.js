@@ -1,5 +1,7 @@
 "use strict";
 
+const {isStylistModelDeadlineV2} = require("./stylist_model_deadline_v2");
+
 const {GROUND_GUIDANCE_V2} = require("./stylist_ground_evidence_v2");
 
 const {balancedVisualEvidenceV2, imageUrlV2} = require("./stylist_selection_context_v2");
@@ -205,7 +207,8 @@ function createOpenAiOutfitQualityJudgeV2({executeStructured, logger = console} 
         if (result?.verdict === "pass" && Array.isArray(result.problems) && !result.problems.length &&
             result.retryGuidance === null) return result;
         if (result?.verdict === "retry" && result.problems?.length && result.retryGuidance?.trim()) return result;
-      } catch (_) {
+      } catch (error) {
+        if (isStylistModelDeadlineV2(error)) throw error;
         // A temporary quick-review failure does not remove independent review.
       }
       return run(false, 2);

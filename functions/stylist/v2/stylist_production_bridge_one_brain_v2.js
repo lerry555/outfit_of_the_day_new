@@ -27,6 +27,8 @@ const {createStylistOneBrainEngineV2} = require("./stylist_one_brain_engine_v2")
 const {createStylistSelectionPipelineV2} = require("./stylist_selection_pipeline_v2");
 const {deterministicRemoteOutfitClarificationV2} = require("./stylist_turn_coordinator_v2");
 const {createOpenAiSimpleAgentExecutorV1} = require("../simple_stylist_agent_v1");
+const {guardedStylistModelFetchV2, withStylistModelDeadlineV2, isStylistModelDeadlineV2,
+  STYLIST_MODEL_DEADLINE_CODE_V2} = require("./stylist_model_deadline_v2");
 const {createFirestoreCatalogSearchRepository} = require("../../shopping/catalog_search_repository");
 const {createFirestoreShoppingSessionStore} = require("../../shopping/shopping_session_store");
 const {createShoppingOrchestrator} = require("../../shopping/shopping_orchestration_service");
@@ -184,6 +186,7 @@ function createStylistChatV2Handler({
   selectorFactory = null,
   judgeFactory = null,
   languageFactory = null,
+  modelDeadlineOptions = {},
   wardrobeToolFactory = null,
   shoppingToolFactory = null,
   // This is a server-side rollout decision. A client flag only enables the dry run.
@@ -295,8 +298,9 @@ function createStylistChatV2Handler({
         return response;
       }
 
-      const executeForStage = (feature) => createOpenAiSimpleAgentExecutorV1({
-        fetchImpl,
+      const modelFetch = guardedStylistModelFetchV2(fetchImpl);
+      const executeForStage = (feature) => withStylistModelDeadlineV2(createOpenAiSimpleAgentExecutorV1({
+        fetchImpl: modelFetch,
         resolveOpenAISecret,
         logger,
         feature,
@@ -308,7 +312,7 @@ function createStylistChatV2Handler({
             ...event, userKey: hashValue(uid), requestKey: hashValue([uid, turnId, feature]),
           }).catch(() => logger?.warn?.("STYLIST_V2_USAGE_WRITE_FAILED")));
         },
-      });
+      }), {...modelDeadlineOptions, feature, logger, turnStartedAt});
       const executeStructured = brainFactory ? null : executeForStage("stylist_v2_one_brain");
       const rawStylistBrain = brainFactory ? brainFactory({uid, turnId, data}) :
         createOpenAiOneBrainModelPortV2({
@@ -457,11 +461,14 @@ function createStylistChatV2Handler({
     } catch (error) {
       logger?.warn?.("STYLIST_V2_ONE_BRAIN_FAIL_CLOSED", {
         code: ["selector_validation_failed", "SESSION_CONFLICT", "SAFETY_CRITICAL",
-          "simple_agent_provider_failed", "STALE_SESSION_REVISION"].includes(error?.code) ? error.code : "turn_failed",
+          "simple_agent_provider_failed", "STALE_SESSION_REVISION", STYLIST_MODEL_DEADLINE_CODE_V2]
+          .includes(error?.code) ? error.code : "turn_failed",
         totalMs: Date.now() - turnStartedAt,
       });
       const modelUnavailable = error?.code === "simple_agent_provider_failed" && error.providerStatus === 429;
-      const response = modelUnavailable ?
+      const response = isStylistModelDeadlineV2(error) ?
+        failClosedResponse("Stylista nestihol dokončiť výber. Tvoj outfit zostal nezmenený. Skús to o chvíľu znova.") :
+        modelUnavailable ?
         failClosedResponse("Stylista teraz nevie odpovedať. Tvoj outfit zostal nezmenený.") :
         error?.code === "selector_validation_failed" ?
         failClosedResponse("Nepodarilo sa mi vybrať kombináciu zo šatníka, za ktorou by som si stál. Nechcem ti poslať náhodný outfit.") : failClosedResponse();

@@ -1,5 +1,7 @@
 "use strict";
 
+const {isStylistModelDeadlineV2} = require("./stylist_model_deadline_v2");
+
 const {observeRetryV2} = require("./stylist_retry_observation_v2");
 const {narrowPinnedEditV2} = require("./stylist_pinned_edit_v2");
 
@@ -255,6 +257,7 @@ function createStylistSelectionPipelineV2({selector, judge, logger = console,
         observation?.reviewed(judgment);
       } catch (error) {
         observation?.failed();
+        if (isStylistModelDeadlineV2(error)) throw error;
         if (pinned && error?.code === "simple_agent_provider_failed" && error.providerStatus === 429) throw error;
         if (pinned) throw Object.assign(new Error("pin_review_unavailable"), {code: "pin_review_unavailable"});
         qualityReviewUnavailable = true;
@@ -293,8 +296,9 @@ function createStylistSelectionPipelineV2({selector, judge, logger = console,
           } else {
             observation.discarded(retriedValidation.valid);
           }
-        } catch (_) {
+        } catch (error) {
           observation?.failed();
+          if (isStylistModelDeadlineV2(error)) throw error;
           logger?.warn?.("STYLIST_V2_SELECTOR_RETRY_FALLBACK", {code: "retry_unavailable"});
         }
       }
