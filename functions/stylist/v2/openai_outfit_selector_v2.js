@@ -106,7 +106,8 @@ function selectorInputV2(selectionContext, feedback = null) {
     imageContent.push({type: "input_image", image_url: evidence.imageUrl, detail: "low"});
   }
   return [
-    {role: "system", content: [{type: "input_text", text: prompt}]},
+    {role: "system", content: [{type: "input_text", text: prompt + (selectionContext.selection.verifiedWardrobeGap ?
+      "\nPodľa verifiedWardrobeGap v úplnom šatníku chýba spoločenská obuv. Porovnaj všetky páry aj bez fotky. Vyber najlepší použiteľný kompromis, pomenuj nedostatok v dôvode aj v compromises. Nevydávaj obuv za formálnu. Ostatné kúsky, bezpečnosť a povinné požiadavky posúď bez úľav." : "")}]},
     {role: "user", content: [
       {type: "input_text", text: JSON.stringify({
         ...selectionContext.selection,
@@ -176,6 +177,7 @@ function createOpenAiOutfitSelectorV2({executeStructured, logger = console} = {}
           reasoningEffort,
           attempt,
           candidateCount: selectionContext.selection?.candidateItems?.length || 0,
+          verifiedWardrobeGap: Boolean(selectionContext.selection?.verifiedWardrobeGap),
           visualEvidenceCount: selectionContext.visualEvidence?.length || 0,
           durationMs: Date.now() - startedAt,
         });

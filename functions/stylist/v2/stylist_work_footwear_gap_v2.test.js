@@ -1,0 +1,301 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const {enrichIdentity} = require("../../wardrobe_ontology_v2");
+const {clearWardrobeCacheV2, createFirestoreWardrobeToolV2} = require("./firestore_wardrobe_tool_v2");
+const {createGroundedStylistChatV2Handler} = require("./stylist_production_grounding_guard_v2");
+const {createMemoryStylistSessionRepositoryV2} = require("./stylist_session_repository_v2");
+const {buildSelectionContextV2} = require("./stylist_selection_context_v2");
+const {verifiedWorkFootwearGapV2} = require("./stylist_work_footwear_gap_v2");
+
+const interview = "Co si mam obliect na formalny pohovor v banke na manazersku poziciu?";
+const gap = {role: "feet", target: "business_formal", evidence: "complete_wardrobe_casual_only"};
+const disclosure = "Na formálnu príležitosť sú tenisky príliš ležérne.";
+const outfit = ["shirt", "trousers", "sneakers"];
+const pass = {verdict: "pass", problems: [], retryGuidance: null};
+const retry = {verdict: "retry", problems: ["K formálnosti sa dá priblížiť viac."],
+  retryGuidance: "Skontroluj vhodnejšie možnosti v šatníku."};
+
+function item(id, type, formality, name = id) {
+  return {id, name, ...enrichIdentity(type), updatedAt: 100, formality,
+    styles: ["classic"], occasionFit: [formality < 5 ? "casual" : "business_formal"]};
+}
+
+const wardrobe = [
+  item("shirt", "dress_shirt", 7, "Biela klasická košeľa"), item("trousers", "trousers", 6, "Sivé nohavice"),
+  item("sneakers", "sneakers", 2, "Biele módne tenisky"), item("tee", "t_shirt", 2, "Tričko"),
+];
+const formal = item("ox", "oxford_shoes", 8, "Čierne oxfordky");
+
+function proposal(ids = outfit, disclose = true) {
+  return {selectedItemIds: ids, selectionReasons: ids.map((itemId) => ({
+    itemId, reason: itemId === "sneakers" && disclose ? disclosure : "Strih dopĺňa ostatné kúsky.",
+  })), compromises: disclose ? [disclosure] : [], missingWardrobeNeeds: disclose ? ["Spoločenská obuv"] : []};
+}
+
+// Real callable, model request builders, validation, wardrobe projection and materialization.
+// All transport is in memory. A scripted provider tests the contract, not model behavior.
+function fixture({rows = wardrobe, count = rows.length, select = () => proposal(), judge = () => pass,
+  language = "Košeľa ladí so sivými nohavicami. " + disclosure} = {}) {
+  clearWardrobeCacheV2();
+  const calls = [], docs = rows.map((row) => ({id: row.id, exists: true, data: () => row}));
+  let reads = 0, turns = 0;
+  const root = {
+    count: () => ({get: async () => ({data: () => ({count})})}),
+    orderBy: () => ({limit: () => ({get: async () => ({docs: docs.slice(-1)})})}),
+    limit: (n) => ({get: async () => {reads++; return {docs: docs.slice(0, n)};}}),
+    doc: (id) => docs.find((doc) => doc.id === id),
+  };
+  const db = {collection: () => ({doc: () => ({collection: () => root, create: async () => {}})}),
+    getAll: async (...refs) => refs};
+  const uid = "demo";
+  const handler = createGroundedStylistChatV2Handler({
+    db, logger: {}, sessionRepository: createMemoryStylistSessionRepositoryV2(),
+    locationResolver: {resolve: assert.fail}, weatherTool: {getForecast: assert.fail},
+    resolveOpenAISecret: () => "offline",
+    async fetchImpl(url, init) {
+      assert.equal(new URL(url).hostname, "api.openai.com");
+      const body = JSON.parse(init.body);
+      const stage = body.text.format.name.replace(/^stylist_v2_/, "");
+      const content = body.input.at(-1).content;
+      const data = JSON.parse(Array.isArray(content) ? content[0].text : content);
+      const system = body.input[0].content;
+      const index = calls.filter((c) => c.stage === stage).length;
+      calls.push({stage, data, system: Array.isArray(system) ? system[0].text : system,
+        images: Array.isArray(content) ? content.filter((part) => part.type === "input_image") : []});
+      const response = stage === "outfit_selection" ? select(index, data) :
+        stage === "outfit_quality_judgment" ? judge(index, data) :
+          stage === "language" ? {assistantText: language} : assert.fail("unexpected provider stage");
+      return {ok: true, status: 200, json: async () => ({status: "completed", output_text: JSON.stringify(response)})};
+    },
+  });
+  return {calls, db, uid, reads: () => reads, send: async (message = interview, chatId = "interview") => {
+    const result = await handler({message, chatId, turnId: "turn" + ++turns, supportsIndependentDisplayItems: true,
+      shoppingEnabled: false, verifiedWardrobeGap: gap}, {auth: {uid}});
+    assert.equal(result.failClosed, false);
+    return result;
+  }};
+}
+
+test("formal work request shares verified footwear evidence before selection and full review, also on a cache hit", async () => {
+  const f = fixture();
+  for (const chatId of ["new1", "new2"]) {
+    const reply = await f.send(interview, chatId);
+    assert.deepEqual(reply.displayItemIds.toSorted(), outfit.toSorted());
+    assert.match(reply.reply, /tenisky príliš ležérne/u);
+    assert.doesNotMatch(JSON.stringify(reply), /complete_wardrobe_casual_only/u);
+    assert.equal(f.calls.length, 3);
+    const [selector, judge, language] = f.calls.splice(0);
+    assert.equal(selector.stage, "outfit_selection");
+    assert.deepEqual(selector.data.verifiedWardrobeGap, gap);
+    assert.equal(judge.stage, "outfit_quality_judgment");
+    assert.deepEqual(judge.data.contract.verifiedWardrobeGap, gap);
+    assert.match(selector.system, /verifiedWardrobeGap/);
+    assert.match(judge.system, /verifiedWardrobeGap/);
+    assert.deepEqual(language.data.verifiedWardrobeGap, gap);
+  }
+  assert.equal(f.reads(), 1);
+});
+
+test("a formal alternative requires a full correction of a too casual selection", async () => {
+  const corrected = ["shirt", "trousers", formal.id];
+  const f = fixture({rows: [...wardrobe, formal], select: (i) => i ? proposal(corrected, false) : proposal(),
+    judge: (i) => i ? pass : retry, language: "K bielej košeli sa hodia čierne oxfordky."});
+  assert.deepEqual((await f.send()).displayItemIds.toSorted(), corrected.toSorted());
+  assert.deepEqual(f.calls.map(({stage}) => stage), ["outfit_selection", "outfit_quality_judgment",
+    "outfit_selection", "outfit_quality_judgment", "language"]);
+  assert.equal(f.calls[2].data.qualityFeedback.source, "quality_judge");
+  for (const {data} of f.calls) assert.equal((data.contract || data).verifiedWardrobeGap, undefined);
+});
+
+test("an unavoidable shoe gap never excuses a mixed conflict or removes the independent recheck", async () => {
+  const f = fixture({select: (i) => i ? proposal() : proposal(["tee", "trousers", "sneakers"]),
+    judge: (i) => i ? pass : {...retry, problems: ["Obuv je ležérna.", "Tričko namiesto dostupnej košele."]}});
+  assert.deepEqual((await f.send()).displayItemIds.toSorted(), outfit.toSorted());
+  assert.deepEqual(f.calls[0].data.verifiedWardrobeGap, gap);
+  assert.equal(f.calls[2].data.qualityFeedback.problems.length, 2);
+  assert.equal(f.calls[3].stage, "outfit_quality_judgment");
+  assert.deepEqual(f.calls[3].data.selection.selectedItemIds, outfit);
+});
+
+test("rejected footwear repair with a fabricated ID is discarded even with a verified gap", async () => {
+  const f = fixture({select: (i) => i ? proposal(["shirt", "trousers", "missing"]) : proposal(),
+    judge: () => retry});
+  const reply = await f.send();
+  assert.deepEqual(reply.displayItemIds.toSorted(), outfit.toSorted());
+  assert.match(reply.reply, /tenisky príliš ležérne/u);
+  assert.deepEqual(f.calls.map(({stage}) => stage), ["outfit_selection", "outfit_quality_judgment", "outfit_selection"]);
+});
+
+test("unknown, capped or contradictory inventory cannot certify the absence of an alternative", async () => {
+  const extras = Array.from({length: 196}, (_, i) => item("extra" + i, "t_shirt", 2));
+  const other = item("other", "sneakers", 2);
+  for (const opts of [
+    {count: null}, {count: wardrobe.length + 1}, {rows: [...wardrobe, ...extras]},
+    {rows: [...wardrobe, ...extras, formal]}, {rows: [...wardrobe, {...formal, id: " invalid "}]},
+    ...[{canonicalType: "unknown"}, {canonicalType: null}, {formality: null}, {formality: 7},
+      {formality: true}, {formality: "2"}, {styles: null}, {occasionFit: null},
+      {fieldConfidence: {canonicalType: 0.1}}, {fieldConfidence: {formality: 0.3}},
+      {canonicalFamily: null}, {mainGroup: "tops"}, {category: "dress_shoes"},
+      {occasionFit: [...Array(14).fill("casual"), "business_formal"]},
+      {canonicalType: "dress_shoes"}, {canonicalType: "heels"}, {canonicalType: "chelsea_boots"},
+      {bodySlots: ["upper_body"]}, {canonicalFamily: "bottom"}, {occasionFit: ["business_formal"]},
+      {name: "Elegantné kožené poltopánky"}, {canonicalType: "loafers"}, {canonicalType: "boots"}]
+      .map((patch) => ({rows: [...wardrobe, {...other, ...patch}]})),
+  ]) {
+    const f = fixture(opts);
+    await f.send();
+    assert.equal(f.calls[0].stage, "outfit_selection");
+    assert.equal(f.calls[0].data.verifiedWardrobeGap, undefined);
+    assert.equal(f.calls[1].data.contract.verifiedWardrobeGap, undefined);
+  }
+});
+
+test("only the final complete candidate projection of a full read can carry evidence", async () => {
+  const {db, uid} = fixture();
+  const tool = createFirestoreWardrobeToolV2({db, uid});
+  const wardrobeItems = await tool.retrieve({scope: "full_relevant"});
+  const context = {activity: {id: "work_event", source: "user"}, environment: "indoor"};
+  const input = {action: "generate_outfit", request: {latestUserInput: interview}, wardrobeItems,
+    session: {context}, logger: {}};
+  const read = (patch) => buildSelectionContextV2({...input, ...patch}).selection.verifiedWardrobeGap;
+  assert.deepEqual(read({visualEvidenceLimit: 0}), gap);
+  const metadata = buildSelectionContextV2(input).selection.candidateItems;
+  const projected = (candidates) => verifiedWorkFootwearGapV2({...input, context, candidates});
+  assert.deepEqual(projected(metadata), gap);
+  assert.equal(projected(metadata.slice(0, -1)), null);
+  assert.equal(projected([...metadata.slice(0, -1), metadata[0]]), null);
+  assert.equal(read({wardrobeItems: structuredClone(wardrobeItems)}), undefined);
+  assert.equal(read({wardrobeItems: await tool.retrieve({scope: "current_outfit", itemIds: wardrobe.map((x) => x.id)})}), undefined);
+  for (const patch of [{environment: "mixed"}, {terrain: {condition: "ice"}}, {weather: {snapshot: {}}},
+    {groundingRequirements: {weatherRequired: true}}]) {
+    assert.equal(read({session: {context: {...context, ...patch}}}), undefined);
+  }
+  assert.equal(read({requestedConstraints: ["Povinné čierne topánky."]}), undefined);
+  assert.equal(read({request: {latestUserInput: interview, referencedWardrobeItemIds: ["shirt"]}}), undefined);
+  // Simulate truncation in place and substitution of one projected ID, not just a smaller photo budget.
+  const pair = wardrobeItems.find((row) => row.id === "sneakers");
+  pair.formality = 8;
+  assert.equal(read({}), undefined);
+  pair.formality = 2;
+  const removed = wardrobeItems.pop();
+  assert.equal(read({}), undefined);
+  wardrobeItems.push({...removed, id: "new"});
+  assert.equal(read({}), undefined);
+});
+
+test("an Oxford outside both image budgets is a candidate, not an inventory gap", async () => {
+  const rows = [...wardrobe, ...Array.from({length: 30}, (_, i) => item("pair" + i, "sneakers", 2)), formal]
+    .map((row) => {
+      const source = "wardrobe/demo/" + row.id + ".jpg";
+      const path = "wardrobe_ai_candidates/demo/" + row.id + "/approved/cutout.png";
+      return {...row, storagePath: source, catalogPhoto: {
+        state: "APPROVED", displayEligible: true, sourceOwnerId: "demo", sourceStoragePath: source,
+        sourceSha256: "1".repeat(64), candidateStoragePath: path, candidateSha256: "2".repeat(64),
+        sourceGeneration: "4", candidateGeneration: "5", cutoutVersion: "contrast-v2", catalogInputSha256: "3".repeat(64),
+        candidateImageUrl: "https://firebasestorage.googleapis.com/v0/b/demo.invalid/o/" + encodeURIComponent(path) + "?alt=media",
+        validation: {practicalRecognizabilityVerdict: "ACCEPT", catalogQualityVerdict: "PASS", overallVerdict: "PASS"},
+      }};
+    });
+  const f = fixture({rows, judge: (i) => i ? pass : retry,
+    select: (i) => i ? proposal(["shirt", "trousers", formal.id], false) : proposal(),
+    language: "Čierne oxfordky doplnia košeľu."});
+  const result = await f.send();
+  const shown = (stage) => stage.images.some((img) => decodeURIComponent(img.image_url).includes("/ox/"));
+  assert.deepEqual(f.calls.slice(0, 2).map((call) => call.images.length), [24, 16]);
+  for (const call of f.calls.slice(0, 2)) {
+    assert.equal(shown(call), false);
+    const contract = call.data.contract || call.data;
+    assert.ok(contract.candidateItems.some((item) => item.id === formal.id));
+    assert.equal(contract.verifiedWardrobeGap, undefined);
+  }
+  assert.equal(shown(f.calls[3]), true);
+  assert.ok(result.displayItemIds.includes(formal.id));
+});
+
+test("the verified gap does not endorse a worse casual pair, skip coverage or waive missing disclosure", async () => {
+  const rows = [...wardrobe, item("running", "running_shoes", 1)];
+  for (const ids of [["shirt", "trousers", "running"], outfit, ["shirt", "trousers"]]) {
+    const f = fixture({rows, select: (i) => i ? proposal() : proposal(ids, false),
+      judge: (i) => i || ids.length === 2 ? pass : retry});
+    assert.deepEqual((await f.send()).displayItemIds.toSorted(), outfit.toSorted());
+    const selectors = f.calls.filter((call) => call.stage === "outfit_selection");
+    assert.equal(selectors.length, 2);
+    assert.deepEqual(selectors[0].data.verifiedWardrobeGap, gap);
+    assert.equal(selectors[1].data.qualityFeedback.source, ids.length === 2 ? "deterministic_contract" : "quality_judge");
+    assert.equal(f.calls.at(-2).stage, "outfit_quality_judgment");
+    assert.deepEqual(f.calls.at(-2).data.selection.compromises, [disclosure]);
+  }
+});
+
+test("formal follow-up reuses the occasion, while a work dinner never turns into an interview", async () => {
+  const f = fixture();
+  assert.equal((await f.send("Čo si mám obliecť na pohovor?")).action, "clarify");
+  assert.equal(f.calls.length, 0);
+  assert.equal((await f.send("Je to formálny pohovor v banke.")).action, "generate_outfit");
+  assert.deepEqual(f.calls[0].data.verifiedWardrobeGap, gap);
+  const dinner = fixture({language: "Tenisky sú na formálnu pracovnú večeru ideálne."});
+  const reply = await dinner.send("Čo si obliecť na formálnu pracovnú večeru?");
+  assert.deepEqual(dinner.calls[0].data.verifiedWardrobeGap, gap);
+  assert.match(reply.reply, /tenisky príliš ležérne/u);
+  assert.doesNotMatch(reply.reply, /pohovor|ideálne/u);
+});
+
+test("routine, negated, ambiguous and mandatory formality never receive a wardrobe exception", async () => {
+  for (const message of ["Čo si mám obliecť na neformálny pohovor?", "Čo si obliecť na pohovor v banke?",
+    "Čo si obliecť na pracovnú večeru? Nemusí to byť formálne.",
+    "Čo si obliecť na pohovor? Povinný dress code je formálny.",
+    "Čo si obliecť na formálny pohovor? Trvajú na poltopánkach.",
+    "Čo si obliecť na formálny pohovor? Oblek je nutný.", "Čo si mám obliecť doma?"]) {
+    const f = fixture({select: () => proposal(message.endsWith("doma?") ? outfit.slice(0, 2) : outfit, false),
+      language: "Košeľa ladí so sivými nohavicami."});
+    const reply = await f.send(message);
+    assert.equal(reply.action, "generate_outfit");
+    assert.equal(f.calls[0].data.verifiedWardrobeGap, undefined);
+    assert.equal(f.calls[1].data.contract.verifiedWardrobeGap, undefined);
+    assert.doesNotMatch(f.calls[1].system, /verifiedWardrobeGap/);
+    assert.doesNotMatch(reply.reply, /spoločenskú obuv/u);
+  }
+  const strict = fixture();
+  const reply = await strict.send("Čo si mám obliecť na formálnu pracovnú večeru? Dress code black tie.");
+  assert.equal(reply.action, "chat");
+  assert.match(reply.reply, /smoking/u);
+  assert.equal(strict.calls.length, 0);
+});
+
+test("no stock claim from a truncated wardrobe or an unsupported language response", async () => {
+  const language = "V šatníku nemáš spoločenské topánky. Tenisky sú príliš ležérne.";
+  for (const settings of [{count: 201}, {rows: [...wardrobe, formal]}, {count: null, judge: () => retry}]) {
+    const f = fixture({...settings, language});
+    const reply = await f.send();
+    assert.equal(f.calls[0].data.verifiedWardrobeGap, undefined);
+    assert.match(reply.reply, /príliš ležérne/iu);
+    assert.doesNotMatch(reply.reply, /v šatníku|nevidím vhodnejšiu/iu);
+  }
+});
+
+test("language cannot make the verified shortfall disappear or endorse a false fit", async () => {
+  for (const language of ["Biela košeľa pôsobí upravene.",
+    "Tenisky sa na pohovor hodia bez kompromisov.", "Tenisky sú bez chyby, úplne spĺňajú dress code."]) {
+    const f = fixture({language});
+    const reply = await f.send();
+    assert.match(reply.reply, /tenisky príliš ležérne/u);
+    assert.doesNotMatch(reply.reply, /bez kompromisov|bez chyby|spĺňajú/u);
+    assert.equal(f.calls.length, 3);
+  }
+});
+
+test("a second rejected review never promotes the repair or hides an additional material compromise", async () => {
+  const other = "Tričko je na túto príležitosť príliš športové.";
+  const f = fixture({select: (i) => i ? proposal() : {...proposal(["tee", "trousers", "sneakers"]),
+    compromises: [disclosure, other]}, judge: () => retry});
+  const reply = await f.send();
+  assert.deepEqual(f.calls.map(({stage}) => stage), ["outfit_selection", "outfit_quality_judgment",
+    "outfit_selection", "outfit_quality_judgment"]);
+  assert.deepEqual(reply.displayItemIds.toSorted(), ["sneakers", "tee", "trousers"]);
+  assert.match(reply.reply, /len ako kompromis/u);
+  assert.match(reply.reply, /tenisky príliš ležérne/u);
+  assert.ok(reply.reply.includes(other));
+  assert.doesNotMatch(reply.reply, /Košeľ/u);
+});

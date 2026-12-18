@@ -1,0 +1,79 @@
+"use strict";
+
+const {canonicalDefinition} = require("../../wardrobe_ontology_v2");
+
+// Only server-read full arrays and their cache clones inherit this evidence.
+// Filtering, serialization or a client-supplied flag cannot create it.
+const verifiedFootwear = new WeakMap();
+// Optional confidence can veto a classification, never establish it.
+const minimumSuppliedConfidence = 0.8;
+const dressMinimum = canonicalDefinition("dress_shoes")?.formalityRange?.min;
+const normalize = (value) => String(value || "").normalize("NFD").replace(/\p{M}/gu, "")
+  .toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
+function recordFootwearEvidenceV2(items, rows) {
+  // Evaluate the original fields before projection normalizes slots, coerces
+  // formality to a number, or limits the number of occasion tags.
+  if (!Number.isInteger(dressMinimum) || items.length !== rows.length) return;
+  let hasSneakers = false;
+  for (const raw of rows) {
+    const type = canonicalDefinition(raw.canonicalType);
+    if (!type || !Array.isArray(raw.bodySlots) || !raw.bodySlots.length) return;
+    const feet = type.defaultBodySlots.includes("feet");
+    const categories = normalize([raw.category, raw.categoryKey, raw.mainGroup, raw.mainGroupKey].join(" "));
+    if (raw.bodySlots.includes("feet") !== feet) return;
+    if (!feet) {
+      if (raw.canonicalFamily === "footwear" || /\b(?:footwear|obuv|shoes|topanky|tenisky)\b/u.test(categories)) return;
+      continue;
+    }
+    const range = type.formalityRange;
+    if (raw.bodySlots.length !== 1 || raw.canonicalFamily !== "footwear" ||
+        /\b(?:tops?|bottoms?|outerwear|apparel|accessories|clothing)\b/u.test(categories) ||
+        !Number.isInteger(range?.max) || range.max >= dressMinimum ||
+        !Number.isInteger(raw.formality) || raw.formality < range.min || raw.formality > range.max) return;
+    for (const key of ["canonicalType", "formality"]) {
+      const confidence = raw.fieldConfidence?.[key];
+      if (confidence !== undefined && (!Number.isFinite(confidence) || confidence < minimumSuppliedConfidence || confidence > 1)) return;
+    }
+    const tags = [raw.occasionFit, raw.styles];
+    if (tags.some((list) => !Array.isArray(list) || list.some((v) => typeof v !== "string"))) return;
+    const hints = normalize([...tags.flat(), categories, raw.name, raw.type, raw.typePretty,
+      raw.subCategory, raw.subCategoryKey, raw.visual_description, raw.visualDescription, raw.description].join(" "));
+    if (/\b(?:formal\w*|business|office|black tie|white tie|dressy|dress shoes?|oxford\w*|derb\w*|loafers?|pumps?|heels?|spolocensk\w*|elegant\w*|poltopank\w*|mokasin\w*|lodick\w*)\b/u.test(hints)) return;
+    if (type.canonicalType === "sneakers") hasSneakers = true;
+  }
+  // Do not suggest a routine fallback from a wardrobe of technical or
+  // special-purpose footwear alone. The judge must still evaluate each pair.
+  if (hasSneakers) {
+    verifiedFootwear.set(items, new Map(items.map(({id, canonicalType, formality}) => [id, {canonicalType, formality}])));
+  }
+}
+
+function copyFootwearEvidenceV2(items, clone) {
+  if (verifiedFootwear.has(items)) verifiedFootwear.set(clone, verifiedFootwear.get(items));
+  return clone;
+}
+
+function verifiedWorkFootwearGapV2({action, context, request, requestedConstraints, wardrobeItems, candidates}) {
+  const index = verifiedFootwear.get(wardrobeItems);
+  if (!index || action !== "generate_outfit" || context?.activity?.id !== "work_event" ||
+      context.activity.source !== "user" || request?.referencedWardrobeItemIds?.length || request?.referenceItems?.length ||
+      (context.environment && context.environment !== "indoor") || context.weather ||
+      context.groundingRequirements?.weatherRequired || Object.values(context.terrain || {}).some(Boolean)) return null;
+  // Only explicit formality in the actual request, never inferred from a job,
+  // place, model summary or the routine "formálnosť" instruction.
+  const utterance = normalize(request?.latestUserInput);
+  if (!/\b(?:formaln(?:y|a|e|u|om|ej|ym|emu)|business formal)\b/u.test(utterance) ||
+      /\b(?:nie|nechcem|nemus\w*|nevyzad\w*|neformal\w*|neviem|casual|alebo|bez|nesmie\w*)\b/u.test(utterance) ||
+      /\b(?:dress ?code|black tie|white tie|striktn\w*|prisn\w*|povin\w*|mus\w*|nutn\w*|trva\w*|pozad\w*|iba|vylucne|predpis\w*|vyzad\w*|zakaz\w*|pozvank\w*|bezpec\w*|ochrann\w*|obuv\w*|(?:pol)?topank\w*|tenisk\w*|required|mandatory)\b/u
+        .test(normalize([utterance, ...(requestedConstraints || [])].join(" ")))) return null;
+  if (index.size !== wardrobeItems.length || index.size !== candidates.length ||
+      new Set(candidates.map((item) => item.id)).size !== index.size ||
+      candidates.some(({id, canonicalType, formality}) => {
+        const source = index.get(id);
+        return !source || source.canonicalType !== canonicalType || source.formality !== formality;
+      })) return null;
+  return {role: "feet", target: "business_formal", evidence: "complete_wardrobe_casual_only"};
+}
+
+module.exports = {recordFootwearEvidenceV2, copyFootwearEvidenceV2, verifiedWorkFootwearGapV2};

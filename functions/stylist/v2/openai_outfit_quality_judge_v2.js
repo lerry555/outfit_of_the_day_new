@@ -149,6 +149,8 @@ function judgeInputV2(selectionContext, selection, {focused = false} = {}) {
   const focusInstruction = focused ? "\nYou see selected photos and may see the outgoing garment. Full metadata is available. Missing forecast data does not establish mild weather. If essential evidence is missing, if visual comparison with an unseen alternative could change the verdict, or if you cannot confidently decide, set verdict review_full. Return retry only for a material issue demonstrable with the evidence in this request, not cosmetic preferences." : "";
   return [
     {role: "system", content: [{type: "input_text", text: judgePromptV2() + editFocus + focusInstruction +
+      (selectionContext.selection?.verifiedWardrobeGap ?
+        "\nverifiedWardrobeGap potvrdzuje iba chýbajúcu spoločenskú obuv. Porovnaj všetky páry vrátane tých bez fotky. Ak je jedinou výhradou nedosiahnuteľná formálnosť obuvi, daj pass len pri najlepšom použiteľnom páre s jasne priznaným obmedzením a bez ďalších chýb. Lepšia alternatíva, nejasnosť, nepravdivý dôvod, porušenie bezpečnosti, povinného dress codu, požiadavky či iná vecná chyba stále vyžadujú retry." : "") +
       (selectionContext.selection?.pinnedEdit ?
         "\nThe pinned ID is immutable. A partial edit is allowed. Review actual changes in the original context and safety of the whole outfit. If one replacement fails, specify it and keep the viable changes. Do not retry just to change a retained item." : "")}]},
     {role: "user", content: [

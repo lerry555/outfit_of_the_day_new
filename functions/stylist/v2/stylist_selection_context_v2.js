@@ -4,6 +4,7 @@ const {compactContextForModelV2, compactWardrobeForModelV2} =
   require("./openai_stylist_model_port_v2");
 const {projectWardrobeForStylistV2} = require("./wardrobe_integrity_projection_v2");
 const {rankForGroundV2} = require("./stylist_ground_evidence_v2");
+const {verifiedWorkFootwearGapV2} = require("./stylist_work_footwear_gap_v2");
 
 const DEFAULT_VISUAL_EVIDENCE_LIMIT = 24;
 
@@ -143,6 +144,8 @@ function buildSelectionContextV2({action, intentSummary, requestedConstraints, r
     hasCompleteRetainedReasons && replacementIds.length > 0 && replacementIds.length <= 100 ?
     {targetId: replaceIds[0], candidateIds: replacementIds} : null;
   const candidateMetadata = compactWardrobeForModelV2(eligible);
+  const verifiedWardrobeGap = verifiedWorkFootwearGapV2({action, context: session.context, request,
+    requestedConstraints, wardrobeItems, candidates: candidateMetadata});
   const budget = Number.isSafeInteger(visualEvidenceLimit) ? visualEvidenceLimit : DEFAULT_VISUAL_EVIDENCE_LIMIT;
   const pinned = toolResults?.pinnedEdit;
   const eligibleById = new Map(eligible.map((item) => [item.id, item]));
@@ -161,6 +164,7 @@ function buildSelectionContextV2({action, intentSummary, requestedConstraints, r
   return {
     selection: {
       action,
+      ...(verifiedWardrobeGap ? {verifiedWardrobeGap} : {}),
       ...(homeOnly ? {explicitIndoorOnly: true} : {}),
       ...(referenceItemIds.length ? {referenceItemIds} : {}),
       intentSummary: clean(intentSummary, 800) || clean(request?.latestUserInput, 800),

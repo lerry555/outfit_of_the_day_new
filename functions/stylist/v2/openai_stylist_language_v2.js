@@ -87,29 +87,44 @@ function contradictsAppliedSwapV2(text, selectionContext, selection) {
   return /\b(?:nemas|nemam|nenasiel som|nenasla som|nenasli sme)\b[^.!?]{0,40}\b(?:vhodn\w*|ziadn\w*)\b[^.!?]{0,26}\b(?:alternativ\w*|nahrad\w*)\b/u.test(normalized);
 }
 
+const footwearWords = /\b(?:obuv\w*|topank\w*|tenisk\w*|poltopank\w*|cizm\w*)\b/u;
+const folded = (value) => String(value || "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
 function groundedWorkFootwearGapV2(selectionContext, selection) {
-  const activity = selectionContext.selection?.context?.activity?.id;
-  if (activity !== "work_event" || selectionContext.selection?.action !== "generate_outfit") return "";
-  const normalize = (value) => String(value || "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-  const gap = normalize([...(selection.compromises || []), ...(selection.missingWardrobeNeeds || [])].join(" "));
-  if (!/\b(?:spolocensk\w*|formal\w*)\b/u.test(gap) ||
-      !/\b(?:obuv\w*|topank\w*|tenisk\w*|poltopank\w*|cizm\w*)\b/u.test(gap)) return "";
+  const contract = selectionContext.selection;
+  if (contract?.context?.activity?.id !== "work_event" || contract.action !== "generate_outfit") return "";
+  const verified = contract.verifiedWardrobeGap;
+  const gap = folded([...(selection.compromises || []), ...(selection.missingWardrobeNeeds || [])].join(" "));
+  if (!verified && (!/\b(?:spolocensk\w*|formal\w*)\b/u.test(gap) || !footwearWords.test(gap))) return "";
   const selected = (selectionContext.candidateItems || []).filter((item) => selection.selectedItemIds.includes(item.id));
   const shoe = selected.find((item) => item.bodySlots?.includes("feet") || item.category === "footwear");
-  if (!shoe || !/(?:sneaker|running_shoes|trainer|winter_boot|snow_boot)/u.test(shoe.canonicalType || "") ||
-      (selectionContext.candidateItems || []).some((item) =>
-        /(?:dress_shoes?|oxfords?|derbys?|derbies|formal_shoes?|pumps)/u.test(item.canonicalType || ""))) return "";
-  const shirt = selected.find((item) => /(?:shirt|blouse)/u.test(item.canonicalType || "") &&
-    !/(?:t_shirt|sweatshirt)/u.test(item.canonicalType || ""));
-  const first = shirt ? "Košeľa je upravený základ na tento pohovor." : "Toto je najbližšia dostupná kombinácia na pohovor.";
-  const name = sentenceFragmentV2(shoe.name);
-  if (!name) return "";
-  const what = /(?:sneaker|running_shoes|trainer)/u.test(shoe.canonicalType || "") ?
-    "Na formálny pohovor sú však tieto tenisky príliš ležérne." :
-    "Tieto čižmy sú skôr praktická obuv na presun než spoločenské topánky na pohovor.";
-  const suit = /\b(?:sako|oblek)\b/u.test(gap) && /\b(?:chyba|absencia|nemas|nie je)\b/u.test(gap);
-  return [first, what, "Zo šatníka tu nevidím vhodnejšiu spoločenskú obuv.",
-    suit ? "Ak je dress code prísne formálny, chýba aj spoločenské sako." : ""].filter(Boolean).join(" ");
+  if (!shoe || (!verified && !/^(?:sneakers|running_shoes|trainers|winter_boots|snow_boots)$/u.test(shoe.canonicalType))) return "";
+  const shirt = selected.some((item) => item.canonicalType === "dress_shirt");
+  const trousers = selected.some((item) => item.canonicalType === "trousers");
+  const first = selection.qualityReviewUnresolved ? "Túto kombináciu ber len ako kompromis." :
+    shirt && trousers ? "Košeľu by som zastrčil do nohavíc, aby celok pôsobil upravenejšie." :
+      shirt ? "Košeľa pôsobí upravene." : "";
+  const what = /^(?:sneakers|running_shoes|trainers)$/u.test(shoe.canonicalType) ?
+    "Na formálnu príležitosť sú tieto tenisky príliš ležérne." :
+    "Vybraná obuv sa na formálnu príležitosť nehodí.";
+  // Never turn a selector's free text, a sample of photos or a failed repair
+  // into a claim about what else the user owns.
+  const extra = (selection.compromises || []).filter((line) => !footwearWords.test(folded(line)))
+    .map(sentenceFragmentV2).filter((line) => line && !containsForbiddenLanguageV2(line)).map((line) => line + ".");
+  return clean([first, what, verified ? "V šatníku nevidím vhodnejšiu spoločenskú obuv." : "", ...extra]
+    .filter(Boolean).join(" "));
+}
+
+function workFootwearLanguageMatchesV2(text, selectionContext) {
+  const contract = selectionContext.selection;
+  if (contract?.context?.activity?.id !== "work_event" || contract.action !== "generate_outfit") return true;
+  const lines = folded(text).split(/[.!?]/u).filter((line) => footwearWords.test(line));
+  if (!contract.verifiedWardrobeGap) {
+    // A model may repeat an absence claim from the proposed compromises.
+    return !lines.some((line) => /\b(?:nemas|nenasiel|nenasla|nevidim|chyba\w*|v satniku (?:nie|nema\w*))\b/u.test(line));
+  }
+  return lines.some((line) =>
+    /\b(?:prilis (?:lezer\w*|neformal\w*|sportov\w*)|(?:su|je) (?:len )?kompromis\w*|nestac\w*|nehod\w*|nie (?:su|je) (?:dost |dostatocne )?formal\w*|menej formal\w*)\b/u.test(line));
 }
 
 function deterministicLanguageFallbackV2(selectionContext, frozenSelection) {
@@ -197,7 +212,9 @@ function createOpenAiStylistLanguageV2({executeStructured, logger = console} = {
       try {
         const byId = new Map((selectionContext.candidateItems || []).map((item) => [item.id, item]));
         const previousIds = new Set(selectionContext.selection?.currentOutfit?.itemIds || []);
+        const verifiedWardrobeGap = selectionContext.selection?.verifiedWardrobeGap;
         const facts = {
+          ...(verifiedWardrobeGap ? {verifiedWardrobeGap} : {}),
           action: selectionContext.selection?.action,
           intentSummary: selectionContext.selection?.intentSummary,
           context: selectionContext.selection?.context,
@@ -218,12 +235,14 @@ function createOpenAiStylistLanguageV2({executeStructured, logger = console} = {
           schemaName: "stylist_v2_language",
           maxOutputTokens: 500,
           messages: [
-            {role: "system", content: languagePromptV2()},
+            {role: "system", content: languagePromptV2() + (verifiedWardrobeGap ?
+              "\nV šatníku chýba spoločenská obuv. Jasne povedz, prečo je zvolená obuv na túto príležitosť príliš ležérna. Nepotvrdzuj splnenie formálnych požiadaviek. Zachovaj aj ostatné podstatné výhrady." : "")},
             {role: "user", content: JSON.stringify(facts)},
           ],
         }, {modelAttempt: 1});
         const text = clean(raw?.assistantText);
         return text && !containsForbiddenLanguageV2(text) &&
+          workFootwearLanguageMatchesV2(text, selectionContext) &&
           !contradictsAppliedSwapV2(text, selectionContext, frozenSelection) &&
           !contradictsDisplayedFootwearV2(text, selectionContext, frozenSelection) &&
           !contradictsDisplayedLayerV2(text, selectionContext, frozenSelection) &&

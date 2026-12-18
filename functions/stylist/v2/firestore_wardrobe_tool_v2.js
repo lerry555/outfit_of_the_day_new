@@ -1,6 +1,7 @@
 "use strict";
 
 const {approvedCatalogObject} = require("../../home/home_ai_composer_v1");
+const {recordFootwearEvidenceV2, copyFootwearEvidenceV2} = require("./stylist_work_footwear_gap_v2");
 
 const HIKING_TECHNICAL_TYPES = new Set(["hiking_shoes", "hiking_boots", "trekking_shoes", "trekking_boots"]);
 const MAX_WARDROBE_ITEMS = 200;
@@ -26,7 +27,8 @@ function safeMap(value) {
 }
 
 function cloneItems(items) {
-  return JSON.parse(JSON.stringify(Array.isArray(items) ? items : []));
+  const clone = JSON.parse(JSON.stringify(Array.isArray(items) ? items : []));
+  return copyFootwearEvidenceV2(items, clone);
 }
 
 function timestampToken(value) {
@@ -174,7 +176,7 @@ async function loadRevisionAwareWardrobeV2({cacheKey, loadRevision, loadItems}) 
     const cached = wardrobeCacheByUid.get(key);
     if (cached?.revision === revision && Array.isArray(cached.items)) return cloneItems(cached.items);
   }
-  const items = await loadItems();
+  const items = await loadItems(revision);
   if (revision != null && key) {
     wardrobeCacheByUid.set(key, {
       revision,
@@ -221,10 +223,16 @@ function createFirestoreWardrobeToolV2({db, uid}) {
       .map((snapshot) => projectWardrobeItemV2(snapshot.id, snapshot.data() || {}, uid));
   }
 
-  async function readAllFromFirestore() {
+  async function readAllFromFirestore(revision) {
     const snapshot = await root.limit(MAX_WARDROBE_ITEMS).get();
-    return snapshot.docs.filter((doc) => wardrobeIdV2(doc.id) === doc.id)
-      .map((doc) => projectWardrobeItemV2(doc.id, doc.data() || {}, uid));
+    const docs = snapshot.docs.filter((doc) => wardrobeIdV2(doc.id) === doc.id);
+    const rows = docs.map((doc) => doc.data() || {});
+    const items = rows.map((row, i) => projectWardrobeItemV2(docs[i].id, row, uid));
+    // Reuse the existing count probe. An unknown count, cap hit, filtered
+    // document or mismatch cannot establish the absence of an alternative.
+    if (docs.length === snapshot.docs.length && docs.length < MAX_WARDROBE_ITEMS &&
+        revision?.startsWith(docs.length + ":")) recordFootwearEvidenceV2(items, rows);
+    return items;
   }
 
   async function loadAll() {
