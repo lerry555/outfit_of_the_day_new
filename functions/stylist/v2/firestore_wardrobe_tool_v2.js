@@ -1,6 +1,7 @@
 "use strict";
 
 const {approvedCatalogObject} = require("../../home/home_ai_composer_v1");
+const {knownWardrobeRatingV2} = require("./stylist_wardrobe_rating_v2");
 const {recordFootwearEvidenceV2, copyFootwearEvidenceV2} = require("./stylist_work_footwear_gap_v2");
 
 const HIKING_TECHNICAL_TYPES = new Set(["hiking_shoes", "hiking_boots", "trekking_shoes", "trekking_boots"]);
@@ -79,8 +80,8 @@ function projectWardrobeItemV2(id, raw = {}, uid = null) {
     styles: Array.isArray(item.styles) ? strings(item.styles, 12) : null,
     patterns: Array.isArray(item.patterns) ? strings(item.patterns, 8) : null,
     fit: text(item.fit, 60) || null,
-    warmth: Number.isFinite(Number(item.warmth)) ? Number(item.warmth) : 0,
-    formality: Number.isFinite(Number(item.formality)) ? Number(item.formality) : 0,
+    warmth: knownWardrobeRatingV2(item.warmth),
+    formality: knownWardrobeRatingV2(item.formality),
     outfitFunctions: strings(item.outfitFunctions, 16),
     occasionFit: strings(item.occasionFit, 12),
     seasons: strings(item.seasons, 8),

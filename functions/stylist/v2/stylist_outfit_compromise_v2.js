@@ -1,6 +1,7 @@
 "use strict";
 
 const {formatTemperatureRangeSkV2} = require("./stylist_temperature_text_v2");
+const {knownWardrobeRatingV2} = require("./stylist_wardrobe_rating_v2");
 const {isHikingTechnicalFootwearV2} = require("./stylist_turn_validator_v2");
 const {groundSignalV2, footwearPreferenceV2, everydayClosedFootwearV2, ordinaryColdRainFootwearV2} = require("./stylist_ground_evidence_v2");
 
@@ -22,11 +23,16 @@ function supportsSlot(item, slot) {
 }
 
 function warmth(item) {
-  return Math.max(0, Math.min(5, Number(item.warmth) || 0));
+  const rating = knownWardrobeRatingV2(item.warmth);
+  return rating === null ? null : Math.max(0, Math.min(5, rating));
 }
 
 function warmthFit(item, cold, mildTarget) {
-  return cold ? warmth(item) : -Math.abs(warmth(item) - mildTarget);
+  const rating = warmth(item);
+  // Unknown is not a recorded low-warmth rating. Prefer evidence when
+  // otherwise comparable, without excluding the only available option.
+  if (rating === null) return cold ? -1 : -mildTarget - 1;
+  return cold ? rating : -Math.abs(rating - mildTarget);
 }
 
 function best(items, accept, score) {
@@ -173,7 +179,8 @@ function ordinaryBootChoiceLineV2(shoe, wardrobeItems, context, signal) {
   if (!shoe || !ordinaryColdRainFootwearV2(context, wardrobeItems) || !/boot/u.test(garmentType(shoe))) return "";
   const closedSneakers = wardrobeItems.find((item) => item.id !== shoe.id &&
     /sneaker|trainer/u.test(garmentType(item)) && supportsSlot(item, "feet") && everydayClosedFootwearV2(item));
-  const warmBoots = /winter|snow/u.test(garmentType(shoe)) || warmth(shoe) >= 4;
+  const rating = warmth(shoe);
+  const warmBoots = /winter|snow/u.test(garmentType(shoe)) || (rating !== null && rating >= 4);
   const name = clean(shoe.name, 70);
   const label = name ? name[0].toLowerCase() + name.slice(1) : "čižmy";
   const detail = `Vybral som ${label}, lebo sú uzavreté` +

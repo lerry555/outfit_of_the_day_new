@@ -1,6 +1,7 @@
 "use strict";
 
 const {hasExplicitScenarioBackreferenceV2} = require("./stylist_scenario_memory_v2");
+const {knownWardrobeRatingV2} = require("./stylist_wardrobe_rating_v2");
 
 const PLAN_MODEL = "gpt-5.6-luna";
 const PLAN_REASONING = "low";
@@ -190,8 +191,8 @@ function compactWardrobeItemForModelV2(raw) {
     primaryColor,
     secondaryColor,
     accentColors,
-    warmth: item.warmth != null && Number.isFinite(Number(item.warmth)) ? Number(item.warmth) : null,
-    formality: item.formality != null && Number.isFinite(Number(item.formality)) ? Number(item.formality) : null,
+    warmth: knownWardrobeRatingV2(item.warmth),
+    formality: knownWardrobeRatingV2(item.formality),
     outfitFunctions: list(item.outfitFunctions, 8),
     occasionFit: list(item.occasionFit, 8),
     seasons: list(item.seasons, 6),
