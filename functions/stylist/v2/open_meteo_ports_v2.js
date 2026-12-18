@@ -18,6 +18,8 @@ const LOCATION_ALIASES_V2 = new Map(Object.entries({
   "alpy": "Alpy",
   "alpach": "Alpy",
   "brna": "Brno",
+  "manchesteru": "Manchester",
+  "manchesteri": "Manchester",
   "londyna": "London",
   "londyne": "London",
   "londyn": "London",

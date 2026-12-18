@@ -2,6 +2,7 @@
 
 const {normalizeLocationIntentTextV2: normalize} = require("./guarded_location_resolver_v2");
 const {explicitPeriodV2, outdoorPlaceV2} = require("./stylist_outdoor_context_v2");
+const {localCountryLocationHintV2} = require("./open_meteo_ports_v2");
 const {emptyTerrain} = require("./stylist_session_state_v2");
 
 // The planner identifies the activity. Only explicit evidence establishes a
@@ -30,7 +31,13 @@ const NON_PLACE = /^(?:parku|meste|centre|mesta|centra|haly|hale|sale|saly|lese|
 const LOCATION = /(?:^|\s)(?:v|vo|pri|do)\s+([\p{L}.'’-]+(?:\s+(?:nad|pod|na|[A-ZÁ-Ž])[\p{L}.'’-]*){0,4})/gu;
 function outingPlaceV2(input, pending, proposedQuery) {
   const raw = String(input).replace(/^(?:V|Vo|Pri|Do) /u, (s) => s.toLowerCase());
-  const phrase = [...raw.matchAll(LOCATION)].filter((m) => !NON_PLACE.test(normalize(m[1]))).at(-1)?.[1];
+  const mentions = [...raw.matchAll(LOCATION)].filter((m) => !NON_PLACE.test(normalize(m[1])));
+  const last = mentions.at(-1);
+  const city = mentions.findLast((m) => !localCountryLocationHintV2(m[1]));
+  const qualifier = last && city && last !== city && localCountryLocationHintV2(last[1]);
+  // “do Manchesteru v Anglicku” is a city plus a country, not a country-only correction.
+  const adjacent = qualifier && /^\s*$/u.test(raw.slice(city.index + city[0].length, last.index));
+  const phrase = adjacent ? city[1] + ", " + last[1] : last?.[1];
   const bare = pending && /^(?:\p{Lu}[\p{L}.'’-]+)(?:\s+\p{Lu}[\p{L}.'’-]+){0,3}[.!]?$/u.test(raw);
   if (!phrase && (!bare || /^(?:ano|hej|jasne|nie|inde|teraz|neskor|dnes|zajtra|vecer|rano|rozumiem|vonku|vnutri|ok)\b/.test(normalize(raw)))) return null;
   return outdoorPlaceV2(phrase || raw, {pendingPlace: true, proposedQuery});

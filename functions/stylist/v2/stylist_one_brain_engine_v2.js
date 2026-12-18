@@ -39,7 +39,7 @@ const {KIND: PARTNER_PREVIEW, partnerNeedV2, partnerOfferV2, partnerPreviewTurnV
 const {exposedGroundV2} = require("./stylist_ground_evidence_v2");
 const {resolvePinnedItemV2, planPinnedEditV2, orderedPinnedIdsV2, narrowPinnedEditV2, itemLabel} =
   require("./stylist_pinned_edit_v2");
-const {buildHikingWardrobeCompromiseV2, outdoorRecommendationV2, spectatorStylingLineV2} = require("./stylist_outfit_compromise_v2");
+const {buildHikingWardrobeCompromiseV2, outdoorRecommendationV2, spectatorStylingLineV2, clubWardrobeContextV2} = require("./stylist_outfit_compromise_v2");
 const {broadGeographicRangeHintV2, isActivityOnlyLocationQueryV2, locationRegionScopeV2, scopedLocationQueryV2} = require("./guarded_location_resolver_v2");
 const {ONE_BRAIN_MAX_MODEL_CALLS} = require("./openai_one_brain_model_port_v2");
 const {
@@ -986,14 +986,15 @@ async function commitResultV2({durableRepository, uid, request, originalState, w
 
 async function selectionDecisionV2({selectionPipeline, languageGenerator, action, intentSummary,
   requestedConstraints, request, workingState, toolResults, wardrobeItems, userStylePreferences, singleReplacementOnly = false}) {
+  const club = clubWardrobeContextV2({action, intentSummary, context: workingState.context, wardrobeItems});
   const resolved = await selectionPipeline.resolve({
     action,
     intentSummary,
-    requestedConstraints,
+    requestedConstraints: club.preference ? [...requestedConstraints, club.preference] : requestedConstraints,
     request,
     session: workingState,
     toolResults,
-    wardrobeItems,
+    wardrobeItems: club.wardrobeItems,
     userStylePreferences,
     singleReplacementOnly,
   });

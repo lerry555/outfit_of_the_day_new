@@ -81,6 +81,45 @@ function normalizedEventText(value) {
     .replace(/[^a-z0-9]+/g, " ").trim();
 }
 
+// Stable club palettes from the clubs' own home-kit descriptions.
+// Man United: manutd.com/en/news/adidas-and-manchester-united-unveil-new-red-home-kit-for-2016-17
+// Chelsea: chelseafc.com/en/news/article/lion-takes-pride-of-place-as-new-chelsea-home-kit-set-loose
+const STADIUM_CLUBS = Object.freeze([
+  {name: "Manchester United", short: "United", aliases: /\b(?:manchester(?:u|i)? united|man united|man utd|manutd)\b/u,
+    contextAlias: /\b(?:na|za|fandim) united\b/u, place: /\bmanchester\w*\b/u, colors: /\b(?:red|cerven\w*)\b/u,
+    accent: "červený", mark: /\b(?:manchester united|man united|man utd|manutd)\b/u},
+  {name: "Chelsea FC", short: "Chelsea", aliases: /\bchelsea\b/u, colors: /\b(?:blue|modr\w*)\b/u,
+    accent: "modrý", mark: /\bchelsea\b/u},
+]);
+
+function homeClubPaletteV2(intentSummary, context) {
+  const intent = normalizedEventText(intentSummary);
+  const event = normalizedEventText([intent, context?.activity?.id, context?.activity?.label].join(" "));
+  if (!/\b(?:zapas\w*|stadion\w*|futbal\w*|football\w*|match|fanusik\w*)\b/u.test(event) ||
+      /\b(?:hrat|hram|trening\w*)\b/u.test(intent)) return null;
+  const place = normalizedEventText([context?.eventLocation?.label, context?.destination?.label].join(" "));
+  const matches = STADIUM_CLUBS.filter((club) => club.aliases.test(intent) ||
+    club.contextAlias?.test(intent) && club.place?.test(intent + " " + place));
+  return matches.length === 1 ? matches[0] : null;
+}
+
+function clubWardrobeContextV2({action, intentSummary, context, wardrobeItems}) {
+  const club = action === "generate_outfit" ? homeClubPaletteV2(intentSummary, context) : null;
+  if (!club) return {wardrobeItems, preference: null};
+  const filtered = wardrobeItems.filter((item) => {
+    if (!supportsSlot(item, "upper_body")) return true;
+    const markText = normalizedEventText([item.name, item.stylingVisualEvidence].join(" "));
+    return !STADIUM_CLUBS.some((another) => another !== club && another.mark.test(markText));
+  });
+  return {wardrobeItems: filtered, preference: `Na zápas ${club.name} môžeš dať prednosť dostupnému klubovému kúsku alebo kúsku v klubovej farbe (${club.accent} akcent), ak sa hodí k outfitu a počasiu. Nie je to povinné.`};
+}
+
+function colorMatchesClubV2(item, club) {
+  if (!supportsSlot(item, "upper_body")) return false;
+  const palette = normalizedEventText([item.name, ...(Array.isArray(item.colors) ? item.colors : [])].join(" "));
+  return club.colors.test(palette);
+}
+
 // Give the occasion its own sentence, independent of the model's weather copy.
 // Only call a garment fanwear if evidence for the selected item names that club.
 function spectatorStylingLineV2({action, context, intentSummary, wardrobeItems, selectedIds}) {
@@ -106,6 +145,11 @@ function spectatorStylingLineV2({action, context, intentSummary, wardrobeItems, 
       return `Na zápas by som postavil outfit okolo klubového kúsku: ${label} s označením ${club}.`;
     }
   }
+  const palette = homeClubPaletteV2(intentSummary, context);
+  const accent = palette && selectedIds.map((id) => wardrobeItems.find((item) => item.id === id))
+    .find((item) => item && colorMatchesClubV2(item, palette));
+  const name = clean(accent?.name, 85);
+  if (name) return `Na zápas by som dal ${name[0].toLowerCase() + name.slice(1)}. Farebne ladí s ${palette.short}, aj keď to nie je dres.`;
   return match ? "Na zápas by som zvolil túto kombináciu zo šatníka." : "";
 }
 
@@ -228,4 +272,4 @@ function buildHikingWardrobeCompromiseV2(state, field, wardrobeItems) {
   };
 }
 
-module.exports = {buildHikingWardrobeCompromiseV2, outdoorRecommendationV2, spectatorStylingLineV2};
+module.exports = {buildHikingWardrobeCompromiseV2, outdoorRecommendationV2, spectatorStylingLineV2, clubWardrobeContextV2};

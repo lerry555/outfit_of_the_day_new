@@ -125,3 +125,19 @@ test("wet city match explains why boots were chosen and offers owned sneakers in
   assert.doesNotMatch(outdoorRecommendationV2({rendered: "", action, state: trail,
     wardrobeItems: candidateShoes, selectedIds: ["boots"]}), /uzavreté tenisky zo šatníka/u);
 });
+test("United uses selected red clothing as a nod to the club, never a Chelsea mark", () => {
+  const {spectatorStylingLineV2, clubWardrobeContextV2} = require("./stylist_outfit_compromise_v2");
+  const red = {...item("red", "t_shirt", "upper_body", 2), name: "Červené tričko", colors: ["red"]};
+  const blue = {...item("blue", "hoodie", "upper_body", 3), name: "Čierna mikina",
+    stylingVisualEvidence: "Čierna mikina s ružovým logom Chelsea FC na hrudi."};
+  const args = {action: "generate_outfit",
+    context: {activity: {id: "sports_match"}, eventLocation: {label: "Manchester"}},
+    intentSummary: "Idem na zápas do Manchesteru v Anglicku na United.", wardrobeItems: [red, blue], selectedIds: ["red"]};
+  assert.match(spectatorStylingLineV2(args), /červené tričko.*ladí s United/u);
+  assert.deepEqual(clubWardrobeContextV2(args).wardrobeItems.map((i) => i.id), ["red"]);
+  assert.match(clubWardrobeContextV2(args).preference, /Nie je to povinné/u);
+  assert.doesNotMatch(spectatorStylingLineV2({...args, selectedIds: []}), /červené tričko|ladí s United/u);
+  assert.equal(clubWardrobeContextV2({...args, context: {}, intentSummary: "Idem na zápas na United v Newcastli."}).preference, null);
+  assert.equal(clubWardrobeContextV2({...args, context: {}, intentSummary: "Idem na zápas Manchester City."}).preference, null);
+  assert.equal(clubWardrobeContextV2({...args, intentSummary: "Idem hrať futbal v Manchestri."}).preference, null);
+});

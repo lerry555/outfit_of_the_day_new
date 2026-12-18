@@ -27,6 +27,10 @@ function conversation({device = gps, activity = "casual", ask = true, advice = f
     resolveOpenAISecret() {throw new Error("offline");}, shoppingToolFactory: () => ({}),
     locationResolver: {async resolve(query) {
       calls.geo.push(query);
+      if (query === scopedLocationQueryV2("Manchesteru", "GB") || query === scopedLocationQueryV2("Manchester", "GB")) {
+        return {label: "Manchester", providerId: "manchester-gb", lat: 53.48, lng: -2.24, granularity: "locality",
+          timezone: "Europe/London", countryCode: "GB"};
+      }
       if (query === "Melbourne") return {label: "Melbourne", providerId: "ambiguous:1:2", source: "open-meteo-geocoding", granularity: "ambiguous"};
       if (query === scopedLocationQueryV2("Melbourne", "AU")) return {label: "Melbourne, Victoria, Australia",
         providerId: "melbourne-au", lat: -37.81, lng: 144.96, granularity: "locality",
@@ -283,4 +287,11 @@ test("the ordinary Slovak answer ‘v Anglicku’ scopes an ambiguous city to th
   const {localCountryLocationHintV2} = require("./open_meteo_ports_v2");
   assert.equal(localCountryLocationHintV2("Anglicku")?.countryCode, "GB");
   assert.equal(localCountryLocationHintV2("Londýn"), null);
+});
+test("a city immediately followed by its country stays intact in the same outfit request", async () => {
+  const {send, calls} = conversation({activity: "sports_match"});
+  const opening = await send("Zajtra o 15:00 miestneho času idem na zápas do Manchesteru v Anglicku na United. Čo si mám obliecť?");
+  assert.equal(opening.action, "generate_outfit");
+  assert.equal(calls.weather.at(-1)[0], "Manchester");
+  assert.match(calls.selections.at(-1).intentSummary, /United/u);
 });
