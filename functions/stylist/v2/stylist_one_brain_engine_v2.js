@@ -38,6 +38,7 @@ const {KIND: PARTNER_PREVIEW, partnerNeedV2, partnerOfferV2, partnerPreviewTurnV
   require("./stylist_partner_preview_v2");
 const {occasionKindV2, occasionQuestionV2, occasionAnswerV2, mandatoryEventColorV2, itemMatchesEventColorV2, strictFormalDressV2} =
   require("./stylist_occasion_intent_v2");
+const {collapseDuplicateTemperatureRangesSkV2} = require("./stylist_temperature_text_v2");
 const {exposedGroundV2} = require("./stylist_ground_evidence_v2");
 const {resolvePinnedItemV2, planPinnedEditV2, orderedPinnedIdsV2, narrowPinnedEditV2, itemLabel} =
   require("./stylist_pinned_edit_v2");
@@ -551,6 +552,7 @@ function unchangedOutfitV2(state) {
 
 function normalizeDecisionV2(decision, state, resultingRevision, turnId) {
   const raw = clone(decision);
+  if (typeof raw.assistantText === "string") raw.assistantText = collapseDuplicateTemperatureRangesSkV2(raw.assistantText);
   raw.turnId = turnId;
   raw.resultingSessionRevision = resultingRevision;
   raw.resultingOutfit = raw.resultingOutfit || unchangedOutfitV2(state);

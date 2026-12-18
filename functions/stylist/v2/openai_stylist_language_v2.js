@@ -1,5 +1,6 @@
 "use strict";
 
+const {formatTemperatureRangeSkV2} = require("./stylist_temperature_text_v2");
 const {GROUND_GUIDANCE_V2} = require("./stylist_ground_evidence_v2");
 
 const LANGUAGE_MODEL = "gpt-5.6-luna";
@@ -31,17 +32,9 @@ function languagePromptV2() {
     "Pri edit_outfit odpovedz priamo na žiadanú zmenu: čo konkrétne vymeníš a prečo sa to hodí. Nevysvetľuj celý outfit znova. Neopakuj počasie ani nákupné rady, pokiaľ sa zmenou nemení dôležitý kompromis.",
     "Nepoužívaj em dash, en dash ani bodkočiarku ako konverzačnú interpunkciu. Použi bodku, čiarku, dvojbodku alebo zátvorku.",
     "Názvy, dôvody, kompromisy a počasie musia presne zodpovedať dodaným faktom. Nevymýšľaj vlastnosti ani vnútornú teplotu.",
-    "Ak uvádzaš teplotný rozsah, píš ho slovensky vo formáte mínimum až maximum °C a zachovaj znamienko mínus.",
+    "Ak uvádzaš teplotný rozsah, píš ho slovensky vo formáte mínimum až maximum °C a zachovaj znamienko mínus. Ak po zaokrúhlení vyjdú obe hodnoty rovnaké, napíš jednu približnú hodnotu.",
     "Nevypisuj mechanický zoznam všetkých kúskov, ak stačí vysvetliť logiku outfitu. Podstatný kompromis pomenuj otvorene: ktorý kúsok, kedy ešte poslúži a na čo nestačí. Ak vhodný kus chýba, povedz to skôr, než opíšeš možné náhrady.",
   ].join("\n");
-}
-
-function formatTemperatureRangeSkV2(minimum, maximum) {
-  if (minimum == null || maximum == null) return null;
-  const min = Number(minimum);
-  const max = Number(maximum);
-  if (!Number.isFinite(min) || !Number.isFinite(max)) return null;
-  return `${Math.round(min)} až ${Math.round(max)} °C`;
 }
 
 function containsForbiddenLanguageV2(value) {
@@ -143,7 +136,7 @@ function deterministicLanguageFallbackV2(selectionContext, frozenSelection) {
   const recommendation = names.length ? `Zo šatníka by som ti odporučil túto kombináciu: ${naturalListSkV2(names)}.` :
     "Toto sú najvhodnejšie kúsky, ktoré máš v šatníku.";
   const weather = selectionContext.selection?.context?.weather?.snapshot || {};
-  const range = formatTemperatureRangeSkV2(weather.minTempC, weather.maxTempC);
+  const range = formatTemperatureRangeSkV2(weather.minTempC, weather.maxTempC, weather.representativeTempC);
   const weatherSentence = range ? `Vonku má byť približne ${range}.` : "";
   const compromise = sentenceFragmentV2(frozenSelection.compromises?.[0]);
   return clean([recommendation, weatherSentence,

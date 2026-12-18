@@ -32,3 +32,15 @@ test("do not invent a zipper on a selected pullover", () => {
   assert.equal(mentionsUnverifiedFasteningV2(text, ctx, {selectedItemIds: ["zip"]}), false);
   assert.equal(mentionsUnverifiedFasteningV2("Mikinu môžeš odložiť.", ctx, {selectedItemIds: ["pullover"]}), false);
 });
+test("rounding a single event temperature never produces a duplicated interval", () => {
+  const {formatTemperatureRangeSkV2, collapseDuplicateTemperatureRangesSkV2} = require("./stylist_temperature_text_v2");
+  assert.equal(formatTemperatureRangeSkV2(12.1, 12.4), "12 °C");
+  assert.equal(formatTemperatureRangeSkV2(-5.4, -4.7), "-5 °C");
+  assert.equal(formatTemperatureRangeSkV2(-5, 1), "-5 až 1 °C");
+  assert.equal(formatTemperatureRangeSkV2(null, null, 12.4), "12 °C");
+  assert.equal(formatTemperatureRangeSkV2(null, null, null), null);
+  assert.equal(collapseDuplicateTemperatureRangesSkV2("Asi 12 až 12 °C."), "Asi 12 °C.");
+  assert.equal(collapseDuplicateTemperatureRangesSkV2("Bude -2 °C až −2 °C."), "Bude -2 °C.");
+  assert.equal(collapseDuplicateTemperatureRangesSkV2("Vonku 12,5–12.5 °C."), "Vonku 12,5 °C.");
+  assert.equal(collapseDuplicateTemperatureRangesSkV2("Rozsah −5 až 1 °C, výkop 15:00, približne 12 až 12 eur."), "Rozsah −5 až 1 °C, výkop 15:00, približne 12 až 12 eur.");
+});

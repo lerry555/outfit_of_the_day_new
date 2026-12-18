@@ -1,5 +1,6 @@
 "use strict";
 
+const {formatTemperatureRangeSkV2} = require("./stylist_temperature_text_v2");
 const {isHikingTechnicalFootwearV2} = require("./stylist_turn_validator_v2");
 const {groundSignalV2, footwearPreferenceV2, everydayClosedFootwearV2, ordinaryColdRainFootwearV2} = require("./stylist_ground_evidence_v2");
 
@@ -51,14 +52,12 @@ function nearbyWeatherV2(context) {
   if (!w || !Number.isFinite(w.representativeTempC)) {
     return "Predpoveď pre toto miesto nemám. Pred odchodom si over počasie aj podmienky priamo na mieste.";
   }
-  const range = Number.isFinite(w.minTempC) && Number.isFinite(w.maxTempC) &&
-      Math.round(w.maxTempC) !== Math.round(w.minTempC) ?
-    Math.round(w.minTempC) + " až " + Math.round(w.maxTempC) : Math.round(w.representativeTempC);
+  const range = formatTemperatureRangeSkV2(w.minTempC, w.maxTempC, w.representativeTempC);
   const time = w.exactLocalTime ? " na " + w.exactLocalTime : "";
   const place = name ? " (" + name + ")" : "";
   const conditions = [w.willSnow ? "sneženie" : w.willRain ? "možný dážď" : null,
     w.isWindy ? "silnejší vietor" : null].filter(Boolean);
-  const forecast = "Predpoveď pre okolie" + place + time + " uvádza približne " + range + " °C" +
+  const forecast = "Predpoveď pre okolie" + place + time + " uvádza približne " + range +
     (conditions.length ? " a " + conditions.join(" aj ") : "") + ".";
   const rain = groundSignalV2(context) === "wet" || (context.activity?.id === "sledding" && w.recentRainMm > 0);
   const snow = w.recentSnowfallCm > 0 || w.groundHistory?.snowfallCm > 0 || w.localSnowDepthM > 0;
