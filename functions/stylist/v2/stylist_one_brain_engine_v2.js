@@ -1011,7 +1011,8 @@ async function selectionDecisionV2({selectionPipeline, languageGenerator, action
       const shown = candidates.filter(appliesColor).slice(0, 5);
       const missing = expected.filter((slot) => !hasCoverage(slot))
         .map((slot) => ({upper_body: "vrchný diel", lower_body: "spodný diel", feet: "obuv"})[slot]);
-      const message = `Predpísaná farba je ${requiredColor.label}. Zo šatníka neviem zostaviť outfit podľa tohto zadania: v tejto farbe som nenašiel ${missing.join(" a ")}.`;
+      const missingText = missing.length > 1 ? missing.slice(0, -1).join(", ") + " ani " + missing.at(-1) : missing[0];
+      const message = `Na pozvánke je predpísaná farba: ${requiredColor.label}. V tejto farbe som nenašiel ${missingText}, takže celý outfit podľa zadania nezostavím.`;
       return {action: shown.length ? "show_items" : "chat", assistantText: message +
           (shown.length ? " Ukazujem len kúsky, ktoré požiadavku spĺňajú." : ""),
         display: {kind: shown.length ? "items" : "none", itemIds: shown.map(({id}) => id)}};

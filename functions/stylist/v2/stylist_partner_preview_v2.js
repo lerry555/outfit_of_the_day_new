@@ -58,6 +58,8 @@ const SEARCH_DETAILS = Object.freeze({
     criteria: ["closed_toe", "rain_resistant", "wet_traction"]},
   wet_shoes: {label: "uzavretú obuv s priľnavou podrážkou na mokrý povrch",
     criteria: ["closed_toe", "wet_traction"]},
+  formal_shoes: {label: "klasické uzavreté spoločenské poltopánky", criteria: ["closed_toe", "formal"]},
+  formal_layer: {label: "jednoduché spoločenské sako, ktoré zladím s nohavicami", criteria: ["formal", "blazer"]},
   rain_layer: {label: "vrchnú bundu, ktorá ochráni pred dažďom", criteria: ["rain_protection"]},
   wind_layer: {label: "vetruodolnú vrchnú bundu", criteria: ["wind_protection"]},
   cold_layer: {label: "teplejšiu vrchnú bundu vhodnú do chladu", criteria: ["warm_layer"]},
@@ -69,6 +71,10 @@ function partnerSearchDetailV2(need, context) {
   if (need === "hiking_shoes") return context?.terrain?.condition === "muddy" ||
     ground === "wet" && ["grass", "trail", "forest_floor"].includes(context?.terrain?.surface) ? "mud" : "trail";
   if (need === "winter_shoes") return "snow";
+  if (["work_event", "wedding"].includes(context?.activity?.id)) {
+    if (need === "shoes") return "formal_shoes";
+    if (need === "outerwear") return "formal_layer";
+  }
   if (need === "shoes" && context?.environment !== "indoor") {
     if (ground === "snow" || snapshot.willSnow === true) return "snow";
     if (snapshot.willRain === true) return "rain_shoes";

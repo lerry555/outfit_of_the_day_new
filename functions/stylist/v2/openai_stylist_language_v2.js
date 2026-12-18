@@ -141,6 +141,7 @@ function createOpenAiStylistLanguageV2({executeStructured, logger = console} = {
     async render(selectionContext, frozenSelection) {
       if (frozenSelection.qualityReviewUnresolved) {
         const fallback = deterministicLanguageFallbackV2(selectionContext, frozenSelection);
+        if (/kompromis|najbližšia dostupná voľba/iu.test(fallback)) return fallback;
         return fallback + " Ber to ako kompromis z dostupn\u00fdch k\u00faskov, nie ako plne vhodn\u00fa kombin\u00e1ciu.";
       }
       const direct = straightforwardSwapLineV2(selectionContext, frozenSelection);

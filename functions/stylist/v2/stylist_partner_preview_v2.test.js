@@ -283,3 +283,9 @@ test("the offer names the relevant properties and keeps them after consent and s
   const generic = partnerOfferV2("shoes", {weather: {snapshot: {representativeTempC: 19}}});
   assert.doesNotMatch(generic.prompt, /blat|sneh|priľnav/u);
 });
+test("a real footwear gap at a work event names the social alternative", () => {
+  const {partnerOfferV2} = require("./stylist_partner_preview_v2");
+  const offer = partnerOfferV2("shoes", {activity: {id: "work_event"}});
+  assert.match(offer.prompt, /spoločenské poltopánky/u);
+  assert.doesNotMatch(offer.prompt, /vhodná obuv/u);
+});

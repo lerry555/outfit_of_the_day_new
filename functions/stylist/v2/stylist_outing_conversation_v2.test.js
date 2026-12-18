@@ -327,8 +327,8 @@ test("mandatory wedding color is not silently broken when the wardrobe cannot co
   const {send, calls} = conversation({activity: "wedding"});
   const out = await send("Čo si mám obliecť na svadbu? Na pozvánke je dress code: všetci musíme mať béžové.");
   assert.equal(out.action, "chat");
-  assert.match(out.reply, /Predpísaná farba je béžová/u);
-  assert.match(out.reply, /neviem zostaviť outfit/u);
+  assert.match(out.reply, /predpísaná farba: béžová/u);
+  assert.match(out.reply, /celý outfit podľa zadania nezostavím/u);
   assert.equal(calls.selections.length, 0);
 });
 
