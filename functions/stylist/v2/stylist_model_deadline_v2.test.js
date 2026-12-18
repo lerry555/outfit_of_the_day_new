@@ -88,7 +88,7 @@ const selection = (ids = chosen) => ({
   compromises: [], missingWardrobeNeeds: [],
 });
 
-function fixture({hang, message, retry = false, recover = false, quota = false} = {}) {
+function fixture({hang, message, retry = false, recover = false, quota = false, heavy = false} = {}) {
   const calls = [], events = [], requests = [], signals = [];
   const reply = (value) => ({ok: true, status: 200, json: async () =>
     ({status: "completed", output_text: JSON.stringify(value)})});
@@ -121,6 +121,10 @@ function fixture({hang, message, retry = false, recover = false, quota = false} 
         return {ok: true, status: 200, json: forever};
       }
       if (/outfit_selection/.test(name)) {
+        if (heavy && nth === 1 && JSON.parse(options.body).max_output_tokens < 1250) {
+          return {ok: true, status: 200, json: async () => ({status: "incomplete",
+            incomplete_details: {reason: "max_output_tokens"}, usage: {output_tokens: 1000}})};
+        }
         return reply(selection(nth >= 2 ? [chosen[0], wardrobe[3].id, chosen[2]] : chosen));
       }
       if (/quality_judgment/.test(name)) return reply(retry && nth === 1 ?
@@ -265,4 +269,15 @@ test("an isolated second-selection stall leaves time to recover and review", asy
   assert.equal(await run(input, {modelAttempt: 2}), "completed");
   assert.equal(calls, 2);
   assert.equal(events[0].value.budgetMs, 25);
+});
+
+test("an ordinary complete outfit has enough headroom to avoid the observed truncated first selection", async () => {
+  const f = fixture({heavy: true, hang: () => false});
+  const result = await f.send();
+  assert.equal(result.failClosed, false);
+  assert.deepEqual(result.displayItemIds.toSorted(), chosen.toSorted());
+  assert.equal(f.calls.filter((name) => name.endsWith("outfit_selection")).length, 1);
+  assert.equal(f.calls.filter((name) => name.endsWith("outfit_quality_judgment")).length, 1);
+  assert.equal(JSON.parse(f.requests[0]).max_output_tokens, 1600);
+  assert.equal((await f.read()).state.revision, 1);
 });

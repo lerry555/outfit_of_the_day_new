@@ -158,7 +158,10 @@ function createOpenAiOutfitSelectorV2({executeStructured, logger = console} = {}
             single ? singleReplacementSchemaV2(single.candidateIds) : SELECTOR_SCHEMA,
           schemaName: pinned ? "stylist_v2_pinned_replacements" :
             single ? "stylist_v2_single_replacement" : "stylist_v2_outfit_selection",
-          maxOutputTokens: 1000,
+          // A full outfit needs rationale for each piece in addition to the
+          // model's reasoning. A 1000-token cap truncated a production reply,
+          // making a second full selection necessary. Keep narrow edits capped.
+          maxOutputTokens: !single && !pinned ? 1600 : 1000,
           input: selectorInputV2(selectionContext, feedback),
         }, {modelAttempt: attempt});
         if (pinned) return resolvePinnedChoicesV2(selectionContext.selection, raw);
