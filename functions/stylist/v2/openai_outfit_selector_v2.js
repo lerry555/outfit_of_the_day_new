@@ -123,22 +123,14 @@ function selectorInputV2(selectionContext, feedback = null) {
 // Non-trivial outfits and any selector/judge retry keep the original setting.
 function routineNewOutfitV2(selectionContext) {
   const {action, context, requestedConstraints, explicitIndoorOnly, intentSummary} = selectionContext.selection || {};
-  if (action !== "generate_outfit" || requestedConstraints?.length) return false;
-  const terrain = context?.terrain || {};
-  // A verified paved, dry-weather festival is an everyday setting for the first
-  // reasoning pass. Wet/unknown terrain and formal or safety-sensitive outfits
-  // stay on medium. The model, images, independent judge and retry are unchanged.
-  const pavedEvent = context?.activity?.id === "festival" && context?.environment === "outdoor" &&
-    terrain.surface === "paved" && !terrain.difficulty && (!terrain.condition || terrain.condition === "dry");
-  if (!pavedEvent && Object.values(terrain).some(Boolean)) return false;
+  if (action !== "generate_outfit" || requestedConstraints?.length ||
+      Object.values(context?.terrain || {}).some(Boolean)) return false;
   const activity = context?.activity?.id;
   const ordinary = ["everyday", "casual", "cafe", "city_walk", "walk", "outing", "cinema", "home", "stay_home"].includes(activity);
-  if (!ordinary && !pavedEvent && explicitIndoorOnly !== true) return false;
+  if (!ordinary && explicitIndoorOnly !== true) return false;
   const text = [intentSummary, context?.activity?.label].join(" ").normalize("NFD")
     .replace(/[\u0300-\u036f]/gu, "").toLowerCase();
-  if (/\b(?:svadb\w*|wedding|pohovor|interview|gala|black tie|tura|turu|turistik\w*|hiking|trek\w*|sank\w*|huby|lad|namraz\w*|sneh\w*|burk\w*|safety|bezpecnos\w*)\b/u.test(text)) return false;
-  if ((!pavedEvent && /\bfestival\w*\b/u.test(text)) ||
-      /\b(?:blat\w*|klzk\w*|namerz\w*|mokry teren|technick\w*|nepremok\w*)\b/u.test(text)) return false;
+  if (/\b(?:svadb\w*|wedding|pohovor|interview|gala|black tie|festival\w*|tura|turu|turistik\w*|hiking|trek\w*|sank\w*|huby|lad|namraz\w*|sneh\w*|burk\w*|safety|bezpecnos\w*)\b/u.test(text)) return false;
   if (context?.environment === "indoor" || explicitIndoorOnly === true) {
     return !context?.weather && !context?.groundingRequirements?.weatherRequired;
   }

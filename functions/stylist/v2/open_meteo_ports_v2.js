@@ -12,6 +12,7 @@ const LOCATION_ALIASES_V2 = new Map(Object.entries({
   "martina": "Martin",
   "martine": "Martin",
   "prahy": "Praha",
+  "bratislave": "Bratislava",
   "viedne": "Viedeň",
   "budapesti": "Budapešť",
   "alp": "Alpy",

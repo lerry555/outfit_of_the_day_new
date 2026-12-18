@@ -43,7 +43,7 @@ const {exposedGroundV2} = require("./stylist_ground_evidence_v2");
 const {resolvePinnedItemV2, planPinnedEditV2, orderedPinnedIdsV2, narrowPinnedEditV2, itemLabel} =
   require("./stylist_pinned_edit_v2");
 const {buildHikingWardrobeCompromiseV2, outdoorRecommendationV2, spectatorStylingLineV2, clubWardrobeContextV2} = require("./stylist_outfit_compromise_v2");
-const {broadGeographicRangeHintV2, isActivityOnlyLocationQueryV2, locationRegionScopeV2, scopedLocationQueryV2} = require("./guarded_location_resolver_v2");
+const {broadGeographicRangeHintV2, isActivityOnlyLocationQueryV2, locationRegionScopeV2, scopedLocationQueryV2, semanticLocationQueryCandidatesV2} = require("./guarded_location_resolver_v2");
 const {ONE_BRAIN_MAX_MODEL_CALLS} = require("./openai_one_brain_model_port_v2");
 const {
   parseDeterministicDateV2,
@@ -1768,9 +1768,26 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
       const exactPendingAnswer = pendingQuestionAtBrain?.resumeAction === "generate_outfit" &&
         (pendingTimeAnswer || pendingDateAnswer) && !bestEffortDirective;
       let toolEnvelope;
-      const completePavedFestival = !forcedBroadClarification && !bestEffortDirective && selectionPipeline &&
+      let completePavedFestival = !forcedBroadClarification && !bestEffortDirective && selectionPipeline &&
         !pendingQuestionAtBrain && completePavedFestivalPlanV2({request, parsedDate, providedClock,
           trustedLocation: trustedExplicitLocation, pristine: originalState.revision === 0 && !originalState.currentOutfit.itemIds.length});
+      if (completePavedFestival) {
+        const place = completePavedFestival.requests.find((item) => item.tool === "location");
+        const startedAt = Date.now();
+        const locality = trustedExplicitLocation?.location || (place ?
+          await Promise.resolve().then(() => locationResolver.resolve(place.query)).catch(() => null) : null);
+        const wanted = place ? locationRegionScopeV2(place.query).query : locality?.label?.split(",")[0];
+        const acceptedNames = semanticLocationQueryCandidatesV2(wanted).map(normalizeConversationTextV2);
+        // Do not turn a named city into a university or other similarly named POI.
+        if (locality?.granularity !== "locality" || !specificRemoteLocationV2(locality, "eventLocation") ||
+            !acceptedNames.includes(normalizeConversationTextV2(locality.label?.split(",")[0]))) {
+          completePavedFestival = null;
+        } else {
+          trustedExplicitLocation = {field: "eventLocation", location: locality};
+          completePavedFestival.requests = completePavedFestival.requests.filter((item) => item.tool !== "location");
+          logger?.info?.("STYLIST_V2_FAST_PATH_GEOCODE", {durationMs: Date.now() - startedAt});
+        }
+      }
       if (completePavedFestival) {
         toolEnvelope = completePavedFestival;
         logger?.info?.("STYLIST_V2_PLAN_FAST_PATH", {mode: "complete_paved_festival"});

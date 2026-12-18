@@ -17,7 +17,7 @@ const clothes = [
   {id: "trail", category: "footwear", bodySlots: ["feet"], canonicalType: "hiking_shoes"},
 ];
 
-function conversation({device = gps, activity = "casual", ask = true, advice = false} = {}) {
+function conversation({device = gps, activity = "casual", ask = true, advice = false, fuzzyFestivalPlace = false} = {}) {
   const uid = "fixture";
   const chatId = "outing";
   const repo = createMemoryStylistSessionRepositoryV2({now: clock});
@@ -35,6 +35,10 @@ function conversation({device = gps, activity = "casual", ask = true, advice = f
       if (query === scopedLocationQueryV2("Melbourne", "AU")) return {label: "Melbourne, Victoria, Australia",
         providerId: "melbourne-au", lat: -37.81, lng: 144.96, granularity: "locality",
         timezone: "Australia/Melbourne", countryCode: "AU"};
+      if (fuzzyFestivalPlace && query === "Bratislave") return {
+        label: "Univerzita Komenského v Bratislave", lat: 48.14, lng: 17.11, providerId: "university",
+        granularity: "poi", timezone: "Europe/Bratislava", countryCode: "SK",
+      };
       const name = ({Bratislava: "Bratislava", Bratislave: "Bratislava", Žilina: "Žilina",
         Žiline: "Žilina", Praha: "Praha", Prahe: "Praha", Košice: "Košice", Košiciach: "Košice"})[query];
       return name ? {label: name, providerId: name, lat: 48.15, lng: 17.11, granularity: "locality",
@@ -402,4 +406,14 @@ test("incomplete or constrained festivals keep normal planning", async () => {
     await send(prompt);
     assert.ok(calls.plans >= 1, prompt);
   }
+});
+test("the verified festival fast path canonicalizes the explicit Slovak city instead of a similarly named venue", () => {
+  const {semanticLocationQueryCandidatesV2} = require("./guarded_location_resolver_v2");
+  assert.equal(semanticLocationQueryCandidatesV2("Bratislave")[0], "Bratislava");
+  assert.ok(!semanticLocationQueryCandidatesV2("Bratislave").includes("Univerzita Komenského v Bratislave"));
+});
+test("fuzzy facility match must not enter the no-planner festival path", async () => {
+  const {send, calls} = conversation({activity: "festival", fuzzyFestivalPlace: true});
+  await send("Zajtra o 15:00 idem na festival na vydláždenom námestí vonku v Bratislave. Čo si mám obliecť?");
+  assert.ok(calls.plans >= 1);
 });

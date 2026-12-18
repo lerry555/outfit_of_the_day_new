@@ -195,12 +195,14 @@ function completePavedFestivalPlanV2({request, parsedDate, providedClock, truste
       !/\bfestival\w*\b/u.test(text) || !/\b(?:outfit\w*|oblie\w*|co si dat|co na seba)\b/u.test(text) ||
       venue?.environment !== "outdoor" || venue.surface !== "paved") return null;
   if (/\b(?:bez|iba|len|vymen\w*|zmen\w*|nechcem|povinn\w*|dress code|farb\w*|kostym\w*|musim\w*|klzk\w*|lad\w*|sneh\w*|blat\w*|mokry teren|technick\w*|nepremok\w*|nakup\w*|obchod\w*|predajn\w*|cen\w*|rozpoc\w*|neviem|odchod\w*|prilet\w*|vlak\w*|lietad\w*)\b/u.test(text)) return null;
-  if (!trustedLocation && !outingPlaceV2(input, false, null)) return null;
+  const place = trustedLocation ? null : outingPlaceV2(input, false, null);
+  if (!trustedLocation && !place) return null;
   return {kind: "tool_request", pendingReplyDisposition: "none", selectionAction: "generate_outfit",
     selectionIntentSummary: input, selectionConstraints: [],
     statePatch: {context: {activity: {id: "festival", label: "festival", source: "user"},
       environment: "outdoor", terrain: {...emptyTerrain(), surface: "paved"}}},
-    requests: [{tool: "wardrobe", scope: "full_relevant", category: null, editScope: null}]};
+    requests: [...(place ? [{tool: "location", targetField: "eventLocation", ...place}] : []),
+      {tool: "wardrobe", scope: "full_relevant", category: null, editScope: null}]};
 }
 
 module.exports = {prepareOutingV2, outingQuestionV2, venueFactsV2, directOutingTimeV2, completePavedFestivalPlanV2};
