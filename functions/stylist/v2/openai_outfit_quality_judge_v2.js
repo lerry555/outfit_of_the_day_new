@@ -6,6 +6,8 @@ const {GROUND_GUIDANCE_V2} = require("./stylist_ground_evidence_v2");
 
 const {balancedVisualEvidenceV2, imageUrlV2} = require("./stylist_selection_context_v2");
 
+const {packFullJudgePayloadV2} = require("./stylist_full_judge_codec_v2");
+
 const JUDGE_MODEL = "gpt-5.6-terra";
 const JUDGE_REASONING_EFFORT = "medium";
 const JUDGE_VISUAL_EVIDENCE_LIMIT = 16;
@@ -135,7 +137,10 @@ function judgeVisualEvidenceV2(selectionContext, selection, limit = JUDGE_VISUAL
   return evidence;
 }
 
-function judgeInputV2(selectionContext, selection, {focused = false} = {}) {
+function judgeInputV2(selectionContext, selection, {focused = false, compactFull = false, onCompact} = {}) {
+  const {payload, guidance} = !focused && compactFull ? packFullJudgePayloadV2(selectionContext.selection, selection) :
+    {payload: {contract: selectionContext.selection, selection}, guidance: ""};
+  if (guidance) onCompact?.();
   const selected = new Set(Array.isArray(selection?.selectedItemIds) ? selection.selectedItemIds : []);
   const oldId = selectionContext.singleReplacement?.targetId;
   const orderedEvidence = focused ? judgeVisualEvidenceV2(selectionContext, selection)
@@ -150,13 +155,13 @@ function judgeInputV2(selectionContext, selection, {focused = false} = {}) {
   const editFocus = oldId ? "\nFor a one-piece swap, judge the effect of replacing that piece. Do not retry merely to improve an unchanged piece or because the prior garment suited the outfit better. A clearly disclosed, usable best available alternative can pass, but never waive safety or a user constraint." : "";
   const focusInstruction = focused ? "\nYou see selected photos and may see the outgoing garment. Full metadata is available. Missing forecast data does not establish mild weather. If essential evidence is missing, if visual comparison with an unseen alternative could change the verdict, or if you cannot confidently decide, set verdict review_full. Return retry only for a material issue demonstrable with the evidence in this request, not cosmetic preferences." : "";
   return [
-    {role: "system", content: [{type: "input_text", text: judgePromptV2() + editFocus + focusInstruction +
+    {role: "system", content: [{type: "input_text", text: judgePromptV2() + editFocus + focusInstruction + (guidance ? "\n" + guidance : "") +
       (selectionContext.selection?.verifiedWardrobeGap ?
         "\nverifiedWardrobeGap potvrdzuje iba chýbajúcu spoločenskú obuv. Porovnaj všetky páry vrátane tých bez fotky. Ak je jedinou výhradou nedosiahnuteľná formálnosť obuvi, daj pass len pri najlepšom použiteľnom páre s jasne priznaným obmedzením a bez ďalších chýb. Lepšia alternatíva, nejasnosť, nepravdivý dôvod, porušenie bezpečnosti, povinného dress codu, požiadavky či iná vecná chyba stále vyžadujú retry." : "") +
       (selectionContext.selection?.pinnedEdit ?
         "\nThe pinned ID is immutable. A partial edit is allowed. Review actual changes in the original context and safety of the whole outfit. If one replacement fails, specify it and keep the viable changes. Do not retry just to change a retained item." : "")}]},
     {role: "user", content: [
-      {type: "input_text", text: JSON.stringify({contract: selectionContext.selection, selection})},
+      {type: "input_text", text: JSON.stringify(payload)},
       ...imageContent,
     ]},
   ];
@@ -171,14 +176,26 @@ function validTerminalJudgmentV2(result) {
     typeof result.retryGuidance === "string" && Boolean(result.retryGuidance.trim());
 }
 
-function createOpenAiOutfitQualityJudgeV2({executeStructured, logger = console} = {}) {
+function createOpenAiOutfitQualityJudgeV2({executeStructured, logger = console, env = process.env} = {}) {
   if (typeof executeStructured !== "function") throw new TypeError("judge_executor_required");
   return Object.freeze({
     async judge(selectionContext, selection, {forceFull = false} = {}) {
       async function run(focused, attempt) {
         const startedAt = Date.now();
         const effort = JUDGE_REASONING_EFFORT;
-        const input = judgeInputV2(selectionContext, selection, {focused});
+        const contract = selectionContext.selection || {};
+        const context = contract.context || {};
+        const gap = contract.verifiedWardrobeGap;
+        const compactFull = !focused && env.STYLIST_V2_COMPACT_FORMAL_JUDGE === "true" &&
+          contract.action === "generate_outfit" && !contract.pinnedEdit && !selectionContext.singleReplacement &&
+          gap?.role === "feet" && gap.target === "business_formal" && gap.evidence === "complete_wardrobe_casual_only" &&
+          context.activity?.id === "work_event" && context.activity.source === "user" &&
+          (!context.environment || context.environment === "indoor") &&
+          !context.weather && !context.groundingRequirements?.weatherRequired &&
+          !Object.values(context.terrain || {}).some(Boolean);
+        let compactFormalJudgeUsed = false;
+        const input = judgeInputV2(selectionContext, selection, {focused, compactFull,
+          onCompact: () => { compactFormalJudgeUsed = true; }});
         try {
           const result = await executeStructured({
             model: JUDGE_MODEL, reasoningEffort: effort,
@@ -198,6 +215,7 @@ function createOpenAiOutfitQualityJudgeV2({executeStructured, logger = console} 
             selectedItemCount: selection?.selectedItemIds?.length || 0,
             visualEvidenceCount: input[1].content.filter((entry) => entry.type === "input_image").length,
             durationMs: Date.now() - startedAt,
+            ...(compactFormalJudgeUsed ? {compactFormalJudgeUsed: true} : {}),
           });
         }
       }
