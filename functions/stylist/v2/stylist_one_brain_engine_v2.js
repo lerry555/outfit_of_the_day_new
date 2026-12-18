@@ -759,7 +759,7 @@ function broadLocationClarificationDecisionV2(locationRequest, toolResults, resu
 async function executeRequestedToolsV2({envelope, state, wardrobeTool, locationResolver, weatherTool,
   knownWardrobeItems = null, trustedExplicitLocation = null, pendingLocationParent = null,
   requiredRemoteField = null, resumeAction = null, skipWeather = false, outing = null,
-  previousHikeDestinationWhileAskingTime = null, userTerrain = {}}) {
+  previousHikeDestinationWhileAskingTime = null, userTerrain = {}, logger = null}) {
   let workingState = applyBrainStatePatchV2(state, envelope.statePatch);
   workingState = restoreTrustedExplicitLocationV2(workingState, trustedExplicitLocation);
   const preloadedWardrobe = Array.isArray(knownWardrobeItems) ? clone(knownWardrobeItems) : null;
@@ -773,6 +773,7 @@ async function executeRequestedToolsV2({envelope, state, wardrobeTool, locationR
   };
   let wardrobeItems = preloadedWardrobe || [];
 
+  const locationStarted = Date.now();
   const locationRequest = envelope.requests.find((entry) => entry.tool === "location");
   if (locationRequest) {
     let resolved = null;
@@ -928,7 +929,18 @@ async function executeRequestedToolsV2({envelope, state, wardrobeTool, locationR
   };
 
   // Both reads depend on location, but neither depends on the other.
-  await Promise.all([loadWardrobe(), loadWeather()]);
+  const geocodeMs = locationRequest ? Date.now() - locationStarted : 0;
+  let wardrobeMs = 0, weatherMs = 0;
+  const timed = async (run, set) => {
+    const started = Date.now();
+    try { return await run(); } finally { set(Date.now() - started); }
+  };
+  await Promise.all([timed(loadWardrobe, (ms) => { wardrobeMs = ms; }),
+    timed(loadWeather, (ms) => { weatherMs = ms; })]);
+  logger?.info?.("STYLIST_V2_TOOLS_LATENCY", {
+    geocodeMs, wardrobeMs, weatherMs,
+    locationStatus: toolResults.locationStatus, weatherStatus: toolResults.weatherStatus,
+  });
 
   return {workingState, toolResults, wardrobeItems};
 }
@@ -1643,6 +1655,7 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
           }],
         };
         const executed = await executeRequestedToolsV2({
+        logger,
           envelope: editEnvelope,
           state: workingState,
           wardrobeTool,
@@ -1997,6 +2010,7 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
       const requiredRemoteField = !bestEffortDirective && pendingDisposition !== "skip" &&
         plannedSelection === "generate_outfit" && REMOTE_LOCATION_FIELDS.includes(groundedField) ? groundedField : null;
       const executed = await executeRequestedToolsV2({
+        logger,
         envelope: {...effectiveToolEnvelope, statePatch: {}},
         state: workingState,
         userTerrain,

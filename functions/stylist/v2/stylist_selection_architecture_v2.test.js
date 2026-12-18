@@ -1225,3 +1225,43 @@ test("routine full outfits use a faster first selector, but retain images and in
   await selector.select(buildSelectionContextV2(fixture({activity: {id: "home"}, environment: "indoor", weather: null})));
   assert.equal(submitted.at(-1).reasoningEffort, "low");
 });
+
+test("dry paved festival accelerates only the first selector, not review or protected outings", async () => {
+  const submitted = [], reviewed = [];
+  const base = inputFor([item("top", "t_shirt"), item("pants", "jeans"), item("shoes", "sneakers"), item("layer", "hoodie")]);
+  const weather = {snapshot: {minTempC: 11, maxTempC: 13, maxWindKph: 10, precipitationProbabilityMax: 10,
+    willRain: false, willSnow: false, isWindy: false}};
+  const ctx = {activity: {id: "festival"}, environment: "outdoor", terrain: {surface: "paved"}, weather};
+  const fixture = (context, intentSummary = "Festival on a paved square") => ({
+    ...base, intentSummary, session: {...base.session, context: {...base.session.context, ...context}},
+  });
+  const selector = createOpenAiOutfitSelectorV2({logger: {}, async executeStructured(request) {
+    submitted.push(request);
+    return output(["top", "pants", "shoes"]);
+  }});
+  const judge = require("./openai_outfit_quality_judge_v2").createOpenAiOutfitQualityJudgeV2({logger: {}, async executeStructured(request) {
+    reviewed.push(request);
+    return {verdict: "pass", problems: [], retryGuidance: null};
+  }});
+  const pipeline = createStylistSelectionPipelineV2({selector, judge, logger: {}});
+  const result = await pipeline.resolve(fixture(ctx));
+  assert.deepEqual(result.selection.selectedItemIds, ["top", "pants", "shoes"]);
+  assert.equal(submitted[0].reasoningEffort, "low");
+  assert.equal(reviewed[0].reasoningEffort, "medium");
+  await selector.select(result.context, {attempt: 2, feedback: {source: "quality_judge"}});
+  assert.equal(submitted.at(-1).reasoningEffort, "medium");
+  assert.deepEqual(submitted[0].input[1].content.filter((entry) => entry.type === "input_image"),
+    submitted[1].input[1].content.filter((entry) => entry.type === "input_image"));
+  for (const [change, text] of [
+    [{terrain: {surface: "grass", condition: "wet"}}],
+    [{terrain: {surface: "paved", condition: "ice"}}],
+    [{terrain: {surface: "paved", condition: "muddy"}}],
+    [{weather: {snapshot: {...weather.snapshot, willRain: true}}}],
+    [{weather: null}],
+    [{activity: {id: "work_event"}, terrain: {}}, "Bankový pohovor, formálny dress code"],
+    [{}, "Paved festival, chodník je klzký"],
+  ]) {
+    await selector.select(buildSelectionContextV2(fixture({...ctx, ...change}, text)));
+    assert.equal(submitted.at(-1).reasoningEffort, "medium");
+  }
+});
