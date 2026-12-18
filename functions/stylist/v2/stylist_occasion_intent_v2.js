@@ -72,6 +72,9 @@ function occasionAnswerV2(kind, input) {
   if (/^(?:a )?(?:preco|naco|je to dolezite|co to meni)/u.test(x)) return {kind: "explain", reply: WHYS[kind]};
   if (occasionKindV2(raw) || /^(?:zmen plan|nakoniec idem|uz to neries|nechaj tak|zabudni|novy outfit)/u.test(x)) return {kind: "new"};
   if (kind === "team") {
+    if (/^(?:ako divak|som divak|na futbal|na hokej|na basketbal|len pozeram|idem sa pozriet)\b/u.test(x)) {
+      return {kind: "nonanswer", detail: raw, lead: "Rozumiem, ideš ako divák."};
+    }
     if (NEUTRAL.test(x) || /^(?:nie|ani jednemu|ziadnemu|len sa idem pozriet)$/u.test(x)) {
       return {kind: "answer", detail: "Chcem neutrálny outfit bez klubových znakov, nefandím nikomu."};
     }
@@ -84,6 +87,9 @@ function occasionAnswerV2(kind, input) {
     return {kind: "nonanswer", detail: raw};
   }
   if (kind === "surface" && /^neviem\b/u.test(x)) return {kind: "answer", detail: "Neviem, aký je povrch. Nehádaj ho."};
+  if (kind === "dress" && /\b(?:som host|ako host|idem ako host|som svedok)\b/u.test(x) && !DRESS.test(x)) {
+    return {kind: "nonanswer", detail: raw, lead: "Rozumiem, ideš ako hosť."};
+  }
   if (kind === "dress" && /\b(?:paci sa mi|mam rad|preferujem|najradsej|idealne|ak sa da)\b/u.test(x) && !DRESS.test(x)) {
     return {kind: "nonanswer", detail: raw, lead: "Farbu beriem ako tvoju preferenciu."};
   }

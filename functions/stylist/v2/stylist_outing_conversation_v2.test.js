@@ -368,3 +368,11 @@ test("wet grass opens the outdoor-history lane, pavement does not, after one sur
     assert.deepEqual(calls.weather.at(-1), ["Bratislava", "2026-07-14", "afternoon", needsHistory]);
   }
 });
+test("spectator or wedding guest is not an answer to which team or dress code", () => {
+  const {occasionAnswerV2} = require("./stylist_occasion_intent_v2");
+  assert.equal(occasionAnswerV2("team", "Ako divák.").kind, "nonanswer");
+  assert.equal(occasionAnswerV2("team", "Na futbal.").kind, "nonanswer");
+  assert.equal(occasionAnswerV2("team", "Liverpool.").kind, "answer");
+  assert.equal(occasionAnswerV2("dress", "Som hosť.").kind, "nonanswer");
+  assert.equal(occasionAnswerV2("dress", "Som hosť a dress code je cocktail.").kind, "answer");
+});
