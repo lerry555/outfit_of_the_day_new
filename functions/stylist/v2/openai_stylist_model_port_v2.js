@@ -426,6 +426,26 @@ function patchFromRaw(raw, session) {
   return {context};
 }
 
+function concretePlanningQuestionV2(input, statePatch) {
+  const prior = input?.session?.context || {};
+  const context = {...prior, ...statePatch.context};
+  const known = (value) => Boolean(value && !["unknown", "ambiguous"].includes(value.granularity));
+  const field = context.groundingRequirements?.weatherLocationField;
+  const place = field ? context[field] : context.eventLocation || context.destination;
+  const activity = context.activity?.id && !["unknown", "outfit", "other", "general"].includes(context.activity.id);
+  const dated = Boolean(context.date?.dateKey);
+  const timed = Boolean(context.timeWindow?.key && context.timeWindow.key !== "day");
+  if (activity && context.groundingRequirements?.weatherRequired && !known(place) && field) {
+    return {field, question: "V ktorom meste to bude?"};
+  }
+  if (activity && context.groundingRequirements?.weatherRequired && (!dated || !timed)) {
+    return dated ? {field: "timeWindow", question: "Približne o koľkej tam budeš?"} :
+      {field: "date", question: timed ? "V ktorý deň to bude?" : "V ktorý deň a približne o koľkej to bude?"};
+  }
+  if (activity) return {field: "context", question: "Chceš celý outfit zo šatníka, alebo poradiť len s jedným kúskom?"};
+  return {field: "activity", question: "Na akú príležitosť chceš outfit? Stačí napríklad do práce, na oslavu alebo len tak von."};
+}
+
 function planEnvelope(raw, input) {
   const statePatch = patchFromRaw(raw, input.session);
   const requestedScenarioId = clean(raw?.scenarioReferenceId, 140) || null;
@@ -441,8 +461,9 @@ function planEnvelope(raw, input) {
       display: {kind: "none", itemIds: []},
     };
     if (action === "clarify") {
-      const field = clean(raw.clarificationField, 80) || "context";
+      let field = clean(raw.clarificationField, 80) || "context";
       let question = clean(raw.clarificationQuestion) || clean(raw.assistantText);
+      if (!question || /trochu kontextu|viac kontextu|co potrebujes upresnit|mozes to upresnit/u.test(normalizeIntentTextV2(question))) ({field, question} = concretePlanningQuestionV2(input, statePatch));
       if (!question.endsWith("?")) question = `${question.replace(/[.!]+$/g, "")}?`;
       result.assistantText = question;
       result.clarification = {field, question, actionId: `clarify_${field.replace(/[^A-Za-z0-9_-]/g, "_")}`};
@@ -470,7 +491,9 @@ function planEnvelope(raw, input) {
     });
   }
   if (!requests.length) {
-    return {kind: "final", result: {action: "stop", assistantText: "Potrebujem ešte trochu kontextu, aby som ti poradil správne.", display: {kind: "none", itemIds: []}}, statePatch};
+    const {field, question} = concretePlanningQuestionV2(input, statePatch);
+    return {kind: "final", result: {action: "clarify", assistantText: question, display: {kind: "none", itemIds: []},
+      clarification: {field, question, actionId: "clarify_" + field, resumeAction: "generate_outfit"}}, statePatch};
   }
   return {kind: "tool_request", requests, statePatch};
 }

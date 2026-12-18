@@ -56,7 +56,7 @@ function directOutingTimeV2(input, pending, suppliedClock) {
 }
 
 function outingQuestionV2(context, outing) {
-  const {field, kind, followup, venueUnknown} = outing;
+  const {field, kind, followup, venueUnknown, sportsEvent} = outing;
   const knownPlace = Boolean(context[field]);
   const day = context.date?.dateKey;
   const clock = context.timeWindow?.key && context.timeWindow.key !== "day";
@@ -77,6 +77,12 @@ function outingQuestionV2(context, outing) {
     question = intro + (clock ? "V ktorý deň to bude?" :
       day ? "O koľkej približne?" : kind === "local" ? "Ideš teraz alebo neskôr?" :
         "V ktorý deň a približne o koľkej to bude?") + reason;
+  }
+  if (sportsEvent && knownPlace && !venueUnknown && missing === "timeWindow") {
+    question = day ? "Približne o koľkej je výkop alebo začiatok zápasu?" :
+      "Kedy je zápas? Stačí deň a približný čas začiatku.";
+  } else if (sportsEvent && knownPlace && missing === "date") {
+    question = "V ktorý deň je zápas?";
   }
   if (!question) return null;
   return {action: "clarify", assistantText: question, display: {kind: "none", itemIds: []},
@@ -99,7 +105,9 @@ function prepareOutingV2({request, state, original, envelope, pending, dispositi
   if ((pending && !followup && disposition !== "unrelated") || ["edit_outfit", "shop"].includes(envelope.selectionAction) ||
       envelope.statePatch?.scenarioMode === "restore" || envelope.result?.action === "stop") return null;
   const activity = normalize((correction || followup ? previous : plan).activity?.id);
-  const event = /\b(?:koncert\w*|festival\w*|concert|hudobn\w* podujat\w*|open air)\b/.test(text + " " + activity);
+  const sportsEvent = /\b(?:zapas\w*|stadion\w*|football match|hockey match|sports match|sports event|fanusik\w*|na futbal\w*|na hokej\w*|na basketbal\w*|na rugby)\b/u.test(text + " " + activity) &&
+    !/\b(?:hrat|hram|trening\w*)\b/u.test(text);
+  const event = sportsEvent || /\b(?:koncert\w*|festival\w*|concert|hudobn\w* podujat\w*|open air)\b/.test(text + " " + activity);
   const localHint = /\b(?:u nas|tu v meste|tu doma|miestn\w*|lokaln\w*|tuto)\b/.test(text);
   const travel = /\b(?:cestujem\w*|odchadzam\w*|leti(?:m|me) (?:do|na)|zahranic\w*|vylet\w*|dovolen\w*|mimo mesta|inom meste|inde|trip|travel)\b/.test(text);
   const sensitive = /\b(?:divadl\w*|theat\w*|turu|tura|turistik\w*|hiking|trek\w*|hora\w*|lesa|lese|huby|sank\w*|sledding|foraging|outdoor terrain|svadb\w*|wedding|pohovor\w*|lyz\w*)\b/.test(text + " " + activity);
@@ -110,7 +118,8 @@ function prepareOutingV2({request, state, original, envelope, pending, dispositi
   if (correction && (sensitive || !setting && !previous.activity)) return null;
   if (!followup && !correction && envelope.result?.action === "chat" && !routine && !event) return null;
   const proposed = envelope.requests?.find((r) => r.tool === "location")?.query;
-  const place = trustedLocation ? null : outingPlaceV2(input, followup, proposed);
+  const placeInput = sportsEvent ? input.replace(/(\b(?:v|vo|do)\s+\p{Lu}[\p{L}.-]+)\s+na\s+(?=\p{Lu})/u, "$1, na ") : input;
+  const place = trustedLocation ? null : outingPlaceV2(placeInput, followup, proposed);
   const rejected = /^(?:nie|inde|nie inde)\b/.test(text) && !place;
   const kind = followup ? pending.actionId.slice(7) : event && localHint && !travel ? "localEvent" :
     event ? "event" : travel ? "remote" : "local";
@@ -136,7 +145,7 @@ function prepareOutingV2({request, state, original, envelope, pending, dispositi
     context.environment = setting.environment;
   }
   if (!followup && !correction && isEvent && (!plan.activity || ["event", "outing", "casual"].includes(activity))) {
-    const namedEvent = /\bfestival\w*\b/.test(text) ? ["festival", "festival"] :
+    const namedEvent = sportsEvent ? ["sports_match", "zápas"] : /\bfestival\w*\b/.test(text) ? ["festival", "festival"] :
       /\b(?:koncert\w*|concert)\b/.test(text) ? ["concert", "koncert"] : null;
     context.activity = namedEvent ?
       {id: namedEvent[0], label: namedEvent[1], source: "user"} : {id: "event", source: "user"};
@@ -162,8 +171,8 @@ function prepareOutingV2({request, state, original, envelope, pending, dispositi
   const indoor = context.environment === "indoor";
   context.groundingRequirements = {weatherRequired: !indoor, weatherLocationField: indoor ? null : field, terrainRequiredFields: []};
   if (indoor || !context[field]) context.weather = null;
-  const venueUnknown = isEvent && !context.environment;
-  return {field, followup, correction, kind, indoor, venueUnknown, place};
+  const venueUnknown = isEvent && !sportsEvent && !context.environment;
+  return {field, followup, correction, kind, indoor, venueUnknown, sportsEvent, place};
 }
 
 module.exports = {prepareOutingV2, outingQuestionV2, venueFactsV2, directOutingTimeV2};

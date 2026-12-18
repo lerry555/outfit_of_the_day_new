@@ -256,3 +256,26 @@ test("a complete home-outfit request skips planning but still checks and explain
     assert.ok(calls.plans > 0, message);
   }
 });
+
+test("sports spectator outing asks for the missing date and time after retaining the club context", async () => {
+  const {send, calls} = conversation({activity: "sports_match"});
+  const opening = await send("Idem na hokej v Prahe na Spartu. Čo si mám obliecť?");
+  assert.match(opening.reply, /Kedy je zápas/u);
+  assert.doesNotMatch(opening.reply, /kontextu|meste|vonku/u);
+  const completed = await send("Zajtra o 15:00.");
+  assert.equal(completed.action, "generate_outfit");
+  assert.match(completed.reply, /Na zápas/u);
+  assert.match(calls.selections.at(-1).intentSummary, /Spartu/u);
+  assert.equal(calls.weather.at(-1)[0], "Praha");
+});
+
+test("an empty assistant tool plan asks a clear question instead of asking for context", async () => {
+  const {createOpenAiStylistModelPortV2} = require("./openai_stylist_model_port_v2");
+  const port = createOpenAiStylistModelPortV2({executeStructured: async () => ({kind: "tool_request",
+    locationQuery: null, wardrobeScope: "none", statePatch: {}})});
+  const outcome = await port.turn({phase: "plan", request: {latestUserInput: "Potrebujem outfit."},
+    session: {context: {}}});
+  assert.equal(outcome.result.action, "clarify");
+  assert.equal(outcome.result.clarification.field, "activity");
+  assert.match(outcome.result.assistantText, /Na akú príležitosť/u);
+});

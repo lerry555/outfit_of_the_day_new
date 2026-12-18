@@ -1802,7 +1802,8 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
         parsedDate, providedClock, trustedLocation: trustedExplicitLocation, now: clock()});
     if (outing) {
       const brief = outing.followup ? workingState.conversationMemory.outfitBrief || {} : {};
-      const summary = effectiveToolEnvelope.selectionIntentSummary || brief.summary;
+      const summary = outing.sportsEvent && !outing.followup ? request.latestUserInput :
+        brief.summary || effectiveToolEnvelope.selectionIntentSummary;
       const constraints = bounded([...(brief.constraints || []), ...(effectiveToolEnvelope.selectionConstraints || [])], 16);
       workingState.conversationMemory.outfitBrief = {summary: summary || null, constraints: bounded(constraints, 16)};
       effectiveToolEnvelope = {kind: "tool_request", selectionAction: "generate_outfit",
