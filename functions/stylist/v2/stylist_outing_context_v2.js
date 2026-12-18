@@ -16,7 +16,7 @@ function venueFactsV2(input) {
       facts = {environment: "indoor", surface: null};
       continue;
     }
-    const surface = /\b(?:dlazb\w*|asfalt\w*|beton\w*|spevnen\w* (?:ploch|povrch|cest)\w*)\b/.test(s) ? "paved" :
+    const surface = /\b(?:dlazb\w*|vydlazd\w*|asfalt\w*|beton\w*|spevnen\w* (?:ploch|povrch|cest)\w*)\b/.test(s) ? "paved" :
       /\b(?:trail\w*|poln\w* cest\w*|nespevn\w* (?:chodnik|povrch|cest)\w*)\b/.test(s) ? "trail" :
       /\b(?:na trave|po trave|travnat\w*|na luke|na poli|v parku|do parku|pri ihrisku|na ihrisku|pri ciare|v kempe)\b/.test(s) ? "grass" :
       /\b(?:v lese|do lesa|lesn\w* chodnik\w*)\b/.test(s) ? "forest_floor" : null;
@@ -30,7 +30,8 @@ function venueFactsV2(input) {
 const NON_PLACE = /^(?:parku|meste|centre|mesta|centra|haly|hale|sale|saly|lese|lesa|kempe|kaviarne|kaviarni|trave|dlazbe|ihrisku|noci|sobotu|nedelu|piatok|stredu|pondelok|utorok|stvrtok|okoli|nas|obchodu|prace|divadla)\b/;
 const LOCATION = /(?:^|\s)(?:v|vo|pri|do)\s+([\p{L}.'’-]+(?:\s+(?:nad|pod|na|[A-ZÁ-Ž])[\p{L}.'’-]*){0,4})/gu;
 function outingPlaceV2(input, pending, proposedQuery) {
-  const raw = String(input).replace(/^(?:V|Vo|Pri|Do) /u, (s) => s.toLowerCase());
+  const raw = String(input).replace(/^(?:V|Vo|Pri|Do) /u, (s) => s.toLowerCase())
+    .replace(/([.!?])\s+(?=(?:Čo|Co|Ako|Chcem|Potrebujem|Nechcem|Fandím|Fandim|Nefandím|Môžeš|Mozes)\b)/gu, "$1, ");
   const mentions = [...raw.matchAll(LOCATION)].filter((m) => !NON_PLACE.test(normalize(m[1])));
   const last = mentions.at(-1);
   const city = mentions.findLast((m) => !localCountryLocationHintV2(m[1]));

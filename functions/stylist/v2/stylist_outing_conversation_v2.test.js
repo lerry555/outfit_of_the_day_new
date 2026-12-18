@@ -267,7 +267,7 @@ test("sports spectator outing asks for the missing date and time after retaining
   assert.match(opening.reply, /Kedy je zápas/u);
   assert.doesNotMatch(opening.reply, /kontextu|meste|vonku/u);
   const completed = await send("Zajtra o 15:00.");
-  assert.equal(completed.action, "generate_outfit");
+  assert.equal(completed.action, "generate_outfit", JSON.stringify(completed));
   assert.match(completed.reply, /Na zápas/u);
   assert.match(calls.selections.at(-1).intentSummary, /Spartu/u);
   assert.equal(calls.weather.at(-1)[0], "Praha");
@@ -294,4 +294,77 @@ test("a city immediately followed by its country stays intact in the same outfit
   assert.equal(opening.action, "generate_outfit");
   assert.equal(calls.weather.at(-1)[0], "Manchester");
   assert.match(calls.selections.at(-1).intentSummary, /United/u);
+});
+test("the no-team match asks once, then a neutral answer keeps city and time", async () => {
+  const {send, calls} = conversation({activity: "sports_match"});
+  const opening = await send("Zajtra o 15:00 idem na futbal do Manchesteru v Anglicku. Čo si mám obliecť?");
+  assert.match(opening.reply, /Komu fandíš.*neutrálny outfit/u);
+  assert.equal(calls.wardrobes, 0);
+  const completed = await send("Nefandím nikomu, len sa idem pozrieť.");
+  assert.equal(completed.action, "generate_outfit", JSON.stringify(completed));
+  assert.match(completed.reply, /neutrálnu kombináciu/u);
+  assert.equal(calls.weather.at(-1)[0], "Manchester");
+  assert.match(calls.selections.at(-1).requestedConstraints.join(" "), /bez výrazných klubových znakov/u);
+});
+
+test("a wedding color preference is not a dress code and the real code survives the next turn", async () => {
+  const {send, calls} = conversation({activity: "wedding"});
+  assert.match((await send("Čo si mám obliecť na svadbu?")).reply, /pozvánke.*dress code/u);
+  const pref = await send("Páči sa mi tmavomodrá.");
+  assert.match(pref.reply, /preferenciu/u);
+  assert.match(pref.reply, /Na pozvánke/u);
+  assert.equal(calls.selections.length, 0);
+  const final = await send("Dress code je cocktail.");
+  assert.equal(final.action, "generate_outfit");
+  const intent = calls.selections.at(-1).intentSummary;
+  assert.match(intent, /svadbu/u);
+  assert.match(intent, /tmavomodrá/u);
+  assert.match(intent, /cocktail/u);
+  assert.equal(calls.weather.length, 0);
+});
+
+test("mandatory wedding color is not silently broken when the wardrobe cannot cover it", async () => {
+  const {send, calls} = conversation({activity: "wedding"});
+  const out = await send("Čo si mám obliecť na svadbu? Na pozvánke je dress code: všetci musíme mať béžové.");
+  assert.equal(out.action, "chat");
+  assert.match(out.reply, /Predpísaná farba je béžová/u);
+  assert.match(out.reply, /neviem zostaviť outfit/u);
+  assert.equal(calls.selections.length, 0);
+});
+
+test("job interview and a themed party ask one material question, not weather", async () => {
+  for (const [message, response, expected, reason] of [
+    ["Čo si mám obliecť na pohovor?", "Je to formálny pohovor v banke.", /formálne/u, /banke/u],
+    ["Čo si mám obliecť na tematický večierok?", "Téma je retro, nechcem kostým.", /téma večierka/u, /retro/u],
+  ]) {
+    const {send, calls} = conversation();
+    assert.match((await send(message)).reply, expected);
+    assert.equal((await send(response)).action, "generate_outfit");
+    assert.equal(calls.weather.length, 0);
+    assert.match(calls.selections.at(-1).intentSummary, reason);
+  }
+});
+
+test("optional fan context never treats a list of opponents as allegiance", async () => {
+  const {send} = conversation({activity:"sports_match"});
+  const out = await send("Čo si mám obliecť na zápas Manchester United proti Chelsea?");
+  assert.match(out.reply, /Komu fandíš/u);
+});
+test("black tie means a smoking, not that every garment must be black", async () => {
+  const {mandatoryEventColorV2} = require("./stylist_occasion_intent_v2");
+  assert.equal(mandatoryEventColorV2("Svadba. Dress code je black tie."), null);
+  const {send} = conversation();
+  const result = await send("Čo si mám obliecť na svadbu? Na pozvánke je black tie.");
+  assert.match(result.reply, /black tie.*neviem potvrdiť smoking/u);
+  assert.notEqual(result.action, "generate_outfit");
+});
+test("wet grass opens the outdoor-history lane, pavement does not, after one surface question", async () => {
+  for (const [surface, needsHistory] of [["Na tráve.", true], ["Na vydláždenom námestí.", false]]) {
+    const {send, calls} = conversation({activity: "festival"});
+    const q = await send("Zajtra o 15:00 idem na festival vonku v Bratislave. Čo si mám obliecť?");
+    assert.match(q.reply, /tráve.*spevnenom povrchu/u);
+    const out = await send(surface);
+    assert.equal(out.action, "generate_outfit", JSON.stringify(out));
+    assert.deepEqual(calls.weather.at(-1), ["Bratislava", "2026-07-14", "afternoon", needsHistory]);
+  }
 });

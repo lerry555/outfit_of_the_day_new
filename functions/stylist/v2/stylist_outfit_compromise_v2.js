@@ -86,7 +86,7 @@ function normalizedEventText(value) {
 // Chelsea: chelseafc.com/en/news/article/lion-takes-pride-of-place-as-new-chelsea-home-kit-set-loose
 const STADIUM_CLUBS = Object.freeze([
   {name: "Manchester United", short: "United", aliases: /\b(?:manchester(?:u|i)? united|man united|man utd|manutd)\b/u,
-    contextAlias: /\b(?:na|za|fandim) united\b/u, place: /\bmanchester\w*\b/u, colors: /\b(?:red|cerven\w*)\b/u,
+    contextAlias: /\b(?:na|za|fandim(?: timu)?) united\b/u, place: /\bmanchester\w*\b/u, colors: /\b(?:red|cerven\w*)\b/u,
     accent: "červený", mark: /\b(?:manchester united|man united|man utd|manutd)\b/u},
   {name: "Chelsea FC", short: "Chelsea", aliases: /\bchelsea\b/u, colors: /\b(?:blue|modr\w*)\b/u,
     accent: "modrý", mark: /\bchelsea\b/u},
@@ -98,14 +98,28 @@ function homeClubPaletteV2(intentSummary, context) {
   if (!/\b(?:zapas\w*|stadion\w*|futbal\w*|football\w*|match|fanusik\w*)\b/u.test(event) ||
       /\b(?:hrat|hram|trening\w*)\b/u.test(intent)) return null;
   const place = normalizedEventText([context?.eventLocation?.label, context?.destination?.label].join(" "));
-  const matches = STADIUM_CLUBS.filter((club) => club.aliases.test(intent) ||
+  if (/\b(?:nefandim|nikomu|neutraln\w*|bez klubov\w*)\b/u.test(intent)) return null;
+  const explicit = intent.match(/\b(?:fandim(?: timu)?|drzim palce)\s+(.+)$/u)?.[1];
+  const preference = explicit || intent;
+  if (!explicit && /\b(?:proti|vs|versus)\b/u.test(intent)) return null;
+  const matches = STADIUM_CLUBS.filter((club) => club.aliases.test(preference) ||
     club.contextAlias?.test(intent) && club.place?.test(intent + " " + place));
   return matches.length === 1 ? matches[0] : null;
 }
 
 function clubWardrobeContextV2({action, intentSummary, context, wardrobeItems}) {
   const club = action === "generate_outfit" ? homeClubPaletteV2(intentSummary, context) : null;
-  if (!club) return {wardrobeItems, preference: null};
+  const event = normalizedEventText([intentSummary, context?.activity?.id, context?.activity?.label].join(" "));
+  const stadium = action === "generate_outfit" && /\b(?:zapas\w*|stadion\w*|futbal\w*|football\w*|hokej\w*|sports match|match)\b/u.test(event) &&
+    !/\b(?:hrat|hram|trening\w*)\b/u.test(event);
+  if (!stadium && !club) return {wardrobeItems, preference: null};
+  if (!club) {
+    return {wardrobeItems: wardrobeItems.filter((item) => {
+      const description = normalizedEventText([item.name, item.stylingVisualEvidence].join(" "));
+      return !STADIUM_CLUBS.some((known) => known.mark.test(description) && !/\bchelsea boots\b/u.test(description)) &&
+        !/\b(?:klubov\w+ (?:znak\w*|log\w*|erb\w*|dres\w*)|futbalov\w+ dres\w*|club crest|team logo)\b/u.test(description);
+    }), preference: "Bez potvrdeného tímu zvoľ neutrálne kúsky bez výrazných klubových znakov. Nepripisuj divákovi klubové fanúšikovstvo."};
+  }
   const filtered = wardrobeItems.filter((item) => {
     if (!supportsSlot(item, "upper_body")) return true;
     const markText = normalizedEventText([item.name, item.stylingVisualEvidence].join(" "));
@@ -129,6 +143,9 @@ function spectatorStylingLineV2({action, context, intentSummary, wardrobeItems, 
   const match = /\b(?:zapas\w*|stadion\w*|match|kickoff|fanusik\w*|spectator\w*)\b/u.test(intent);
   const sports = /\b(?:futbal\w*|football\w*|soccer|hokej\w*|hockey|basketbal\w*|rugby)\b/u.test(intent);
   if (!match && !sports) return "";
+  if (/\b(?:nefandim|nikomu|neutraln\w*|bez klubov\w*)\b/u.test(intent)) {
+    return "Na zápas som zvolil neutrálnu kombináciu bez klubových znakov.";
+  }
 
   for (const id of selectedIds) {
     const item = wardrobeItems.find((candidate) => candidate.id === id);

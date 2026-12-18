@@ -36,6 +36,8 @@ const {categoryMatches} = require("./firestore_wardrobe_tool_v2");
 const {routineHomeOutfitV2} = require("./stylist_selection_context_v2");
 const {KIND: PARTNER_PREVIEW, partnerNeedV2, partnerOfferV2, partnerPreviewTurnV2, directPartnerIntakeV2} =
   require("./stylist_partner_preview_v2");
+const {occasionKindV2, occasionQuestionV2, occasionAnswerV2, mandatoryEventColorV2, itemMatchesEventColorV2, strictFormalDressV2} =
+  require("./stylist_occasion_intent_v2");
 const {exposedGroundV2} = require("./stylist_ground_evidence_v2");
 const {resolvePinnedItemV2, planPinnedEditV2, orderedPinnedIdsV2, narrowPinnedEditV2, itemLabel} =
   require("./stylist_pinned_edit_v2");
@@ -581,6 +583,7 @@ function applyAcceptedResultV2(state, result, {preservePendingQuestion = false} 
     next.currentOutfit.intentSummary = incoming.intentSummary || null;
     next.currentOutfit.requestedConstraints = bounded(incoming.requestedConstraints, 16);
     delete next.conversationMemory.outfitBrief;
+    delete next.conversationMemory.occasionStyleV2;
     next.currentOutfit.compromises = bounded(incoming.compromises || old.compromises);
     next.currentOutfit.missingWardrobeNeeds = bounded(incoming.missingWardrobeNeeds || old.missingWardrobeNeeds);
   }
@@ -986,19 +989,58 @@ async function commitResultV2({durableRepository, uid, request, originalState, w
 
 async function selectionDecisionV2({selectionPipeline, languageGenerator, action, intentSummary,
   requestedConstraints, request, workingState, toolResults, wardrobeItems, userStylePreferences, singleReplacementOnly = false}) {
-  const club = clubWardrobeContextV2({action, intentSummary, context: workingState.context, wardrobeItems});
+  const occasion = action === "generate_outfit" ? workingState.conversationMemory.occasionStyleV2 : null;
+  const eventIntent = occasion ? [occasion.input, intentSummary].filter(Boolean).join(" ").slice(0, 1400) : intentSummary;
+  const club = clubWardrobeContextV2({action, intentSummary: eventIntent, context: workingState.context, wardrobeItems});
+  const requiredColor = action === "generate_outfit" ? mandatoryEventColorV2(eventIntent) : null;
+  let candidates = club.wardrobeItems;
+  const strictDress = action === "generate_outfit" && strictFormalDressV2(eventIntent, candidates);
+  if (strictDress && !strictDress.required) {
+    return {action: "chat", assistantText: `Na pozvánke je ${strictDress.label}. V šatníku neviem potvrdiť ${strictDress.piece}, takže bežný oblek by som ti nevydával za splnený dress code.`,
+      display: {kind: "none", itemIds: []}};
+  }
+  if (requiredColor) {
+    const appliesColor = (item) => !requiredColor.slot || item.bodySlots?.includes(requiredColor.slot) ||
+      item.bodySlots?.includes("full_body") && requiredColor.slot !== "feet";
+    candidates = candidates.filter((item) => !appliesColor(item) || itemMatchesEventColorV2(item, requiredColor));
+    const slots = new Set(candidates.flatMap((item) => item.bodySlots || []));
+    const full = slots.has("full_body");
+    const hasCoverage = (slot) => slots.has(slot) || (full && slot !== "feet");
+    const expected = requiredColor.slot ? [requiredColor.slot] : ["upper_body", "lower_body", "feet"];
+    if (!expected.every(hasCoverage)) {
+      const shown = candidates.filter(appliesColor).slice(0, 5);
+      const missing = expected.filter((slot) => !hasCoverage(slot))
+        .map((slot) => ({upper_body: "vrchný diel", lower_body: "spodný diel", feet: "obuv"})[slot]);
+      const message = `Predpísaná farba je ${requiredColor.label}. Zo šatníka neviem zostaviť outfit podľa tohto zadania: v tejto farbe som nenašiel ${missing.join(" a ")}.`;
+      return {action: shown.length ? "show_items" : "chat", assistantText: message +
+          (shown.length ? " Ukazujem len kúsky, ktoré požiadavku spĺňajú." : ""),
+        display: {kind: shown.length ? "items" : "none", itemIds: shown.map(({id}) => id)}};
+    }
+  }
+  const preferences = [
+    ...(requestedConstraints || []),
+    club.preference,
+    requiredColor ? `Povinná farba podľa pozvánky: ${requiredColor.label}` : null,
+    strictDress?.required ? `Predpísaný dress code ${strictDress.label}: vyber konkrétny kúsok ${strictDress.required.id}.` : null,
+    occasion?.kind === "formality" ? "Pracovná príležitosť, nie rande. Formálnosť prispôsob tomu, čo napísal používateľ." : null,
+    occasion?.kind === "theme" ? "Tému použi ako jeden primeraný prvok, nie ako kostým, ak ho používateľ nechce." : null,
+  ].filter(Boolean);
   const resolved = await selectionPipeline.resolve({
     action,
-    intentSummary,
-    requestedConstraints: club.preference ? [...requestedConstraints, club.preference] : requestedConstraints,
+    intentSummary: eventIntent,
+    requestedConstraints: preferences,
     request,
     session: workingState,
     toolResults,
-    wardrobeItems: club.wardrobeItems,
+    wardrobeItems: candidates,
     userStylePreferences,
     singleReplacementOnly,
   });
   const selection = resolved.selection;
+  if (strictDress?.required && !selection.selectedItemIds.includes(strictDress.required.id)) {
+    return {action: "chat", assistantText: `V šatníku vidím ${strictDress.piece}, ale v navrhnutej kombinácii nie je. Nechcem ju vydávať za outfit, ktorý spĺňa ${strictDress.label}.`,
+      display: {kind: "none", itemIds: []}};
+  }
   const pinned = toolResults.pinnedEdit;
   const narrowed = pinned && narrowPinnedEditV2(toolResults, selection.selectedItemIds);
   if (pinned && (selection.qualityReviewUnresolved || !narrowed)) {
@@ -1033,7 +1075,7 @@ async function selectionDecisionV2({selectionPipeline, languageGenerator, action
   let assistantText = outdoorRecommendationV2({rendered, action, state: workingState, wardrobeItems,
     selectedIds: orderedIds});
   const spectatorLine = spectatorStylingLineV2({action, context: workingState.context,
-    intentSummary, wardrobeItems, selectedIds: orderedIds});
+    intentSummary: eventIntent, wardrobeItems, selectedIds: orderedIds});
   if (spectatorLine) assistantText = [spectatorLine, assistantText].filter(Boolean).join(" ");
   if (action === "generate_outfit" && toolResults.outing && workingState.context.groundingRequirements?.weatherRequired) {
     const place = workingState.context[workingState.context.groundingRequirements.weatherLocationField];
@@ -1148,6 +1190,57 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
           workingState.context.currentLocationObservation = clone(observation);
         }
       }
+      // Occasion details are scoped to this request, not the user's general identity or style.
+      const memory = workingState.conversationMemory;
+      const activeOccasion = memory.pendingQuestion?.field === "occasionPreference" ? memory.occasionStyleV2 : null;
+      let completedOccasion = null;
+      if (activeOccasion) {
+        const answer = occasionAnswerV2(activeOccasion.kind, request.latestUserInput);
+        if (["hold", "explain"].includes(answer.kind)) {
+          return commitResultV2({durableRepository, uid, request, originalState, workingState,
+            decision: {action: "chat", assistantText: answer.reply || "Rozumiem. Môžeme sa k tomu vrátiť.",
+              display: {kind: "none", itemIds: []}},
+            wardrobeItems: [], authorizedEditScope: null, preservePendingQuestion: true});
+        }
+        memory.pendingQuestion = null;
+        delete memory.occasionStyleV2;
+        if (answer.kind !== "new") {
+          const combined = [activeOccasion.input, answer.detail].filter(Boolean).join(" ").slice(0, 1000);
+          if (answer.kind === "nonanswer" && (activeOccasion.followups || 0) < 1) {
+            const followup = activeOccasion.kind === "dress" ?
+              "Na pozvánke je aj predpísaný štýl alebo farba?" :
+              "Chceš uviesť tím, alebo mám vybrať neutrálne kúsky?";
+            memory.occasionStyleV2 = {...activeOccasion, input: combined, followups: 1};
+            const question = [answer.lead, followup].filter(Boolean).join(" ");
+            return commitResultV2({durableRepository, uid, request, originalState, workingState,
+              decision: {action: "clarify", assistantText: question, display: {kind: "none", itemIds: []},
+                clarification: {field: "occasionPreference", question, actionId: "occasion_" + activeOccasion.kind,
+                  resumeAction: "generate_outfit"}},
+              wardrobeItems: [], authorizedEditScope: null});
+          }
+          const detail = answer.kind === "nonanswer" && activeOccasion.kind === "team" ?
+            combined + " Chcem neutrálny outfit bez klubových znakov." : combined;
+          completedOccasion = {...activeOccasion, input: detail};
+          request = {...request, latestUserInput: detail};
+          memory.occasionStyleV2 = completedOccasion;
+        }
+      } else if (!memory.pendingQuestion) {
+        delete memory.occasionStyleV2;
+      }
+      const occasionKind = !memory.pendingQuestion && occasionKindV2(request.latestUserInput);
+      if (occasionKind && !completedOccasion && selectionPipeline && !attached.length) {
+        const question = occasionQuestionV2(occasionKind, request.latestUserInput);
+        memory.occasionStyleV2 = {kind: occasionKind, input: request.latestUserInput.slice(0, 1000)};
+        if (question) {
+          return commitResultV2({durableRepository, uid, request, originalState, workingState,
+            decision: {action: "clarify", assistantText: question, display: {kind: "none", itemIds: []},
+              clarification: {field: "occasionPreference", question, actionId: "occasion_" + occasionKind,
+                resumeAction: "generate_outfit"}},
+            wardrobeItems: [], authorizedEditScope: null});
+        }
+        completedOccasion = memory.occasionStyleV2;
+      }
+
       const parsedDate = parseDeterministicDateV2(
         request.latestUserInput,
         request.clientCapabilities?.todayDateKey || new Date(clock()).toISOString().slice(0, 10),
@@ -1158,6 +1251,22 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
         if (workingState.context.weather?.dateKey !== parsedDate.dateKey) workingState.context.weather = null;
       }
       workingState = applyDayDefaultV2(workingState);
+
+      if (selectionPipeline && completedOccasion && ["dress", "formality", "theme"].includes(completedOccasion.kind) &&
+          !/\b(?:vonku|outdoor|na trave|na luke|pod holym nebom|pod sirym nebom|v zahrade|v exterieri)\b/u.test(normalizeConversationTextV2(completedOccasion.input))) {
+        workingState.context.environment = venueFactsV2(completedOccasion.input)?.environment || null;
+        const activities = {dress: "wedding", formality: "work_event", theme: "themed_event"};
+        workingState.context.activity = {id: activities[completedOccasion.kind], label:
+          {dress: "svadba", formality: "pracovná príležitosť", theme: "tematické podujatie"}[completedOccasion.kind], source: "user"};
+        workingState = disableWeatherGroundingV2(workingState);
+        const wardrobeItems = Array.isArray(knownWardrobeItems) && knownWardrobeScope === "full_relevant" ?
+          knownWardrobeItems : await wardrobeTool.retrieve({scope: "full_relevant", itemIds: [], category: null});
+        const decision = await selectionDecisionV2({selectionPipeline, languageGenerator, action: "generate_outfit",
+          intentSummary: completedOccasion.input, requestedConstraints: [], request, workingState,
+          toolResults: {}, wardrobeItems, userStylePreferences});
+        return commitResultV2({durableRepository, uid, request, originalState, workingState, decision,
+          wardrobeItems, authorizedEditScope: null});
+      }
 
       const pendingQuestion = workingState.conversationMemory.pendingQuestion;
       if (selectionPipeline && !pendingQuestion && originalState.revision === 0 &&

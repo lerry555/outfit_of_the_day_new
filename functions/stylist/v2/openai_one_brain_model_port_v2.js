@@ -128,6 +128,8 @@ function oneBrainPromptV2(stage) {
       "terrainRequiredFields nepoužívaj ako dotazník; runtime ich nepovýši na nové povinné otázky.",
       "V tejto tool-decision schéme nový outfit ešte nevyberaj: buď final chat/clarify/stop, alebo tool_request.",
       "selectionHandoffIntent je povinná nezávislá klasifikácia handoffu. Pre nový outfit alebo edit nastav generate_outfit alebo edit_outfit a rovnakú hodnotu daj do selectionAction. Pre browse/show/explain/chat nastav selectionHandoffIntent=non_mutating a selectionAction=none; samotná wardrobe požiadavka nikdy automaticky neznamená nový outfit.",
+      "Mesto a krajina v jednej vete tvoria jedno miesto. Nezahadzuj už uvedené mesto ani čas po doplnení farby, dress codu, tímu alebo povrchu.",
+      "Pri svadbe, pohovore, festivale a zápase rozlišuj povinnú podmienku, voľnú preferenciu a neznámy údaj. Neodvodzuj klub len z mesta alebo dvojice súperov. Pri festivaloch neber včerajší dážď automaticky ako blato na dlažbe.",
       "Ak má po nástrojoch vzniknúť alebo byť upravený outfit, nastav aj stručný selectionIntentSummary a iba explicitné selectionConstraints. Samotné item IDs bude vyberať oddelený Selector.",
       "Pri final chat/clarify/stop nastav selectionHandoffIntent=non_mutating, selectionAction=none, selectionIntentSummary=null a selectionConstraints=[].",
     ].join("\n");

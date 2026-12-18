@@ -137,7 +137,7 @@ test("United uses selected red clothing as a nod to the club, never a Chelsea ma
   assert.deepEqual(clubWardrobeContextV2(args).wardrobeItems.map((i) => i.id), ["red"]);
   assert.match(clubWardrobeContextV2(args).preference, /Nie je to povinné/u);
   assert.doesNotMatch(spectatorStylingLineV2({...args, selectedIds: []}), /červené tričko|ladí s United/u);
-  assert.equal(clubWardrobeContextV2({...args, context: {}, intentSummary: "Idem na zápas na United v Newcastli."}).preference, null);
-  assert.equal(clubWardrobeContextV2({...args, context: {}, intentSummary: "Idem na zápas Manchester City."}).preference, null);
+  assert.match(clubWardrobeContextV2({...args, context: {}, intentSummary: "Idem na zápas na United v Newcastli."}).preference, /neutrálne/u);
+  assert.match(clubWardrobeContextV2({...args, context: {}, intentSummary: "Idem na zápas Manchester City."}).preference, /neutrálne/u);
   assert.equal(clubWardrobeContextV2({...args, intentSummary: "Idem hrať futbal v Manchestri."}).preference, null);
 });
