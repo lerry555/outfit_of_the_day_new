@@ -34,12 +34,37 @@ function footwearPreferenceV2(item, context) {
   return 0;
 }
 
-// Reorder footwear only. Keep the other categories, explicit preferences and
-// the selector's option to decline a compromise intact. No waterproof claims.
-function rankForGroundV2(items, context) {
-  if (!["wet", "snow"].includes(groundSignalV2(context))) return items;
+// Break ties only between documented uppers. Keep unknowns in their exact
+// positions and keep both shoes at the same safety/compromise level.
+function orderWetGrassSneakersV2(footwear) {
+  const slots = [], closed = [], mesh = [];
+  for (const [index, item] of footwear.entries()) {
+    if (item.safety?.hikingTechnical ||
+        !["sneakers", "trainers", "running_shoes"].includes(item.canonicalType)) continue;
+    const detail = footwearDetailsV2(item);
+    if (/\b(?:open[ -](?:toe|heel)|not closed|otvoren\w*|nie su uzavret\w*)\b/u.test(detail)) continue;
+    const upper = detail.replace(/\b(?:non[ ‐‑-]?mesh|(?:no|without) mesh|bez (?:sietoviny|sietky|perforacie))\b/gu, "");
+    if (/\b(?:mesh|siet(?:ov|k)\w*|perfor(?:a[ct]|ov)\w*)\b/u.test(upper)) {
+      mesh.push(item);
+    } else if (upper !== detail ||
+        /\b(?:uzavret\w*|closed|(?:pln\w*|hladk\w*|celistv\w*|kozen\w*) zvrs\w*|(?:solid|leather) upper)\b/u.test(upper)) {
+      closed.push(item);
+    } else continue;
+    slots.push(index);
+  }
+  const ordered = closed.concat(mesh);
+  slots.forEach((slot, i) => {footwear[slot] = ordered[i];});
+}
+
+function rankForGroundV2(items, context, action = "generate_outfit") {
+  const signal = groundSignalV2(context);
+  if (!["wet", "snow"].includes(signal)) return items;
   const footwear = items.filter((item) => item.bodySlots?.includes("feet"))
     .sort((a, b) => footwearPreferenceV2(b, context) - footwearPreferenceV2(a, context));
+  if (action === "generate_outfit" && signal === "wet" && context.terrain?.surface === "grass" &&
+      (!context.terrain.condition || context.terrain.condition === "wet") && !context.weather?.snapshot?.willSnow) {
+    orderWetGrassSneakersV2(footwear);
+  }
   let i = 0;
   return items.map((item) => item.bodySlots?.includes("feet") ? footwear[i++] : item);
 }

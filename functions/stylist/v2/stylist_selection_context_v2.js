@@ -130,7 +130,7 @@ function buildSelectionContextV2({action, intentSummary, requestedConstraints, r
   const homeOnly = shouldLeaveOutdoorShoesOutV2({action, request, session});
   const eligible = rankForGroundV2(projection.items.filter((item) => item?.id &&
     itemMatchesEditScopeV2(item, editScope, currentIds) &&
-    (!homeOnly || !list(item.bodySlots, 8).includes("feet") || isKnownIndoorFootwearV2(item))), session.context);
+    (!homeOnly || !list(item.bodySlots, 8).includes("feet") || isKnownIndoorFootwearV2(item))), session.context, action);
   const replaceIds = list(editScope?.replaceItemIds, 12);
   const retainedIds = currentIds.filter((id) => !replaceIds.includes(id));
   const replacementIds = eligible.filter((item) => !currentIds.includes(item.id)).map((item) => item.id);
