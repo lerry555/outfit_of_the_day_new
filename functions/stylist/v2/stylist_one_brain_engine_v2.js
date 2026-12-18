@@ -31,7 +31,7 @@ const {
 const {locationIsTooBroadForWeatherV2, localCountryLocationHintV2, matchesWeatherWindowV2, validCoordinatesV2} = require("./open_meteo_ports_v2");
 const {applyDestinationDateV2, explicitPeriodV2, explicitTerrainHazardsV2,
   outdoorPlaceV2} = require("./stylist_outdoor_context_v2");
-const {prepareOutingV2, outingQuestionV2, venueFactsV2, directOutingTimeV2} = require("./stylist_outing_context_v2");
+const {prepareOutingV2, outingQuestionV2, venueFactsV2, directOutingTimeV2, completePavedFestivalPlanV2} = require("./stylist_outing_context_v2");
 const {categoryMatches} = require("./firestore_wardrobe_tool_v2");
 const {routineHomeOutfitV2} = require("./stylist_selection_context_v2");
 const {KIND: PARTNER_PREVIEW, partnerNeedV2, partnerOfferV2, partnerPreviewTurnV2, directPartnerIntakeV2} =
@@ -1768,7 +1768,13 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
       const exactPendingAnswer = pendingQuestionAtBrain?.resumeAction === "generate_outfit" &&
         (pendingTimeAnswer || pendingDateAnswer) && !bestEffortDirective;
       let toolEnvelope;
-      if (userPlace?.correction && !bestEffortDirective &&
+      const completePavedFestival = !forcedBroadClarification && !bestEffortDirective && selectionPipeline &&
+        !pendingQuestionAtBrain && completePavedFestivalPlanV2({request, parsedDate, providedClock,
+          trustedLocation: trustedExplicitLocation, pristine: originalState.revision === 0 && !originalState.currentOutfit.itemIds.length});
+      if (completePavedFestival) {
+        toolEnvelope = completePavedFestival;
+        logger?.info?.("STYLIST_V2_PLAN_FAST_PATH", {mode: "complete_paved_festival"});
+      } else if (userPlace?.correction && !bestEffortDirective &&
           (pendingQuestionAtBrain?.resumeAction === "generate_outfit" || workingState.currentOutfit.itemIds.length)) {
         toolEnvelope = {
           kind: "tool_request", pendingReplyDisposition: pendingQuestionAtBrain ? "answer" : "none",

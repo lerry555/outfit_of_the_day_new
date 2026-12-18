@@ -183,4 +183,24 @@ function prepareOutingV2({request, state, original, envelope, pending, dispositi
   return {field, followup, correction, kind, indoor, venueUnknown, sportsEvent, place};
 }
 
-module.exports = {prepareOutingV2, outingQuestionV2, venueFactsV2, directOutingTimeV2};
+// For an unambiguous text-only full outfit request, the outing parser already
+// knows every fact the planner would extract. Tools still resolve the city and
+// obtain real forecast/wardrobe data before the independent outfit passes.
+function completePavedFestivalPlanV2({request, parsedDate, providedClock, trustedLocation, pristine}) {
+  const input = request.latestUserInput;
+  const text = normalize(input);
+  const venue = venueFactsV2(input);
+  if (!pristine || request.referencedWardrobeItemIds?.length || request.referenceItems?.length ||
+      !parsedDate?.dateKey || !Number.isInteger(providedClock?.startMinute) ||
+      !/\bfestival\w*\b/u.test(text) || !/\b(?:outfit\w*|oblie\w*|co si dat|co na seba)\b/u.test(text) ||
+      venue?.environment !== "outdoor" || venue.surface !== "paved") return null;
+  if (/\b(?:bez|iba|len|vymen\w*|zmen\w*|nechcem|povinn\w*|dress code|farb\w*|kostym\w*|musim\w*|klzk\w*|lad\w*|sneh\w*|blat\w*|mokry teren|technick\w*|nepremok\w*|nakup\w*|obchod\w*|predajn\w*|cen\w*|rozpoc\w*|neviem|odchod\w*|prilet\w*|vlak\w*|lietad\w*)\b/u.test(text)) return null;
+  if (!trustedLocation && !outingPlaceV2(input, false, null)) return null;
+  return {kind: "tool_request", pendingReplyDisposition: "none", selectionAction: "generate_outfit",
+    selectionIntentSummary: input, selectionConstraints: [],
+    statePatch: {context: {activity: {id: "festival", label: "festival", source: "user"},
+      environment: "outdoor", terrain: {...emptyTerrain(), surface: "paved"}}},
+    requests: [{tool: "wardrobe", scope: "full_relevant", category: null, editScope: null}]};
+}
+
+module.exports = {prepareOutingV2, outingQuestionV2, venueFactsV2, directOutingTimeV2, completePavedFestivalPlanV2};

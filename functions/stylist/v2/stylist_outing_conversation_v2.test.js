@@ -382,3 +382,24 @@ test("do not ask the surface again when the initial festival message already say
   assert.equal(result.action, "generate_outfit", JSON.stringify(result));
   assert.equal(calls.weather.at(-1)[3], false);
 });
+test("complete paved festival on a fresh chat bypasses planning but still resolves weather and runs review", async () => {
+  const {send, calls} = conversation({activity: "festival"});
+  const result = await send("Zajtra o 15:00 idem na festival na vydláždenom námestí vonku v Bratislave. Včera tam pršalo. Čo si mám obliecť?");
+  assert.equal(result.action, "generate_outfit", JSON.stringify(result));
+  assert.equal(calls.plans, 0);
+  assert.equal(calls.weather.at(-1)[0], "Bratislava");
+  assert.equal(calls.weather.at(-1)[3], false);
+  assert.equal(calls.judges, 1);
+});
+
+test("incomplete or constrained festivals keep normal planning", async () => {
+  for (const prompt of [
+    "Zajtra idem na festival na vydláždenom námestí v Bratislave. Čo si mám obliecť?",
+    "Zajtra o 15:00 idem na festival na tráve v Bratislave. Čo si mám obliecť?",
+    "Zajtra o 15:00 idem na festival na asfalt v Bratislave. Chcem len čierne. Čo si mám obliecť?",
+  ]) {
+    const {send, calls} = conversation({activity: "festival"});
+    await send(prompt);
+    assert.ok(calls.plans >= 1, prompt);
+  }
+});
