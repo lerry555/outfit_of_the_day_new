@@ -65,6 +65,7 @@ function projectWardrobeItemV2(id, raw = {}, uid = null) {
     id: text(id, 180),
     name: text(item.name || item.typePretty || item.type || canonicalType, 160),
     category,
+    stylingVisualEvidence: text(item.visual_description || item.visualDescription || item.description, 380) || null,
     subCategory: text(item.subCategory || item.subCategoryKey, 100),
     mainGroup: text(item.mainGroup || item.mainGroupKey, 100),
     canonicalType,
@@ -105,7 +106,7 @@ function projectWardrobeItemV2(id, raw = {}, uid = null) {
 function materializeStylistCardItemV2(item, reason = "") {
   // Flutter reads the approved catalog from the live document by ID. Signed
   // evidence URLs do not belong in job results or saved conversations.
-  const {catalogEvidenceUrl, ...card} = item;
+  const {catalogEvidenceUrl, stylingVisualEvidence, ...card} = item;
   return {
     ...card,
     ...(typeof reason === "string" && reason.trim() ?

@@ -81,3 +81,20 @@ test("older clients get the compromise explanation without incompatible separate
   assert.deepEqual(result.resultingOutfitItemIds, ["retained"]);
   assert.deepEqual(result.displayItemIds, []);
 });
+
+test("club details come only from the selected wardrobe item and its observed mark", () => {
+  const {spectatorStylingLineV2} = require("./stylist_outfit_compromise_v2");
+  const {projectWardrobeItemV2, materializeStylistCardItemV2} = require("./firestore_wardrobe_tool_v2");
+  const hoodie = projectWardrobeItemV2("hoodie", {name: "Čierna mikina", bodySlots: ["upper_body"],
+    visual_description: "Mikina s ružovým logom Chelsea FC na hrudi."});
+  const boots = projectWardrobeItemV2("boots", {name: "Chelsea boots", bodySlots: ["feet"],
+    visual_description: "Čierne Chelsea čižmy."});
+  const args = {action: "generate_outfit", context: {activity: {id: "football_match"}},
+    intentSummary: "Idem na futbal do Londýna na Chelsea.", wardrobeItems: [hoodie, boots], selectedIds: ["hoodie", "boots"]};
+  assert.match(spectatorStylingLineV2(args), /zápas.+čierna mikina.+Chelsea FC/u);
+  assert.doesNotMatch(spectatorStylingLineV2({...args, selectedIds: ["boots"]}), /Chelsea|klubov/u);
+  assert.doesNotMatch(spectatorStylingLineV2({...args, intentSummary: "Idem na zápas Liverpoolu."}), /Chelsea/u);
+  assert.equal(spectatorStylingLineV2({...args, intentSummary: "Idem hrať futbal."}), "");
+  assert.equal(spectatorStylingLineV2({...args, action: "edit_outfit"}), "");
+  assert.equal(materializeStylistCardItemV2(hoodie).stylingVisualEvidence, undefined);
+});

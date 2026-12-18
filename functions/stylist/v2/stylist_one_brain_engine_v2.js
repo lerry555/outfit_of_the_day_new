@@ -39,7 +39,7 @@ const {KIND: PARTNER_PREVIEW, partnerNeedV2, partnerOfferV2, partnerPreviewTurnV
 const {exposedGroundV2} = require("./stylist_ground_evidence_v2");
 const {resolvePinnedItemV2, planPinnedEditV2, orderedPinnedIdsV2, narrowPinnedEditV2, itemLabel} =
   require("./stylist_pinned_edit_v2");
-const {buildHikingWardrobeCompromiseV2, outdoorRecommendationV2} = require("./stylist_outfit_compromise_v2");
+const {buildHikingWardrobeCompromiseV2, outdoorRecommendationV2, spectatorStylingLineV2} = require("./stylist_outfit_compromise_v2");
 const {broadGeographicRangeHintV2, isActivityOnlyLocationQueryV2, locationRegionScopeV2, scopedLocationQueryV2} = require("./guarded_location_resolver_v2");
 const {ONE_BRAIN_MAX_MODEL_CALLS} = require("./openai_one_brain_model_port_v2");
 const {
@@ -1027,6 +1027,9 @@ async function selectionDecisionV2({selectionPipeline, languageGenerator, action
     ". Nové kúsky: " + changed.join(", ") + "." : await languageGenerator.render(resolved.context, selection);
   let assistantText = outdoorRecommendationV2({rendered, action, state: workingState, wardrobeItems,
     selectedIds: orderedIds});
+  const spectatorLine = spectatorStylingLineV2({action, context: workingState.context,
+    intentSummary, wardrobeItems, selectedIds: orderedIds});
+  if (spectatorLine) assistantText = [spectatorLine, assistantText].filter(Boolean).join(" ");
   if (action === "generate_outfit" && toolResults.outing && workingState.context.groundingRequirements?.weatherRequired) {
     const place = workingState.context[workingState.context.groundingRequirements.weatherLocationField];
     const city = place?.label?.split(",")[0]?.trim();

@@ -76,6 +76,39 @@ function nearbyWeatherV2(context) {
   return forecast + " " + ground;
 }
 
+function normalizedEventText(value) {
+  return String(value || "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+// Give the occasion its own sentence, independent of the model's weather copy.
+// Only call a garment fanwear if evidence for the selected item names that club.
+function spectatorStylingLineV2({action, context, intentSummary, wardrobeItems, selectedIds}) {
+  if (action !== "generate_outfit") return "";
+  const intent = normalizedEventText([intentSummary, context.activity?.id, context.activity?.label].join(" "));
+  if (/\b(?:hrat|hram|trening\w*|training)\b/u.test(intent)) return "";
+  const match = /\b(?:zapas\w*|stadion\w*|match|kickoff|fanusik\w*|spectator\w*)\b/u.test(intent);
+  const sports = /\b(?:futbal\w*|football\w*|soccer|hokej\w*|hockey|basketbal\w*|rugby)\b/u.test(intent);
+  if (!match && !sports) return "";
+
+  for (const id of selectedIds) {
+    const item = wardrobeItems.find((candidate) => candidate.id === id);
+    if (!item || !supportsSlot(item, "upper_body")) continue;
+    const evidence = clean(item.stylingVisualEvidence, 380);
+    const marks = [...evidence.matchAll(/\b(?:log\p{L}*|znak\p{L}*|nápis\p{L}*|erb\p{L}*)\s+(?:klubu\s+)?((?:\p{Lu}[\p{L}0-9.-]*)(?:[ \t]+\p{Lu}[\p{L}0-9.-]*){0,3})/gu)];
+    const club = marks.map((mark) => mark[1].replace(/[.-]+$/u, "")).find((value) => {
+      const phrase = normalizedEventText(value).replace(/\s+(?:fc|cf|sc|hc)$/u, "");
+      return phrase.length >= 4 && (" " + intent + " ").includes(" " + phrase + " ");
+    });
+    if (club) {
+      const garment = clean(item.name, 85);
+      const label = garment ? garment[0].toLowerCase() + garment.slice(1) : "klubový kúsok";
+      return `Na zápas by som postavil outfit okolo klubového kúsku: ${label} s označením ${club}.`;
+    }
+  }
+  return match ? "Na zápas by som zvolil túto kombináciu zo šatníka." : "";
+}
+
 function outdoorRecommendationV2({rendered, action, state, wardrobeItems, selectedIds}) {
   const {context} = state;
   const signal = groundSignalV2(context);
@@ -176,4 +209,4 @@ function buildHikingWardrobeCompromiseV2(state, field, wardrobeItems) {
   };
 }
 
-module.exports = {buildHikingWardrobeCompromiseV2, outdoorRecommendationV2};
+module.exports = {buildHikingWardrobeCompromiseV2, outdoorRecommendationV2, spectatorStylingLineV2};
