@@ -427,7 +427,7 @@ test("Language provider failure and forbidden generated prose use the exact huma
   assert.equal(await friendly.render(context, selection), conversational);
 });
 
-test("M: ontology contradiction is diagnosed and only the in-memory projection changes", () => {
+test("M: legacy chinos are repaired for the stylist without rewriting wardrobe data", () => {
   const raw = item("grey-chinos", "chinos", {
     canonicalFamily: "top", bodySlots: ["upper_body"], layerPosition: "base",
   });
@@ -437,7 +437,12 @@ test("M: ontology contradiction is diagnosed and only the in-memory projection c
   assert.equal(result.item.canonicalFamily, "bottom");
   assert.deepEqual(result.item.bodySlots, ["lower_body"]);
   assert.equal(result.item.layerPosition, "outer");
-  assert.ok(result.diagnostics.some((entry) => entry.code === "ontology_parent_family_conflict"));
+  assert.deepEqual(result.diagnostics.map(({code}) => code), [
+    "canonical_family_normalized", "body_slots_normalized", "layer_position_normalized",
+  ]);
+  assert.equal(result.item.formality, raw.formality);
+  assert.equal(result.item.warmth, raw.warmth);
+  assert.deepEqual(projectWardrobeItemForStylistV2(result.item).diagnostics, []);
 });
 
 test("Judge transport failure keeps a valid Selector result", async () => {

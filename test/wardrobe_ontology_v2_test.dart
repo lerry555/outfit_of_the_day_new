@@ -64,6 +64,16 @@ void main() {
       'skin_base',
     );
   });
+  test('chinos use the same structure as trousers', () {
+    final chinos = ontology.definition('chinos')!;
+    final trousers = ontology.definition('trousers')!;
+    expect(chinos.parentType, 'trousers');
+    expect(chinos.canonicalFamily, trousers.canonicalFamily);
+    expect(chinos.defaultBodySlots, ['lower_body']);
+    expect(chinos.defaultLayerPosition, 'outer');
+    expect(chinos.supportedLayerPositions, ['outer']);
+    expect(ontology.definition('dress_shirt')?.defaultLayerPosition, 'base');
+  });
   test('one-piece and separates completeness are distinct', () {
     final dress = item('dress', 'one_piece', ['full_body'], 'outer'),
         shoe = item('sneakers', 'footwear', ['feet'], 'not_applicable');

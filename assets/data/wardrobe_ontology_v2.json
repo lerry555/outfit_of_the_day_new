@@ -3452,7 +3452,7 @@
     },
     {
       "canonicalType": "chinos",
-      "canonicalFamily": "top",
+      "canonicalFamily": "bottom",
       "parentType": "trousers",
       "aliases": [
         "chino pants"
@@ -3464,11 +3464,11 @@
         "subcategory": "nohavice_chino"
       },
       "defaultBodySlots": [
-        "upper_body"
+        "lower_body"
       ],
-      "defaultLayerPosition": "base",
+      "defaultLayerPosition": "outer",
       "supportedLayerPositions": [
-        "base"
+        "outer"
       ],
       "outfitFunctions": [
         "coverage",
