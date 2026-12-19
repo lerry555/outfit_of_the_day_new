@@ -93,6 +93,11 @@ function contradictsAppliedSwapV2(text, selectionContext, selection) {
 
 const footwearWords = /\b(?:obuv\w*|topank\w*|tenisk\w*|poltopank\w*|cizm\w*)\b/u;
 const folded = (value) => String(value || "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+const tailoringGapLineV2 = (text) => {
+  const plain = folded(text);
+  return /\b(?:sak[oaue]\w*|oblekov\w* bund\w*|tailored (?:vrchn\w*|outerwear))\b/u.test(plain) &&
+    /\b(?:chyba\w*|nemas|nema\w*|nevidim|bez|nenasiel\w*)\b/u.test(plain);
+};
 
 function groundedWorkFootwearGapV2(selectionContext, selection) {
   if (selection.casualWorkSneakerFit) return "";
@@ -115,7 +120,7 @@ function groundedWorkFootwearGapV2(selectionContext, selection) {
   // Never turn a selector's free text, a sample of photos or a failed repair
   // into a claim about what else the user owns.
   const extra = (selection.compromises || []).filter((line) => !footwearWords.test(folded(line)) &&
-    (!contract.verifiedTailoringGap || line !== TAILORING_LIMIT))
+    (!contract.verifiedTailoringGap || !tailoringGapLineV2(line)))
     .map(sentenceFragmentV2).filter((line) => line && !containsForbiddenLanguageV2(line)).map((line) => line + ".");
   return clean([first, what, verified ? "V šatníku nevidím vhodnejšiu spoločenskú obuv." : "",
     contract.verifiedTailoringGap ? TAILORING_LIMIT : "", ...extra]
@@ -128,9 +133,10 @@ function workFootwearLanguageMatchesV2(text, selectionContext, selection) {
   const lines = folded(text).split(/[.!?]/u).filter((line) => footwearWords.test(line));
   if (contract.verifiedTailoringGap) {
     const plain = folded(text);
-    if (!plain.split(/[.!?]/u).some((line) => /\b(?:sak[oaue]\w*|oblekov\w* bund\w*)\b/u.test(line) &&
-      /\b(?:chyba\w*|nemas|nema\w*|nevidim|bez|nenasiel\w*)\b/u.test(line)) ||
-        /\b(?:splna\w*|je plne) (?:pozad\w* na )?(?:business formal|formaln\w* dress code|formal\w*)\b/u.test(plain)) return false;
+    if (plain.split(/[.!?]/u).filter(tailoringGapLineV2).length !== 1 ||
+        /\b(?:tailored|business formal)\b/u.test(plain) ||
+        /\b(?:splna\w*|je plne) (?:pozad\w* na )?(?:formaln\w* dress code|formal\w*)\b/u.test(
+          plain.replace(/\bnie je plne\b/gu, ""))) return false;
   }
   if (selection.casualWorkSneakerFit) {
     return !lines.some((line) => /\b(?:kompromis\w*|nestac\w*|nehod\w*|prilis \w+|poltopank\w*|spolocensk\w*|iba ak|len (?:ak|v|na|pri))\b/u.test(line));

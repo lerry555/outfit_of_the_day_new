@@ -407,11 +407,16 @@ test("the verified gap does not endorse a worse casual pair, skip coverage or wa
 
 test("verified shoes and tailoring gaps preserve one independent review and both disclosures", async () => {
   const rows = [...indoorRows, item("casual-jacket", "bomber_jacket", 2)];
-  const f = fixture({rows, shoppingEnabled: true});
+  const f = fixture({rows, shoppingEnabled: true,
+    select: () => ({...proposal(), compromises: [disclosure,
+      "Outfit nie je plne formálny, pretože v šatníku chýba sako alebo iná tailored vrchná vrstva."]}),
+    language: disclosure + " Chýba sako. Chýba aj iná tailored vrchná vrstva."});
   const reply = await f.send();
   assert.deepEqual(reply.displayItemIds.toSorted(), outfit.toSorted());
   assert.match(reply.reply, /tenisky príliš ležérne/u);
   assert.match(reply.reply, /chýba spoločenské sako.*nie je plne formálna/u);
+  assert.equal((reply.reply.match(/\bsako\b/gu) || []).length, 1);
+  assert.doesNotMatch(reply.reply, /tailored/u);
   assert.deepEqual(f.calls.map(({stage}) => stage), ["outfit_selection", "outfit_quality_judgment", "language"]);
   const evidence = {role: "tailored_outer", evidence: "complete_wardrobe_no_tailored_layer"};
   assert.deepEqual(f.calls[0].data.verifiedTailoringGap, evidence);
