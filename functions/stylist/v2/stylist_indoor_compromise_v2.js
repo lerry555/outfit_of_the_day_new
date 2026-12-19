@@ -86,4 +86,26 @@ function casualWorkSneakerFitV2({context, intent, selected, wardrobeItems}) {
   return feet.length === 1 && closedSneaker(feet[0]);
 }
 
-module.exports = {indoorFormalCompromiseV2, replaceWinterFootwearV2, casualWorkSneakerFitV2};
+function groundCasualWorkSneakerV2({action, context, intent, selection, wardrobeItems}) {
+  if (action !== "generate_outfit" || selection.qualityReviewUnavailable ||
+      selection.qualityReviewUnresolved ||
+      !casualWorkSneakerFitV2({context, intent, selected: selection.selectedItemIds, wardrobeItems})) return selection;
+  const formalShoeClaim = (line) => {
+    const words = normalize(line);
+    return /\b(?:obuv\w*|topank\w*|tenisk\w*|poltopank\w*|cizm\w*|sneakers?|shoes|footwear)\b/u.test(words) &&
+      /\b(?:spolocensk\w*|formal\w*|poltopank\w*|kompromis\w*|prilis lezer\w*|sportov\w*)\b/u.test(words) &&
+      !/\b(?:sak\w*|nohavic\w*|kosel\w*|bluz\w*|bund\w*|sat\w*|pants|trousers|shirt|blazer)\b/u.test(words);
+  };
+  const selectedShoes = wardrobeItems.find((item) =>
+    selection.selectedItemIds.includes(item.id) && item.bodySlots?.includes("feet"));
+  return {
+    ...selection,
+    casualWorkSneakerFit: true,
+    selectionReasons: selection.selectionReasons.map((entry) => entry.itemId === selectedShoes.id ?
+      {...entry, reason: "Jednoduché uzavreté tenisky sa na túto neformálnu pracovnú príležitosť hodia."} : entry),
+    compromises: selection.compromises.filter((line) => !formalShoeClaim(line)),
+    missingWardrobeNeeds: selection.missingWardrobeNeeds.filter((line) => !formalShoeClaim(line)),
+  };
+}
+
+module.exports = {indoorFormalCompromiseV2, replaceWinterFootwearV2, casualWorkSneakerFitV2, groundCasualWorkSneakerV2};

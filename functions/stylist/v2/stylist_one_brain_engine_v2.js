@@ -34,6 +34,7 @@ const {applyDestinationDateV2, explicitPeriodV2, explicitTerrainHazardsV2,
 const {prepareOutingV2, outingQuestionV2, venueFactsV2, directOutingTimeV2, completePavedFestivalPlanV2} = require("./stylist_outing_context_v2");
 const {categoryMatches} = require("./firestore_wardrobe_tool_v2");
 const {routineHomeOutfitV2} = require("./stylist_selection_context_v2");
+const {groundCasualWorkSneakerV2} = require("./stylist_indoor_compromise_v2");
 const {KIND: PARTNER_PREVIEW, partnerNeedV2, partnerOfferV2, dressCodePartnerOfferV2, partnerPreviewTurnV2, directPartnerIntakeV2} =
   require("./stylist_partner_preview_v2");
 const {occasionKindV2, occasionQuestionV2, occasionAnswerV2, mandatoryEventColorV2, itemMatchesEventColorV2, strictFormalDressV2} =
@@ -1079,7 +1080,8 @@ async function selectionDecisionV2({selectionPipeline, languageGenerator, action
         error.validationErrors[0] !== "selection_core_coverage_missing:feet") throw error;
     return dressShoesUnavailable("Do outfitu sa mi nepodarilo vybrať spoločenské topánky, ktoré vyžaduje dress code. Tenisky by som za ne nevydával. Ak máš vhodný pár, napíš mi ktorý a zladím k nemu zvyšok.");
   }
-  const selection = resolved.selection;
+  const selection = groundCasualWorkSneakerV2({action, context: workingState.context,
+    intent: eventIntent, selection: resolved.selection, wardrobeItems});
   if (selection.localCompromise && selection.localKind === "home") {
     return {action: "show_items",
       assistantText: "Na oddych doma skús tieto pohodlné kúsky zo svojho šatníka. Je to jednoduchý záložný návrh, keďže podrobnejší výber som nestihol dokončiť.",

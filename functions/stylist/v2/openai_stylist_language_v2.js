@@ -93,6 +93,7 @@ const footwearWords = /\b(?:obuv\w*|topank\w*|tenisk\w*|poltopank\w*|cizm\w*)\b/
 const folded = (value) => String(value || "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
 function groundedWorkFootwearGapV2(selectionContext, selection) {
+  if (selection.casualWorkSneakerFit) return "";
   const contract = selectionContext.selection;
   if (contract?.context?.activity?.id !== "work_event" || contract.action !== "generate_outfit") return "";
   const verified = contract.verifiedWardrobeGap;
@@ -117,10 +118,13 @@ function groundedWorkFootwearGapV2(selectionContext, selection) {
     .filter(Boolean).join(" "));
 }
 
-function workFootwearLanguageMatchesV2(text, selectionContext) {
+function workFootwearLanguageMatchesV2(text, selectionContext, selection) {
   const contract = selectionContext.selection;
   if (contract?.context?.activity?.id !== "work_event" || contract.action !== "generate_outfit") return true;
   const lines = folded(text).split(/[.!?]/u).filter((line) => footwearWords.test(line));
+  if (selection.casualWorkSneakerFit) {
+    return !lines.some((line) => /\b(?:kompromis\w*|nestac\w*|nehod\w*|prilis \w+|poltopank\w*|spolocensk\w*|iba ak|len (?:ak|v|na|pri))\b/u.test(line));
+  }
   if (!contract.verifiedWardrobeGap) {
     // A model may repeat an absence claim from the proposed compromises.
     return !lines.some((line) => /\b(?:nemas|nenasiel|nenasla|nevidim|chyba\w*|v satniku (?:nie|nema\w*))\b/u.test(line));
@@ -156,7 +160,9 @@ function deterministicLanguageFallbackV2(selectionContext, frozenSelection) {
   const range = formatTemperatureRangeSkV2(weather.minTempC, weather.maxTempC, weather.representativeTempC);
   const weatherSentence = range ? `Vonku má byť približne ${range}.` : "";
   const compromise = sentenceFragmentV2(frozenSelection.compromises?.[0]);
-  return clean([recommendation, weatherSentence,
+  const suitableFootwear = frozenSelection.casualWorkSneakerFit ?
+    "Jednoduché uzavreté tenisky sa na túto neformálnu pracovnú príležitosť hodia." : "";
+  return clean([recommendation, weatherSentence, suitableFootwear,
     compromise ? `${compromise}.` : ""]
     .filter(Boolean).join(" "));
 }
@@ -217,9 +223,10 @@ function createOpenAiStylistLanguageV2({executeStructured, logger = console} = {
       try {
         const byId = new Map((selectionContext.candidateItems || []).map((item) => [item.id, item]));
         const previousIds = new Set(selectionContext.selection?.currentOutfit?.itemIds || []);
-        const verifiedWardrobeGap = selectionContext.selection?.verifiedWardrobeGap;
+        const verifiedWardrobeGap = !frozenSelection.casualWorkSneakerFit && selectionContext.selection?.verifiedWardrobeGap;
         const facts = {
           ...(verifiedWardrobeGap ? {verifiedWardrobeGap} : {}),
+          ...(frozenSelection.casualWorkSneakerFit ? {selectedSneakersSuitOccasion: true} : {}),
           action: selectionContext.selection?.action,
           intentSummary: selectionContext.selection?.intentSummary,
           context: selectionContext.selection?.context,
@@ -247,7 +254,7 @@ function createOpenAiStylistLanguageV2({executeStructured, logger = console} = {
         }, {modelAttempt: 1});
         const text = clean(raw?.assistantText);
         return text && !containsForbiddenLanguageV2(text) &&
-          workFootwearLanguageMatchesV2(text, selectionContext) &&
+          workFootwearLanguageMatchesV2(text, selectionContext, frozenSelection) &&
           !contradictsAppliedSwapV2(text, selectionContext, frozenSelection) &&
           !contradictsDisplayedFootwearV2(text, selectionContext, frozenSelection) &&
           !contradictsDisplayedLayerV2(text, selectionContext, frozenSelection) &&
