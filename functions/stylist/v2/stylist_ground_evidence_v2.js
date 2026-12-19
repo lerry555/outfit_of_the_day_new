@@ -79,6 +79,36 @@ function everydayClosedFootwearV2(item) {
     !/(?:mesh|sietk|perfor|sandals?|slides|flip.flop|platform|high.heel)/u.test(footwearDetailsV2(item));
 }
 
+// Past rain can affect grip; it does not lower the event-time temperature.
+// Only prune winter boots with reliable warmth evidence AND a viable pair.
+function avoidInsulatedFootwearInWarmConditionsV2(items, {action, context, request, intentSummary,
+  requestedConstraints}) {
+  const snapshot = context?.weather?.snapshot;
+  const terrain = context?.terrain || {};
+  const surface = terrain.surface;
+  const history = groundSignalV2(context || {});
+  const text = [request?.latestUserInput, intentSummary, ...(requestedConstraints || [])].join(" ")
+    .normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  if (action !== "generate_outfit" || request?.referenceItems?.length || request?.referencedWardrobeItemIds?.length ||
+      context?.environment === "indoor" || !snapshot ||
+      !Number.isFinite(snapshot.minTempC) || snapshot.minTempC < 18 ||
+      !Number.isFinite(snapshot.representativeTempC) || snapshot.representativeTempC < 22 ||
+      snapshot.willSnow !== false || history === "snow" || snapshot.localSnowDepthM > 0 ||
+      ["snow", "ice", "standing_water"].includes(terrain.condition) ||
+      /\b(?:zimn\w*|zateplen\w*|sneh\w*|lad\w*|winter\w*|insulated|snow|ice|povinn\w*|iba|vylucne)\b/u.test(text)) return items;
+  const winter = (item) => ["winter_boots", "snow_boots"].includes(item.canonicalType);
+  const gripMatters = history === "wet" && ["grass", "trail", "forest_floor"].includes(surface) ||
+    terrain.condition === "muddy";
+  const technical = ["hiking", "foraging", "outdoor_terrain", "sledding"].includes(context?.activity?.id) ||
+    surface === "trail" || surface === "forest_floor" || terrain.condition === "muddy";
+  const alternate = items.some((item) => item?.bodySlots?.includes("feet") && !winter(item) &&
+    (item.safety?.hikingTechnical === true ||
+      !technical && everydayClosedFootwearV2(item) &&
+      !/\b(?:open[ -](?:toe|heel)|not closed|otvoren\w*|nie su uzavret\w*)\b/u.test(footwearDetailsV2(item)) &&
+      (!gripMatters || /\b(?:uzavret\w*|closed|(?:pln\w*|hladk\w*|celistv\w*) zvrs\w*)\b/u.test(footwearDetailsV2(item)))));
+  return alternate ? items.filter((item) => !winter(item)) : items;
+}
+
 // Wet history alone is not proof of mud, nor a reason to buy specialist footwear
 // for ordinary outings. Do not waive protection for snow, technical terrain or a clear hazard.
 function ordinaryColdRainFootwearV2(context, wardrobeItems) {
@@ -91,4 +121,5 @@ function ordinaryColdRainFootwearV2(context, wardrobeItems) {
     wardrobeItems.some((item) => item?.bodySlots?.includes("feet") && everydayClosedFootwearV2(item));
 }
 
-module.exports = {exposedGroundV2, groundSignalV2, rankForGroundV2, footwearPreferenceV2, GROUND_GUIDANCE_V2, everydayClosedFootwearV2, ordinaryColdRainFootwearV2};
+module.exports = {exposedGroundV2, groundSignalV2, rankForGroundV2, footwearPreferenceV2, GROUND_GUIDANCE_V2,
+  everydayClosedFootwearV2, ordinaryColdRainFootwearV2, avoidInsulatedFootwearInWarmConditionsV2};

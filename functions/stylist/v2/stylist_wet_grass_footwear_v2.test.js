@@ -7,7 +7,7 @@ const {createMemoryStylistSessionRepositoryV2} = require("./stylist_session_repo
 const {projectWardrobeItemV2, materializeStylistCardItemV2} = require("./firestore_wardrobe_tool_v2");
 const {createOpenAiOutfitSelectorV2} = require("./openai_outfit_selector_v2");
 const {createOpenAiOutfitQualityJudgeV2} = require("./openai_outfit_quality_judge_v2");
-const {rankForGroundV2, footwearPreferenceV2} = require("./stylist_ground_evidence_v2");
+const {rankForGroundV2, footwearPreferenceV2, avoidInsulatedFootwearInWarmConditionsV2} = require("./stylist_ground_evidence_v2");
 
 const clock = () => Date.parse("2026-07-13T09:00:00Z");
 const wet = {days: 4, rainMm: 22, wetDays: 4, snowfallCm: 0};
@@ -17,6 +17,7 @@ const shoe = (id, name, description, canonicalType = "sneakers") => projectWardr
 const mesh = shoe("s1", "Biele sieťované tenisky");
 const closed = shoe("s2", "Čierne tenisky", "Uzavreté tenisky s hladkým zvrškom.");
 const trail = shoe("s3", "Turistické topánky", "", "hiking_shoes");
+const insulated = shoe("sw", "Čierne zimné čižmy", "Zateplená obuv do snehu.", "winter_boots");
 const tee = {id: "tee", bodySlots: ["upper_body"], canonicalType: "t_shirt"};
 const pants = {id: "pants", bodySlots: ["lower_body"], canonicalType: "jeans"};
 const grass = {environment: "outdoor", terrain: {surface: "grass"},
@@ -59,7 +60,8 @@ test("no new sneaker preference on a different surface, snow, unknown history or
 
 // Only the provider responses and I/O are fixtures. The first eligible shoe
 // exposes the order delivered over the wire, not a prediction of model choice.
-function festival({history = wet, shoes = [mesh, closed], chooseMesh = false, repairTop = false} = {}) {
+function festival({history = wet, shoes = [mesh, closed], chooseMesh = false, repairTop = false,
+  temperature = {representativeTempC: 20}} = {}) {
   const inventory = [tee, pants, ...shoes, ...Array.from({length: 24}, (_, i) => ({...tee, id: "top" + i}))]
     .map((item) => ({...item, catalogEvidenceUrl: "https://fixture.invalid/" + item.id}));
   const selections = [], reviews = [];
@@ -73,7 +75,7 @@ function festival({history = wet, shoes = [mesh, closed], chooseMesh = false, re
     weatherTool: {async getForecast({date, location, timeWindow, surfaceHistory}) {
       return {locationProviderId: location.providerId, dateKey: date.dateKey, timeWindowKey: timeWindow.key,
         clockRangeKey: timeWindow.startMinute == null ? null : timeWindow.startMinute + ":" + timeWindow.endMinute,
-        source: "open-meteo", fetchedAt: new Date(clock()).toISOString(), snapshot: {representativeTempC: 20,
+        source: "open-meteo", fetchedAt: new Date(clock()).toISOString(), snapshot: {...temperature,
           willRain: false, ...(surfaceHistory ? {groundHistory: history} : {})}};
     }},
     wardrobeToolFactory: () => ({
@@ -114,6 +116,37 @@ function festival({history = wet, shoes = [mesh, closed], chooseMesh = false, re
 }
 
 const question = "Zajtra o 16:00 idem na festival v Bratislave, čo si dať?";
+test("28 °C and wet grass: cold-weather boots stay out of the model's choices, grip is never invented", async () => {
+  const f = festival({shoes: [insulated, mesh, closed], temperature: {
+    representativeTempC: 28, minTempC: 25, maxTempC: 29, willSnow: false}});
+  await f.send(question);
+  const reply = await f.send("Je vonku na tráve.");
+  assert.equal(reply.action, "generate_outfit");
+  assert.ok(reply.resultingOutfitItemIds.includes(closed.id));
+  assert.equal(f.reviews.length, 1);
+  const input = JSON.parse(f.selections[0].input[1].content[0].text);
+  assert.ok(!input.candidateItems.some((row) => row.id === insulated.id));
+  assert.match(reply.reply, /ľahké uzavreté topánky s priľnavou podrážkou.*nie zateplenú obuv/u);
+  assert.match(reply.reply, /neviem potvrdiť.*podrážka/u);
+});
+
+test("no warm-weather pruning when the temperature is unknown, it freezes, or no suitable alternative exists", () => {
+  const warm = {representativeTempC: 28, minTempC: 25, willSnow: false, groundHistory: wet};
+  const ctx = {...grass, weather: {snapshot: warm}};
+  const apply = (items, overrides = {}) => avoidInsulatedFootwearInWarmConditionsV2(items,
+    {context: ctx, action: "generate_outfit", ...overrides});
+  const pair = [insulated, closed];
+  assert.deepEqual(apply(pair), [closed]);
+  assert.deepEqual(apply([insulated, mesh]), [insulated, mesh]);
+  assert.deepEqual(apply([insulated, mesh, trail]), [mesh, trail]);
+  assert.deepEqual(apply(pair, {action: "edit_outfit"}), pair);
+  assert.deepEqual(apply(pair, {request: {latestUserInput: "Chcem zimné čižmy."}}), pair);
+  assert.deepEqual(apply(pair, {context: {...ctx, activity: {id: "hiking"}}}), pair);
+  for (const patch of [{minTempC: 4}, {minTempC: null}, {willSnow: true},
+    {groundHistory: {...wet, snowfallCm: 2}}]) {
+    assert.deepEqual(apply(pair, {context: {...ctx, weather: {snapshot: {...warm, ...patch}}}}), pair);
+  }
+});
 test("an explicit selection and the exact pinned shoe survive wet-grass ordering", async () => {
   const {send, selections, reviews} = festival({chooseMesh: true});
   await send(question);

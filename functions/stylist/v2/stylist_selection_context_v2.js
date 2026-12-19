@@ -3,7 +3,7 @@
 const {compactContextForModelV2, compactWardrobeForModelV2} =
   require("./openai_stylist_model_port_v2");
 const {projectWardrobeForStylistV2} = require("./wardrobe_integrity_projection_v2");
-const {rankForGroundV2} = require("./stylist_ground_evidence_v2");
+const {rankForGroundV2, avoidInsulatedFootwearInWarmConditionsV2} = require("./stylist_ground_evidence_v2");
 const {verifiedWorkFootwearGapV2} = require("./stylist_work_footwear_gap_v2");
 
 const DEFAULT_VISUAL_EVIDENCE_LIMIT = 24;
@@ -129,9 +129,12 @@ function buildSelectionContextV2({action, intentSummary, requestedConstraints, r
   const currentIds = list(session?.currentOutfit?.itemIds, 12);
   const editScope = action === "edit_outfit" ? toolResults?.authorizedEditScope || null : null;
   const homeOnly = shouldLeaveOutdoorShoesOutV2({action, request, session});
-  const eligible = rankForGroundV2(projection.items.filter((item) => item?.id &&
+  const eligibleUnranked = projection.items.filter((item) => item?.id &&
     itemMatchesEditScopeV2(item, editScope, currentIds) &&
-    (!homeOnly || !list(item.bodySlots, 8).includes("feet") || isKnownIndoorFootwearV2(item))), session.context, action);
+    (!homeOnly || !list(item.bodySlots, 8).includes("feet") || isKnownIndoorFootwearV2(item)));
+  const eligible = rankForGroundV2(avoidInsulatedFootwearInWarmConditionsV2(eligibleUnranked, {
+    action, context: session.context, request, intentSummary, requestedConstraints,
+  }), session.context, action);
   const replaceIds = list(editScope?.replaceItemIds, 12);
   const retainedIds = currentIds.filter((id) => !replaceIds.includes(id));
   const replacementIds = eligible.filter((item) => !currentIds.includes(item.id)).map((item) => item.id);

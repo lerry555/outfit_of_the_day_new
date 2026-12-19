@@ -218,7 +218,12 @@ function outdoorRecommendationV2({rendered, action, state, wardrobeItems, select
     const footwear = !shoe ? "V šatníku chýba obuv. Zvoľ uzavreté topánky podľa povrchu." :
       ["snow", "wet"].includes(signal) && footwearPreferenceV2(shoe, context) <= 0 ?
         "Táto obuv je kompromis: zo šatníka neviem potvrdiť, že podrážka drží na mokrom povrchu alebo že topánky neprepustia vodu." : "";
-    return [styling, nearbyWeatherV2(context), footwear].filter(Boolean).join(" ");
+    const w = context.weather?.snapshot;
+    const warmWetIdeal = footwear && context.terrain?.surface === "grass" && signal === "wet" &&
+      Number.isFinite(w?.representativeTempC) && w.representativeTempC >= 22 &&
+      Number.isFinite(w.minTempC) && w.minTempC >= 18 && w.willSnow === false ?
+      "Na teplý deň na tráve po daždi by som volil ľahké uzavreté topánky s priľnavou podrážkou, nie zateplenú obuv." : "";
+    return [warmWetIdeal, styling, nearbyWeatherV2(context), footwear].filter(Boolean).join(" ");
   }
   const caution = !shoe ? "Obuv v šatníku chýba. Na túto aktivitu si zabezpeč vhodné topánky." :
     isHikingTechnicalFootwearV2(shoe) ? "Priľnavosť podrážky si over podľa skutočného povrchu." :
