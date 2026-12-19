@@ -321,6 +321,11 @@ function createStylistSelectionPipelineV2({selector, judge, logger = console,
             source: "quality_judge",
             problems: list(judgment.problems, 10),
             guidance: clean(judgment.retryGuidance, 600) || null,
+            previousProposal: {
+              selectedItemIds: selection.selectedItemIds,
+              selectionReasons: selection.selectionReasons,
+              compromises: selection.compromises,
+            },
           };
           observation = observeRetryV2(logger, selection, feedback);
           const retried = await choose({attempt: 2, feedback});

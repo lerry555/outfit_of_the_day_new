@@ -286,6 +286,10 @@ test("an unavoidable shoe gap never excuses a mixed conflict or removes the inde
   assert.deepEqual((await f.send()).displayItemIds.toSorted(), outfit.toSorted());
   assert.deepEqual(f.calls[0].data.verifiedWardrobeGap, gap);
   assert.equal(f.calls[2].data.qualityFeedback.problems.length, 2);
+  assert.deepEqual(f.calls[2].data.qualityFeedback.previousProposal.selectedItemIds, ["tee", "trousers", "sneakers"]);
+  assert.ok(f.calls[2].data.qualityFeedback.previousProposal.selectionReasons.length);
+  assert.match(f.calls[2].system, /Preserve unaffected pieces/u);
+  assert.equal(f.calls[0].data.qualityFeedback, null);
   assert.equal(f.calls[3].stage, "outfit_quality_judgment");
   assert.deepEqual(f.calls[3].data.selection.selectedItemIds, outfit);
 });

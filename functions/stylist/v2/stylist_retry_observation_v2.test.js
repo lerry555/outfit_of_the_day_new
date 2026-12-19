@@ -65,7 +65,9 @@ test("a full two-piece repair still gets the original candidates and a full inde
   assert.equal(run.selections[1].context, run.selections[0].context);
   assert.equal(run.selections[1].context.candidateItems.length, inventory.length);
   assert.deepEqual(run.selections[1].options, {attempt: 2, feedback: {
-    source: "quality_judge", problems: retry.problems, guidance: retry.retryGuidance}});
+    source: "quality_judge", problems: retry.problems, guidance: retry.retryGuidance,
+    previousProposal: {selectedItemIds: first.selectedItemIds, selectionReasons: first.selectionReasons,
+      compromises: first.compromises}}});
   assert.deepEqual(run.reviews[1].options, {forceFull: true});
   assert.equal(run.reviews[1].context, run.selections[0].context);
   summary(run, "quality_judge", "weather_thermal", false, "approved");
