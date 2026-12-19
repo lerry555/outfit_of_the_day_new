@@ -1081,9 +1081,12 @@ async function selectionDecisionV2({selectionPipeline, languageGenerator, action
   if (selection.localCompromise) {
     const hasBlazer = selection.selectedItemIds.some((id) =>
       wardrobeItems.some((item) => item.id === id && item.canonicalType === "blazer"));
+    const hasChinos = selection.selectedItemIds.some((id) =>
+      wardrobeItems.some((item) => item.id === id && item.canonicalType === "chinos"));
     return {action: "show_items",
       assistantText: "Výber som nestihol overiť, ale zo šatníka ti viem ukázať túto kombináciu. Jednoduché uzavreté tenisky k nohaviciam ladia lepšie než ťažká zimná obuv. Na formálnu príležitosť sú však kompromis, nie náhrada spoločenských topánok." +
-        (hasBlazer ? "" : " Ak sa čaká plne formálne oblečenie, chýba aj sako."),
+        (hasBlazer ? "" : " Ak sa čaká plne formálne oblečenie, chýba aj sako.") +
+        (hasChinos ? " Chinos sú upravené, ale nenahradia oblekové nohavice." : ""),
       display: {kind: "items", itemIds: [...selection.selectedItemIds]}};
   }
   if (strictDress?.required && !selection.selectedItemIds.includes(strictDress.required.id)) {

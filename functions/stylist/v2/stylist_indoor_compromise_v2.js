@@ -30,8 +30,11 @@ function indoorFormalCompromiseV2(context) {
   const shoe = shoes[0];
   const shirt = context.candidateItems.find((x) => x.canonicalType === "dress_shirt" &&
     x.bodySlots?.includes("upper_body") && x.formality >= 5 && neutral(x, WHITE));
-  const trousers = context.candidateItems.find((x) => ["suit_trousers", "trousers"].includes(x.canonicalType) &&
-    x.bodySlots?.includes("lower_body") && x.formality >= 5 && neutral(x, TAILORED));
+  const trousers = context.candidateItems.filter((x) =>
+    ["suit_trousers", "trousers", "chinos"].includes(x.canonicalType) &&
+    x.bodySlots?.includes("lower_body") && x.formality >= (x.canonicalType === "chinos" ? 6 : 5) &&
+    neutral(x, TAILORED)).sort((a, b) => Number(a.canonicalType === "chinos") - Number(b.canonicalType === "chinos") ||
+    b.formality - a.formality || a.id.localeCompare(b.id))[0];
   // A standalone blazer can be paired with the trousers; don't assume that
   // a mismatched suit jacket is interchangeable or that both parts match.
   const blazer = context.candidateItems.find((x) => x.canonicalType === "blazer" &&
@@ -39,7 +42,9 @@ function indoorFormalCompromiseV2(context) {
   const reasons = [
     ...(blazer ? [{itemId: blazer.id, reason: "Sako dodá kombinácii formálnejší vzhľad."}] : []),
     ...(shirt ? [{itemId: shirt.id, reason: "Svetlá spoločenská košeľa pôsobí upravene."}] : []),
-    ...(trousers ? [{itemId: trousers.id, reason: "Tmavé alebo sivé nohavice majú spoločenskejší strih než džínsy."}] : []),
+    ...(trousers ? [{itemId: trousers.id, reason: trousers.canonicalType === "chinos" ?
+      "Chinos sú upravenejšie než džínsy, ale nie sú to oblekové nohavice." :
+      "Tmavé alebo sivé nohavice majú spoločenskejší strih než džínsy."}] : []),
     {itemId: shoe.id, reason: SHOE_NOTE},
   ];
   return {

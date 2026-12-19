@@ -148,6 +148,20 @@ test("after a provider outage the callable returns wardrobe cards without endors
   }
 });
 
+test("neutral chinos rated as tailored provide an honest fallback when the wardrobe has no suit trousers", async () => {
+  const rows = indoorRows.map((row) => row.id === "trousers" ?
+    item("chinos", "chinos", 6, "Sivé nohavice") : row);
+  const f = fixture({rows, outage: () => true});
+  const reply = await f.send();
+  assert.equal(reply.action, "show_items");
+  assert.deepEqual(reply.displayItemIds.toSorted(), ["chinos", "shirt", "sneakers"]);
+  assert.match(reply.reply, /Chinos.*nenahradia oblekové nohavice/u);
+  assert.equal(reply.outfitChanged, false);
+  const strict = fixture({rows, outage: () => true});
+  assert.equal((await strict.send(requiredShoes)).action, "chat");
+  assert.equal(strict.calls.length, 0);
+});
+
 test("a hung repair is canceled and the verified-inventory compromise returns without its late result", async () => {
   const {db, uid} = fixture({rows: indoorRows});
   const wardrobeItems = await createFirestoreWardrobeToolV2({db, uid}).retrieve({scope: "full_relevant"});
