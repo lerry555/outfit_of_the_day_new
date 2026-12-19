@@ -2,6 +2,7 @@
 
 const {isStylistModelDeadlineV2, STYLIST_MODEL_DEADLINE_CODE_V2} = require("./stylist_model_deadline_v2");
 const {indoorFormalCompromiseV2, replaceWinterFootwearV2} = require("./stylist_indoor_compromise_v2");
+const {homeCompromiseV2} = require("./stylist_home_compromise_v2");
 
 const {observeRetryV2} = require("./stylist_retry_observation_v2");
 const {narrowPinnedEditV2} = require("./stylist_pinned_edit_v2");
@@ -200,11 +201,13 @@ function createStylistSelectionPipelineV2({selector, judge, logger = console,
     async resolve(input) {
       const context = buildSelectionContextV2({...input, logger, visualEvidenceLimit});
       const policy = indoorFormalCompromiseV2(context);
-      const fallbackSelection = policy?.fallback && normalizeSelectionV2(policy.fallback, context);
+      const local = policy?.fallback || homeCompromiseV2(context, input.request);
+      const localKind = policy?.fallback ? "formal_footwear" : "home";
+      const fallbackSelection = local && normalizeSelectionV2(local, context);
       const hasFallback = fallbackSelection && validateSelectionV2(fallbackSelection, context).valid;
       const fallback = (reason) => {
-        logger?.info?.("STYLIST_V2_INDOOR_COMPROMISE", {reason});
-        return {selection: deepFreeze({...fallbackSelection, localCompromise: true}), context};
+        logger?.info?.("STYLIST_V2_INDOOR_COMPROMISE", {reason, localKind});
+        return {selection: deepFreeze({...fallbackSelection, localCompromise: true, localKind}), context};
       };
       const transient = (error) => isStylistModelDeadlineV2(error) ||
         error?.code === "simple_agent_provider_failed" || error?.code === "stylist_quality_review_invalid";

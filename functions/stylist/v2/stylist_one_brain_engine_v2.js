@@ -1073,6 +1073,11 @@ async function selectionDecisionV2({selectionPipeline, languageGenerator, action
     return dressShoesUnavailable("Do outfitu sa mi nepodarilo vybrať spoločenské topánky, ktoré vyžaduje dress code. Tenisky by som za ne nevydával. Ak máš vhodný pár, napíš mi ktorý a zladím k nemu zvyšok.");
   }
   const selection = resolved.selection;
+  if (selection.localCompromise && selection.localKind === "home") {
+    return {action: "show_items",
+      assistantText: "Na oddych doma skús tieto pohodlné kúsky zo svojho šatníka. Je to jednoduchý záložný návrh, keďže podrobnejší výber som nestihol dokončiť.",
+      display: {kind: "items", itemIds: [...selection.selectedItemIds]}};
+  }
   if (selection.localCompromise) {
     const hasBlazer = selection.selectedItemIds.some((id) =>
       wardrobeItems.some((item) => item.id === id && item.canonicalType === "blazer"));

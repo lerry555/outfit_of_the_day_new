@@ -181,6 +181,41 @@ test("mesh sneakers do not force a substitute and strict footwear still cannot b
   assert.equal((await f.send(requiredShoes, "strict")).action, "chat");
 });
 
+const homeMessage = "Čo si mám obliecť na film doma?";
+const homeRows = [...wardrobe, item("comfy", "sweatpants", 2, "Sivé tepláky"),
+  item("parka", "winter_jacket", 2, "Zimná bunda")];
+
+test("outage during initial home selection shows actual indoor pieces without calling another model", async () => {
+  const f = fixture({rows: homeRows, outage: () => true});
+  const reply = await f.send(homeMessage, "home");
+  assert.equal(reply.action, "show_items");
+  assert.match(reply.reply, /záložný návrh/u);
+  assert.deepEqual(reply.displayItemIds.toSorted(), ["comfy", "tee"]);
+  assert.equal(reply.outfitChanged, false);
+  assert.deepEqual(f.calls.map(({stage}) => stage), ["outfit_selection"]);
+});
+
+test("ordinary home model success is still judged; the local option does not replace it", async () => {
+  const f = fixture({rows: homeRows, select: () => proposal(["tee", "comfy"], false)});
+  const reply = await f.send(homeMessage, "home");
+  assert.equal(reply.action, "generate_outfit");
+  assert.deepEqual(f.calls.map(({stage}) => stage), ["outfit_selection", "outfit_quality_judgment", "language"]);
+});
+
+test("no home fallback for a dress code, a referenced piece, footwear request or outdoor plan", () => {
+  const {homeCompromiseV2} = require("./stylist_home_compromise_v2");
+  const ctx = {candidateItems: homeRows, selection: {action: "generate_outfit", explicitIndoorOnly: true,
+    currentOutfit: {itemIds: []}, requestedConstraints: [], context: {activity: {id: "home"}, environment: "indoor"}}};
+  assert.ok(homeCompromiseV2(ctx, {latestUserInput: homeMessage}));
+  for (const prompt of ["Čo si mám obliecť do kina?", "Čo si mám obliecť na film doma? Len červenú.",
+    "Čo si mám obliecť na film doma? Potrebujem aj topánky."]) {
+    assert.equal(homeCompromiseV2(ctx, {latestUserInput: prompt}), null);
+  }
+  assert.equal(homeCompromiseV2(ctx, {latestUserInput: homeMessage, referencedWardrobeItemIds: ["sneakers"]}), null);
+  assert.equal(homeCompromiseV2({...ctx, selection: {...ctx.selection, context: {...ctx.selection.context,
+    weather: {}, environment: "outdoor"}}}, {latestUserInput: homeMessage}), null);
+});
+
 test("formal work request shares verified footwear evidence before selection and full review, also on a cache hit", async () => {
   const f = fixture();
   for (const chatId of ["new1", "new2"]) {
