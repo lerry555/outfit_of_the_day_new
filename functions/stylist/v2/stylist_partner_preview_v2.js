@@ -3,6 +3,7 @@
 const {isHikingTechnicalFootwearV2, requiresHikingTechnicalFootwearV2} = require("./stylist_turn_validator_v2");
 
 const {ordinaryColdRainFootwearV2, groundSignalV2} = require("./stylist_ground_evidence_v2");
+const {casualWorkSneakerFitV2} = require("./stylist_indoor_compromise_v2");
 const KIND = "partner_shopping_preview";
 const NEEDS = {
   hiking_shoes: {label: "turistická obuv", sizeSystem: "EU"},
@@ -41,7 +42,9 @@ function partnerNeedV2(result, state, wardrobeItems) {
       !shoes.some(isHikingTechnicalFootwearV2) &&
       (footwear || requiresHikingTechnicalFootwearV2(state) && !hasTechnical)) return "hiking_shoes";
   if (activity === "sledding" && footwear) return "winter_shoes";
-  if (footwear && !ordinaryColdRainFootwearV2(state.context, wardrobeItems)) return "shoes";
+  if (footwear && !ordinaryColdRainFootwearV2(state.context, wardrobeItems) &&
+      !casualWorkSneakerFitV2({context: state.context, selected: [...seen], wardrobeItems,
+        intent: [state.conversationMemory?.occasionStyleV2?.input, result.resultingOutfit?.intentSummary].join(" ")})) return "shoes";
   if (/\b(?:bunda|bundu|bundy|plast\w*|kab[aá]t\w*|outerwear|jacket)\b/u.test(evidence)) {
     const forecast = state.context.weather?.snapshot;
     const displayedOuter = wardrobeItems.some((item) => seen.has(item.id) &&

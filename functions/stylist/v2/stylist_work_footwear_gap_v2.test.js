@@ -138,14 +138,23 @@ test("the indoor work outfit replaces winter boots before independent review and
 
 test("after a provider outage the callable returns wardrobe cards without endorsing them as verified formal wear", async () => {
   for (const stage of ["outfit_selection", "outfit_quality_judgment"]) {
-    const f = fixture({rows: indoorRows, outage: (s, i) => s === stage &&
+    const f = fixture({rows: indoorRows, shoppingEnabled: true, outage: (s, i) => s === stage &&
       (stage === "outfit_quality_judgment" || i === 1), judge: () => retry});
     const reply = await f.send();
     assert.equal(reply.action, "show_items");
     assert.deepEqual(reply.displayItemIds.toSorted(), outfit.toSorted());
-    assert.match(reply.reply, /nestihol overiť.*kompromis/u);
+    assert.match(reply.reply, /kompromis.*nestihol overiť/u);
+    assert.match(reply.quickReplyPrompt, /spoločenské poltopánky/u);
     assert.equal(f.calls.some((x) => x.stage === "language"), false);
   }
+});
+
+test("a smart-casual work dinner does not upsell formal shoes for clean owned closed sneakers", async () => {
+  const f = fixture({rows: indoorRows, shoppingEnabled: true});
+  const reply = await f.send("Čo si obliecť na neformálnu pracovnú večeru?");
+  assert.equal(reply.action, "generate_outfit");
+  assert.ok(reply.displayItemIds.includes("sneakers"));
+  assert.equal(reply.quickReplyMode, "none");
 });
 
 test("neutral chinos rated as tailored provide an honest fallback when the wardrobe has no suit trousers", async () => {

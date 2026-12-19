@@ -75,4 +75,15 @@ function replaceWinterFootwearV2(selection, context, policy) {
   };
 }
 
-module.exports = {indoorFormalCompromiseV2, replaceWinterFootwearV2};
+function casualWorkSneakerFitV2({context, intent, selected, wardrobeItems}) {
+  const words = normalize(intent);
+  if (context.activity?.id !== "work_event" ||
+      context.environment && context.environment !== "indoor" || context.weather ||
+      context.groundingRequirements?.weatherRequired || Object.values(context.terrain || {}).some(Boolean) ||
+      !/\b(?:neformaln\w*|smart casual|business casual|uvolnen\w*)\b/u.test(words) ||
+      /\b(?:povinn\w*|prisn\w*|vyzad\w*|zakaz\w*|formaln\w*|poltopank\w*|bez tenisk\w*|pozvank\w*|obchod\w*|vonk\w*|outdoor)\b/u.test(words)) return false;
+  const feet = wardrobeItems.filter((item) => selected.includes(item.id) && item.bodySlots?.includes("feet"));
+  return feet.length === 1 && closedSneaker(feet[0]);
+}
+
+module.exports = {indoorFormalCompromiseV2, replaceWinterFootwearV2, casualWorkSneakerFitV2};

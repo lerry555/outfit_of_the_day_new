@@ -1090,10 +1090,13 @@ async function selectionDecisionV2({selectionPipeline, languageGenerator, action
       wardrobeItems.some((item) => item.id === id && item.canonicalType === "blazer"));
     const hasChinos = selection.selectedItemIds.some((id) =>
       wardrobeItems.some((item) => item.id === id && item.canonicalType === "chinos"));
+    const offer = request.clientCapabilities.shoppingEnabled === true ? partnerOfferV2("shoes", workingState.context) : null;
+    if (offer) workingState.conversationMemory.pendingAction = offer.pending;
     return {action: "show_items",
-      assistantText: "Výber som nestihol overiť, ale zo šatníka ti viem ukázať túto kombináciu. Jednoduché uzavreté tenisky k nohaviciam ladia lepšie než ťažká zimná obuv. Na formálnu príležitosť sú však kompromis, nie náhrada spoločenských topánok." +
+      assistantText: "Na formálnu príležitosť by som volil spoločenské topánky. Zo šatníka ti zatiaľ viem ukázať tento záložný outfit. Jednoduché uzavreté tenisky k nohaviciam ladia lepšie než ťažká zimná obuv, ale ber ich len ako kompromis. Celý výber som nestihol overiť." +
         (hasBlazer ? "" : " Ak sa čaká plne formálne oblečenie, chýba aj sako.") +
         (hasChinos ? " Chinos sú upravené, ale nenahradia oblekové nohavice." : ""),
+      ...(offer ? {quickReplies: offer.quickReplies, quickReplyPrompt: offer.prompt} : {}),
       display: {kind: "items", itemIds: [...selection.selectedItemIds]}};
   }
   if (strictDress?.required && !selection.selectedItemIds.includes(strictDress.required.id)) {
