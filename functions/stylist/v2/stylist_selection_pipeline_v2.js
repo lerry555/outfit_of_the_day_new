@@ -1,6 +1,7 @@
 "use strict";
 
-const {isStylistModelDeadlineV2} = require("./stylist_model_deadline_v2");
+const {isStylistModelDeadlineV2, STYLIST_MODEL_DEADLINE_CODE_V2} = require("./stylist_model_deadline_v2");
+const {indoorFormalCompromiseV2, replaceWinterFootwearV2} = require("./stylist_indoor_compromise_v2");
 
 const {observeRetryV2} = require("./stylist_retry_observation_v2");
 const {narrowPinnedEditV2} = require("./stylist_pinned_edit_v2");
@@ -172,17 +173,51 @@ function deepFreeze(value) {
   return value;
 }
 
+// A safe, locally assembled compromise is already available in this branch.
+// Don't let a model call plus a transport replay consume most of the turn.
+async function withCompromiseDeadlineV2(run, timeoutMs) {
+  const controller = new AbortController();
+  const timeoutError = Object.assign(new Error(STYLIST_MODEL_DEADLINE_CODE_V2), {
+    code: STYLIST_MODEL_DEADLINE_CODE_V2, deadlineLimit: "compromise_ready",
+  });
+  let timer;
+  const clock = new Promise((_, reject) => {
+    timer = setTimeout(() => { controller.abort(timeoutError); reject(timeoutError); }, timeoutMs);
+  });
+  try {
+    return await Promise.race([run(controller.signal), clock]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 function createStylistSelectionPipelineV2({selector, judge, logger = console,
-  visualEvidenceLimit} = {}) {
+  visualEvidenceLimit, compromiseFirstMs = 22_000, compromiseRepairMs = 13_000,
+  compromiseReviewMs = 20_000} = {}) {
   if (!selector || typeof selector.select !== "function") throw new TypeError("selector_required");
   if (!judge || typeof judge.judge !== "function") throw new TypeError("quality_judge_required");
   return Object.freeze({
     async resolve(input) {
       const context = buildSelectionContextV2({...input, logger, visualEvidenceLimit});
+      const policy = indoorFormalCompromiseV2(context);
+      const fallbackSelection = policy?.fallback && normalizeSelectionV2(policy.fallback, context);
+      const hasFallback = fallbackSelection && validateSelectionV2(fallbackSelection, context).valid;
+      const fallback = (reason) => {
+        logger?.info?.("STYLIST_V2_INDOOR_COMPROMISE", {reason});
+        return {selection: deepFreeze({...fallbackSelection, localCompromise: true}), context};
+      };
+      const transient = (error) => isStylistModelDeadlineV2(error) ||
+        error?.code === "simple_agent_provider_failed" || error?.code === "stylist_quality_review_invalid";
+      const review = (selection, options = {}) => hasFallback ?
+        withCompromiseDeadlineV2((signal) => judge.judge(context, selection, {...options, signal}), compromiseReviewMs) :
+        judge.judge(context, selection, options);
       let retryUsed = false;
       const pinned = context.selection.pinnedEdit;
       const choose = async (options) => {
-        const raw = await selector.select(context, options);
+        const raw = hasFallback ?
+          await withCompromiseDeadlineV2((signal) => selector.select(context, {...options, signal}),
+            options.attempt === 1 ? compromiseFirstMs : compromiseRepairMs) :
+          await selector.select(context, options);
         if (pinned && raw?.decision === "reject_all") {
           const contract = context.selection;
           const activity = contract.context.activity?.id;
@@ -219,9 +254,16 @@ function createStylistSelectionPipelineV2({selector, judge, logger = console,
             activityKnown: Boolean(activity), replaceableGroups: pinned.groups.length});
           throw Object.assign(new Error("pin_declined"), {code: "pin_declined"});
         }
-        return normalizeSelectionV2(raw, context);
+        const normalized = normalizeSelectionV2(raw, context);
+        return replaceWinterFootwearV2(normalized, context, policy);
       };
-      let selection = await choose({attempt: 1});
+      let selection;
+      try {
+        selection = await choose({attempt: 1});
+      } catch (error) {
+        if (hasFallback && transient(error)) return fallback("initial_selection_unavailable");
+        throw error;
+      }
       let validation = validateSelectionV2(selection, context);
       let observation;
       if (!validation.valid) {
@@ -234,6 +276,7 @@ function createStylistSelectionPipelineV2({selector, judge, logger = console,
           selection = await choose({attempt: 2, feedback});
         } catch (error) {
           observation.failed();
+          if (hasFallback && transient(error)) return fallback("selection_repair_unavailable");
           throw error;
         }
         observation.selected(selection);
@@ -242,6 +285,7 @@ function createStylistSelectionPipelineV2({selector, judge, logger = console,
           observation.discarded(false);
           logger?.warn?.("STYLIST_V2_SELECTOR_VALIDATION_REJECTED", {attempt: 2, action: context.selection.action,
             codes: [...new Set(validation.errors.map((code) => code.split(":")[0]))]});
+          if (hasFallback) return fallback("no_valid_selection");
           const error = new Error("selector_validation_failed");
           error.code = "selector_validation_failed";
           error.validationErrors = validation.errors;
@@ -253,10 +297,11 @@ function createStylistSelectionPipelineV2({selector, judge, logger = console,
       let qualityReviewUnavailable = false;
       const equivalentSwap = !retryUsed && canUseEquivalentSwapV2(context, selection);
       try {
-        if (!equivalentSwap) judgment = await judge.judge(context, selection);
+        if (!equivalentSwap) judgment = await review(selection);
         observation?.reviewed(judgment);
       } catch (error) {
         observation?.failed();
+        if (hasFallback && transient(error)) return fallback("review_unavailable");
         if (isStylistModelDeadlineV2(error)) throw error;
         if (pinned && error?.code === "simple_agent_provider_failed" && error.providerStatus === 429) throw error;
         if (pinned) throw Object.assign(new Error("pin_review_unavailable"), {code: "pin_review_unavailable"});
@@ -283,7 +328,7 @@ function createStylistSelectionPipelineV2({selector, judge, logger = console,
             // the retry was fixed. Independently recheck before replacing it.
             let repairedJudgment;
             try {
-              repairedJudgment = await judge.judge(context, retried, {forceFull: true});
+              repairedJudgment = await review(retried, {forceFull: true});
             } catch (error) {
               qualityReviewUnavailable = true;
               throw error;
@@ -298,6 +343,7 @@ function createStylistSelectionPipelineV2({selector, judge, logger = console,
           }
         } catch (error) {
           observation?.failed();
+          if (hasFallback && transient(error)) return fallback("review_repair_unavailable");
           if (isStylistModelDeadlineV2(error)) throw error;
           logger?.warn?.("STYLIST_V2_SELECTOR_RETRY_FALLBACK", {code: "retry_unavailable"});
         }

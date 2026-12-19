@@ -7,6 +7,7 @@ const {clearWardrobeCacheV2, createFirestoreWardrobeToolV2} = require("./firesto
 const {createGroundedStylistChatV2Handler} = require("./stylist_production_grounding_guard_v2");
 const {createMemoryStylistSessionRepositoryV2} = require("./stylist_session_repository_v2");
 const {buildSelectionContextV2} = require("./stylist_selection_context_v2");
+const {createStylistSelectionPipelineV2} = require("./stylist_selection_pipeline_v2");
 const {verifiedWorkFootwearGapV2, explicitlyRequiredDressShoesV2} = require("./stylist_work_footwear_gap_v2");
 
 const interview = "Co si mam obliect na formalny pohovor v banke na manazersku poziciu?";
@@ -77,6 +78,7 @@ function proposal(ids = outfit, disclose = true) {
 // Real callable, model request builders, validation, wardrobe projection and materialization.
 // All transport is in memory. A scripted provider tests the contract, not model behavior.
 function fixture({shoppingEnabled = false, rows = wardrobe, count = rows.length, select = () => proposal(), judge = () => pass,
+  outage = () => false,
   language = "Košeľa ladí so sivými nohavicami. " + disclosure} = {}) {
   clearWardrobeCacheV2();
   const calls = [], docs = rows.map((row) => ({id: row.id, exists: true, data: () => row}));
@@ -104,6 +106,8 @@ function fixture({shoppingEnabled = false, rows = wardrobe, count = rows.length,
       const index = calls.filter((c) => c.stage === stage).length;
       calls.push({stage, data, system: Array.isArray(system) ? system[0].text : system,
         images: Array.isArray(content) ? content.filter((part) => part.type === "input_image") : []});
+      if (outage(stage, index)) return {ok: false, status: 429,
+        json: async () => ({error: {type: "insufficient_quota", code: "insufficient_quota"}})};
       const response = stage === "outfit_selection" ? select(index, data) :
         stage === "outfit_quality_judgment" ? judge(index, data) :
           stage === "language" ? {assistantText: language} : assert.fail("unexpected provider stage");
@@ -117,6 +121,65 @@ function fixture({shoppingEnabled = false, rows = wardrobe, count = rows.length,
     return result;
   }};
 }
+
+const whiteClosed = {...wardrobe[2], name: "Biele uzavreté tenisky", visualDescription: "Hladký jednoduchý zvršok"};
+const winterBoot = item("winter", "winter_boots", 2, "Čierne zimné čižmy");
+const indoorRows = [wardrobe[0], wardrobe[1], whiteClosed, wardrobe[3], winterBoot];
+
+test("the indoor work outfit replaces winter boots before independent review and returns the owned closed sneakers", async () => {
+  const f = fixture({rows: indoorRows, select: () => proposal(["shirt", "trousers", winterBoot.id], false)});
+  const reply = await f.send();
+  assert.equal(reply.action, "generate_outfit");
+  assert.deepEqual(reply.displayItemIds.toSorted(), outfit.toSorted());
+  assert.deepEqual(f.calls[1].data.selection.selectedItemIds, outfit);
+  assert.match(f.calls[1].data.selection.compromises[0], /kompromis/u);
+  assert.equal(f.calls[1].stage, "outfit_quality_judgment");
+});
+
+test("after a provider outage the callable returns wardrobe cards without endorsing them as verified formal wear", async () => {
+  for (const stage of ["outfit_selection", "outfit_quality_judgment"]) {
+    const f = fixture({rows: indoorRows, outage: (s, i) => s === stage &&
+      (stage === "outfit_quality_judgment" || i === 1), judge: () => retry});
+    const reply = await f.send();
+    assert.equal(reply.action, "show_items");
+    assert.deepEqual(reply.displayItemIds.toSorted(), outfit.toSorted());
+    assert.match(reply.reply, /nestihol overiť.*kompromis/u);
+    assert.equal(f.calls.some((x) => x.stage === "language"), false);
+  }
+});
+
+test("a hung repair is canceled and the verified-inventory compromise returns without its late result", async () => {
+  const {db, uid} = fixture({rows: indoorRows});
+  const wardrobeItems = await createFirestoreWardrobeToolV2({db, uid}).retrieve({scope: "full_relevant"});
+  const aborts = [];
+  let reviews = 0;
+  const pipeline = createStylistSelectionPipelineV2({
+    selector: {async select(context, {attempt, signal}) {
+      if (attempt === 1) return proposal(["shirt", "trousers", winterBoot.id], false);
+      return new Promise((_, reject) => signal.addEventListener("abort", () => {
+        aborts.push(signal.aborted); reject(signal.reason);
+      }, {once: true}));
+    }},
+    judge: {async judge() { reviews++; return retry; }},
+    compromiseRepairMs: 8, logger: {},
+  });
+  const result = await pipeline.resolve({action: "generate_outfit", wardrobeItems,
+    session: {context: {activity: {id: "work_event", source: "user"}, environment: "indoor"}},
+    request: {latestUserInput: interview}});
+  assert.deepEqual(result.selection.selectedItemIds, outfit);
+  assert.equal(result.selection.localCompromise, true);
+  assert.deepEqual(aborts, [true]);
+  assert.equal(reviews, 1);
+});
+
+test("mesh sneakers do not force a substitute and strict footwear still cannot become a compromise", async () => {
+  const mesh = {...whiteClosed, visualDescription: "Ľahká priedušná sieťovina"};
+  const f = fixture({rows: [wardrobe[0], wardrobe[1], mesh, winterBoot],
+    select: () => proposal(["shirt", "trousers", winterBoot.id], false)});
+  await f.send();
+  assert.ok(f.calls[1].data.selection.selectedItemIds.includes(winterBoot.id));
+  assert.equal((await f.send(requiredShoes, "strict")).action, "chat");
+});
 
 test("formal work request shares verified footwear evidence before selection and full review, also on a cache hit", async () => {
   const f = fixture();

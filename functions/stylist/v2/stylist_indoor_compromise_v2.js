@@ -1,0 +1,73 @@
+"use strict";
+
+const normalize = (value) => String(value || "").normalize("NFD").replace(/\p{M}/gu, "")
+  .toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+const evidence = (item) => normalize([item.name, item.stylingVisualEvidence,
+  ...(item.styles || []), ...(item.colors || [])].join(" "));
+const winter = (item) => item?.canonicalType === "winter_boots" ||
+  /\b(?:zimn\w*|sneh\w*|snow boots?|winter boots?|insulated boots?)\b/u.test(item ? evidence(item) : "");
+const closedSneaker = (item) => {
+  if (item?.canonicalType !== "sneakers" || !item.bodySlots?.includes("feet")) return false;
+  const text = evidence(item);
+  return /\b(?:uzavret\w*|closed toe|kozen\w*|leather|hladk\w*|minimalist\w*|jednoduch\w*|clean\w*|nizk\w*|low top)\b/u.test(text) &&
+    !/\b(?:sietk\w*|priedusn\w* siet\w*|mesh|running|running shoes|bezeck\w*|trail\w*|outdoor\w*|trek\w*|sportov\w*|farebn\w*|vyrazn\w* logo|masivn\w*)\b/u.test(text);
+};
+const neutral = (item, pattern) => pattern.test(normalize([item.name, ...(item.colors || [])].join(" ")));
+const WHITE = /\b(?:biel\w*|white|off white|kremov\w*|ivory)\b/u;
+const TAILORED = /\b(?:siv\w*|sed\w*|gray|grey|cier\w*|black|navy|tmavomodr\w*|charcoal)\b/u;
+const SHOE_NOTE = "Jednoduché uzavreté tenisky pôsobia k týmto nohaviciam upravenejšie než zimné čižmy, ale na formálnu príležitosť sú stále kompromis.";
+
+function indoorFormalCompromiseV2(context) {
+  if (!context.selection?.verifiedWardrobeGap) return null;
+  const c = context.selection;
+  const text = normalize(c.intentSummary);
+  if (c.referenceItemIds?.length || c.pinnedEdit || c.requestedConstraints?.some((x) =>
+    x !== "Pracovná príležitosť, nie rande. Formálnosť prispôsob tomu, čo napísal používateľ.") ||
+      /\b(?:bez|iba|len|vylucne|nechcem|neoblec\w*|povinn\w*|nutn\w*|dress ?code|pozad\w*|predpis\w*|pozvank\w*|musi\w*|oblek\w*|kravat\w*|farb\w*|biel\w*|cier\w*|siv\w*|cerven\w*|modr\w*|zelen\w*|tenisk\w*|topank\w*|cizm\w*|vonk\w*|outdoor|cest\w*|lad\w*|sneh\w*|prsi\w*|dazd\w*)\b/u.test(text)) return null;
+  const shoes = context.candidateItems.filter(closedSneaker)
+    .sort((a, b) => Number(neutral(b, WHITE)) - Number(neutral(a, WHITE)) || (b.formality || 0) - (a.formality || 0));
+  if (!shoes.length) return null;
+  const shoe = shoes[0];
+  const shirt = context.candidateItems.find((x) => x.canonicalType === "dress_shirt" &&
+    x.bodySlots?.includes("upper_body") && x.formality >= 5 && neutral(x, WHITE));
+  const trousers = context.candidateItems.find((x) => ["suit_trousers", "trousers"].includes(x.canonicalType) &&
+    x.bodySlots?.includes("lower_body") && x.formality >= 5 && neutral(x, TAILORED));
+  // A standalone blazer can be paired with the trousers; don't assume that
+  // a mismatched suit jacket is interchangeable or that both parts match.
+  const blazer = context.candidateItems.find((x) => x.canonicalType === "blazer" &&
+    x.bodySlots?.includes("upper_body") && x.formality >= 6 && neutral(x, TAILORED));
+  const reasons = [
+    ...(blazer ? [{itemId: blazer.id, reason: "Sako dodá kombinácii formálnejší vzhľad."}] : []),
+    ...(shirt ? [{itemId: shirt.id, reason: "Svetlá spoločenská košeľa pôsobí upravene."}] : []),
+    ...(trousers ? [{itemId: trousers.id, reason: "Tmavé alebo sivé nohavice majú spoločenskejší strih než džínsy."}] : []),
+    {itemId: shoe.id, reason: SHOE_NOTE},
+  ];
+  return {
+    shoes,
+    fallback: shirt && trousers ? {
+      selectedItemIds: reasons.map(({itemId}) => itemId), selectionReasons: reasons,
+      compromises: [SHOE_NOTE, ...(!blazer ? ["Bez saka outfit nedosahuje plne formálnu úroveň."] : [])],
+      missingWardrobeNeeds: ["Spoločenské topánky"],
+    } : null,
+  };
+}
+
+function replaceWinterFootwearV2(selection, context, policy) {
+  if (!policy) return selection;
+  const byId = new Map(context.candidateItems.map((item) => [item.id, item]));
+  const feet = selection.selectedItemIds.filter((id) => byId.get(id)?.bodySlots?.includes("feet"));
+  if (feet.length !== 1 || !winter(byId.get(feet[0]))) return selection;
+  const previous = feet[0], alternative = policy.shoes[0].id;
+  const footwearLine = (line) => /\b(?:obuv\w*|topank\w*|tenisk\w*|cizm\w*|boots?|sneakers?|shoes)\b/u.test(normalize(line));
+  return {
+    ...selection,
+    selectedItemIds: selection.selectedItemIds.map((id) => id === previous ? alternative : id),
+    selectionReasons: [...selection.selectionReasons.filter(({itemId}) => itemId !== previous),
+      {itemId: alternative, reason: SHOE_NOTE}],
+    compromises: [SHOE_NOTE, ...selection.compromises.filter((reason) => !footwearLine(reason))].slice(0, 8),
+    missingWardrobeNeeds: ["Spoločenské topánky",
+      ...selection.missingWardrobeNeeds.filter((reason) => !footwearLine(reason))].slice(0, 8),
+  };
+}
+
+module.exports = {indoorFormalCompromiseV2, replaceWinterFootwearV2};

@@ -144,7 +144,7 @@ function routineNewOutfitV2(selectionContext) {
 function createOpenAiOutfitSelectorV2({executeStructured, logger = console} = {}) {
   if (typeof executeStructured !== "function") throw new TypeError("selector_executor_required");
   return Object.freeze({
-    async select(selectionContext, {feedback = null, attempt = 1} = {}) {
+    async select(selectionContext, {feedback = null, attempt = 1, signal} = {}) {
       const startedAt = Date.now();
       const single = selectionContext.singleReplacement;
       const pinned = selectionContext.selection.pinnedEdit;
@@ -163,7 +163,7 @@ function createOpenAiOutfitSelectorV2({executeStructured, logger = console} = {}
           // making a second full selection necessary. Keep narrow edits capped.
           maxOutputTokens: !single && !pinned ? 1600 : 1000,
           input: selectorInputV2(selectionContext, feedback),
-        }, {modelAttempt: attempt});
+        }, {modelAttempt: attempt, ...(signal ? {signal} : {})});
         if (pinned) return resolvePinnedChoicesV2(selectionContext.selection, raw);
         if (!single) return raw;
         if (!single.candidateIds.includes(raw?.replacementItemId)) return {selectedItemIds: []};

@@ -179,7 +179,7 @@ function validTerminalJudgmentV2(result) {
 function createOpenAiOutfitQualityJudgeV2({executeStructured, logger = console, env = process.env} = {}) {
   if (typeof executeStructured !== "function") throw new TypeError("judge_executor_required");
   return Object.freeze({
-    async judge(selectionContext, selection, {forceFull = false} = {}) {
+    async judge(selectionContext, selection, {forceFull = false, signal} = {}) {
       async function run(focused, attempt) {
         const startedAt = Date.now();
         const effort = JUDGE_REASONING_EFFORT;
@@ -202,7 +202,7 @@ function createOpenAiOutfitQualityJudgeV2({executeStructured, logger = console, 
             schema: focused ? FOCUSED_JUDGE_SCHEMA : JUDGE_SCHEMA,
             schemaName: focused ? "stylist_v2_focused_quality_judgment" : "stylist_v2_outfit_quality_judgment",
             maxOutputTokens: 700, input,
-          }, {modelAttempt: attempt});
+          }, {modelAttempt: attempt, ...(signal ? {signal} : {})});
           // Incomplete provider results may be returned as a transport sentinel.
           // A full review must never approve anything without a valid verdict.
           if (!focused && !validTerminalJudgmentV2(result)) {
