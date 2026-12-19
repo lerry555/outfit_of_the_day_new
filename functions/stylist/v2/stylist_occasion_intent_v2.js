@@ -24,6 +24,7 @@ function occasionKindV2(input) {
   if (SPORT.test(x) && !/\b(?:hrat|hram|trening\w*)\b/u.test(x)) return "team";
   if (/\b(?:svadb\w*|wedding)\b/u.test(x)) return "dress";
   if (/\b(?:pohovor\w*|pracovn\w+ vecer\w*)\b/u.test(x)) return "formality";
+  if (/\b(?:gala|galavecer\w*|vecier\w*)\b/u.test(x) && /\b(?:black|white) tie\b/u.test(x)) return "dress";
   if (/\b(?:tematick\w+ (?:party|vecier\w*|oslava|koncert)|kostymov\w*)\b/u.test(x)) return "theme";
   if (/\b(?:festival\w*|open air|zahradn\w+ slavnost)\b/u.test(x) &&
       /\b(?:vonku|outdoor|open air|na trave|na asfalte|na dlazbe|na vydlazden\w*)\b/u.test(x) &&
@@ -124,7 +125,7 @@ function itemMatchesEventColorV2(item, color) {
 function strictFormalDressV2(input, wardrobe) {
   const x = occasionTextV2(input);
   if (!/\b(?:svadb\w*|wedding|dress code|dresscode|vecier\w*|gala)\b/u.test(x) ||
-      /\b(?:nie je|nie black|bez dress|nechcem black)\b/u.test(x)) return null;
+      /\b(?:nie je|nie black|bez dress|nechcem black|black tie optional)\b/u.test(x)) return null;
   const whiteTie = /\bwhite tie\b/u.test(x);
   if (!whiteTie && !/\bblack tie\b/u.test(x)) return null;
   const label = whiteTie ? "white tie" : "black tie";

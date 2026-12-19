@@ -17,7 +17,7 @@ const clothes = [
   {id: "trail", category: "footwear", bodySlots: ["feet"], canonicalType: "hiking_shoes"},
 ];
 
-function conversation({device = gps, activity = "casual", ask = true, advice = false, fuzzyFestivalPlace = false} = {}) {
+function conversation({device = gps, activity = "casual", ask = true, advice = false, fuzzyFestivalPlace = false, shoppingEnabled = false} = {}) {
   const uid = "fixture";
   const chatId = "outing";
   const repo = createMemoryStylistSessionRepositoryV2({now: clock});
@@ -82,8 +82,8 @@ function conversation({device = gps, activity = "casual", ask = true, advice = f
   });
   let serial = 0;
   const state = async () => (await repo.get({uid, chatId})).state;
-  const send = async (message, current = device) => {
-    const reply = await handler({message, chatId, v2SessionId: chatId, turnId: "q-" + ++serial,
+  const send = async (message, current = device, explicitUiActionId) => {
+    const reply = await handler({message, chatId, v2SessionId: chatId, turnId: "q-" + ++serial, shoppingEnabled, explicitUiActionId,
       clientContext: {todayDateKey: "2026-07-13", tomorrowDateKey: "2026-07-14",
         timezoneOffsetMinutes: 120, ...current}, supportsIndependentDisplayItems: true}, {auth: {uid}});
     assert.equal(reply.failClosed, false, JSON.stringify(reply));
@@ -360,7 +360,42 @@ test("black tie means a smoking, not that every garment must be black", async ()
   const {send} = conversation();
   const result = await send("Čo si mám obliecť na svadbu? Na pozvánke je black tie.");
   assert.match(result.reply, /black tie.*neviem potvrdiť smoking/u);
+  assert.match(result.reply, /bielu smokingovú košeľu, čierneho motýlika a čierne spoločenské topánky/u);
+  assert.match(result.reply, /požičanie/u);
+  assert.equal(result.quickReplyMode, "none");
   assert.notEqual(result.action, "generate_outfit");
+});
+
+test("mandatory evening attire explains what is missing and offers an exact opt-in shopping preview", async () => {
+  const {send, state, calls} = conversation({shoppingEnabled: true});
+  const reply = await send("Čo si mám obliecť na svadbu? Na pozvánke je black tie.");
+  assert.equal(reply.action, "chat");
+  assert.equal(reply.quickReplyMode, "yes_no");
+  assert.deepEqual(reply.displayItemIds, []);
+  assert.match(reply.quickReplyPrompt, /Konkrétne ponuky zatiaľ neviem overiť/u);
+  assert.equal((await state()).conversationMemory.pendingAction.detailKey, "black_tie");
+  const consent = await send("Áno, skús to pozrieť.");
+  assert.match(consent.reply, /smoking.*motýlika.*žiadny obchod som neprehľadal/u);
+  assert.equal((await state()).conversationMemory.pendingAction, null);
+  assert.equal(calls.selections.length, 0);
+});
+
+test("the dress offer respects a No button and white tie is not explained as black tie", async () => {
+  const {send, state} = conversation({shoppingEnabled: true});
+  const reply = await send("Čo si mám obliecť na gala večierok? Na pozvánke je white tie.");
+  assert.match(reply.reply, /frak.*bielu vestu, bieleho motýlika/u);
+  assert.equal(reply.quickReplyMode, "yes_no");
+  const reject = await send("Nie", gps, "partner_preview_no");
+  assert.match(reject.reply, /nič nehľadám/u);
+  assert.equal((await state()).conversationMemory.pendingAction, null);
+});
+
+test("black tie optional does not require the user to buy or rent a smoking", async () => {
+  const {send, calls} = conversation({shoppingEnabled: true});
+  const reply = await send("Čo si mám obliecť na svadbu? Dress code je black tie optional.");
+  assert.equal(reply.action, "generate_outfit");
+  assert.equal(reply.quickReplyMode, "none");
+  assert.equal(calls.selections.length, 1);
 });
 test("wet grass opens the outdoor-history lane, pavement does not, after one surface question", async () => {
   for (const [surface, needsHistory] of [["Na tráve.", true], ["Na vydláždenom námestí.", false]]) {

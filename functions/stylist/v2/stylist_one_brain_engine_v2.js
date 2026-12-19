@@ -34,7 +34,7 @@ const {applyDestinationDateV2, explicitPeriodV2, explicitTerrainHazardsV2,
 const {prepareOutingV2, outingQuestionV2, venueFactsV2, directOutingTimeV2, completePavedFestivalPlanV2} = require("./stylist_outing_context_v2");
 const {categoryMatches} = require("./firestore_wardrobe_tool_v2");
 const {routineHomeOutfitV2} = require("./stylist_selection_context_v2");
-const {KIND: PARTNER_PREVIEW, partnerNeedV2, partnerOfferV2, partnerPreviewTurnV2, directPartnerIntakeV2} =
+const {KIND: PARTNER_PREVIEW, partnerNeedV2, partnerOfferV2, dressCodePartnerOfferV2, partnerPreviewTurnV2, directPartnerIntakeV2} =
   require("./stylist_partner_preview_v2");
 const {occasionKindV2, occasionQuestionV2, occasionAnswerV2, mandatoryEventColorV2, itemMatchesEventColorV2, strictFormalDressV2} =
   require("./stylist_occasion_intent_v2");
@@ -1013,7 +1013,14 @@ async function selectionDecisionV2({selectionPipeline, languageGenerator, action
   let candidates = club.wardrobeItems;
   const strictDress = action === "generate_outfit" && strictFormalDressV2(eventIntent, candidates);
   if (strictDress && !strictDress.required) {
-    return {action: "chat", assistantText: `Na pozvánke je ${strictDress.label}. V šatníku neviem potvrdiť ${strictDress.piece}, takže bežný oblek by som ti nevydával za splnený dress code.`,
+    const white = strictDress.label === "white tie";
+    const requirements = white ?
+      "Priprav si frak s frakovými nohavicami, bielu formálnu košeľu, bielu vestu, bieleho motýlika a čierne lakované topánky." :
+      "Potrebuješ smoking so smokingovými nohavicami, bielu smokingovú košeľu, čierneho motýlika a čierne spoločenské topánky.";
+    const offer = request.clientCapabilities.shoppingEnabled === true ? dressCodePartnerOfferV2(strictDress.label) : null;
+    if (offer) workingState.conversationMemory.pendingAction = offer.pending;
+    const assistantText = `Pri ${strictDress.label} bežný oblek nestačí. V šatníku neviem potvrdiť ${strictDress.piece}, takže ti z neho neviem zostaviť outfit, ktorý spĺňa dress code.\n\n${requirements} Ak je to na jeden večer, zváž aj požičanie namiesto kúpy.`;
+    return {action: "chat", assistantText, ...(offer ? {quickReplies: offer.quickReplies, quickReplyPrompt: offer.prompt} : {}),
       display: {kind: "none", itemIds: []}};
   }
   if (requiredColor) {

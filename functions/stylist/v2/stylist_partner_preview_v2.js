@@ -9,6 +9,7 @@ const NEEDS = {
   winter_shoes: {label: "zimná obuv", sizeSystem: "EU"},
   shoes: {label: "vhodná obuv", sizeSystem: "EU"},
   outerwear: {label: "vhodná bunda", sizeSystem: null},
+  formalwear: {label: "spoločenské oblečenie podľa dress codu", sizeSystem: null},
   top: {label: "vhodný vrchný diel", sizeSystem: null},
   bottom: {label: "vhodné nohavice", sizeSystem: null},
   accessory: {label: "vhodný doplnok", sizeSystem: null},
@@ -69,6 +70,10 @@ const SEARCH_DETAILS = Object.freeze({
     criteria: ["closed_toe", "wet_traction"]},
   formal_shoes: {label: "klasické uzavreté spoločenské poltopánky", criteria: ["closed_toe", "formal"]},
   formal_layer: {label: "jednoduché spoločenské sako, ktoré zladím s nohavicami", criteria: ["formal", "blazer"]},
+  black_tie: {label: "smoking so smokingovými nohavicami, bielu smokingovú košeľu, čierneho motýlika a čierne spoločenské topánky",
+    criteria: ["black_tie", "tuxedo", "tuxedo_trousers", "white_dress_shirt", "black_bow_tie", "black_dress_shoes"]},
+  white_tie: {label: "frak s frakovými nohavicami, bielu formálnu košeľu, bielu vestu, bieleho motýlika a čierne lakované topánky",
+    criteria: ["white_tie", "tailcoat", "tailcoat_trousers", "white_formal_shirt", "white_waistcoat", "white_bow_tie", "black_patent_shoes"]},
   rain_layer: {label: "vrchnú bundu, ktorá ochráni pred dažďom", criteria: ["rain_protection"]},
   wind_layer: {label: "vetruodolnú vrchnú bundu", criteria: ["wind_protection"]},
   cold_layer: {label: "teplejšiu vrchnú bundu vhodnú do chladu", criteria: ["warm_layer"]},
@@ -110,6 +115,16 @@ function partnerOfferV2(need, context = null) {
     quickReplies: [{actionId: "partner_preview_yes", label: "Áno"}, {actionId: "partner_preview_no", label: "Nie"}],
     pending: {type: "action", kind: KIND, actionId: "partner_preview_consent", stage: "consent",
       need, ...(detail ? {detailKey} : {}), filters: {merchant: null, brand: null, size: null}},
+  };
+}
+
+function dressCodePartnerOfferV2(code) {
+  const detailKey = {"black tie": "black_tie", "white tie": "white_tie"}[code];
+  if (!detailKey) return null;
+  const offer = partnerOfferV2("formalwear");
+  return {...offer,
+    prompt: "Chceš, aby som pripravil hľadanie týchto kúskov v partnerských obchodoch? Konkrétne ponuky zatiaľ neviem overiť.",
+    pending: {...offer.pending, detailKey},
   };
 }
 
@@ -218,7 +233,9 @@ function partnerPreviewTurnV2(pending, message, explicitAction) {
   const reject = explicitAction === "partner_preview_no" ||
     /^(?:nie\b|nechcem\b|netreba\b|nehladaj\b|nepozeraj\b|no thanks\b|nemusis\b|nic nehladaj\b|(?:teraz|zatial) nie\b|dakujem,?\s+(?:ale\s+)?(?:nie|netreba)\b|radsej\s+nie\b)/u.test(text) ||
     /\b(?:ale|radsej)\s+(?:nehladaj|nepozeraj|nie)\b/u.test(text);
-  if (reject) return {reply: "Jasné, v obchodoch nič nehľadám. Zostávame pri tvojom šatníku.", pending: null};
+  if (reject) return {reply: pending.need === "formalwear" ?
+    "Jasné, nič nehľadám. Ak smoking alebo frak potrebuješ len na jeden večer, zváž aj požičanie." :
+    "Jasné, v obchodoch nič nehľadám. Zostávame pri tvojom šatníku.", pending: null};
   const affirm = explicitAction === "partner_preview_yes" ||
     /^(?:(?:ano|hej|jasne|kludne|prosim|mozes|yes|okay|ok|suhlasim|dobre|urcite)\b|(?:tak\s+)?(?:pozri|prehladaj|vyhladaj|skus\s+(?:pozriet|najst)|najdi|hladaj)\b)/u.test(text);
   const changed = filtersFromText(message, {sizeAnswer: pending.stage === "size"});
@@ -267,4 +284,4 @@ function partnerPreviewTurnV2(pending, message, explicitAction) {
     ". Je to test, žiadny obchod som neprehľadal.", pending: null, query};
 }
 
-module.exports = {KIND, partnerNeedV2, partnerOfferV2, partnerPreviewTurnV2, planPartnerSearchTargetsV2, directPartnerIntakeV2};
+module.exports = {KIND, partnerNeedV2, partnerOfferV2, dressCodePartnerOfferV2, partnerPreviewTurnV2, planPartnerSearchTargetsV2, directPartnerIntakeV2};
