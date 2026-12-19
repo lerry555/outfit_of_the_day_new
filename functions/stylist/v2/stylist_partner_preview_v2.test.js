@@ -289,6 +289,24 @@ test("a real footwear gap at a work event names the social alternative", () => {
   assert.match(offer.prompt, /spoločenské poltopánky/u);
   assert.doesNotMatch(offer.prompt, /vhodná obuv/u);
 });
+
+test("automatic footwear offer retains only other outfit pieces internally through size", () => {
+  const {outfitPartnerOfferV2, partnerPreviewTurnV2, planPartnerSearchTargetsV2} =
+    require("./stylist_partner_preview_v2");
+  const offer = outfitPartnerOfferV2("shoes", {activity: {id: "work_event"}},
+    ["tee", "pants", "shoes", "not_owned"], outfit);
+  assert.deepEqual(offer.pending.referenceItemIds, ["tee", "pants"]);
+  const yes = partnerPreviewTurnV2(offer.pending, "Áno");
+  assert.equal(yes.pending.stage, "size");
+  const answer = partnerPreviewTurnV2(yes.pending, "42");
+  assert.deepEqual(answer.query.referenceItemIds, ["tee", "pants"]);
+  assert.match(answer.reply, /ladilo s ostatnými kúskami z outfitu.*žiadny obchod som neprehľadal/u);
+  const [partner] = planPartnerSearchTargetsV2(answer.query, [{id: "partner", name: "Partner", enabled: true}]);
+  assert.equal(partner.referenceItemIds, undefined);
+  assert.equal(partner.size.value, 42);
+  assert.equal(partnerPreviewTurnV2(offer.pending, "Nie").query, undefined);
+  assert.equal(partnerPreviewTurnV2(yes.pending, "Čo si mám obliecť na iný outfit?"), null);
+});
 test("do not offer another jacket for a dry ordinary match when the outfit already contains outerwear", () => {
   const {partnerNeedV2} = require("./stylist_partner_preview_v2");
   const result = {action: "generate_outfit", display: {itemIds: ["jacket"]},

@@ -35,7 +35,7 @@ const {prepareOutingV2, outingQuestionV2, venueFactsV2, directOutingTimeV2, comp
 const {categoryMatches} = require("./firestore_wardrobe_tool_v2");
 const {routineHomeOutfitV2} = require("./stylist_selection_context_v2");
 const {groundCasualWorkSneakerV2} = require("./stylist_indoor_compromise_v2");
-const {KIND: PARTNER_PREVIEW, partnerNeedV2, partnerOfferV2, dressCodePartnerOfferV2, partnerPreviewTurnV2, directPartnerIntakeV2} =
+const {KIND: PARTNER_PREVIEW, partnerNeedV2, outfitPartnerOfferV2, dressCodePartnerOfferV2, partnerPreviewTurnV2, directPartnerIntakeV2} =
   require("./stylist_partner_preview_v2");
 const {occasionKindV2, occasionQuestionV2, occasionAnswerV2, mandatoryEventColorV2, itemMatchesEventColorV2, strictFormalDressV2} =
   require("./stylist_occasion_intent_v2");
@@ -977,7 +977,7 @@ async function commitResultV2({durableRepository, uid, request, originalState, w
       !workingState.conversationMemory.pendingAction) {
     const need = partnerNeedV2(validatedResult, workingState, wardrobeItems);
     if (need) {
-      const offer = partnerOfferV2(need, workingState.context);
+      const offer = outfitPartnerOfferV2(need, workingState.context, validatedResult.display.itemIds, wardrobeItems);
       validatedResult = validate({...validatedResult, quickReplies: offer.quickReplies, quickReplyPrompt: offer.prompt});
       workingState.conversationMemory.pendingAction = offer.pending;
     }
@@ -1092,7 +1092,8 @@ async function selectionDecisionV2({selectionPipeline, languageGenerator, action
       wardrobeItems.some((item) => item.id === id && item.canonicalType === "blazer"));
     const hasChinos = selection.selectedItemIds.some((id) =>
       wardrobeItems.some((item) => item.id === id && item.canonicalType === "chinos"));
-    const offer = request.clientCapabilities.shoppingEnabled === true ? partnerOfferV2("shoes", workingState.context) : null;
+    const offer = request.clientCapabilities.shoppingEnabled === true ?
+      outfitPartnerOfferV2("shoes", workingState.context, selection.selectedItemIds, wardrobeItems) : null;
     if (offer) workingState.conversationMemory.pendingAction = offer.pending;
     return {action: "show_items",
       assistantText: "Na formálnu príležitosť by som volil spoločenské topánky. Zo šatníka ti zatiaľ viem ukázať tento záložný outfit. Jednoduché uzavreté tenisky k nohaviciam ladia lepšie než ťažká zimná obuv, ale ber ich len ako kompromis. Celý výber som nestihol overiť." +
@@ -1222,8 +1223,22 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
       }
       const preview = workingState.conversationMemory.pendingAction;
       if (preview?.kind === PARTNER_PREVIEW && !attached.length) {
-        const response = request.clientCapabilities.shoppingEnabled === true ?
+        let response = request.clientCapabilities.shoppingEnabled === true ?
           partnerPreviewTurnV2(preview, request.latestUserInput, request.explicitUiActionId) : null;
+        if (preview.referenceSource === "outfit" && response?.query?.referenceItemIds?.length) {
+          const ids = response.query.referenceItemIds;
+          let owned = [];
+          try {
+            owned = await wardrobeTool.retrieve({scope: "current_outfit", itemIds: ids});
+          } catch (_) {
+            // A preview should still work without an unverified wardrobe anchor.
+          }
+          const stillOwned = new Set(owned.map(({id}) => id));
+          if (ids.some((id) => !stillOwned.has(id))) {
+            response = partnerPreviewTurnV2({...preview, referenceItemIds: ids.filter((id) => stillOwned.has(id))},
+              request.latestUserInput, request.explicitUiActionId);
+          }
+        }
         workingState.conversationMemory.pendingAction = response?.pending || null;
         if (response) {
           return commitResultV2({

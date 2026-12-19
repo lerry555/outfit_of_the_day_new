@@ -121,6 +121,26 @@ function partnerOfferV2(need, context = null) {
   };
 }
 
+function outfitPartnerOfferV2(need, context, displayedIds, wardrobeItems) {
+  const offer = partnerOfferV2(need, context);
+  const byId = new Map(wardrobeItems.map((item) => [item.id, item]));
+  const retained = [...new Set(displayedIds)].filter((id) => {
+    const item = byId.get(id);
+    if (!item) return false;
+    const slots = item.bodySlots || [];
+    if (["shoes", "hiking_shoes", "winter_shoes"].includes(need)) {
+      return item.category !== "footwear" && !slots.includes("feet") &&
+        slots.some((slot) => ["upper_body", "lower_body", "full_body"].includes(slot));
+    }
+    if (need === "outerwear") return !["outer", "shell"].includes(item.layerPosition);
+    if (need === "top") return !slots.includes("upper_body") && !slots.includes("full_body");
+    if (need === "bottom") return !slots.includes("lower_body") && !slots.includes("full_body");
+    return false;
+  }).slice(0, 6);
+  if (!retained.length) return offer;
+  return {...offer, pending: {...offer.pending, referenceItemIds: retained, referenceSource: "outfit"}};
+}
+
 function dressCodePartnerOfferV2(code) {
   const detailKey = {"black tie": "black_tie", "white tie": "white_tie"}[code];
   if (!detailKey) return null;
@@ -283,8 +303,10 @@ function partnerPreviewTurnV2(pending, message, explicitAction) {
   const size = query.size ? ", veľkosť EU " + String(query.size.value).replace(".", ",") : "";
   const target = trustedSearchDetailV2(next.detailKey)?.label || NEEDS[query.category].label;
   return {reply: "Mám to. Hľadal by som " + where + ": " + target + brand + size +
-    (query.referenceItemIds?.length ? ", aby to ladilo s priloženými kúskami" : "") +
+    (query.referenceItemIds?.length ? next.referenceSource === "outfit" ?
+      ", aby to ladilo s ostatnými kúskami z outfitu" : ", aby to ladilo s priloženými kúskami" : "") +
     ". Je to test, žiadny obchod som neprehľadal.", pending: null, query};
 }
 
-module.exports = {KIND, partnerNeedV2, partnerOfferV2, dressCodePartnerOfferV2, partnerPreviewTurnV2, planPartnerSearchTargetsV2, directPartnerIntakeV2};
+module.exports = {KIND, partnerNeedV2, partnerOfferV2, outfitPartnerOfferV2, dressCodePartnerOfferV2,
+  partnerPreviewTurnV2, planPartnerSearchTargetsV2, directPartnerIntakeV2};

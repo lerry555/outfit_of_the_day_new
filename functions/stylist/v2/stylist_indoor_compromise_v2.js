@@ -90,11 +90,24 @@ function groundCasualWorkSneakerV2({action, context, intent, selection, wardrobe
   if (action !== "generate_outfit" || selection.qualityReviewUnavailable ||
       selection.qualityReviewUnresolved ||
       !casualWorkSneakerFitV2({context, intent, selected: selection.selectedItemIds, wardrobeItems})) return selection;
+  const footwearWords = /\b(?:obuv\w*|topank\w*|tenisk\w*|poltopank\w*|cizm\w*|sneakers?|shoes|footwear)\b/u;
+  const garmentWords = /\b(?:sak\w*|nohavic\w*|kosel\w*|bluz\w*|bund\w*|sat\w*|pants|trousers|shirt|blazer)\b/u;
   const formalShoeClaim = (line) => {
     const words = normalize(line);
-    return /\b(?:obuv\w*|topank\w*|tenisk\w*|poltopank\w*|cizm\w*|sneakers?|shoes|footwear)\b/u.test(words) &&
-      /\b(?:spolocensk\w*|formal\w*|poltopank\w*|kompromis\w*|prilis lezer\w*|sportov\w*)\b/u.test(words) &&
-      !/\b(?:sak\w*|nohavic\w*|kosel\w*|bluz\w*|bund\w*|sat\w*|pants|trousers|shirt|blazer)\b/u.test(words);
+    return footwearWords.test(words) &&
+      /\b(?:spolocensk\w*|formal\w*|poltopank\w*|kompromis\w*|prilis lezer\w*|sportov\w*)\b/u.test(words);
+  };
+  const removeFalseShoeClaim = (line) => {
+    if (!formalShoeClaim(line)) return [line];
+    if (!garmentWords.test(normalize(line))) return [];
+    // Keep an independently worded clothing gap, not an arbitrary fragment
+    // that happens to contain another garment's name.
+    return line.split(/\s*(?:[,;.!?]\s*(?:(?:a|ale)\s+)?|\s+(?:a|ale)\s+)\s*/iu)
+      .filter((clause) => {
+        const words = normalize(clause);
+        return garmentWords.test(words) && !footwearWords.test(words) &&
+          /\b(?:chyb\w*|nemas|nema\w*|nestac\w*|nenahrad\w*|bez|kompromis\w*)\b/u.test(words);
+      }).map((clause) => clause.charAt(0).toUpperCase() + clause.slice(1));
   };
   const selectedShoes = wardrobeItems.find((item) =>
     selection.selectedItemIds.includes(item.id) && item.bodySlots?.includes("feet"));
@@ -103,8 +116,8 @@ function groundCasualWorkSneakerV2({action, context, intent, selection, wardrobe
     casualWorkSneakerFit: true,
     selectionReasons: selection.selectionReasons.map((entry) => entry.itemId === selectedShoes.id ?
       {...entry, reason: "Jednoduché uzavreté tenisky sa na túto neformálnu pracovnú príležitosť hodia."} : entry),
-    compromises: selection.compromises.filter((line) => !formalShoeClaim(line)),
-    missingWardrobeNeeds: selection.missingWardrobeNeeds.filter((line) => !formalShoeClaim(line)),
+    compromises: selection.compromises.flatMap(removeFalseShoeClaim),
+    missingWardrobeNeeds: selection.missingWardrobeNeeds.flatMap(removeFalseShoeClaim),
   };
 }
 

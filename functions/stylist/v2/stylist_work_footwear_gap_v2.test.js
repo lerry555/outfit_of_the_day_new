@@ -157,6 +157,16 @@ test("a smart-casual work dinner does not upsell formal shoes for clean owned cl
   assert.equal(reply.quickReplyMode, "none");
 });
 
+test("formal fallback carries the rest of the displayed outfit through shopping preview", async () => {
+  const f = fixture({rows: indoorRows, shoppingEnabled: true, outage: () => true});
+  const reply = await f.send();
+  assert.equal(reply.action, "show_items");
+  assert.match(reply.quickReplyPrompt, /poltopánky/u);
+  assert.match((await f.send("Áno")).reply, /veľkosť/u);
+  const preview = await f.send("42");
+  assert.match(preview.reply, /EU 42.*ostatnými kúskami z outfitu.*žiadny obchod som neprehľadal/u);
+});
+
 test("neutral chinos rated as tailored provide an honest fallback when the wardrobe has no suit trousers", async () => {
   const rows = indoorRows.map((row) => row.id === "trousers" ?
     item("chinos", "chinos", 6, "Sivé nohavice") : row);
