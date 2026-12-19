@@ -58,6 +58,28 @@ function copyFootwearEvidenceV2(items, clone) {
   return clone;
 }
 
+// A strict requirement is not the same as a preference or a general request
+// for a formal outfit. Do not infer it from the model's summary alone.
+function explicitlyRequiredDressShoesV2(input) {
+  return (String(input || "").match(/[^.!?;\n]+[.!?]?/gu) || [])
+    .filter((clause) => !clause.endsWith("?")).map(normalize).some((clause) =>
+    !/\b(?:nie|nechcem|nemus\w*|nevyzad\w*|nepotreb\w*|neviem|mozno|asi|ak|alebo|not|optional|or|prefer\w*)\b/u.test(clause) &&
+    /\b(?:spolocensk\w* (?:poltopank\w*|topank\w*|obuv\w*)|(?:formal|dress) shoes)\b/u.test(clause) &&
+    /\b(?:dress ?code (?:vyzad\w*|predpis\w*)|(?:vyzad\w*|predpis\w*|povinn\w*|mus\w*|trvaju na|requir\w*|mandatory))\b/u.test(clause));
+}
+
+function verifiedCasualOnlyFootwearV2(wardrobeItems, candidates) {
+  const index = verifiedFootwear.get(wardrobeItems);
+  if (!index) return false;
+  if (index.size !== wardrobeItems.length || index.size !== candidates.length ||
+      new Set(candidates.map((item) => item.id)).size !== index.size ||
+      candidates.some(({id, canonicalType, formality}) => {
+        const source = index.get(id);
+        return !source || source.canonicalType !== canonicalType || source.formality !== formality;
+      })) return false;
+  return true;
+}
+
 function verifiedWorkFootwearGapV2({action, context, request, requestedConstraints, wardrobeItems, candidates}) {
   const index = verifiedFootwear.get(wardrobeItems);
   if (!index || action !== "generate_outfit" || context?.activity?.id !== "work_event" ||
@@ -71,13 +93,9 @@ function verifiedWorkFootwearGapV2({action, context, request, requestedConstrain
       /\b(?:nie|nechcem|nemus\w*|nevyzad\w*|neformal\w*|neviem|casual|alebo|bez|nesmie\w*)\b/u.test(utterance) ||
       /\b(?:dress ?code|black tie|white tie|striktn\w*|prisn\w*|povin\w*|mus\w*|nutn\w*|trva\w*|pozad\w*|iba|vylucne|predpis\w*|vyzad\w*|zakaz\w*|pozvank\w*|bezpec\w*|ochrann\w*|obuv\w*|(?:pol)?topank\w*|tenisk\w*|required|mandatory)\b/u
         .test(normalize([utterance, ...(requestedConstraints || [])].join(" ")))) return null;
-  if (index.size !== wardrobeItems.length || index.size !== candidates.length ||
-      new Set(candidates.map((item) => item.id)).size !== index.size ||
-      candidates.some(({id, canonicalType, formality}) => {
-        const source = index.get(id);
-        return !source || source.canonicalType !== canonicalType || source.formality !== formality;
-      })) return null;
+  if (!verifiedCasualOnlyFootwearV2(wardrobeItems, candidates)) return null;
   return {role: "feet", target: "business_formal", evidence: "complete_wardrobe_casual_only"};
 }
 
-module.exports = {recordFootwearEvidenceV2, copyFootwearEvidenceV2, verifiedWorkFootwearGapV2};
+module.exports = {recordFootwearEvidenceV2, copyFootwearEvidenceV2, verifiedWorkFootwearGapV2,
+  explicitlyRequiredDressShoesV2, verifiedCasualOnlyFootwearV2};

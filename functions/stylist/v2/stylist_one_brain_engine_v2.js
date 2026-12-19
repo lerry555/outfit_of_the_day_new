@@ -42,6 +42,7 @@ const {collapseDuplicateTemperatureRangesSkV2} = require("./stylist_temperature_
 const {exposedGroundV2} = require("./stylist_ground_evidence_v2");
 const {resolvePinnedItemV2, planPinnedEditV2, orderedPinnedIdsV2, narrowPinnedEditV2, itemLabel} =
   require("./stylist_pinned_edit_v2");
+const {explicitlyRequiredDressShoesV2, verifiedCasualOnlyFootwearV2} = require("./stylist_work_footwear_gap_v2");
 const {buildHikingWardrobeCompromiseV2, outdoorRecommendationV2, spectatorStylingLineV2, clubWardrobeContextV2} = require("./stylist_outfit_compromise_v2");
 const {broadGeographicRangeHintV2, isActivityOnlyLocationQueryV2, locationRegionScopeV2, scopedLocationQueryV2, semanticLocationQueryCandidatesV2} = require("./guarded_location_resolver_v2");
 const {ONE_BRAIN_MAX_MODEL_CALLS} = require("./openai_one_brain_model_port_v2");
@@ -1042,17 +1043,35 @@ async function selectionDecisionV2({selectionPipeline, languageGenerator, action
     occasion?.kind === "formality" ? "Pracovná príležitosť, nie rande. Formálnosť prispôsob tomu, čo napísal používateľ." : null,
     occasion?.kind === "theme" ? "Tému použi ako jeden primeraný prvok, nie ako kostým, ak ho používateľ nechce." : null,
   ].filter(Boolean);
-  const resolved = await selectionPipeline.resolve({
-    action,
-    intentSummary: eventIntent,
-    requestedConstraints: preferences,
-    request,
-    session: workingState,
-    toolResults,
-    wardrobeItems: candidates,
-    userStylePreferences,
-    singleReplacementOnly,
+  const requiresDressShoes = action === "generate_outfit" &&
+    explicitlyRequiredDressShoesV2(occasion?.input || request.latestUserInput);
+  const dressShoesUnavailable = (assistantText) => ({
+    action: "chat", assistantText, display: {kind: "none", itemIds: []},
   });
+  if (requiresDressShoes && verifiedCasualOnlyFootwearV2(wardrobeItems, candidates)) {
+    return dressShoesUnavailable("Spoločenské topánky sú podľa dress code povinné. V šatníku som našiel len obuv, ktorá túto podmienku nespĺňa. Ak si vieš spoločenské topánky požičať, môžem ti k nim zladiť zvyšok zo šatníka.");
+  }
+  let resolved;
+  try {
+    resolved = await selectionPipeline.resolve({
+      action,
+      intentSummary: eventIntent,
+      requestedConstraints: preferences,
+      request,
+      session: workingState,
+      toolResults,
+      wardrobeItems: candidates,
+      userStylePreferences,
+      singleReplacementOnly,
+    });
+  } catch (error) {
+    // When the selector cannot produce footwear, report what failed rather
+    // than claiming the item is absent from a possibly incomplete inventory.
+    if (!requiresDressShoes || error?.code !== "selector_validation_failed" ||
+        error.validationErrors?.length !== 1 ||
+        error.validationErrors[0] !== "selection_core_coverage_missing:feet") throw error;
+    return dressShoesUnavailable("Do outfitu sa mi nepodarilo vybrať spoločenské topánky, ktoré vyžaduje dress code. Tenisky by som za ne nevydával. Ak máš vhodný pár, napíš mi ktorý a zladím k nemu zvyšok.");
+  }
   const selection = resolved.selection;
   if (strictDress?.required && !selection.selectedItemIds.includes(strictDress.required.id)) {
     return {action: "chat", assistantText: `V šatníku vidím ${strictDress.piece}, ale v navrhnutej kombinácii nie je. Nechcem ju vydávať za outfit, ktorý spĺňa ${strictDress.label}.`,

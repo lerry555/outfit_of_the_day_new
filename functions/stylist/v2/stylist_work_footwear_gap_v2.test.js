@@ -7,7 +7,7 @@ const {clearWardrobeCacheV2, createFirestoreWardrobeToolV2} = require("./firesto
 const {createGroundedStylistChatV2Handler} = require("./stylist_production_grounding_guard_v2");
 const {createMemoryStylistSessionRepositoryV2} = require("./stylist_session_repository_v2");
 const {buildSelectionContextV2} = require("./stylist_selection_context_v2");
-const {verifiedWorkFootwearGapV2} = require("./stylist_work_footwear_gap_v2");
+const {verifiedWorkFootwearGapV2, explicitlyRequiredDressShoesV2} = require("./stylist_work_footwear_gap_v2");
 
 const interview = "Co si mam obliect na formalny pohovor v banke na manazersku poziciu?";
 const gap = {role: "feet", target: "business_formal", evidence: "complete_wardrobe_casual_only"};
@@ -27,6 +27,46 @@ const wardrobe = [
   item("sneakers", "sneakers", 2, "Biele módne tenisky"), item("tee", "t_shirt", 2, "Tričko"),
 ];
 const formal = item("ox", "oxford_shoes", 8, "Čierne oxfordky");
+
+const requiredShoes = interview + " Dress code vyžaduje spoločenské poltopánky.";
+
+test("strict footwear distinguishes a requirement, a question, a preference and an alternative", () => {
+  assert.equal(explicitlyRequiredDressShoesV2(requiredShoes), true);
+  assert.equal(explicitlyRequiredDressShoesV2("Spoločenské topánky sú povinné."), true);
+  for (const phrase of ["Sú spoločenské topánky povinné?", "Dress code nevyžaduje spoločenské topánky.",
+    "Radšej by som spoločenské topánky.", "Musia to byť spoločenské topánky alebo stačia tenisky.",
+    "Dress code vyžaduje spoločenské nohavice. Topánky už mám."]) {
+    assert.equal(explicitlyRequiredDressShoesV2(phrase), false, phrase);
+  }
+});
+
+test("confirmed strict shoe shortage gives a useful answer without spending two attempts or saving a fake outfit", async () => {
+  const f = fixture({shoppingEnabled: true});
+  const reply = await f.send(requiredShoes);
+  assert.equal(reply.action, "chat");
+  assert.match(reply.reply, /povinné.*V šatníku som našiel len obuv/u);
+  assert.deepEqual(reply.displayItemIds, []);
+  assert.equal(f.calls.length, 0);
+});
+
+test("strict footwear with incomplete inventory is honest after both selectors omit shoes", async () => {
+  const f = fixture({count: 201, select: () => proposal(["shirt", "trousers"], false)});
+  const reply = await f.send(requiredShoes);
+  assert.equal(reply.action, "chat");
+  assert.match(reply.reply, /nepodarilo vybrať spoločenské topánky/u);
+  assert.doesNotMatch(reply.reply, /V šatníku som našiel len/u);
+  assert.deepEqual(reply.displayItemIds, []);
+  assert.deepEqual(f.calls.map(({stage}) => stage), ["outfit_selection", "outfit_selection"]);
+});
+
+test("an available dress shoe can go through normal outfit selection and independent review", async () => {
+  const ids = ["shirt", "trousers", formal.id];
+  const f = fixture({rows: [...wardrobe, formal], select: () => proposal(ids, false)});
+  const reply = await f.send(requiredShoes);
+  assert.equal(reply.action, "generate_outfit");
+  assert.deepEqual(reply.displayItemIds.toSorted(), ids.toSorted());
+  assert.deepEqual(f.calls.map(({stage}) => stage), ["outfit_selection", "outfit_quality_judgment", "language"]);
+});
 
 function proposal(ids = outfit, disclose = true) {
   return {selectedItemIds: ids, selectionReasons: ids.map((itemId) => ({
