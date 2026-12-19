@@ -3,6 +3,7 @@
 const {isStylistModelDeadlineV2, STYLIST_MODEL_DEADLINE_CODE_V2} = require("./stylist_model_deadline_v2");
 const {indoorFormalCompromiseV2, replaceWinterFootwearV2} = require("./stylist_indoor_compromise_v2");
 const {homeCompromiseV2} = require("./stylist_home_compromise_v2");
+const {TAILORING_LIMIT} = require("./stylist_work_footwear_gap_v2");
 
 const {observeRetryV2} = require("./stylist_retry_observation_v2");
 const {narrowPinnedEditV2} = require("./stylist_pinned_edit_v2");
@@ -258,6 +259,10 @@ function createStylistSelectionPipelineV2({selector, judge, logger = console,
           throw Object.assign(new Error("pin_declined"), {code: "pin_declined"});
         }
         const normalized = normalizeSelectionV2(raw, context);
+        if (context.selection.verifiedTailoringGap) {
+          normalized.compromises = list([TAILORING_LIMIT, ...normalized.compromises], 8);
+          normalized.missingWardrobeNeeds = list(["Spoločenské sako", ...normalized.missingWardrobeNeeds], 8);
+        }
         return replaceWinterFootwearV2(normalized, context, policy);
       };
       let selection;

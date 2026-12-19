@@ -108,7 +108,10 @@ function selectorInputV2(selectionContext, feedback = null) {
   const repairInstruction = feedback?.source === "quality_judge" && feedback.previousProposal ?
     "\nqualityFeedback.previousProposal is the rejected proposal, not the current outfit or a change to the authorized scope. Address each material problem against that proposal. Preserve unaffected pieces. Change the implicated item when a better permitted candidate exists; if the issue is only a false reason, correct that reason without replacing an otherwise suitable item. If no compliant alternative exists, clearly disclose the real compromise instead of implying it was fixed." : "";
   return [
-    {role: "system", content: [{type: "input_text", text: prompt + repairInstruction + (selectionContext.selection.verifiedWardrobeGap ?
+    {role: "system", content: [{type: "input_text", text: prompt + repairInstruction +
+      (selectionContext.selection.verifiedTailoringGap ?
+        "\nverifiedTailoringGap means a tailored jacket is absent. Choose the most suitable owned shirt and trousers and disclose both absent roles. Do not select a casual jacket merely to fill the role. Do not call it a fully formal outfit." : "") +
+      (selectionContext.selection.verifiedWardrobeGap ?
       "\nPodľa verifiedWardrobeGap v úplnom šatníku chýba spoločenská obuv. Porovnaj všetky páry aj bez fotky. Vyber najlepší použiteľný kompromis, pomenuj nedostatok v dôvode aj v compromises. Nevydávaj obuv za formálnu. Ostatné kúsky, bezpečnosť a povinné požiadavky posúď bez úľav." : "")}]},
     {role: "user", content: [
       {type: "input_text", text: JSON.stringify({

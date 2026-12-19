@@ -174,6 +174,8 @@ function judgeInputV2(selectionContext, selection, {focused = false, compactFull
     {role: "system", content: [{type: "input_text", text: judgePromptV2() + editFocus + focusInstruction + formalInstruction + (guidance ? "\n" + guidance : "") +
       (selectionContext.selection?.verifiedWardrobeGap ?
         "\nverifiedWardrobeGap potvrdzuje iba chýbajúcu spoločenskú obuv. Porovnaj všetky páry vrátane tých bez fotky. Ak je jedinou výhradou nedosiahnuteľná formálnosť obuvi, daj pass len pri najlepšom použiteľnom páre s jasne priznaným obmedzením a bez ďalších chýb. Lepšia alternatíva, nejasnosť, nepravdivý dôvod, porušenie bezpečnosti, povinného dress codu, požiadavky či iná vecná chyba stále vyžadujú retry." : "") +
+      (selectionContext.selection?.verifiedTailoringGap ?
+        "\nThe additional verifiedTailoringGap independently establishes that tailored outerwear is absent. If the only gaps are both verified and disclosed (formal shoes and a tailored jacket), review whether this is the best wearable partial alternative without asking for different items merely to fill the unavailable roles. A pass confirms only that limited alternative, not a fully formal outfit. Keep checking shirt, trousers, footwear, palette, every requirement and all reasons. Return retry for a better owned alternative, undisclosed material gap, misleading rationale or any other material error." : "") +
       (selectionContext.selection?.pinnedEdit ?
         "\nThe pinned ID is immutable. A partial edit is allowed. Review actual changes in the original context and safety of the whole outfit. If one replacement fails, specify it and keep the viable changes. Do not retry just to change a retained item." : "")}]},
     {role: "user", content: [

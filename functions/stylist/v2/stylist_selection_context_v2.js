@@ -4,7 +4,7 @@ const {compactContextForModelV2, compactWardrobeForModelV2} =
   require("./openai_stylist_model_port_v2");
 const {projectWardrobeForStylistV2} = require("./wardrobe_integrity_projection_v2");
 const {rankForGroundV2, avoidInsulatedFootwearInWarmConditionsV2} = require("./stylist_ground_evidence_v2");
-const {verifiedWorkFootwearGapV2} = require("./stylist_work_footwear_gap_v2");
+const {verifiedWorkFootwearGapV2, workTailoringGapV2} = require("./stylist_work_footwear_gap_v2");
 
 const DEFAULT_VISUAL_EVIDENCE_LIMIT = 24;
 
@@ -149,6 +149,8 @@ function buildSelectionContextV2({action, intentSummary, requestedConstraints, r
   const candidateMetadata = compactWardrobeForModelV2(eligible);
   const verifiedWardrobeGap = verifiedWorkFootwearGapV2({action, context: session.context, request,
     requestedConstraints, wardrobeItems, candidates: candidateMetadata});
+  const verifiedTailoringGap = workTailoringGapV2({wardrobeItems, footwearGap: verifiedWardrobeGap,
+    request, requestedConstraints});
   const budget = Number.isSafeInteger(visualEvidenceLimit) ? visualEvidenceLimit : DEFAULT_VISUAL_EVIDENCE_LIMIT;
   const pinned = toolResults?.pinnedEdit;
   const eligibleById = new Map(eligible.map((item) => [item.id, item]));
@@ -168,6 +170,7 @@ function buildSelectionContextV2({action, intentSummary, requestedConstraints, r
     selection: {
       action,
       ...(verifiedWardrobeGap ? {verifiedWardrobeGap} : {}),
+      ...(verifiedTailoringGap ? {verifiedTailoringGap} : {}),
       ...(homeOnly ? {explicitIndoorOnly: true} : {}),
       ...(referenceItemIds.length ? {referenceItemIds} : {}),
       intentSummary: clean(intentSummary, 800) || clean(request?.latestUserInput, 800),

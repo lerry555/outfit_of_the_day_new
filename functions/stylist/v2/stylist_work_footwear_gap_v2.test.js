@@ -8,7 +8,8 @@ const {createGroundedStylistChatV2Handler} = require("./stylist_production_groun
 const {createMemoryStylistSessionRepositoryV2} = require("./stylist_session_repository_v2");
 const {buildSelectionContextV2} = require("./stylist_selection_context_v2");
 const {createStylistSelectionPipelineV2} = require("./stylist_selection_pipeline_v2");
-const {verifiedWorkFootwearGapV2, explicitlyRequiredDressShoesV2} = require("./stylist_work_footwear_gap_v2");
+const {verifiedWorkFootwearGapV2, explicitlyRequiredDressShoesV2, TAILORING_LIMIT} =
+  require("./stylist_work_footwear_gap_v2");
 
 const interview = "Co si mam obliect na formalny pohovor v banke na manazersku poziciu?";
 const gap = {role: "feet", target: "business_formal", evidence: "complete_wardrobe_casual_only"};
@@ -400,7 +401,41 @@ test("the verified gap does not endorse a worse casual pair, skip coverage or wa
     assert.deepEqual(selectors[0].data.verifiedWardrobeGap, gap);
     assert.equal(selectors[1].data.qualityFeedback.source, ids.length === 2 ? "deterministic_contract" : "quality_judge");
     assert.equal(f.calls.at(-2).stage, "outfit_quality_judgment");
-    assert.deepEqual(f.calls.at(-2).data.selection.compromises, [disclosure]);
+    assert.deepEqual(f.calls.at(-2).data.selection.compromises, [TAILORING_LIMIT, disclosure]);
+  }
+});
+
+test("verified shoes and tailoring gaps preserve one independent review and both disclosures", async () => {
+  const rows = [...indoorRows, item("casual-jacket", "bomber_jacket", 2)];
+  const f = fixture({rows, shoppingEnabled: true});
+  const reply = await f.send();
+  assert.deepEqual(reply.displayItemIds.toSorted(), outfit.toSorted());
+  assert.match(reply.reply, /tenisky príliš ležérne/u);
+  assert.match(reply.reply, /chýba spoločenské sako.*nie je plne formálna/u);
+  assert.deepEqual(f.calls.map(({stage}) => stage), ["outfit_selection", "outfit_quality_judgment", "language"]);
+  const evidence = {role: "tailored_outer", evidence: "complete_wardrobe_no_tailored_layer"};
+  assert.deepEqual(f.calls[0].data.verifiedTailoringGap, evidence);
+  assert.deepEqual(f.calls[1].data.contract.verifiedTailoringGap, evidence);
+  assert.match(f.calls[1].system, /only that limited alternative/u);
+  assert.ok(f.calls[1].data.selection.compromises.includes(TAILORING_LIMIT));
+});
+
+test("owned tailoring, uncertain jackets, and incomplete inventory cannot prove a tailoring gap", async () => {
+  for (const [options, message] of [
+    [{rows: [...wardrobe, item("blazer", "blazer", 7)]}],
+    [{rows: [...wardrobe, item("suit", "suit", 7)]}],
+    [{rows: [...wardrobe, item("bomber", "bomber_jacket", 5)]}],
+    [{rows: [...wardrobe, {...item("bomber", "bomber_jacket", 2), fieldConfidence: {formality: 0.6}}]}],
+    [{rows: [...wardrobe, {...item("bomber", "bomber_jacket", 2), name: "Smart tailored blazer"}]}],
+    [{rows: [...wardrobe, {...item("unknown", "t_shirt", 2), canonicalType: "unknown"}]}],
+    [{count: 201}],
+    [{}, interview + " Chcem sako."],
+  ]) {
+    const f = fixture(options);
+    await f.send(message);
+    const first = f.calls.find(({stage}) => stage === "outfit_selection");
+    assert.ok(first);
+    assert.equal(first.data.verifiedTailoringGap, undefined);
   }
 });
 

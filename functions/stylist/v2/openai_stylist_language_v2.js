@@ -1,5 +1,7 @@
 "use strict";
 
+const {TAILORING_LIMIT} = require("./stylist_work_footwear_gap_v2");
+
 const {formatTemperatureRangeSkV2} = require("./stylist_temperature_text_v2");
 const {GROUND_GUIDANCE_V2} = require("./stylist_ground_evidence_v2");
 
@@ -112,9 +114,11 @@ function groundedWorkFootwearGapV2(selectionContext, selection) {
     "Vybraná obuv sa na formálnu príležitosť nehodí.";
   // Never turn a selector's free text, a sample of photos or a failed repair
   // into a claim about what else the user owns.
-  const extra = (selection.compromises || []).filter((line) => !footwearWords.test(folded(line)))
+  const extra = (selection.compromises || []).filter((line) => !footwearWords.test(folded(line)) &&
+    (!contract.verifiedTailoringGap || line !== TAILORING_LIMIT))
     .map(sentenceFragmentV2).filter((line) => line && !containsForbiddenLanguageV2(line)).map((line) => line + ".");
-  return clean([first, what, verified ? "V šatníku nevidím vhodnejšiu spoločenskú obuv." : "", ...extra]
+  return clean([first, what, verified ? "V šatníku nevidím vhodnejšiu spoločenskú obuv." : "",
+    contract.verifiedTailoringGap ? TAILORING_LIMIT : "", ...extra]
     .filter(Boolean).join(" "));
 }
 
@@ -122,6 +126,12 @@ function workFootwearLanguageMatchesV2(text, selectionContext, selection) {
   const contract = selectionContext.selection;
   if (contract?.context?.activity?.id !== "work_event" || contract.action !== "generate_outfit") return true;
   const lines = folded(text).split(/[.!?]/u).filter((line) => footwearWords.test(line));
+  if (contract.verifiedTailoringGap) {
+    const plain = folded(text);
+    if (!plain.split(/[.!?]/u).some((line) => /\b(?:sak[oaue]\w*|oblekov\w* bund\w*)\b/u.test(line) &&
+      /\b(?:chyba\w*|nemas|nema\w*|nevidim|bez|nenasiel\w*)\b/u.test(line)) ||
+        /\b(?:splna\w*|je plne) (?:pozad\w* na )?(?:business formal|formaln\w* dress code|formal\w*)\b/u.test(plain)) return false;
+  }
   if (selection.casualWorkSneakerFit) {
     return !lines.some((line) => /\b(?:kompromis\w*|nestac\w*|nehod\w*|prilis \w+|poltopank\w*|spolocensk\w*|iba ak|len (?:ak|v|na|pri))\b/u.test(line));
   }
@@ -226,6 +236,7 @@ function createOpenAiStylistLanguageV2({executeStructured, logger = console} = {
         const verifiedWardrobeGap = !frozenSelection.casualWorkSneakerFit && selectionContext.selection?.verifiedWardrobeGap;
         const facts = {
           ...(verifiedWardrobeGap ? {verifiedWardrobeGap} : {}),
+          ...(selectionContext.selection?.verifiedTailoringGap ? {verifiedTailoringGap: selectionContext.selection.verifiedTailoringGap} : {}),
           ...(frozenSelection.casualWorkSneakerFit ? {selectedSneakersSuitOccasion: true} : {}),
           action: selectionContext.selection?.action,
           intentSummary: selectionContext.selection?.intentSummary,
@@ -248,7 +259,8 @@ function createOpenAiStylistLanguageV2({executeStructured, logger = console} = {
           maxOutputTokens: 500,
           messages: [
             {role: "system", content: languagePromptV2() + (verifiedWardrobeGap ?
-              "\nV šatníku chýba spoločenská obuv. Jasne povedz, prečo je zvolená obuv na túto príležitosť príliš ležérna. Nepotvrdzuj splnenie formálnych požiadaviek. Zachovaj aj ostatné podstatné výhrady." : "")},
+              "\nV šatníku chýba spoločenská obuv. Jasne povedz, prečo je zvolená obuv na túto príležitosť príliš ležérna. Nepotvrdzuj splnenie formálnych požiadaviek. Zachovaj aj ostatné podstatné výhrady." : "") +
+              (selectionContext.selection?.verifiedTailoringGap ? "\nVýslovne povedz aj to, že vhodné sako v šatníku chýba. Nejde o plne formálny outfit." : "")},
             {role: "user", content: JSON.stringify(facts)},
           ],
         }, {modelAttempt: 1});

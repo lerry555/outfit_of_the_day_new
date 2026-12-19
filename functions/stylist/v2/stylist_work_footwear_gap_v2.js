@@ -5,11 +5,44 @@ const {canonicalDefinition} = require("../../wardrobe_ontology_v2");
 // Only server-read full arrays and their cache clones inherit this evidence.
 // Filtering, serialization or a client-supplied flag cannot create it.
 const verifiedFootwear = new WeakMap();
+const verifiedNoTailoredLayer = new WeakSet();
 // Optional confidence can veto a classification, never establish it.
 const minimumSuppliedConfidence = 0.8;
 const dressMinimum = canonicalDefinition("dress_shoes")?.formalityRange?.min;
 const normalize = (value) => String(value || "").normalize("NFD").replace(/\p{M}/gu, "")
   .toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
+const NON_TAILORED_TOPS = new Set(["t_shirt", "v_neck_t_shirt", "tank_top", "dress_shirt"]);
+const CASUAL_UPPER_LAYERS = new Set(["sweatshirt", "hoodie", "zip_hoodie", "winter_jacket", "track_jacket", "bomber_jacket"]);
+const FORMAL_LAYER_HINT = /\b(?:sak[oaue]\w*|blazer\w*|oblek\w*|suit\w*|sport coat|smoking\w*|tuxedo\w*|frak\w*|tailcoat\w*|tailored)\b/u;
+const TAILORING_LIMIT = "V šatníku chýba spoločenské sako, takže kombinácia nie je plne formálna.";
+
+function completeInventoryHasNoTailoredLayerV2(rows) {
+  let dressShirt = false;
+  for (const raw of rows) {
+    const type = canonicalDefinition(raw.canonicalType);
+    if (!type || !Array.isArray(raw.bodySlots) || !raw.bodySlots.length) return false;
+    const torso = (slots) => slots.some((slot) => slot === "upper_body" || slot === "full_body");
+    if (torso(raw.bodySlots) !== torso(type.defaultBodySlots)) return false;
+    if (!torso(raw.bodySlots)) continue;
+    if (raw.bodySlots.length !== 1 || raw.bodySlots[0] !== "upper_body") return false;
+    if (FORMAL_LAYER_HINT.test(normalize([raw.name, raw.type, raw.typePretty, raw.subCategory,
+      raw.subCategoryKey, raw.visual_description, raw.visualDescription, raw.description].join(" ")))) return false;
+    if (["canonicalType", "formality"].some((key) => {
+      const value = raw.fieldConfidence?.[key];
+      return value !== undefined && (!Number.isFinite(value) || value < minimumSuppliedConfidence || value > 1);
+    })) return false;
+    if (NON_TAILORED_TOPS.has(type.canonicalType)) {
+      if (type.canonicalType === "dress_shirt" && Number.isInteger(raw.formality) && raw.formality >= 5) dressShirt = true;
+      continue;
+    }
+    if (!CASUAL_UPPER_LAYERS.has(type.canonicalType) || !Number.isInteger(raw.formality) ||
+        raw.formality < type.formalityRange.min || raw.formality > 3 ||
+        !Array.isArray(raw.styles) || !Array.isArray(raw.occasionFit) ||
+        /\b(?:formal\w*|business|elegant\w*|spolocensk\w*)\b/u.test(normalize([raw.styles, raw.occasionFit].join(" ")))) return false;
+  }
+  return dressShirt;
+}
 
 function recordFootwearEvidenceV2(items, rows) {
   // Evaluate the original fields before projection normalizes slots, coerces
@@ -50,11 +83,13 @@ function recordFootwearEvidenceV2(items, rows) {
   // special-purpose footwear alone. The judge must still evaluate each pair.
   if (hasSneakers) {
     verifiedFootwear.set(items, new Map(items.map(({id, canonicalType, formality}) => [id, {canonicalType, formality}])));
+    if (completeInventoryHasNoTailoredLayerV2(rows)) verifiedNoTailoredLayer.add(items);
   }
 }
 
 function copyFootwearEvidenceV2(items, clone) {
   if (verifiedFootwear.has(items)) verifiedFootwear.set(clone, verifiedFootwear.get(items));
+  if (verifiedNoTailoredLayer.has(items)) verifiedNoTailoredLayer.add(clone);
   return clone;
 }
 
@@ -97,5 +132,12 @@ function verifiedWorkFootwearGapV2({action, context, request, requestedConstrain
   return {role: "feet", target: "business_formal", evidence: "complete_wardrobe_casual_only"};
 }
 
+function workTailoringGapV2({wardrobeItems, footwearGap, request, requestedConstraints}) {
+  if (!footwearGap || !verifiedNoTailoredLayer.has(wardrobeItems) ||
+      /\b(?:sak[oaue]\w*|oblek\w*|smoking\w*|blazer\w*|suit\w*|frak\w*)\b/u.test(
+        normalize([request?.latestUserInput, ...(requestedConstraints || [])].join(" ")))) return null;
+  return {role: "tailored_outer", evidence: "complete_wardrobe_no_tailored_layer"};
+}
+
 module.exports = {recordFootwearEvidenceV2, copyFootwearEvidenceV2, verifiedWorkFootwearGapV2,
-  explicitlyRequiredDressShoesV2, verifiedCasualOnlyFootwearV2};
+  explicitlyRequiredDressShoesV2, verifiedCasualOnlyFootwearV2, workTailoringGapV2, TAILORING_LIMIT};
