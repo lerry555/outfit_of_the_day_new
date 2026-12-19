@@ -137,15 +137,30 @@ function judgeVisualEvidenceV2(selectionContext, selection, limit = JUDGE_VISUAL
   return evidence;
 }
 
-function judgeInputV2(selectionContext, selection, {focused = false, compactFull = false, onCompact} = {}) {
+function formalFootwearEvidenceV2(selectionContext, selection) {
+  const selected = new Set(selection.selectedItemIds);
+  const candidates = selectionContext.candidateItems || [];
+  const ids = new Set(candidates.filter((item) => item.bodySlots?.includes("feet") ||
+    item.category === "footwear").map((item) => item.id));
+  const byId = new Map(candidates.map((item) => [item.id, item]));
+  if ([...selected].some((id) => !imageUrlV2(byId.get(id)))) return null;
+  const allRelevant = [...new Set([...selected, ...ids])]
+    .map((id) => ({id, imageUrl: imageUrlV2(byId.get(id))})).filter(({imageUrl}) => imageUrl);
+  // Do not change the visual mix unless all chosen and footwear images fit
+  // and at least four unrelated photographs can be left out.
+  return allRelevant.length + 4 <= judgeVisualEvidenceV2(selectionContext, selection).length ?
+    allRelevant : null;
+}
+
+function judgeInputV2(selectionContext, selection, {focused = false, compactFull = false, onCompact, formalEvidence = null} = {}) {
   const {payload, guidance} = !focused && compactFull ? packFullJudgePayloadV2(selectionContext.selection, selection) :
     {payload: {contract: selectionContext.selection, selection}, guidance: ""};
   if (guidance) onCompact?.();
   const selected = new Set(Array.isArray(selection?.selectedItemIds) ? selection.selectedItemIds : []);
   const oldId = selectionContext.singleReplacement?.targetId;
-  const orderedEvidence = focused ? judgeVisualEvidenceV2(selectionContext, selection)
+  const orderedEvidence = formalEvidence || (focused ? judgeVisualEvidenceV2(selectionContext, selection)
     .filter((entry) => selected.has(entry.id) || entry.id === oldId) :
-    judgeVisualEvidenceV2(selectionContext, selection);
+    judgeVisualEvidenceV2(selectionContext, selection));
   const imageContent = [];
   for (const evidence of orderedEvidence) {
     imageContent.push({type: "input_text", text:
@@ -154,8 +169,9 @@ function judgeInputV2(selectionContext, selection, {focused = false, compactFull
   }
   const editFocus = oldId ? "\nFor a one-piece swap, judge the effect of replacing that piece. Do not retry merely to improve an unchanged piece or because the prior garment suited the outfit better. A clearly disclosed, usable best available alternative can pass, but never waive safety or a user constraint." : "";
   const focusInstruction = focused ? "\nYou see selected photos and may see the outgoing garment. Full metadata is available. Missing forecast data does not establish mild weather. If essential evidence is missing, if visual comparison with an unseen alternative could change the verdict, or if you cannot confidently decide, set verdict review_full. Return retry only for a material issue demonstrable with the evidence in this request, not cosmetic preferences." : "";
+  const formalInstruction = formalEvidence ? "\nYou see the chosen pieces and every available footwear photo. All candidate metadata is available. Review the entire outfit with the same standards. If a non-footwear alternative's photo could materially change the verdict, key evidence is missing, or you cannot decide confidently, return review_full with an empty problems array and null retryGuidance. Return retry only for a material problem demonstrated by the available evidence." : "";
   return [
-    {role: "system", content: [{type: "input_text", text: judgePromptV2() + editFocus + focusInstruction + (guidance ? "\n" + guidance : "") +
+    {role: "system", content: [{type: "input_text", text: judgePromptV2() + editFocus + focusInstruction + formalInstruction + (guidance ? "\n" + guidance : "") +
       (selectionContext.selection?.verifiedWardrobeGap ?
         "\nverifiedWardrobeGap potvrdzuje iba chýbajúcu spoločenskú obuv. Porovnaj všetky páry vrátane tých bez fotky. Ak je jedinou výhradou nedosiahnuteľná formálnosť obuvi, daj pass len pri najlepšom použiteľnom páre s jasne priznaným obmedzením a bez ďalších chýb. Lepšia alternatíva, nejasnosť, nepravdivý dôvod, porušenie bezpečnosti, povinného dress codu, požiadavky či iná vecná chyba stále vyžadujú retry." : "") +
       (selectionContext.selection?.pinnedEdit ?
@@ -180,13 +196,13 @@ function createOpenAiOutfitQualityJudgeV2({executeStructured, logger = console, 
   if (typeof executeStructured !== "function") throw new TypeError("judge_executor_required");
   return Object.freeze({
     async judge(selectionContext, selection, {forceFull = false, signal} = {}) {
-      async function run(focused, attempt) {
+      async function run(focused, attempt, formalEvidence = null) {
         const startedAt = Date.now();
         const effort = JUDGE_REASONING_EFFORT;
         const contract = selectionContext.selection || {};
         const context = contract.context || {};
         const gap = contract.verifiedWardrobeGap;
-        const compactFull = !focused && env.STYLIST_V2_COMPACT_FORMAL_JUDGE === "true" &&
+        const compactFull = !focused && !formalEvidence && env.STYLIST_V2_COMPACT_FORMAL_JUDGE === "true" &&
           contract.action === "generate_outfit" && !contract.pinnedEdit && !selectionContext.singleReplacement &&
           gap?.role === "feet" && gap.target === "business_formal" && gap.evidence === "complete_wardrobe_casual_only" &&
           context.activity?.id === "work_event" && context.activity.source === "user" &&
@@ -194,29 +210,51 @@ function createOpenAiOutfitQualityJudgeV2({executeStructured, logger = console, 
           !context.weather && !context.groundingRequirements?.weatherRequired &&
           !Object.values(context.terrain || {}).some(Boolean);
         let compactFormalJudgeUsed = false;
-        const input = judgeInputV2(selectionContext, selection, {focused, compactFull,
+        const input = judgeInputV2(selectionContext, selection, {focused, compactFull, formalEvidence,
           onCompact: () => { compactFormalJudgeUsed = true; }});
         try {
           const result = await executeStructured({
             model: JUDGE_MODEL, reasoningEffort: effort,
-            schema: focused ? FOCUSED_JUDGE_SCHEMA : JUDGE_SCHEMA,
-            schemaName: focused ? "stylist_v2_focused_quality_judgment" : "stylist_v2_outfit_quality_judgment",
+            schema: focused || formalEvidence ? FOCUSED_JUDGE_SCHEMA : JUDGE_SCHEMA,
+            schemaName: formalEvidence ? "stylist_v2_formal_footwear_quality_judgment" :
+              focused ? "stylist_v2_focused_quality_judgment" : "stylist_v2_outfit_quality_judgment",
             maxOutputTokens: 700, input,
           }, {modelAttempt: attempt, ...(signal ? {signal} : {})});
           // Incomplete provider results may be returned as a transport sentinel.
           // A full review must never approve anything without a valid verdict.
-          if (!focused && !validTerminalJudgmentV2(result)) {
+          if (!focused && !formalEvidence && !validTerminalJudgmentV2(result)) {
             throw Object.assign(new Error("stylist_quality_review_invalid"), {code: "stylist_quality_review_invalid"});
           }
           return result;
         } finally {
           logger?.info?.("STYLIST_V2_JUDGE_LATENCY", {
-            model: JUDGE_MODEL, reasoningEffort: effort, stage: focused ? "focused" : "full",
+            model: JUDGE_MODEL, reasoningEffort: effort, stage: formalEvidence ? "formal_footwear" : focused ? "focused" : "full",
             selectedItemCount: selection?.selectedItemIds?.length || 0,
             visualEvidenceCount: input[1].content.filter((entry) => entry.type === "input_image").length,
             durationMs: Date.now() - startedAt,
             ...(compactFormalJudgeUsed ? {compactFormalJudgeUsed: true} : {}),
           });
+        }
+      }
+      const contract = selectionContext.selection || {};
+      const context = contract.context || {};
+      const gap = contract.verifiedWardrobeGap;
+      if (!forceFull && env.STYLIST_V2_FORMAL_FOOTWEAR_JUDGE === "true" &&
+          contract.action === "generate_outfit" && !contract.pinnedEdit && !selectionContext.singleReplacement &&
+          !contract.referenceItemIds?.length &&
+          gap?.role === "feet" && gap.target === "business_formal" && gap.evidence === "complete_wardrobe_casual_only" &&
+          context.activity?.id === "work_event" && context.activity.source === "user" &&
+          (!context.environment || context.environment === "indoor") && !context.weather &&
+          !context.groundingRequirements?.weatherRequired && !Object.values(context.terrain || {}).some(Boolean)) {
+        const evidence = formalFootwearEvidenceV2(selectionContext, selection);
+        if (evidence) {
+          try {
+            const result = await run(false, 1, evidence);
+            if (validTerminalJudgmentV2(result)) return result;
+          } catch (error) {
+            if (isStylistModelDeadlineV2(error) || signal?.aborted) throw error;
+          }
+          return run(false, 2);
         }
       }
       if (forceFull || !focusedJudgeAllowedV2(selectionContext, selection)) return run(false, 1);
@@ -244,4 +282,5 @@ module.exports = {
   judgeInputV2,
   judgePromptV2,
   judgeVisualEvidenceV2,
+  formalFootwearEvidenceV2,
 };

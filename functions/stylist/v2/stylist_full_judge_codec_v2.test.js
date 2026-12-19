@@ -132,3 +132,52 @@ test("formal codec server gate rejects disabled, ordinary, mandatory, weather an
       .judge(context, selection, {forceFull: true});
   }
 });
+
+test("footwear-evidence trial retains all selected and footwear images and escalates uncertainty", async () => {
+  const {context, selection} = fixture({verifiedWardrobeGap: gap, context: work});
+  const feet = ["owned-g4-1", "owned-g5-5", "owned-g5-6"];
+  context.candidateItems = context.candidateItems.filter(({bodySlots, id}) =>
+    !bodySlots.includes("feet") || feet.includes(id));
+  context.selection.candidateItems = compactWardrobeForModelV2(context.candidateItems);
+  const requests = [];
+  const judge = createOpenAiOutfitQualityJudgeV2({env: {STYLIST_V2_FORMAL_FOOTWEAR_JUDGE: "true"}, logger: {},
+    async executeStructured(request, meta) {
+      requests.push({request, meta});
+      return requests.length === 1 ? {verdict: "review_full", problems: [], retryGuidance: null} :
+        {verdict: "pass", problems: [], retryGuidance: null};
+    }});
+  assert.equal((await judge.judge(context, selection)).verdict, "pass");
+  assert.equal(requests.length, 2);
+  const [pilot, full] = requests;
+  assert.equal(pilot.request.schemaName, "stylist_v2_formal_footwear_quality_judgment");
+  assert.equal(full.request.schemaName, "stylist_v2_outfit_quality_judgment");
+  assert.equal(pilot.request.model, full.request.model);
+  assert.equal(pilot.request.reasoningEffort, full.request.reasoningEffort);
+  assert.deepEqual(pilot.request.input[1].content[0], full.request.input[1].content[0]);
+  const urls = pilot.request.input[1].content.filter(({type}) => type === "input_image").map((x) => x.image_url);
+  assert.equal(urls.length, 6);
+  for (const id of new Set([...selection.selectedItemIds, ...feet])) {
+    assert.ok(urls.includes(context.candidateItems.find((item) => item.id === id).imageUrl), id);
+  }
+  assert.equal(full.request.input[1].content.filter(({type}) => type === "input_image").length, 16);
+  assert.equal(full.meta.modelAttempt, 2);
+});
+
+test("footwear-evidence trial is off by default and stays off for strict, outdoor, or forced full reviews", async () => {
+  const pass = {verdict: "pass", problems: [], retryGuidance: null};
+  for (const [extra, flag, forceFull] of [
+    [{context: work, verifiedWardrobeGap: gap}, undefined, false],
+    [{context: work, verifiedWardrobeGap: null}, "true", false],
+    [{context: {...work, environment: "outdoor"}, verifiedWardrobeGap: gap}, "true", false],
+    [{context: work, verifiedWardrobeGap: gap}, "true", true],
+  ]) {
+    const {context, selection} = fixture(extra);
+    context.candidateItems = context.candidateItems.filter(({bodySlots, id}) =>
+      !bodySlots.includes("feet") || selection.selectedItemIds.includes(id));
+    const requestNames = [];
+    await createOpenAiOutfitQualityJudgeV2({env: {STYLIST_V2_FORMAL_FOOTWEAR_JUDGE: flag}, logger: {},
+      executeStructured: async (req) => {requestNames.push(req.schemaName); return pass;}})
+      .judge(context, selection, {forceFull});
+    assert.deepEqual(requestNames, ["stylist_v2_outfit_quality_judgment"]);
+  }
+});
