@@ -141,3 +141,20 @@ test("United uses selected red clothing as a nod to the club, never a Chelsea ma
   assert.match(clubWardrobeContextV2({...args, context: {}, intentSummary: "Idem na zápas Manchester City."}).preference, /neutrálne/u);
   assert.equal(clubWardrobeContextV2({...args, intentSummary: "Idem hrať futbal v Manchestri."}).preference, null);
 });
+test("an ordinary hot outdoor outfit keeps a grounded styling explanation without guaranteeing the surface", () => {
+  const {outdoorRecommendationV2} = require("./stylist_outfit_compromise_v2");
+  const context = {environment: "outdoor", activity: {id: "festival"},
+    groundingRequirements: {weatherRequired: true, weatherLocationField: "eventLocation"},
+    eventLocation: {label: "Melbourne, Victoria, Australia"},
+    weather: {snapshot: {representativeTempC: 38, minTempC: 38, maxTempC: 38, willRain: false,
+      willSnow: false, willWind: false}}};
+  const items = [item("tank", "tank_top", "upper_body", 0), item("shorts", "shorts", "lower_body", 0),
+    item("shoes", "sneakers", "feet", 0)];
+  const given = {action: "generate_outfit", state: {context, currentOutfit: {itemIds: []}},
+    wardrobeItems: items, selectedIds: ["tank", "shorts", "shoes"]};
+  const copy = outdoorRecommendationV2({...given, rendered: "Povrch je ur\u010dite bezpe\u010dn\u00fd."});
+  assert.match(copy, /tielko a kra/u);
+  assert.match(copy, /38/u);
+  assert.doesNotMatch(copy, /urcite bezpecny/u);
+  assert.doesNotMatch(outdoorRecommendationV2({...given, selectedIds: ["shorts", "shoes"], rendered: ""}), /tielko/u);
+});

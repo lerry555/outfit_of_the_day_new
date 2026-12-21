@@ -191,6 +191,20 @@ function ordinaryBootChoiceLineV2(shoe, wardrobeItems, context, signal) {
   return detail + warmthNote + alternative;
 }
 
+// If every generated sentence mixes style with unverified surface or
+// weather claims, keep the safe weather copy and explain the actual cut.
+function hotWeatherStylingV2(context, wardrobeItems, selectedIds) {
+  const temperature = context.weather?.snapshot?.representativeTempC;
+  if (!Number.isFinite(temperature) || temperature < 28) return "";
+  const worn = wardrobeItems.filter((item) => selectedIds.includes(item.id));
+  const shortBottom = worn.some((item) => supportsSlot(item, "lower_body") && /(?:^|_)shorts(?:_|$)/.test(garmentType(item)));
+  const lightCut = worn.find((item) => supportsSlot(item, "upper_body") &&
+    /^(?:tank_top|sleeveless_top|muscle_tank|t_shirt|short_sleeve_t_shirt)$/.test(garmentType(item)));
+  if (!shortBottom || !lightCut || worn.some((item) => ["mid", "outer"].includes(upperRole(item)))) return "";
+  const top = /tank|sleeveless/.test(garmentType(lightCut)) ? "tielko" : "tri\u010dko";
+  return "Do tak\u00e9ho tepla by som si dal " + top + " a kra\u0165asy.";
+}
+
 function outdoorRecommendationV2({rendered, action, state, wardrobeItems, selectedIds}) {
   const {context} = state;
   const signal = groundSignalV2(context);
@@ -214,7 +228,8 @@ function outdoorRecommendationV2({rendered, action, state, wardrobeItems, select
     .slice(0, 2).join(" ");
   if (editing && !changedShoes) return styling || "Vymenil som len vybrané kúsky. Zvyšok zostáva.";
   if (!classic) {
-    if (ordinaryBootChoice) return [styling, nearbyWeatherV2(context), ordinaryBootChoice].filter(Boolean).join(" ");
+    const clothing = styling || (!editing ? hotWeatherStylingV2(context, wardrobeItems, selectedIds) : "");
+    if (ordinaryBootChoice) return [clothing, nearbyWeatherV2(context), ordinaryBootChoice].filter(Boolean).join(" ");
     const footwear = !shoe ? "V šatníku chýba obuv. Zvoľ uzavreté topánky podľa povrchu." :
       ["snow", "wet"].includes(signal) && footwearPreferenceV2(shoe, context) <= 0 ?
         "Táto obuv je kompromis: zo šatníka neviem potvrdiť, že podrážka drží na mokrom povrchu alebo že topánky neprepustia vodu." : "";
@@ -223,7 +238,7 @@ function outdoorRecommendationV2({rendered, action, state, wardrobeItems, select
       Number.isFinite(w?.representativeTempC) && w.representativeTempC >= 22 &&
       Number.isFinite(w.minTempC) && w.minTempC >= 18 && w.willSnow === false ?
       "Na teplý deň na tráve po daždi by som volil ľahké uzavreté topánky s priľnavou podrážkou, nie zateplenú obuv." : "";
-    return [warmWetIdeal, styling, nearbyWeatherV2(context), footwear].filter(Boolean).join(" ");
+    return [warmWetIdeal, clothing, nearbyWeatherV2(context), footwear].filter(Boolean).join(" ");
   }
   const caution = !shoe ? "Obuv v šatníku chýba. Na túto aktivitu si zabezpeč vhodné topánky." :
     isHikingTechnicalFootwearV2(shoe) ? "Priľnavosť podrážky si over podľa skutočného povrchu." :
