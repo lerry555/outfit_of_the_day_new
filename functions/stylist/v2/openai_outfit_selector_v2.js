@@ -1,6 +1,7 @@
 "use strict";
 
 const {GROUND_GUIDANCE_V2} = require("./stylist_ground_evidence_v2");
+const {INDOOR_OCCASION_FOOTWEAR_V2} = require("./stylist_indoor_compromise_v2");
 
 const SELECTOR_MODEL = "gpt-5.6-terra";
 const SELECTOR_REASONING_EFFORT = "medium";
@@ -26,6 +27,7 @@ const SELECTOR_SCHEMA = Object.freeze({
 function selectorPromptV2() {
   return [
     GROUND_GUIDANCE_V2,
+    INDOOR_OCCASION_FOOTWEAR_V2,
     "Si špecializovaný OUTFIT SELECTOR. Dostaneš malý selection contract a reálne kandidáty zo šatníka.",
     "Tvojou jedinou úlohou je vybrať finálne item IDs a ku každému zapísať stručný konkrétny dôvod.",
     "Nevlastníš konverzáciu, nepíšeš používateľskú odpoveď a nemeníš autorizovaný edit scope.",

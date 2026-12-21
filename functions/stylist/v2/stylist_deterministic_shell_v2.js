@@ -344,6 +344,17 @@ function detectDeterministicEditScopeV2(message, state, wardrobeItems) {
   let candidatePool = wardrobeItems.filter((item) =>
     !currentIds.includes(item.id) && matchesGroup(item, semanticCategory));
 
+  // A named trouser swap is not permission to switch to shorts or a skirt.
+  // Multi-noun instructions such as swapping trousers for shorts still go
+  // through the normal planner, as do edits that name a different type.
+  const explicitTrousers = term?.category === "lower_body" && !term.kind &&
+    /\b(?:gate|nohavice|nohavic)\b/u.test(normalized);
+  if (explicitTrousers) {
+    candidatePool = candidatePool.filter((item) =>
+      !/\b(?:shorts?|bermuda\w*|kratasy|sortky|skirt\w*|sukn\w*)\b/u.test(
+          normalizeShellTextV2([item.canonicalType, item.subCategory, item.name].filter(Boolean).join(" "))));
+  }
+
   let retrievalCategory = semanticCategory;
   if (namedLayer) {
     const canonicalType = sweatshirtSwapTypeV2(target);

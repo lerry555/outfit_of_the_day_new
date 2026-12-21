@@ -339,3 +339,20 @@ test("changing topic, asking a comparison, ambiguity or missing reasons do not r
   const pending = {...state, conversationMemory: {pendingQuestion: {field: "eventLocation"}}};
   assert.equal(storedOutfitPieceExplanationV2("Preco tieto nohavice?", pending, wardrobe), null);
 });
+
+test("an explicit trouser swap will not silently substitute shorts or a skirt", () => {
+  const varied = [...items,
+    {...items[6], id: "black_shorts", name: "Black shorts", canonicalType: "tailored_shorts"},
+    {...items[6], id: "denim_skirt", name: "Black skirt", canonicalType: "denim_skirt"},
+    {...items[6], id: "blue_jeans", name: "Blue jeans", canonicalType: "jeans"},
+  ];
+  for (const message of ["Vymen iba nohavice, ostatne nechaj.", "Daj mi ine gate.", "Vyme\u0148 nohavice."]) {
+    const edit = detectDeterministicEditScopeV2(message, state, varied);
+    assert.deepEqual(edit.editScope.replaceItemIds, ["pants"]);
+    assert.deepEqual(edit.replacementItemIds, ["pants2", "blue_jeans"]);
+  }
+  assert.equal(detectDeterministicEditScopeV2("Vymen nohavice za kratasy.", state, varied), null);
+  const none = detectDeterministicEditScopeV2("Vymen nohavice.", state, varied.filter((item) =>
+    !["pants2", "blue_jeans"].includes(item.id)));
+  assert.deepEqual(none.replacementItemIds, []);
+});

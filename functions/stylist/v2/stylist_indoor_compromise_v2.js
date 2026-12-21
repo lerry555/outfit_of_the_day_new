@@ -17,6 +17,11 @@ const WHITE = /\b(?:biel\w*|white|off white|kremov\w*|ivory)\b/u;
 const TAILORED = /\b(?:siv\w*|sed\w*|gray|grey|cier\w*|black|navy|tmavomodr\w*|charcoal)\b/u;
 const SHOE_NOTE = "Jednoduché uzavreté tenisky pôsobia k týmto nohaviciam upravenejšie než zimné čižmy, ale na formálnu príležitosť sú stále kompromis.";
 
+// Common standard for independent selection and review. A dark color does
+// not change a shoe's style; unseen outdoor conditions are not evidence.
+const INDOOR_OCCASION_FOOTWEAR_V2 =
+  "For a dressy indoor occasion, prefer a known simple closed sneaker over a visibly insulated, chunky or documented casual winter boot when both are wardrobe compromises and no actual outdoor condition requires the boot. Do not invent a cold or wet journey as justification. Neither shoe satisfies a strict dress code that requires dress shoes. Known snow, ice, a substantive outdoor segment, or an explicit user requirement still takes priority; do not claim a sole or material has capabilities that are not established.";
+
 function indoorFormalCompromiseV2(context) {
   if (!context.selection?.verifiedWardrobeGap) return null;
   const c = context.selection;
@@ -121,4 +126,4 @@ function groundCasualWorkSneakerV2({action, context, intent, selection, wardrobe
   };
 }
 
-module.exports = {indoorFormalCompromiseV2, replaceWinterFootwearV2, casualWorkSneakerFitV2, groundCasualWorkSneakerV2};
+module.exports = {INDOOR_OCCASION_FOOTWEAR_V2, indoorFormalCompromiseV2, replaceWinterFootwearV2, casualWorkSneakerFitV2, groundCasualWorkSneakerV2};

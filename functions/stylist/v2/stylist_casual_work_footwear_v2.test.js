@@ -66,3 +66,14 @@ test("mixed footwear and clothing gaps preserve the clothing gap without contrad
     assert.doesNotMatch(text, /kompromis/u);
   }
 });
+
+test("selection and independent review share the indoor footwear standard without weakening weather or strict dress code", () => {
+  const {selectorPromptV2} = require("./openai_outfit_selector_v2");
+  const {judgePromptV2} = require("./openai_outfit_quality_judge_v2");
+  for (const prompt of [selectorPromptV2(), judgePromptV2()]) {
+    assert.match(prompt, /dressy indoor occasion.*simple closed sneaker.*casual winter boot/u);
+    assert.match(prompt, /Do not invent a cold or wet journey/u);
+    assert.match(prompt, /Neither shoe satisfies a strict dress code/u);
+    assert.match(prompt, /Known snow, ice, a substantive outdoor segment/u);
+  }
+});
