@@ -161,6 +161,14 @@ test("footwear-evidence trial retains all selected and footwear images and escal
   }
   assert.equal(full.request.input[1].content.filter(({type}) => type === "input_image").length, 16);
   assert.equal(full.meta.modelAttempt, 2);
+
+  const limited = [];
+  const quota = Object.assign(new Error("quota"), {code: "simple_agent_provider_failed",
+    providerStatus: 429, providerErrorType: "insufficient_quota"});
+  const denied = createOpenAiOutfitQualityJudgeV2({env: {STYLIST_V2_FORMAL_FOOTWEAR_JUDGE: "true"}, logger: {},
+    async executeStructured(request) { limited.push(request.schemaName); throw quota; }});
+  await assert.rejects(denied.judge(context, selection), (error) => error === quota);
+  assert.deepEqual(limited, ["stylist_v2_formal_footwear_quality_judgment"]);
 });
 
 test("footwear-evidence trial is off by default and stays off for strict, outdoor, or forced full reviews", async () => {

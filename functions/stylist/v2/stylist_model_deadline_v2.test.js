@@ -232,6 +232,14 @@ test("the approved selection is still delivered using deterministic wording if o
   assert.equal(f.events.some((event) => event.name === "STYLIST_V2_SELECTION_FROZEN" && event.value.judgeVerdict === "pass"), true);
 });
 
+function focusedTheatreContext() {
+  const candidates = wardrobe.map((item) => ({...item, catalogEvidenceUrl: "https://fixture.invalid/" + item.id}));
+  return {candidateItems: candidates, visualEvidence: [], selection: {
+    action: "generate_outfit", context: {activity: {id: "theatre"}, environment: "indoor"},
+    candidateItems: candidates, requestedConstraints: [],
+  }};
+}
+
 test("a focused review deadline does not start a full review", async () => {
   const {createOpenAiOutfitQualityJudgeV2} = require("./openai_outfit_quality_judge_v2");
   const calls = [];
@@ -241,13 +249,31 @@ test("a focused review deadline does not start a full review", async () => {
   }, {feature: "stylist_v2_quality_judge", logger: off, turnStartedAt: Date.now(),
     stageBudgetsMs: {stylist_v2_quality_judge: 25}});
   const judge = createOpenAiOutfitQualityJudgeV2({executeStructured, logger: off});
-  const candidates = wardrobe.map((item) => ({...item, catalogEvidenceUrl: "https://fixture.invalid/" + item.id}));
-  const context = {candidateItems: candidates, visualEvidence: [], selection: {
-    action: "generate_outfit", context: {activity: {id: "theatre"}, environment: "indoor"},
-    candidateItems: candidates, requestedConstraints: [],
-  }};
-  await assert.rejects(judge.judge(context, selection()), {code: DEADLINE});
+  await assert.rejects(judge.judge(focusedTheatreContext(), selection()), {code: DEADLINE});
   assert.deepEqual(calls, ["stylist_v2_focused_quality_judgment"]);
+});
+
+test("a permanent provider quota error stops review without approval, transient limits can recover", async () => {
+  const {createOpenAiOutfitQualityJudgeV2} = require("./openai_outfit_quality_judge_v2");
+  for (const [error, permanent] of [[{type: "insufficient_quota"}, true],
+    [{code: "credit_balance_exhausted"}, true], [{type: "rate_limit_error"}, false]]) {
+    const schemas = [];
+    const executeStructured = createOpenAiSimpleAgentExecutorV1({
+      feature: "stylist_v2_quality_judge", logger: off, sleepImpl: async () => {}, resolveOpenAISecret: () => "offline",
+      async fetchImpl(_, request) {
+        schemas.push(JSON.parse(request.body).text.format.name);
+        if (schemas.length === 1) return {ok: false, status: 429, json: async () => ({error})};
+        return {ok: true, status: 200, json: async () => ({output_text: JSON.stringify({
+          verdict: "pass", problems: [], retryGuidance: null,
+        })})};
+      },
+    });
+    const review = createOpenAiOutfitQualityJudgeV2({executeStructured, logger: off})
+      .judge(focusedTheatreContext(), selection());
+    if (permanent) await assert.rejects(review, {code: "simple_agent_provider_failed", providerStatus: 429});
+    else assert.equal((await review).verdict, "pass");
+    assert.deepEqual(schemas, Array(permanent ? 1 : 2).fill("stylist_v2_focused_quality_judgment"));
+  }
 });
 
 test("configured callable automatically recovers stalled selection and reviews before commit", async () => {

@@ -13,6 +13,14 @@ const JUDGE_MODEL = "gpt-5.6-terra";
 const JUDGE_REASONING_EFFORT = "medium";
 const JUDGE_VISUAL_EVIDENCE_LIMIT = 16;
 
+// Full review uses the same provider. Match the executor's two permanent
+// quota signals; a temporary rate limit or uncertain verdict is different.
+function stopEscalationV2(error, signal) {
+  return isStylistModelDeadlineV2(error) || signal?.aborted ||
+    (error?.code === "simple_agent_provider_failed" && error.providerStatus === 429 &&
+      (error.providerErrorType === "insufficient_quota" || error.providerErrorCode === "credit_balance_exhausted"));
+}
+
 const JUDGE_SCHEMA = Object.freeze({
   type: "object",
   additionalProperties: false,
@@ -261,7 +269,7 @@ function createOpenAiOutfitQualityJudgeV2({executeStructured, logger = console, 
             const result = await run(false, 1, evidence);
             if (validTerminalJudgmentV2(result)) return result;
           } catch (error) {
-            if (isStylistModelDeadlineV2(error) || signal?.aborted) throw error;
+            if (stopEscalationV2(error, signal)) throw error;
           }
           return run(false, 2);
         }
@@ -273,7 +281,7 @@ function createOpenAiOutfitQualityJudgeV2({executeStructured, logger = console, 
             result.retryGuidance === null) return result;
         if (result?.verdict === "retry" && result.problems?.length && result.retryGuidance?.trim()) return result;
       } catch (error) {
-        if (isStylistModelDeadlineV2(error)) throw error;
+        if (stopEscalationV2(error, signal)) throw error;
         // A temporary quick-review failure does not remove independent review.
       }
       return run(false, 2);
