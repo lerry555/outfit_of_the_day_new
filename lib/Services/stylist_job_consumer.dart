@@ -107,7 +107,7 @@ class StylistJobConsumer {
     final completer = Completer<StylistJobSnapshot>();
     StreamSubscription<StylistJobRaw>? sub;
     Timer? timer;
-    var seenNonMissing = false;
+    var pendingTimerStarted = false;
 
     void finish(StylistJobSnapshot value) {
       if (completer.isCompleted) return;
@@ -116,8 +116,11 @@ class StylistJobConsumer {
       completer.complete(value);
     }
 
+    void retryLater() {
+      finish(StylistJobSnapshot(jobId: id, status: StylistJobStatus.pending));
+    }
+
     timer = Timer(hydrationMissingGrace, () {
-      if (seenNonMissing) return;
       finish(
         StylistJobSnapshot(jobId: id, status: StylistJobStatus.missing),
       );
@@ -127,30 +130,18 @@ class StylistJobConsumer {
       (raw) {
         final mapped = _fromRaw(id, raw);
         if (mapped.status == StylistJobStatus.missing) return;
-        seenNonMissing = true;
         if (mapped.status == StylistJobStatus.pending) {
+          if (pendingTimerStarted) return;
+          pendingTimerStarted = true;
           timer?.cancel();
-          timer = Timer(waitTimeout, () {
-            finish(
-              StylistJobSnapshot(
-                jobId: id,
-                status: StylistJobStatus.pending,
-              ),
-            );
-          });
+          timer = Timer(waitTimeout, retryLater);
           return;
         }
         finish(mapped);
       },
-      onError: (_) {
-        finish(
-          StylistJobSnapshot(
-            jobId: id,
-            status: StylistJobStatus.failed,
-            response: StylistJobConsumer._failedResponse(),
-          ),
-        );
-      },
+      // Only an observed failure is terminal. A listener error must leave
+      // the original job available to the next tap or history recovery.
+      onError: (_) => retryLater(),
     );
 
     return completer.future;

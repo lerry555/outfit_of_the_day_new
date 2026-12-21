@@ -86,6 +86,30 @@ void main() {
       expect(snapshot.response?['reply'], 'Hotovo po čakaní.');
     });
 
+    testWidgets('pending updates cannot restart the hydration deadline', (
+      tester,
+    ) async {
+      final events = StreamController<StylistJobRaw>();
+      final consumer = _consumer(watch: (_) => events.stream);
+      StylistJobSnapshot? outcome;
+      unawaited(consumer.watchForHydration('job').then<void>((value) {
+        outcome = value;
+      }));
+      const pending = StylistJobRaw(exists: true, status: 'pending');
+      events.add(pending);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+      events.add(pending);
+      await tester.pump();
+      expect(outcome, isNull);
+      await tester.pump(const Duration(milliseconds: 20));
+      expect(outcome?.status, StylistJobStatus.pending);
+      expect(outcome?.response, isNull);
+      expect(events.hasListener, isFalse);
+      unawaited(events.close());
+      await tester.pump();
+    });
+
     test('failed job uses existing ok:false semantics', () async {
       final consumer = _consumer(
         watch: (_) => Stream<StylistJobRaw>.fromIterable([

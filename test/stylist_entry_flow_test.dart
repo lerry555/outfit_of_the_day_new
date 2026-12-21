@@ -100,6 +100,7 @@ class Entry {
   final lookups = <String>[];
   final responses = <Completer<Json>>[];
   int jobSerial = 0;
+  bool jobStreamOffline = false;
   Future<Map> Function(Json)? transport;
 
   Future<void> mount(WidgetTester tester) async {
@@ -113,11 +114,17 @@ class Entry {
       },
     );
     final consumer = StylistJobConsumer(
-      watch: (id) => Stream.value(
-        jobs.containsKey(id)
-            ? StylistJobRaw(exists: true, status: 'done', result: jobs[id])
-            : const StylistJobRaw.missing(),
-      ),
+      watch: (id) => jobStreamOffline
+          ? Stream<StylistJobRaw>.error(TimeoutException('offline'))
+          : Stream.value(
+              jobs.containsKey(id)
+                  ? StylistJobRaw(
+                      exists: true,
+                      status: 'done',
+                      result: jobs[id],
+                    )
+                  : const StylistJobRaw.missing(),
+            ),
       delete: (id) async {
         deleted.add(id);
         jobs.remove(id);
@@ -242,6 +249,42 @@ void main() {
     expect(app.store.chats['saved']!['messages'], hasLength(1));
     expect(app.deleted, isEmpty);
   });
+
+  testWidgets(
+    'a failed notification read keeps the pending job for a second tap',
+    (tester) async {
+      final app = Entry()..jobStreamOffline = true;
+      app.store.chats['saved'] = {
+        'title': 'Rozpracovaný chat',
+        'pendingTextJobId': 'late',
+        'messages': [
+          {'text': 'Poradíš mi?', 'isUser': true},
+        ],
+      };
+      app.jobs['late'] = answer('Skús modrú.', chatId: 'saved');
+      await app.mount(tester);
+      const tap = StylistNotificationIntent(jobId: 'late', chatId: 'saved');
+      notifications.replace(tap);
+      await tester.pumpAndSettle();
+      expect(waiting, findsNothing);
+      expect(app.deleted, isEmpty);
+      expect(app.store.chats['saved']!['messages'], hasLength(1));
+      expect(app.store.chats['saved']!['pendingTextJobId'], 'late');
+      expect(notifications.wasHydrationHandled(tap.dedupeKey), isFalse);
+      app.jobStreamOffline = false;
+      notifications.replace(tap);
+      await tester.pumpAndSettle();
+      notifications.replace(tap);
+      await tester.pumpAndSettle();
+      expect(waiting, findsNothing);
+      expect(find.text('Skús modrú.'), findsOneWidget);
+      expect(app.store.chats['saved']!['messages'], hasLength(2));
+      expect(app.store.chats['saved']!['messages'].last['sourceJobId'], 'late');
+      expect(app.store.chats['saved']!['pendingTextJobId'], isNull);
+      expect(app.deleted, ['late']);
+      expect(app.requests, isEmpty);
+    },
+  );
 
   for (final wrongThread in [false, true]) {
     testWidgets(
