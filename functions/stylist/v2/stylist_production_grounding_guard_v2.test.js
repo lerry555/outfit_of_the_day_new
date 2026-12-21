@@ -293,7 +293,10 @@ test("terminal retries do not rerun paid work; new turns and committed success a
   committed = "same";
   assert.deepEqual(await send("same"), {ok: true});
   assert.equal(runs, 4);
-  now += 90_000;
+  now += 45_000;
+  assert.deepEqual(await send("new"), original);
+  assert.equal(runs, 4);
+  now += 45_000;
   await send("new");
   assert.equal(runs, 5);
 });

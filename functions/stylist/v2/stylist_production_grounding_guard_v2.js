@@ -123,7 +123,9 @@ function createGroundedStylistChatV2Handler({
     if (inFlight.has(key)) return inFlight.get(key);
     const pending = run(data, context, {key, session, turn}).then((result) => {
       if (result?.failClosed === true && result.action === "simple_agent_fail_closed") {
-        recentTerminalFailures.set(key, {until: replayClock() + FAILURE_REPLAY_MS, result: structuredClone(result)});
+        if (!recentTerminalFailures.has(key)) {
+          recentTerminalFailures.set(key, {until: replayClock() + FAILURE_REPLAY_MS, result: structuredClone(result)});
+        }
         if (recentTerminalFailures.size > MAX_FAILURE_REPLAYS) {
           recentTerminalFailures.delete(recentTerminalFailures.keys().next().value);
         }
