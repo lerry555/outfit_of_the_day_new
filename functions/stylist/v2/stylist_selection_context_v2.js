@@ -92,7 +92,9 @@ function balancedVisualEvidenceV2(items, priorityIds, limit = DEFAULT_VISUAL_EVI
 function routineHomeOutfitV2(value) {
   const text = clean(value, 1200).normalize("NFD").replace(/[\u0300-\u036f]/gu, "")
     .toLowerCase().replace(/[^a-z0-9 ]/gu, " ").replace(/\s+/gu, " ").trim();
-  return /^(?:(?:daj|navrhni|vyber|vymysli) mi (?:pohodlny |bezny |jednoduchy )?(?:outfit|oblecenie)|co si mam (?:dat|obliect))(?: (?:na film|na filmovy vecer|na oddych|na odpocinok|na relax))?(?: (?:iba |len )?doma| budem (?:iba|len|cely vecer|cely den) doma)$/u.test(text);
+  const compact = /^(?:(?:daj|navrhni|vyber|vymysli) mi (?:pohodlny |bezny |jednoduchy )?(?:outfit|oblecenie)|co si mam (?:dat|obliect))(?: (?:na film|na filmovy vecer|na oddych|na odpocinok|na relax))?(?: (?:iba |len )?doma| budem (?:iba|len|cely vecer|cely den) doma)$/u.test(text);
+  if (compact) return true;
+  return /^(?:dnes (?:(?:vecer|popoludni|rano) )?)?budem doma(?: (?:pozerat (?:film|serial|televiziu)|citat(?: knihu)?|oddychovat|relaxovat))? (?:(?:daj|navrhni|vyber|vymysli|vyskladaj|zostav) mi (?:pohodlny |bezny |jednoduchy )?(?:outfit|oblecenie)(?: z (?:mojho )?satnika)?|co si mam (?:dat|obliect))$/u.test(text);
 }
 
 function explicitlyHomeOnlyV2(value) {

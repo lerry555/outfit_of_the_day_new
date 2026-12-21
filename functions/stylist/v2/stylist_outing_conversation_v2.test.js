@@ -245,7 +245,10 @@ test("an exact ambiguous city gets one country question without a planning call"
 
 test("a complete home-outfit request skips planning but still checks and explains one selected outfit", async () => {
   for (const message of ["Daj mi outfit na film, budem iba doma.", "Navrhni mi pohodlny outfit na film doma.",
-    "Co si mam obliect na oddych doma?"]) {
+    "Co si mam obliect na oddych doma?",
+    "Dnes vecer budem doma pozerat film. Vyskladaj mi pohodlny outfit z mojho satnika.",
+    "Budem doma citat knihu. Co si mam obliect?",
+    "Dnes budem doma oddychovat. Zostav mi outfit z mojho satnika."]) {
     const {calls, send, state} = conversation();
     const result = await send(message);
     assert.equal(result.action, "generate_outfit");
@@ -258,7 +261,10 @@ test("a complete home-outfit request skips planning but still checks and explain
   }
   for (const message of ["Daj mi outfit na film doma a potom veceru vonku.",
     "Daj mi outfit na film doma a chcem cervene nohavice.", "Co si mam obliect na film v kine?",
-    "Daj mi outfit na stretnutie doma s doktorom."]) {
+    "Daj mi outfit na stretnutie doma s doktorom.",
+    "Dnes budem doma oddychovat a potom idem von. Zostav mi outfit z mojho satnika.",
+    "Dnes budem doma citat. Zostav mi pohodlny outfit z mojho satnika a chcem aj topanky.",
+    "Dnes budem doma pozerat film. Vyskladaj mi pohodlny outfit z mojho satnika, ale bez ciernej."]) {
     const {send, calls} = conversation();
     await send(message);
     assert.ok(calls.plans > 0, message);
