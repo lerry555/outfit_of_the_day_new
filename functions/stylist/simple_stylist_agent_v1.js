@@ -870,8 +870,11 @@ function createOpenAiSimpleAgentExecutorV1({
   return async function executeModel(input, {modelAttempt = 1, signal, maxProviderAttempts = 2} = {}) {
     const requestBody = JSON.stringify({
       model: input.model,
-      ...(Array.isArray(input.input) ? {input: input.input} :
-        buildCachedSimpleAgentInputV1(input, cacheScope)),
+      ...(Array.isArray(input.input) ? {
+        input: input.input,
+        ...(feature === "stylist_v2_quality_judge" && input.disableJudgePromptCache === true ?
+          {prompt_cache_options: {mode: "explicit"}} : {}),
+      } : buildCachedSimpleAgentInputV1(input, cacheScope)),
       reasoning: {effort: input.reasoningEffort},
       // Includes reasoning as well as JSON. Live QA exhausted 2400 (1779
       // reasoning), truncating the result and paying for a preventable repair.

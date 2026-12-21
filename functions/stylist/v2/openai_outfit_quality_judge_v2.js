@@ -223,6 +223,11 @@ function createOpenAiOutfitQualityJudgeV2({executeStructured, logger = console, 
             schemaName: formalEvidence ? "stylist_v2_formal_footwear_quality_judgment" :
               focused ? "stylist_v2_focused_quality_judgment" : "stylist_v2_outfit_quality_judgment",
             maxOutputTokens: 700, input,
+            // Terra implicit mode was writing one-off multimodal judgments
+            // without reusing them. Explicit mode without a breakpoint keeps
+            // the entire request unchanged and avoids implicit writes.
+            ...(env.STYLIST_V2_JUDGE_DISABLE_PROMPT_CACHE !== "false" ?
+              {disableJudgePromptCache: true} : {}),
           }, {modelAttempt: attempt, ...(signal ? {signal} : {})});
           // Incomplete provider results may be returned as a transport sentinel.
           // A full review must never approve anything without a valid verdict.
