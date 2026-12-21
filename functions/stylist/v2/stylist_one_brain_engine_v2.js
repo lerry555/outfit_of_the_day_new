@@ -975,6 +975,15 @@ async function executeRequestedToolsV2({envelope, state, wardrobeTool, locationR
 
 async function commitResultV2({durableRepository, uid, request, originalState, workingState, decision,
   wardrobeItems, authorizedEditScope, preservePendingQuestion = false, preserveOutfitContext = false, pinnedEdit = null}) {
+  // Failed proposals cannot rebind the active outfit to a different event or
+  // forecast. Preserve the live observation and any cancellation of a preview.
+  if (decision.qualityReviewUnavailable === true && ["chat", "show_items"].includes(decision.action) &&
+      originalState.currentOutfit.itemIds.length) {
+    workingState = {...workingState, currentOutfit: originalState.currentOutfit, scenarioMemory: originalState.scenarioMemory,
+      context: {...originalState.context, currentLocationObservation: workingState.context.currentLocationObservation},
+      conversationMemory: {...workingState.conversationMemory,
+        answeredClarificationFields: originalState.conversationMemory.answeredClarificationFields}};
+  }
   const validate = (candidate) => validateAuthoritativeTurnV2({
     rawResult: normalizeDecisionV2(candidate, workingState, originalState.revision + 1, request.turnId),
     previousState: originalState,
