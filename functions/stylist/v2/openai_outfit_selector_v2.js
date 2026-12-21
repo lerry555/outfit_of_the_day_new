@@ -24,6 +24,28 @@ const SELECTOR_SCHEMA = Object.freeze({
   },
 });
 
+// A transport-only representation of the same ordered outfit and reasons.
+const COMPACT_SELECTOR_SCHEMA_V2 = Object.freeze({
+  ...SELECTOR_SCHEMA,
+  required: ["items", "compromises", "missingWardrobeNeeds"],
+  properties: {
+    items: SELECTOR_SCHEMA.properties.selectionReasons,
+    compromises: SELECTOR_SCHEMA.properties.compromises,
+    missingWardrobeNeeds: SELECTOR_SCHEMA.properties.missingWardrobeNeeds,
+  },
+});
+
+function fromCompactSelectorV2(raw) {
+  // Don't fill in, deduplicate or trim a malformed model result above the
+  // canonical validator. It must still be rejected and handled normally.
+  if (!Array.isArray(raw?.items) || !Array.isArray(raw.compromises) ||
+      !Array.isArray(raw.missingWardrobeNeeds) ||
+      raw.items.some((item) => typeof item?.itemId !== "string" ||
+        typeof item?.reason !== "string")) return null;
+  return {selectedItemIds: raw.items.map(({itemId}) => itemId), selectionReasons: raw.items,
+    compromises: raw.compromises, missingWardrobeNeeds: raw.missingWardrobeNeeds};
+}
+
 function selectorPromptV2() {
   return [
     GROUND_GUIDANCE_V2,
@@ -97,7 +119,7 @@ function resolvePinnedChoicesV2(contract, raw) {
     missingWardrobeNeeds: raw.missingWardrobeNeeds};
 }
 
-function selectorInputV2(selectionContext, feedback = null) {
+function selectorInputV2(selectionContext, feedback = null, {compact = false} = {}) {
   const single = selectionContext.singleReplacement;
   const prompt = selectionContext.selection.pinnedEdit ? selectorPromptV2() +
     "\nPonechaj pinnedId. V changes je pre každý vymeniteľný kus samostatná voľba. Z príslušnej skupiny vyber presné a jedinečné candidateId a krátky dôvod. Vymeň čo najviac použiteľných kúskov. Iba ak pre danú rolu každá náhrada zlyhá, daj null a nechaj pôvodný kus. Preto neodmietni ostatné vhodné výmeny. Samé null znamenajú reject_all. Posúď celok aj s ponechanými kúskami." :
@@ -111,6 +133,7 @@ function selectorInputV2(selectionContext, feedback = null) {
     "\nqualityFeedback.previousProposal is the rejected proposal, not the current outfit or a change to the authorized scope. Address each material problem against that proposal. Preserve unaffected pieces. Change the implicated item when a better permitted candidate exists; if the issue is only a false reason, correct that reason without replacing an otherwise suitable item. If no compliant alternative exists, clearly disclose the real compromise instead of implying it was fixed." : "";
   return [
     {role: "system", content: [{type: "input_text", text: prompt + repairInstruction +
+      (compact ? "\nReturn items in outfit order, exactly one {itemId, reason} entry per selected garment. Do not output separate selectedItemIds or selectionReasons arrays." : "") +
       (selectionContext.selection.verifiedTailoringGap ?
         "\nverifiedTailoringGap means a tailored jacket is absent. Choose the most suitable owned shirt and trousers and disclose both absent roles. Do not select a casual jacket merely to fill the role. Do not call it a fully formal outfit." : "") +
       (selectionContext.selection.verifiedWardrobeGap ?
@@ -148,13 +171,15 @@ function routineNewOutfitV2(selectionContext) {
     w.willRain === false && w.willSnow === false && w.isWindy === false);
 }
 
-function createOpenAiOutfitSelectorV2({executeStructured, logger = console} = {}) {
+function createOpenAiOutfitSelectorV2({executeStructured, logger = console, env = process.env} = {}) {
   if (typeof executeStructured !== "function") throw new TypeError("selector_executor_required");
   return Object.freeze({
     async select(selectionContext, {feedback = null, attempt = 1, signal} = {}) {
       const startedAt = Date.now();
       const single = selectionContext.singleReplacement;
       const pinned = selectionContext.selection.pinnedEdit;
+      const compact = env.STYLIST_V2_COMPACT_INITIAL_SELECTOR === "true" &&
+        selectionContext.selection.action === "generate_outfit" && attempt === 1 && !feedback && !single && !pinned;
       const reasoningEffort = attempt === 1 && (single || routineNewOutfitV2(selectionContext)) ?
         "low" : SELECTOR_REASONING_EFFORT;
       try {
@@ -162,17 +187,17 @@ function createOpenAiOutfitSelectorV2({executeStructured, logger = console} = {}
           model: SELECTOR_MODEL,
           reasoningEffort,
           schema: pinned ? pinnedReplacementSchemaV2(pinned) :
-            single ? singleReplacementSchemaV2(single.candidateIds) : SELECTOR_SCHEMA,
+            single ? singleReplacementSchemaV2(single.candidateIds) : compact ? COMPACT_SELECTOR_SCHEMA_V2 : SELECTOR_SCHEMA,
           schemaName: pinned ? "stylist_v2_pinned_replacements" :
-            single ? "stylist_v2_single_replacement" : "stylist_v2_outfit_selection",
+            single ? "stylist_v2_single_replacement" : compact ? "stylist_v2_compact_outfit_selection" : "stylist_v2_outfit_selection",
           // A full outfit needs rationale for each piece in addition to the
           // model's reasoning. A 1000-token cap truncated a production reply,
           // making a second full selection necessary. Keep narrow edits capped.
           maxOutputTokens: !single && !pinned ? 1600 : 1000,
-          input: selectorInputV2(selectionContext, feedback),
+          input: selectorInputV2(selectionContext, feedback, {compact}),
         }, {modelAttempt: attempt, ...(signal ? {signal} : {})});
         if (pinned) return resolvePinnedChoicesV2(selectionContext.selection, raw);
-        if (!single) return raw;
+        if (!single) return compact ? fromCompactSelectorV2(raw) : raw;
         if (!single.candidateIds.includes(raw?.replacementItemId)) return {selectedItemIds: []};
         return {
           selectedItemIds: selectionContext.selection.currentOutfit.itemIds.map((id) =>
@@ -186,6 +211,7 @@ function createOpenAiOutfitSelectorV2({executeStructured, logger = console} = {}
           model: SELECTOR_MODEL,
           reasoningEffort,
           attempt,
+          ...(compact ? {compactInitialSelector: true} : {}),
           candidateCount: selectionContext.selection?.candidateItems?.length || 0,
           verifiedWardrobeGap: Boolean(selectionContext.selection?.verifiedWardrobeGap),
           visualEvidenceCount: selectionContext.visualEvidence?.length || 0,
