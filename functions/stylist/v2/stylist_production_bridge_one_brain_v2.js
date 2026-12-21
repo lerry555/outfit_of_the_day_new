@@ -128,16 +128,44 @@ function createDeterministicShellBrainV2(stylistBrain) {
   });
 }
 
+// Bound only the delivery tail. The canonical commit, wardrobe access and
+// independent review must finish successfully before a result can be used.
+const COMPLETION_BUDGET_MS = 5000;
+function completionWaitV2(logger) {
+  let deadline;
+  return async (stage, run, fallback) => {
+    deadline ??= Date.now() + COMPLETION_BUDGET_MS;
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) return fallback;
+    let timer;
+    try {
+      const timeout = new Promise((resolve) => {
+        timer = setTimeout(() => {
+          try {logger?.warn?.("STYLIST_V2_COMPLETION_DEADLINE", {stage, budgetMs: COMPLETION_BUDGET_MS});} catch (_) {}
+          resolve(fallback);
+        }, remaining);
+      });
+      return await Promise.race([run(), timeout]);
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+}
+
 async function writeJobResult({db, admin, uid, notifyJobId, result}) {
   if (!notifyJobId || !db?.collection) return false;
   try {
-    await db.collection("users").doc(uid).collection("stylistJobs").doc(notifyJobId).set({
+    const job = db.collection("users").doc(uid).collection("stylistJobs").doc(notifyJobId);
+    const value = {
       status: "done",
       ...(result.sessionId ? {chatId: result.sessionId} : {}),
       updatedAt: admin?.firestore?.FieldValue?.serverTimestamp ?
         admin.firestore.FieldValue.serverTimestamp() : new Date(),
       result,
-    }, {merge: true});
+    };
+    // Another instance may have delivered the same turn while this one failed.
+    if (result.failClosed) await job.create(value);
+    else await job.set(value, {merge: true});
     return true;
   } catch (_) {return false;}
 }
@@ -224,10 +252,16 @@ function createStylistChatV2Handler({
 
     const turnStartedAt = Date.now();
     const usageWrites = [];
+    const complete = completionWaitV2(logger);
+    const saveJob = (result) => complete("save", () =>
+      writeJobResult({db, admin, uid, notifyJobId, result}), false);
+    let alreadyCommitted = false;
+    let timing;
     try {
       await migrateProvisionalSession({repository, uid, previousSessionId, sessionId});
       const existing = !previousSessionId && initial?.uid === uid && initial.chatId === sessionId ?
         initial.record : await repository.get({uid, chatId: sessionId});
+      alreadyCommitted = existing?.state?.replay?.turns?.some((entry) => entry.turnId === turnId) === true;
 
       // Shopping execution remains a typed tool workflow. It does not decide
       // stylist conversation or inject clarification questions above the Brain.
@@ -254,7 +288,7 @@ function createStylistChatV2Handler({
             sessionId,
             sessionRevision: existing?.state?.revision ?? 0,
           };
-          await writeJobResult({db, admin, uid, notifyJobId, result: shoppingResponse});
+          await saveJob(shoppingResponse);
           return shoppingResponse;
         }
         if (shoppingTurn.passThroughMessage) {
@@ -290,11 +324,8 @@ function createStylistChatV2Handler({
           quickReplyPrompt: null,
           action: "chat",
         };
-        logger?.info?.("STYLIST_V2_TURN_LATENCY", {
-          path: "local_chat",
-          totalMs: Date.now() - turnStartedAt,
-        });
-        await writeJobResult({db, admin, uid, notifyJobId, result: response});
+        timing = {path: "local_chat"};
+        await saveJob(response);
         return response;
       }
 
@@ -344,7 +375,6 @@ function createStylistChatV2Handler({
       const currentIds = uniqueIds(data?.currentOutfitItemIds, 12);
       const persistedReasonsByItemId = reasonsMap(data?.currentSelectionReasons);
       const canonicalCurrentIds = uniqueIds(existing?.state?.currentOutfit?.itemIds, 12);
-      const alreadyCommitted = existing?.state?.replay?.turns?.some((entry) => entry.turnId === turnId);
       let knownWardrobeItems = null;
       const activeIds = existing ? canonicalCurrentIds : currentIds;
       const readPlan = wardrobeReadPlanV2(message, existing?.state?.conversationMemory?.pendingQuestion);
@@ -367,6 +397,7 @@ function createStylistChatV2Handler({
           async commitTurn(input) {
             const outcome = await repository.commitTurn(input);
             committedHere = outcome?.replayed === false;
+            alreadyCommitted = outcome?.replayed === true;
             finalState = committedHere ? input.nextState : (await repository.get({uid, chatId: sessionId}))?.state;
             return outcome;
           },
@@ -414,13 +445,11 @@ function createStylistChatV2Handler({
       });
       const engineMs = Date.now() - engineStartedAt;
       const materializeStartedAt = Date.now();
-      const [materialized, tokens] = await Promise.all([
-        legacyCompatibleResponse({
-          result, sessionId, wardrobeTool,
-          supportsIndependentDisplayItems: data?.supportsIndependentDisplayItems === true,
-        }),
-        committedHere ? notificationTokens({db, admin, uid, notifyJobId}) : [],
-      ]);
+      const pendingTokens = committedHere ? notificationTokens({db, admin, uid, notifyJobId}) : null;
+      const materialized = await legacyCompatibleResponse({
+        result, sessionId, wardrobeTool,
+        supportsIndependentDisplayItems: data?.supportsIndependentDisplayItems === true,
+      });
       const weather = finalState?.context?.weather || null;
       const weatherField = finalState?.context?.groundingRequirements?.weatherLocationField || null;
       const weatherLocation = weatherField ? finalState?.context?.[weatherField] : null;
@@ -447,16 +476,19 @@ function createStylistChatV2Handler({
         action: result.action,
         weatherAvailable: resolvedContext.weatherAvailable,
       });
-      logger?.info?.("STYLIST_V2_TURN_LATENCY", {
+      timing = {
         path: "one_brain",
-        totalMs: Date.now() - turnStartedAt,
         engineMs,
         materializeMs: Date.now() - materializeStartedAt,
         action: result.action,
-      });
+      };
       if (committedHere) {
-        const saved = await writeJobResult({db, admin, uid, notifyJobId, result: response});
-        if (saved) await sendPushBestEffort({admin, tokens, notifyJobId, chatId: sessionId});
+        // Persist before waiting for FCM. A late read/write must never start a
+        // notification after the request has already finished.
+        const saved = await saveJob(response);
+        const tokens = saved ? await complete("tokens", () => pendingTokens, []) : [];
+        if (tokens.length) await complete("push", () =>
+          sendPushBestEffort({admin, tokens, notifyJobId, chatId: sessionId}));
       }
       return response;
     } catch (error) {
@@ -473,10 +505,13 @@ function createStylistChatV2Handler({
         failClosedResponse("Stylista teraz nevie odpovedať. Tvoj outfit zostal nezmenený.") :
         error?.code === "selector_validation_failed" ?
         failClosedResponse("Nepodarilo sa mi vybrať kombináciu zo šatníka, za ktorou by som si stál. Nechcem ti poslať náhodný outfit.") : failClosedResponse();
-      await writeJobResult({db, admin, uid, notifyJobId, result: {...response, sessionId}});
+      if (!alreadyCommitted) await saveJob({...response, sessionId});
       return response;
     } finally {
       await Promise.allSettled(usageWrites);
+      if (timing) {
+        try {logger?.info?.("STYLIST_V2_TURN_LATENCY", {...timing, totalMs: Date.now() - turnStartedAt});} catch (_) {}
+      }
     }
   };
 }

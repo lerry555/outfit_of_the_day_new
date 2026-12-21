@@ -172,6 +172,27 @@ test("category lookup finds owned alternatives and active IDs beyond the full re
   }
 });
 
+test("a failing invocation can publish a failure only when no other instance has delivered a result", async (t) => {
+  const {app, repository} = adminRepository();
+  t.after(() => deleteApp(app));
+  const db = getFirestore(app);
+  const jobs = db.collection("users/owner/stylistJobs");
+  const handler = createGroundedStylistChatV2Handler({
+    sessionRepository: repository, db, logger: {},
+    resolveOpenAISecret: assert.fail, locationResolver: {resolve: assert.fail},
+    wardrobeToolFactory: () => ({}), weatherTool: {getForecast: assert.fail},
+    brainFactory: () => ({brainTurn() {throw new Error("offline");}}),
+  });
+  const send = (id) => handler({message: "Čo sa hodí k modrej?", chatId: "saved", turnId: id,
+    notifyJobId: id}, {auth: {uid: "owner"}});
+  const delivered = {status: "done", chatId: "saved", result: {ok: true, sessionRevision: 1}};
+  await jobs.doc("existing").set(delivered);
+  assert.equal((await send("existing")).failClosed, true);
+  assert.deepEqual((await jobs.doc("existing").get()).data(), delivered);
+  assert.equal((await send("new")).failClosed, true);
+  assert.equal((await jobs.doc("new").get()).data().result.failClosed, true);
+});
+
 test("grounded handler and real Firestore retain a pinned ID, isolate new chats and deliver once", async (t) => {
   const {app, repository} = adminRepository();
   t.after(() => deleteApp(app));

@@ -88,7 +88,8 @@ const selection = (ids = chosen) => ({
   compromises: [], missingWardrobeNeeds: [],
 });
 
-function fixture({hang, message, retry = false, recover = false, quota = false, heavy = false} = {}) {
+function fixture({hang, message, retry = false, recover = false, quota = false, heavy = false,
+  record = async () => {}} = {}) {
   const calls = [], events = [], requests = [], signals = [];
   const reply = (value) => ({ok: true, status: 200, json: async () =>
     ({status: "completed", output_text: JSON.stringify(value)})});
@@ -96,7 +97,7 @@ function fixture({hang, message, retry = false, recover = false, quota = false, 
   const handler = createGroundedStylistChatV2Handler({
     sessionRepository, db: {collection: () => ({doc: () => ({collection: () => ({doc: () => ({
       create: async () => {}, set: async () => {},
-    })}), create: async () => {}})})},
+    })}), create: record})})},
     logger: {info(name, value) {events.push({name, value});}, warn(name, value) {events.push({name, value});}},
     locationResolver: {resolve: assert.fail}, weatherTool: {getForecast: assert.fail},
     resolveOpenAISecret: () => "offline",
@@ -140,6 +141,34 @@ function fixture({hang, message, retry = false, recover = false, quota = false, 
     read: () => sessionRepository.get({uid: "uid", chatId: "deadline-chat"}),
   };
 }
+
+test("the delivery deadline never skips a usage receipt or bills a replay after a judged repair", async (t) => {
+  t.mock.timers.enable({apis: ["Date", "setTimeout"], now: Date.UTC(2026, 8, 1)});
+  const receipts = [];
+  const flush = defer();
+  const f = fixture({retry: true, hang: () => false, record: (event) => {
+    receipts.push(event.feature);
+    return flush.promise;
+  }});
+  let response;
+  f.send().then((value) => {response = value;});
+  await new Promise(setImmediate);
+  assert.deepEqual(receipts, [stage, "stylist_v2_quality_judge", stage, "stylist_v2_quality_judge",
+    "stylist_v2_language"]);
+  assert.equal(response, undefined);
+  t.mock.timers.tick(5000);
+  await new Promise(setImmediate);
+  assert.equal(response, undefined);
+  flush.resolve();
+  await new Promise(setImmediate);
+  assert.equal(response?.ok, true);
+  assert.deepEqual(new Set(response.displayItemIds), new Set([chosen[0], wardrobe[3].id, chosen[2]]));
+  assert.deepEqual(await f.send(), response);
+  assert.equal(f.calls.length, 5);
+  assert.equal(receipts.length, 5);
+  assert.equal(f.events.some((e) => e.name === "STYLIST_V2_COMPLETION_DEADLINE"), false);
+  assert.equal(f.events.find((e) => e.name === "STYLIST_V2_TURN_LATENCY")?.value.totalMs, 5000);
+});
 
 test("real callable fails closed without saving an outfit, for selector, first judge, and replacement judge timeout", async () => {
   for (const [hung, retry, expected] of [
