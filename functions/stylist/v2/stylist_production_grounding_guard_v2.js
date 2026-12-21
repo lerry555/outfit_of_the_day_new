@@ -91,8 +91,20 @@ function createGroundedStylistChatV2Handler({
   });
 
   const inFlight = new Map();
-  async function run(data, context) {
+  const recentTerminalFailures = new Map();
+  const replayClock = dependencies.clock || Date.now;
+  const FAILURE_REPLAY_MS = 90_000;
+  const MAX_FAILURE_REPLAYS = 256;
+  async function run(data, context, retry = null) {
     const initial = await initialSessionV2(sessionRepository, data, context);
+    if (retry && initial?.chatId === retry.session &&
+        !initial.record?.state?.replay?.turns?.some((entry) => entry.turnId === retry.turn)) {
+      // A transport retry of the same turn can reuse a finished failure.
+      // A durable success from another instance always wins.
+      const saved = recentTerminalFailures.get(retry.key);
+      if (saved && replayClock() < saved.until) return structuredClone(saved.result);
+      recentTerminalFailures.delete(retry.key);
+    }
     const originalMessage = cleanTextV2(data?.message);
     const normalizedMessage = normalizeActivityFirstLocationOrderV2(originalMessage);
     const nextData = normalizedMessage && normalizedMessage !== originalMessage ?
@@ -109,7 +121,17 @@ function createGroundedStylistChatV2Handler({
     // cross-instance retries and delivery after this promise has settled.
     const key = JSON.stringify([uid, session, turn, safeId(data?.notifyJobId)]);
     if (inFlight.has(key)) return inFlight.get(key);
-    const pending = run(data, context);
+    const pending = run(data, context, {key, session, turn}).then((result) => {
+      if (result?.failClosed === true && result.action === "simple_agent_fail_closed") {
+        recentTerminalFailures.set(key, {until: replayClock() + FAILURE_REPLAY_MS, result: structuredClone(result)});
+        if (recentTerminalFailures.size > MAX_FAILURE_REPLAYS) {
+          recentTerminalFailures.delete(recentTerminalFailures.keys().next().value);
+        }
+      } else {
+        recentTerminalFailures.delete(key);
+      }
+      return result;
+    });
     inFlight.set(key, pending);
     try {return await pending;} finally {inFlight.delete(key);}
   };

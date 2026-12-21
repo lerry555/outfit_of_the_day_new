@@ -265,3 +265,35 @@ test("parallel chats keep their country scopes isolated", async () => {
     {query: "Colorado", countryCode: "US"},
   ]);
 });
+
+test("terminal retries do not rerun paid work; new turns and committed success are not blocked", async () => {
+  let now = 1000;
+  let committed = null;
+  let runs = 0;
+  const handler = createGroundedStylistChatV2Handler({
+    clock: () => now,
+    locationResolver: {resolve: assert.fail},
+    sessionRepository: {async get({uid}) {
+      return uid === "owner" && committed ? {state: {replay: {turns: [{turnId: committed}]}}} : null;
+    }},
+    handlerFactory: () => async (data, context) => {
+      runs++;
+      if (data.turnId === committed && context.auth.uid === "owner") return {ok: true};
+      return {failClosed: true, action: "simple_agent_fail_closed", reply: "safe failure"};
+    },
+  });
+  const send = (turnId, uid = "owner") => handler({chatId: "chat", turnId, notifyJobId: turnId,
+    message: "Help with an outfit"}, {auth: {uid}});
+  const original = await send("same");
+  assert.deepEqual(await send("same"), original);
+  assert.equal(runs, 1);
+  assert.deepEqual(await send("new"), original);
+  assert.deepEqual(await send("same", "other"), original);
+  assert.equal(runs, 3);
+  committed = "same";
+  assert.deepEqual(await send("same"), {ok: true});
+  assert.equal(runs, 4);
+  now += 90_000;
+  await send("new");
+  assert.equal(runs, 5);
+});
