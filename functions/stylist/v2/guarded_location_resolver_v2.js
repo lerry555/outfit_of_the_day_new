@@ -7,6 +7,7 @@ const {
   openMeteoLocationFromJsonV2,
   resolveNominatimLocationCandidateV2,
   validCoordinatesV2,
+  withinProviderTimeV2,
 } = require("./open_meteo_ports_v2");
 
 const COUNTRY_SCOPE_PREFIX_V2 = "__ootd_country__:";
@@ -193,7 +194,7 @@ function nearbyExactLocalityV2(exact, observation) {
 }
 
 async function resolveRankedOpenMeteoLocationV2(fetchImpl, query, countryCode = null, regionName = null,
-  nearbyObservation = null) {
+  nearbyObservation = null, signal) {
   const expectedCountryCode = String(countryCode || "").trim().toUpperCase();
   const params = {
     name: query,
@@ -205,7 +206,7 @@ async function resolveRankedOpenMeteoLocationV2(fetchImpl, query, countryCode = 
   };
   if (/^[A-Z]{2}$/.test(expectedCountryCode)) params.countryCode = expectedCountryCode;
   const url = "https://geocoding-api.open-meteo.com/v1/search?" + new URLSearchParams(params).toString();
-  const response = await fetchImpl(url, {headers: {Accept: "application/json"}});
+  const response = await fetchImpl(url, {headers: {Accept: "application/json"}, signal});
   if (!response.ok) throw new Error(`open_meteo_geocoding_http_${response.status}`);
   const raw = await response.json();
   const json = {results: (Array.isArray(raw?.results) ? raw.results : []).filter((hit) =>
@@ -248,7 +249,7 @@ async function resolveRankedOpenMeteoLocationV2(fetchImpl, query, countryCode = 
   return openMeteoLocationFromJsonV2({results: [best]});
 }
 
-async function resolveCountryScopedNominatimLocationV2(fetchImpl, query, countryCode, region) {
+async function resolveCountryScopedNominatimLocationV2(fetchImpl, query, countryCode, region, signal) {
   const url = "https://nominatim.openstreetmap.org/search?" + new URLSearchParams({
     q: query,
     format: "jsonv2",
@@ -257,7 +258,7 @@ async function resolveCountryScopedNominatimLocationV2(fetchImpl, query, country
     ...(countryCode ? {countrycodes: countryCode.toLowerCase()} : {}),
     "accept-language": "sk,en",
   }).toString();
-  const response = await fetchImpl(url, {headers: {
+  const response = await fetchImpl(url, {signal, headers: {
     Accept: "application/json",
     "Accept-Language": "sk,en;q=0.8",
     "User-Agent": "OOTD-AI-Stylist-V2/1.0",
@@ -271,7 +272,9 @@ async function resolveCountryScopedNominatimLocationV2(fetchImpl, query, country
   return nominatimLocationFromJsonV2(hits, query);
 }
 
-function createGuardedOpenMeteoLocationResolverV2({fetchImpl = fetch} = {}) {
+function createGuardedOpenMeteoLocationResolverV2({
+  fetchImpl = fetch, providerTimeoutMs = 3_000, lookupBudgetMs = 7_000,
+} = {}) {
   return Object.freeze({
     async resolve(query, {nearbyObservation = null} = {}) {
       const scoped = locationRegionScopeV2(query);
@@ -288,13 +291,27 @@ function createGuardedOpenMeteoLocationResolverV2({fetchImpl = fetch} = {}) {
           if (!candidates.includes(fallbackCandidate)) candidates.push(fallbackCandidate);
         }
       }
+      const deadlineAt = performance.now() + lookupBudgetMs;
       for (const candidate of candidates) {
-        const openMeteo = await resolveRankedOpenMeteoLocationV2(fetchImpl, candidate, scoped.countryCode, scoped.region, nearbyObservation);
-        if (openMeteo) return openMeteo;
-        const nominatim = scoped.countryCode || scoped.region ?
-          await resolveCountryScopedNominatimLocationV2(fetchImpl, candidate, scoped.countryCode, scoped.region) :
-          await resolveNominatimLocationCandidateV2(fetchImpl, candidate);
-        if (nominatim) return nominatim;
+        const lookups = [
+          (signal) => resolveRankedOpenMeteoLocationV2(
+              fetchImpl, candidate, scoped.countryCode, scoped.region, nearbyObservation, signal),
+          (signal) => scoped.countryCode || scoped.region ?
+            resolveCountryScopedNominatimLocationV2(fetchImpl, candidate, scoped.countryCode, scoped.region, signal) :
+            resolveNominatimLocationCandidateV2(fetchImpl, candidate, signal),
+        ];
+        for (const lookup of lookups) {
+          const remaining = deadlineAt - performance.now();
+          if (remaining <= 0) return null;
+          try {
+            const place = await withinProviderTimeV2(lookup, Math.min(remaining, providerTimeoutMs),
+                "stylist_geocode_timeout");
+            if (place) return place;
+          } catch (_) {
+            // Keep the original country/region restrictions on the alternate
+            // provider. If neither answers, leave location unverified.
+          }
+        }
       }
       return null;
     },

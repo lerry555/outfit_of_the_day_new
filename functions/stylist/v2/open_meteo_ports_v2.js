@@ -383,19 +383,39 @@ function nominatimLocationFromJsonV2(json, query) {
   };
 }
 
-async function resolveOpenMeteoLocationCandidateV2(fetchImpl, query) {
+// Bound both headers and response-body reads. The race also protects the turn
+// when a transport does not honor AbortSignal (for example via a proxy).
+async function withinProviderTimeV2(run, ms, code) {
+  const controller = new AbortController();
+  let deadline;
+  try {
+    return await Promise.race([
+      Promise.resolve().then(() => run(controller.signal)),
+      new Promise((_, reject) => {
+        deadline = setTimeout(() => {
+          reject(Object.assign(new Error(code), {code}));
+          controller.abort();
+        }, ms);
+      }),
+    ]);
+  } finally {
+    clearTimeout(deadline);
+  }
+}
+
+async function resolveOpenMeteoLocationCandidateV2(fetchImpl, query, signal) {
   const url = "https://geocoding-api.open-meteo.com/v1/search?" + new URLSearchParams({
     name: query,
     count: "5",
     language: "sk",
     format: "json",
   }).toString();
-  const response = await fetchImpl(url, {headers: {Accept: "application/json"}});
+  const response = await fetchImpl(url, {headers: {Accept: "application/json"}, signal});
   if (!response.ok) throw new Error(`open_meteo_geocoding_http_${response.status}`);
   return openMeteoLocationFromJsonV2(await response.json());
 }
 
-async function resolveNominatimLocationCandidateV2(fetchImpl, query) {
+async function resolveNominatimLocationCandidateV2(fetchImpl, query, signal) {
   const url = "https://nominatim.openstreetmap.org/search?" + new URLSearchParams({
     q: query,
     format: "jsonv2",
@@ -403,7 +423,7 @@ async function resolveNominatimLocationCandidateV2(fetchImpl, query) {
     limit: "5",
     "accept-language": "sk,en",
   }).toString();
-  const response = await fetchImpl(url, {headers: {
+  const response = await fetchImpl(url, {signal, headers: {
     Accept: "application/json",
     "Accept-Language": "sk,en;q=0.8",
     "User-Agent": "OOTD-AI-Stylist-V2/1.0",
@@ -412,15 +432,26 @@ async function resolveNominatimLocationCandidateV2(fetchImpl, query) {
   return nominatimLocationFromJsonV2(await response.json(), query);
 }
 
-function createOpenMeteoLocationResolverV2({fetchImpl = fetch} = {}) {
+function createOpenMeteoLocationResolverV2({
+  fetchImpl = fetch, providerTimeoutMs = 3_000, lookupBudgetMs = 7_000,
+} = {}) {
   return Object.freeze({
     async resolve(query) {
+      const deadlineAt = performance.now() + lookupBudgetMs;
       const candidates = locationQueryCandidatesV2(query);
       for (const candidate of candidates) {
-        const openMeteo = await resolveOpenMeteoLocationCandidateV2(fetchImpl, candidate);
-        if (openMeteo) return openMeteo;
-        const nominatim = await resolveNominatimLocationCandidateV2(fetchImpl, candidate);
-        if (nominatim) return nominatim;
+        for (const lookup of [resolveOpenMeteoLocationCandidateV2, resolveNominatimLocationCandidateV2]) {
+          const remaining = deadlineAt - performance.now();
+          if (remaining <= 0) return null;
+          try {
+            const place = await withinProviderTimeV2((signal) => lookup(fetchImpl, candidate, signal),
+                Math.min(remaining, providerTimeoutMs), "stylist_geocode_timeout");
+            if (place) return place;
+          } catch (_) {
+            // A transient error on one provider must not prevent the alternate
+            // provider from returning genuine location evidence.
+          }
+        }
       }
       return null;
     },
@@ -433,7 +464,7 @@ function validCoordinatesV2(lat, lng) {
   return valid(lat, 90) && valid(lng, 180);
 }
 
-function createOpenMeteoWeatherToolV2({fetchImpl = fetch, clock = () => Date.now()} = {}) {
+function createOpenMeteoWeatherToolV2({fetchImpl = fetch, clock = () => Date.now(), forecastTimeoutMs = 5_000} = {}) {
   return Object.freeze({
     async getForecast({location, date, timeWindow, surfaceHistory = false}) {
       const dateKey = String(date?.dateKey || "").trim();
@@ -453,9 +484,11 @@ function createOpenMeteoWeatherToolV2({fetchImpl = fetch, clock = () => Date.now
         start_date: startDate,
         end_date: endDate,
       }).toString();
-      const response = await fetchImpl(url, {headers: {Accept: "application/json"}});
-      if (!response.ok) throw new Error(`open_meteo_weather_http_${response.status}`);
-      const json = await response.json();
+      const json = await withinProviderTimeV2(async (signal) => {
+        const response = await fetchImpl(url, {headers: {Accept: "application/json"}, signal});
+        if (!response.ok) throw new Error(`open_meteo_weather_http_${response.status}`);
+        return response.json();
+      }, forecastTimeoutMs, "stylist_forecast_timeout");
       const timeWindowKey = String(timeWindow?.key || "day");
       const snapshot = buildSnapshot(json, timeWindowKey, {dateKey, timeWindow, surfaceHistory});
       if (!snapshot.temperatureC.length) throw new Error("weather_window_unavailable");
@@ -473,6 +506,7 @@ function createOpenMeteoWeatherToolV2({fetchImpl = fetch, clock = () => Date.now
 }
 
 module.exports = {
+  withinProviderTimeV2,
   validCoordinatesV2,
   buildSnapshot,
   matchesWeatherWindowV2,

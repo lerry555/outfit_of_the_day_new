@@ -319,3 +319,16 @@ test("do not offer another jacket for a dry ordinary match when the outfit alrea
   state.context.weather.snapshot.willRain = true;
   assert.equal(partnerNeedV2(result, state, wardrobe), "outerwear");
 });
+
+test("an explicit wardrobe gap makes the shop question concrete beyond fixed occasion categories", () => {
+  const occasion = {activity: {id: "theatre"}, environment: "indoor"};
+  const grounded = partnerOfferV2("shoes", occasion,
+      {missingWardrobeNeeds: ["Spolo\u010densk\u00e9 ko\u017een\u00e9 top\u00e1nky"]});
+  assert.equal(grounded.pending.detailKey, "formal_shoes");
+  assert.match(grounded.prompt, /poltop/u);
+  for (const gap of ["vhodn\u00e1 obuv", "spolo\u010densk\u00e9 top\u00e1nky netreba"]) {
+    assert.equal(partnerOfferV2("shoes", occasion, {missingWardrobeNeeds: [gap]}).pending.detailKey, undefined);
+  }
+  assert.equal(partnerOfferV2("shoes", {activity: {id: "foraging"}, weather: {snapshot: {willRain: true}}},
+      {missingWardrobeNeeds: ["vhodn\u00e1 obuv"]}).pending.detailKey, "rain_shoes");
+});

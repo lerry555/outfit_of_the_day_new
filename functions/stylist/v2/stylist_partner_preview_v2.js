@@ -82,7 +82,7 @@ const SEARCH_DETAILS = Object.freeze({
   cold_layer: {label: "teplejšiu vrchnú bundu vhodnú do chladu", criteria: ["warm_layer"]},
 });
 
-function partnerSearchDetailV2(need, context) {
+function partnerSearchDetailV2(need, context, outfit) {
   const snapshot = context?.weather?.snapshot || {};
   const ground = groundSignalV2(context || {});
   if (need === "hiking_shoes") return context?.terrain?.condition === "muddy" ||
@@ -92,6 +92,13 @@ function partnerSearchDetailV2(need, context) {
     if (need === "shoes") return "formal_shoes";
     if (need === "outerwear") return "formal_layer";
   }
+  // Prefer the stated wardrobe gap over a generic category when it names
+  // a concrete formal item. A venue, weather or sneakers alone do not prove
+  // that formal shoes are missing or needed.
+  const missing = (outfit?.missingWardrobeNeeds || []).map(norm);
+  if (need === "shoes" && missing.some((item) =>
+    /\b(?:(?:spolocensk\w*|formaln\w*) (?:kozene )?(?:topank\w*|poltopank\w*|obuv\w*)|(?:formal|dress) shoes)\b/u.test(item) &&
+    !/\b(?:netreba|nepotrebuj\w*|nie su (?:nutne|potrebne))\b/u.test(item))) return "formal_shoes";
   if (need === "shoes" && context?.environment !== "indoor") {
     if (ground === "snow" || snapshot.willSnow === true) return "snow";
     if (snapshot.willRain === true) return "rain_shoes";
@@ -109,8 +116,8 @@ function trustedSearchDetailV2(key) {
   return typeof key === "string" && Object.hasOwn(SEARCH_DETAILS, key) ? SEARCH_DETAILS[key] : null;
 }
 
-function partnerOfferV2(need, context = null) {
-  const detailKey = context ? partnerSearchDetailV2(need, context) : null;
+function partnerOfferV2(need, context = null, outfit = null) {
+  const detailKey = context ? partnerSearchDetailV2(need, context, outfit) : null;
   const detail = trustedSearchDetailV2(detailKey);
   return {
     prompt: detail ? "V partnerských obchodoch by som hľadal " + detail.label + ". Chceš, aby som sa pozrel?" :
@@ -121,8 +128,8 @@ function partnerOfferV2(need, context = null) {
   };
 }
 
-function outfitPartnerOfferV2(need, context, displayedIds, wardrobeItems) {
-  const offer = partnerOfferV2(need, context);
+function outfitPartnerOfferV2(need, context, displayedIds, wardrobeItems, outfit = null) {
+  const offer = partnerOfferV2(need, context, outfit);
   const byId = new Map(wardrobeItems.map((item) => [item.id, item]));
   const retained = [...new Set(displayedIds)].filter((id) => {
     const item = byId.get(id);

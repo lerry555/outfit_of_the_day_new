@@ -977,7 +977,8 @@ async function commitResultV2({durableRepository, uid, request, originalState, w
       !workingState.conversationMemory.pendingAction) {
     const need = partnerNeedV2(validatedResult, workingState, wardrobeItems);
     if (need) {
-      const offer = outfitPartnerOfferV2(need, workingState.context, validatedResult.display.itemIds, wardrobeItems);
+      const offer = outfitPartnerOfferV2(need, workingState.context, validatedResult.display.itemIds,
+          wardrobeItems, validatedResult.resultingOutfit);
       validatedResult = validate({...validatedResult, quickReplies: offer.quickReplies, quickReplyPrompt: offer.prompt});
       workingState.conversationMemory.pendingAction = offer.pending;
     }
