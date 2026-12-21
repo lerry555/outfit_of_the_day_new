@@ -6,6 +6,8 @@ const {partnerOfferV2, partnerPreviewTurnV2, partnerNeedV2, planPartnerSearchTar
   require("./stylist_partner_preview_v2");
 const {createMemoryStylistSessionRepositoryV2} = require("./stylist_session_repository_v2");
 const {createStylistChatV2Handler} = require("./stylist_production_bridge_one_brain_v2");
+const {recordFootwearEvidenceV2} = require("./stylist_work_footwear_gap_v2");
+const {enrichIdentity} = require("../../wardrobe_ontology_v2");
 
 const catalog = [
   {id: "official-nike", name: "Nike", enabled: true},
@@ -72,14 +74,20 @@ const weather = ({location,date,timeWindow}) => ({locationProviderId: location.p
   snapshot: {representativeTempC: 19, minTempC: 16, maxTempC: 20, willRain: false, willSnow: false, isWindy: false,
     maxWindKph: 10, precipitationProbabilityMax: 10}});
 
-function productionFixture({offered = true, hardHike = false, enabled = true, capture = null} = {}) {
+function productionFixture({offered = true, hardHike = false, enabled = true, capture = null,
+  gap = "Spoločenské kožené poltopánky", verified = true, hasDressShoes = false,
+  compromise = "Tenisky sú na slávnostný večer kompromis."} = {}) {
   const repo = createMemoryStylistSessionRepositoryV2({now: () => Date.parse("2026-07-14T08:00:00Z")});
+  const items = outfit.map((item) => ({...enrichIdentity(item.canonicalType), ...item,
+    formality: 2, styles: ["casual"], occasionFit: ["casual"]}));
+  if (hasDressShoes) items.push({...enrichIdentity("oxford_shoes"), id: "ox", category: "footwear", formality: 7});
+  if (verified) recordFootwearEvidenceV2(items, items);
   const auth = {uid: "fixture"};
   const calls = {shop: 0, planner: 0, geo: 0, judge: 0};
   const handler = createStylistChatV2Handler({db: {}, logger: {}, sessionRepository: repo,
     clock: () => Date.parse("2026-07-14T08:00:00Z"), resolveOpenAISecret() {throw Error("no live API");},
     wardrobeToolFactory: () => ({retrieve: async ({scope, itemIds}) => scope === "current_outfit" ?
-      outfit.filter((item) => itemIds.includes(item.id)) : outfit,
+      items.filter((item) => itemIds.includes(item.id)) : items,
     materialize: async (ids) => outfit.filter(i => ids.includes(i.id))}),
     shoppingToolFactory: () => ({async search() {calls.shop++; throw Error("preview must not search");}}),
     locationResolver: {async resolve() {calls.geo++; return {label: "Martin", providerId: "martin",
@@ -93,18 +101,18 @@ function productionFixture({offered = true, hardHike = false, enabled = true, ca
           display: {kind: "none", itemIds: []}}};
       }
       return {kind: "tool_request", selectionAction: "generate_outfit",
-        statePatch: {context: {activity: {id: hardHike ? "hiking" : "casual", source: "user"},
+        statePatch: {context: {activity: {id: hardHike ? "hiking" : /divadl/u.test(input.request.latestUserInput) ? "theatre" : "casual", source: "user"},
           environment: hardHike ? "outdoor" : "indoor",
-          terrain: hardHike ? {surface: "rock", difficulty: "technical", condition: null} : {},
+          terrain: hardHike ? {surface: "rock", difficulty: "technical", condition: null} : {surface: null, difficulty: null, condition: null},
           groundingRequirements: {weatherRequired: false, weatherLocationField: null, terrainRequiredFields: []}}},
         requests: [{tool: "wardrobe", scope: "full_relevant", category: null, editScope: null}]};
     }}),
     selectorFactory: () => ({async select() {return {selectedItemIds: outfit.map(i => i.id),
       selectionReasons: outfit.map(i => ({itemId:i.id, reason: "Dostupný kúsok."})),
-      missingWardrobeNeeds: offered ? ["vhodná obuv"] : [],
-      compromises: offered ? ["tenisky sú kompromis"] : []};}}),
+      missingWardrobeNeeds: offered && gap ? [gap] : [],
+      compromises: offered ? [compromise] : []};}}),
     judgeFactory: () => ({async judge() {calls.judge++; return {verdict: "pass"};}}),
-    languageFactory: () => ({async render() {return offered ? "Tenisky sú kompromis." : "Tieto veci spolu ladia.";}}),
+    languageFactory: () => ({async render() {return offered ? compromise : "Tieto veci spolu ladia.";}}),
   });
   let turn = 0;
   const send = async (message, options = {}) => handler({message, chatId: "shop", turnId: "turn-" + ++turn,
@@ -115,16 +123,21 @@ function productionFixture({offered = true, hardHike = false, enabled = true, ca
 
 test("actual callable returns buttons after outfit, persists intake, routes typed text without model or partner calls", async () => {
   const {send, state, calls} = productionFixture();
-  const offer = await send("Vyber mi niečo vhodné.");
+  const offer = await send("Čo si mám obliecť na slávnostný večer v divadle? Stačí bez počasia.");
   assert.equal(offer.failClosed, false);
   assert.equal(offer.quickReplyMode, "yes_no");
   assert.equal(offer.displayItemIds.length, 3);
   assert.match(offer.quickReplyPrompt, /obchodoch/iu);
+  assert.match(offer.quickReplyPrompt, /spoločenské poltopánky/u);
+  assert.doesNotMatch(offer.quickReplyPrompt, /vhodná obuv|povinn|dress code/u);
+  assert.deepEqual((await state()).conversationMemory.pendingAction.referenceItemIds, ["tee", "pants"]);
   const before = (await state()).currentOutfit.itemIds;
   const count = calls.planner;
   const answer = await send("Áno, ale len v obchode Nike.");
   assert.match(answer.reply, /EU veľkosť/u);
   assert.equal((await state()).conversationMemory.pendingAction.filters.merchant, "Nike");
+  assert.equal((await state()).conversationMemory.pendingAction.detailKey, "formal_shoes");
+  assert.deepEqual((await state()).conversationMemory.pendingAction.referenceItemIds, ["tee", "pants"]);
   const done = await send("Mám 42");
   assert.match(done.reply, /iba v obchode Nike.*42.*žiadny obchod som neprehľadal/u);
   assert.equal(done.quickReplyMode, "none");
@@ -132,6 +145,37 @@ test("actual callable returns buttons after outfit, persists intake, routes type
   assert.equal((await state()).conversationMemory.pendingAction, null);
   assert.equal(calls.planner, count);
   assert.equal(calls.shop, 0);
+});
+
+test("theatre and a sneaker comment do not authorize a generic or unsupported shoe offer", async () => {
+  for (const options of [
+    {gap: "vhodná obuv"}, {gap: null}, {gap: "spoločenské topánky netreba"},
+    {gap: "spoločenské topánky", hasDressShoes: true}, {gap: "spoločenské topánky", verified: false},
+    {gap: "spoločenské topánky", compromise: "Tenisky stačia, spoločenské topánky nepotrebuješ."},
+  ]) {
+    const app = productionFixture(options);
+    const answer = await app.send("Čo si mám dnes obliecť do divadla? Vyber bez počasia.");
+    assert.equal(answer.action, "generate_outfit");
+    assert.equal(answer.displayItemIds.length, 3);
+    assert.match(answer.reply, /Tenisky/u);
+    assert.equal(answer.quickReplyMode, "none");
+    assert.equal(answer.quickReplyPrompt, null);
+    assert.equal((await app.state()).conversationMemory.pendingAction, null);
+    assert.equal(app.calls.judge, 1);
+    assert.equal(app.calls.shop, 0);
+  }
+});
+
+test("a rainy trip to the theatre is not itself a missing footwear claim", () => {
+  const state = {context: {activity: {id: "theatre"}, environment: "mixed", terrain: {},
+    weather: {snapshot: {representativeTempC: 5, willRain: true}}}};
+  const result = {action: "generate_outfit", display: {itemIds: ["shoes"]},
+    resultingOutfit: {compromises: ["Tenisky sú kompromis."], missingWardrobeNeeds: ["vhodná obuv", "bunda do dažďa"]}};
+  assert.equal(partnerNeedV2(result, state, outfit), null);
+  result.resultingOutfit.missingWardrobeNeeds = ["nepremokavé topánky netreba"];
+  assert.equal(partnerNeedV2(result, state, outfit), null);
+  result.resultingOutfit.missingWardrobeNeeds = ["obuv do dažďa"];
+  assert.equal(partnerNeedV2(result, state, outfit), "shoes");
 });
 
 test("negative button does not alter outfit; no offer for adequate wardrobe or disabled feature", async () => {

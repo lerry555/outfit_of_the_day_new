@@ -4,7 +4,9 @@ const {isHikingTechnicalFootwearV2, requiresHikingTechnicalFootwearV2} = require
 
 const {ordinaryColdRainFootwearV2, groundSignalV2} = require("./stylist_ground_evidence_v2");
 const {casualWorkSneakerFitV2} = require("./stylist_indoor_compromise_v2");
+const {verifiedCasualOnlyFootwearV2} = require("./stylist_work_footwear_gap_v2");
 const KIND = "partner_shopping_preview";
+const FOOTWEAR = /\b(?:obuv\w*|(?:pol)?topank\w*|cizm\w*|tenisk\w*|shoes|boots|footwear)\b/u;
 const NEEDS = {
   hiking_shoes: {label: "turistická obuv", sizeSystem: "EU"},
   winter_shoes: {label: "zimná obuv", sizeSystem: "EU"},
@@ -36,7 +38,7 @@ function partnerNeedV2(result, state, wardrobeItems) {
     (i.category === "footwear" || i.bodySlots?.includes("feet")));
   const evidence = norm([...(result.resultingOutfit?.missingWardrobeNeeds || []),
     ...(result.resultingOutfit?.compromises || [])].join(" "));
-  const footwear = /\b(?:obuv\w*|topank\w*|cizm\w*|tenisk\w*|shoes|boots|footwear)\b/u.test(evidence);
+  const footwear = FOOTWEAR.test(evidence);
   const hasTechnical = wardrobeItems.some(isHikingTechnicalFootwearV2);
   if (result.action === "show_items") {
     // The safe fallback can also be caused by missing weather. Do not market
@@ -50,7 +52,22 @@ function partnerNeedV2(result, state, wardrobeItems) {
   if (activity === "sledding" && footwear) return "winter_shoes";
   if (footwear && !ordinaryColdRainFootwearV2(state.context, wardrobeItems) &&
       !casualWorkSneakerFitV2({context: state.context, selected: [...seen], wardrobeItems,
-        intent: [state.conversationMemory?.occasionStyleV2?.input, result.resultingOutfit?.intentSummary].join(" ")})) return "shoes";
+        intent: [state.conversationMemory?.occasionStyleV2?.input, result.resultingOutfit?.intentSummary].join(" ")})) {
+    // A remark about the selected shoes is not a shopping need. For a style
+    // upgrade require both a named gap and the server's complete inventory proof.
+    const detail = partnerSearchDetailV2("shoes", state.context, result.resultingOutfit);
+    if (!detail || !shoes.length) return null;
+    if (detail === "formal_shoes") {
+      if (!verifiedCasualOnlyFootwearV2(wardrobeItems, wardrobeItems)) return null;
+    } else {
+      // Forecast alone does not turn a style comment into a weather gap.
+      const condition = detail === "snow" ? /\b(?:sneh\w*|zimn\w*|zateplen\w*|snow|winter)\b/u :
+        /\b(?:daz\w*|mokr\w*|nepremok\w*|vodoodol\w*|prilnav\w*|protismyk\w*|rain|wet|waterproof|grip)\b/u;
+      if (!result.resultingOutfit?.missingWardrobeNeeds?.map(norm).some((line) =>
+        FOOTWEAR.test(line) && condition.test(line))) return null;
+    }
+    return "shoes";
+  }
   if (/\b(?:bunda|bundu|bundy|plast\w*|kab[aá]t\w*|outerwear|jacket)\b/u.test(evidence)) {
     const forecast = state.context.weather?.snapshot;
     const displayedOuter = wardrobeItems.some((item) => seen.has(item.id) &&
@@ -95,16 +112,22 @@ function partnerSearchDetailV2(need, context, outfit) {
     ground === "wet" && ["grass", "trail", "forest_floor"].includes(context?.terrain?.surface) ? "mud" : "trail";
   if (need === "winter_shoes") return "snow";
   if (["work_event", "wedding"].includes(context?.activity?.id)) {
-    if (need === "shoes") return "formal_shoes";
+    // A local formal fallback already verified the gap before building this
+    // offer. For automatic offers the venue alone cannot supply a dress code.
+    if (need === "shoes" && !outfit) return "formal_shoes";
     if (need === "outerwear") return "formal_layer";
   }
   // Prefer the stated wardrobe gap over a generic category when it names
   // a concrete formal item. A venue, weather or sneakers alone do not prove
   // that formal shoes are missing or needed.
   const missing = (outfit?.missingWardrobeNeeds || []).map(norm);
-  if (need === "shoes" && missing.some((item) =>
-    /\b(?:(?:spolocensk\w*|formaln\w*) (?:kozene )?(?:topank\w*|poltopank\w*|obuv\w*)|(?:formal|dress) shoes)\b/u.test(item) &&
-    !/\b(?:netreba|nepotrebuj\w*|nie su (?:nutne|potrebne))\b/u.test(item))) return "formal_shoes";
+  if (need === "shoes") {
+    const formal = /\b(?:(?:spolocensk\w*|formaln\w*) (?:kozene )?(?:(?:pol)?topank\w*|obuv\w*)|(?:formal|dress) shoes)\b/u;
+    const declined = /\b(?:netreba|nepotreb\w*|nechcem|nechyb\w*|nie (?:su|je) (?:nutn\w*|potrebn\w*)|not needed)\b/u;
+    if ([...missing, ...(outfit?.compromises || []).map(norm)].some((item) =>
+      FOOTWEAR.test(item) && declined.test(item))) return null;
+    if (missing.some((item) => formal.test(item))) return "formal_shoes";
+  }
   if (need === "shoes" && context?.environment !== "indoor") {
     if (ground === "snow" || snapshot.willSnow === true) return "snow";
     if (snapshot.willRain === true) return "rain_shoes";
