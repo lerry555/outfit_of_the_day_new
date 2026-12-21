@@ -362,7 +362,8 @@ function createStylistSelectionPipelineV2({selector, judge, logger = console,
         }
       }
       if (qualityReviewUnavailable) {
-        selection = {...selection, qualityReviewUnresolved: true, qualityReviewUnavailable: true};
+        selection = {...selection, qualityReviewUnresolved: true, qualityReviewUnavailable: true,
+          ...(judgment?.verdict === "retry" ? {qualityReviewRejected: true} : {})};
       } else if (judgment?.verdict === "retry" && !repairApproved) {
         selection = {...selection, qualityReviewUnresolved: true};
       }

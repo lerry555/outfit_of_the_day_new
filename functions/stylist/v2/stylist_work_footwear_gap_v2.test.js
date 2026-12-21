@@ -313,8 +313,10 @@ test("rejected footwear repair with a fabricated ID is discarded even with a ver
   const f = fixture({select: (i) => i ? proposal(["shirt", "trousers", "missing"]) : proposal(),
     judge: () => retry});
   const reply = await f.send();
-  assert.deepEqual(reply.displayItemIds.toSorted(), outfit.toSorted());
-  assert.match(reply.reply, /tenisky príliš ležérne/u);
+  assert.equal(reply.action, "chat");
+  assert.equal(reply.outfitChanged, false);
+  assert.deepEqual(reply.displayItemIds, []);
+  assert.match(reply.reply, /nepodarilo spoľahlivo overiť/u);
   assert.deepEqual(f.calls.map(({stage}) => stage), ["outfit_selection", "outfit_quality_judgment", "outfit_selection"]);
 });
 
@@ -499,7 +501,11 @@ test("no stock claim from a truncated wardrobe or an unsupported language respon
     const f = fixture({...settings, language});
     const reply = await f.send();
     assert.equal(f.calls[0].data.verifiedWardrobeGap, undefined);
-    assert.match(reply.reply, /príliš ležérne/iu);
+    if (settings.judge) {
+      assert.equal(reply.action, "chat");
+      assert.deepEqual(reply.displayItemIds, []);
+      assert.match(reply.reply, /nepodarilo spoľahlivo overiť/u);
+    } else assert.match(reply.reply, /príliš ležérne/iu);
     assert.doesNotMatch(reply.reply, /v šatníku|nevidím vhodnejšiu/iu);
   }
 });
@@ -515,18 +521,18 @@ test("language cannot make the verified shortfall disappear or endorse a false f
   }
 });
 
-test("a second rejected review never promotes the repair or hides an additional material compromise", async () => {
+test("a second rejected review does not publish either rejected look", async () => {
   const other = "Tričko je na túto príležitosť príliš športové.";
   const f = fixture({select: (i) => i ? proposal() : {...proposal(["tee", "trousers", "sneakers"]),
     compromises: [disclosure, other]}, judge: () => retry});
   const reply = await f.send();
   assert.deepEqual(f.calls.map(({stage}) => stage), ["outfit_selection", "outfit_quality_judgment",
     "outfit_selection", "outfit_quality_judgment"]);
-  assert.deepEqual(reply.displayItemIds.toSorted(), ["sneakers", "tee", "trousers"]);
-  assert.match(reply.reply, /len ako kompromis/u);
-  assert.match(reply.reply, /tenisky príliš ležérne/u);
-  assert.ok(reply.reply.includes(other));
-  assert.doesNotMatch(reply.reply, /Košeľ/u);
+  assert.equal(reply.action, "chat");
+  assert.equal(reply.outfitChanged, false);
+  assert.deepEqual(reply.displayItemIds, []);
+  assert.deepEqual(reply.resultingOutfitItemIds, []);
+  assert.match(reply.reply, /nepodarilo spoľahlivo overiť/u);
 });
 
 test("documented casual winter boots do not imply a formal alternative", async () => {
@@ -550,6 +556,9 @@ test("documented casual winter boots do not imply a formal alternative", async (
 test("an unavailable full review displays a provisional outfit without unverified reasons or shop offers", async () => {
   const f = fixture({shoppingEnabled: true, judge: () => ({verdict: "pass", problems: ["material mismatch"], retryGuidance: null})});
   const reply = await f.send();
+  assert.equal(reply.action, "show_items");
+  assert.equal(reply.outfitChanged, false);
+  assert.deepEqual(reply.resultingOutfitItemIds, []);
   assert.deepEqual(reply.displayItemIds.toSorted(), outfit.toSorted());
   assert.match(reply.reply, /nepodarilo overi\u0165/u);
   assert.doesNotMatch(reply.reply, /spolo\u010densk\u00e1 obuv|pr\u00edli\u0161 le\u017e\u00e9rne|Chce\u0161/u);

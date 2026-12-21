@@ -1138,6 +1138,29 @@ async function selectionDecisionV2({selectionPipeline, languageGenerator, action
     return {action: "chat", assistantText: "Nepodarilo sa mi overiť novú kombináciu. Pôvodný outfit zatiaľ nemením.",
       display: {kind: "none", itemIds: []}};
   }
+  if (selection.qualityReviewUnresolved) {
+    // A structural pass is not approval. Never activate an unreviewed
+    // suggestion, present a proposal already rejected by the judge, or send
+    // the user shopping based on one. Ordinary new requests may still show
+    // the owned, non-mutating draft cards with an explicit caveat.
+    const context = workingState.context || {};
+    const hardConstraint = Boolean(strictDress || requiredColor || requiresDressShoes ||
+      requestedConstraints?.length);
+    const risky = context.groundingRequirements?.weatherRequired ||
+      ["outdoor", "mixed"].includes(context.environment) ||
+      weatherSensitiveTerrainActivityV2(context.activity?.id) ||
+      requiresHikingTechnicalFootwearV2(workingState) ||
+      Object.values(context.terrain || {}).some(Boolean);
+    const preview = action === "generate_outfit" && selection.qualityReviewUnavailable === true &&
+      !selection.qualityReviewRejected && !hardConstraint && !risky;
+    const previous = workingState.currentOutfit.itemIds.length ? " P\u00f4vodn\u00fd outfit nemen\u00edm." : "";
+    const assistantText = preview ?
+      "Tento n\u00e1vrh sa mi nepodarilo overi\u0165. Ukazujem len k\u00fasky zo \u0161atn\u00edka na zv\u00e1\u017eenie." + previous :
+      risky ? "Vhodnos\u0165 outfitu pre tieto podmienky sa mi nepodarilo overi\u0165." + previous + " Pred odchodom si over podmienky aj v\u00fdbavu." :
+        "Nov\u00fa kombin\u00e1ciu sa mi nepodarilo spo\u013eahlivo overi\u0165." + previous;
+    return {action: preview ? "show_items" : "chat", assistantText, qualityReviewUnavailable: true,
+      display: {kind: preview ? "items" : "none", itemIds: preview ? [...selection.selectedItemIds] : []}};
+  }
   const previousIds = workingState.currentOutfit.itemIds;
   let orderedIds = [...selection.selectedItemIds];
   if (pinned) {
@@ -1149,9 +1172,7 @@ async function selectionDecisionV2({selectionPipeline, languageGenerator, action
       orderedIds = previousIds.map((id) => id === removed[0] ? added[0] : id);
     }
   }
-  const unreviewed = selection.qualityReviewUnavailable === true;
-  const reasons = Object.fromEntries(selection.selectionReasons.map((entry) => [entry.itemId,
-    unreviewed ? "Vhodnos\u0165 nebola nez\u00e1visle overen\u00e1." : entry.reason]));
+  const reasons = Object.fromEntries(selection.selectionReasons.map((entry) => [entry.itemId, entry.reason]));
   for (const id of selection.selectedItemIds) {
     if (workingState.currentOutfit.itemIds.includes(id) &&
         Object.hasOwn(workingState.currentOutfit.selectionReasonsByItemId, id)) {
@@ -1164,9 +1185,9 @@ async function selectionDecisionV2({selectionPipeline, languageGenerator, action
   // Partial results say exactly what changed; never describe kept garments as new.
   const rendered = kept.length ? "Ponechávam vybraný kúsok: " + itemLabel(byId.get(pinned.pinnedId)) +
     ". Nové kúsky: " + changed.join(", ") + "." : await languageGenerator.render(resolved.context, selection);
-  let assistantText = unreviewed ? rendered : outdoorRecommendationV2({rendered, action, state: workingState, wardrobeItems,
+  let assistantText = outdoorRecommendationV2({rendered, action, state: workingState, wardrobeItems,
     selectedIds: orderedIds});
-  const spectatorLine = unreviewed ? null : spectatorStylingLineV2({action, context: workingState.context,
+  const spectatorLine = spectatorStylingLineV2({action, context: workingState.context,
     intentSummary: eventIntent, wardrobeItems, selectedIds: orderedIds});
   if (spectatorLine) assistantText = [spectatorLine, assistantText].filter(Boolean).join(" ");
   if (action === "generate_outfit" && toolResults.outing && workingState.context.groundingRequirements?.weatherRequired) {
@@ -1192,11 +1213,10 @@ async function selectionDecisionV2({selectionPipeline, languageGenerator, action
       intentSummary: summary || null,
       requestedConstraints: editing ? workingState.currentOutfit.requestedConstraints || [] :
         bounded(resolved.context?.selection?.requestedConstraints, 16),
-      compromises: unreviewed ? [] : [...selection.compromises],
-      missingWardrobeNeeds: unreviewed ? [] : [...selection.missingWardrobeNeeds],
+      compromises: [...selection.compromises],
+      missingWardrobeNeeds: [...selection.missingWardrobeNeeds],
     },
     display: {kind: "outfit", itemIds: [...orderedIds]},
-    ...(unreviewed ? {qualityReviewUnavailable: true} : {}),
     ...(action === "edit_outfit" ? {editScope: clone(narrowed?.authorizedEditScope || toolResults.authorizedEditScope)} : {}),
   };
 }
