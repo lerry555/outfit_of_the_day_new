@@ -79,6 +79,39 @@ test("a deadline during existing provider backoff never dispatches a second prov
   assert.equal(calls, 1);
 });
 
+test("provider deadline logs only its blocked phase and safe metadata", async () => {
+  for (const phase of ["response_headers", "response_body", "usage_record", "retry_backoff", null]) {
+    const rows = [];
+    const caller = new AbortController();
+    const reason = Object.assign(new Error("not logged"), {code: DEADLINE});
+    const abort = () => { caller.abort(reason); return forever(); };
+    const executor = createOpenAiSimpleAgentExecutorV1({
+      feature: stage,
+      logger: {warn(name, payload) {if (name === "STYLIST_V2_PROVIDER_DEADLINE_PHASE") rows.push(payload);}},
+      resolveOpenAISecret: () => "not logged",
+      fetchImpl: async () => phase === "response_headers" ? abort() : {
+        ok: phase !== "retry_backoff", status: phase === "retry_backoff" ? 503 : 200,
+        json: async () => phase === "response_body" ? abort() : {output_text: "{}"},
+      },
+      recordUsage: async () => phase === "usage_record" ? abort() : undefined,
+      sleepImpl: abort,
+    });
+    const result = executor(input, {signal: caller.signal});
+    if (phase === null) {
+      await result;
+      caller.abort(reason);
+      assert.deepEqual(rows, []);
+    } else {
+      await new Promise(setImmediate);
+      assert.equal(rows.length, 1);
+      const {elapsedMs, phaseElapsedMs, ...fields} = rows[0];
+      assert.deepEqual(fields, {feature: stage, phase, providerAttempt: 1, modelAttempt: 1,
+        providerStatus: phase === "response_headers" ? null : phase === "retry_backoff" ? 503 : 200});
+      assert.ok(elapsedMs >= phaseElapsedMs && phaseElapsedMs >= 0);
+    }
+  }
+});
+
 const wardrobe = ["dress_shirt", "trousers", "sneakers", "jeans"].map((type, i) => ({
   ...enrichIdentity(type), id: "piece" + i, name: "Clothing " + i,
 }));

@@ -910,8 +910,29 @@ function createOpenAiSimpleAgentExecutorV1({
         }
       }
       let response;
+      // Only emit on a V2 stage deadline. Successful requests need no extra
+      // logs, and the marker contains no user input, URLs, or provider payload.
+      async function waitForPhase(phase, start) {
+        if (!signal || !feature.startsWith("stylist_v2_")) return start();
+        const phaseStarted = Date.now();
+        const onAbort = () => {
+          if (signal.reason?.code !== "stylist_v2_model_deadline") return;
+          safeLog(logger, "warn", "STYLIST_V2_PROVIDER_DEADLINE_PHASE", {
+            feature, phase, modelAttempt, providerAttempt,
+            providerStatus: response?.status ?? null,
+            elapsedMs: Date.now() - started,
+            phaseElapsedMs: Date.now() - phaseStarted,
+          });
+        };
+        signal.addEventListener("abort", onAbort, {once: true});
+        try {
+          return await start();
+        } finally {
+          signal.removeEventListener("abort", onAbort);
+        }
+      }
       try {
-        response = await fetchImpl("https://api.openai.com/v1/responses", {
+        response = await waitForPhase("response_headers", () => fetchImpl("https://api.openai.com/v1/responses", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -919,20 +940,20 @@ function createOpenAiSimpleAgentExecutorV1({
         },
         body: requestBody,
           ...(signal ? {signal} : {}),
-        });
+        }));
       } catch (error) {
-        await report(null, null);
+        await waitForPhase("usage_record", () => report(null, null));
         throw error;
       }
       let json = {};
       try {
-        json = await response.json();
+        json = await waitForPhase("response_body", () => response.json());
       } catch (_) {
         json = {};
       }
       // Record before parsing/validation/repair: unsuccessful outputs and
       // truncation still consume tokens. Absent usage is unknown, never zero.
-      await report(response, json);
+      await waitForPhase("usage_record", () => report(response, json));
       if (!response.ok) {
         const details = providerErrorDetailsV1(response, json);
         const permanentQuotaFailure = details.providerErrorType === "insufficient_quota" ||
@@ -946,7 +967,7 @@ function createOpenAiSimpleAgentExecutorV1({
             providerAttempt,
             ...details,
           });
-          await sleepImpl(750);
+          await waitForPhase("retry_backoff", () => sleepImpl(750));
           continue;
         }
         const error = new Error(`simple_agent_openai_http_${details.providerStatus || "unknown"}`);
