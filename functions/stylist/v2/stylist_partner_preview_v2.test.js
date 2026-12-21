@@ -332,3 +332,13 @@ test("an explicit wardrobe gap makes the shop question concrete beyond fixed occ
   assert.equal(partnerOfferV2("shoes", {activity: {id: "foraging"}, weather: {snapshot: {willRain: true}}},
       {missingWardrobeNeeds: ["vhodn\u00e1 obuv"]}).pending.detailKey, "rain_shoes");
 });
+
+test("an at-home wardrobe swap can disclose a comfort tradeoff without upselling", () => {
+  const state = {context: {activity: {id: "home"}, environment: "indoor"}};
+  const items = [{id: "jeans", category: "bottoms", bodySlots: ["lower_body"]}];
+  const result = {action: "edit_outfit", display: {itemIds: ["jeans"]},
+    resultingOutfit: {missingWardrobeNeeds: ["Pohodlne nohavice na doma"],
+      compromises: ["Rifle su menej pohodlne ako teplaky."]}};
+  assert.equal(partnerNeedV2(result, state, items), null);
+  assert.equal(partnerNeedV2(result, {context: {...state.context, activity: {id: "work_event"}}}, items), "bottom");
+});

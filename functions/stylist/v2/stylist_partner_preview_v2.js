@@ -24,6 +24,12 @@ function norm(value) {
 function partnerNeedV2(result, state, wardrobeItems) {
   if (!["generate_outfit", "edit_outfit", "show_items"].includes(result.action)) return null;
   const activity = state.context.activity?.id;
+  // Styling or swapping lounge clothes at home is not a shopping request.
+  // Acknowledge the tradeoff in the answer, but don't treat a preferred
+  // extra as a wardrobe gap. Explicit shopping uses its own intake.
+  if (["home", "stay_home"].includes(activity) && state.context.environment === "indoor" &&
+      !state.context.groundingRequirements?.weatherRequired &&
+      !Object.values(state.context.terrain || {}).some(Boolean)) return null;
   const seen = new Set(result.display.itemIds || []);
   if (!seen.size) return null;
   const shoes = wardrobeItems.filter((i) => seen.has(i.id) &&
