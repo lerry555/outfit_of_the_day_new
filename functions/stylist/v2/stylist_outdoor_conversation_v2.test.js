@@ -334,6 +334,29 @@ test("a shared city name without device position still asks instead of assuming"
   await ask("Na Slovensku", "date");
 });
 
+test("a same-city country and 8 rano answer are both retained before choosing the outfit", async () => {
+  const {ask, send, calls, state} = setup({plannedPlace: null, withGps: false});
+  await ask("Co si mam zajtra obliect na huby?", "destination");
+  await ask("Pri Martine", "destination");
+  const result = await send("Je to Martin na Slovensku, o 8 rano.");
+  assert.equal(result.action, "generate_outfit", JSON.stringify(result));
+  assert.deepEqual(calls.geo, [["Martin", null], ["Martin", "SK"]]);
+  assert.equal(calls.weather[0].name, "Martin");
+  assert.equal((await state()).context.timeWindow.startMinute, 480);
+});
+
+test("a time-only 8 rano answer stores the clock without a model call or guessing the country", async () => {
+  const {ask, send, calls, state} = setup({plannedPlace: null, withGps: false});
+  await ask("Co si mam zajtra obliect na huby?", "destination");
+  await ask("Pri Martine", "destination");
+  const before = calls.brains;
+  const result = await send("O 8 rano.");
+  assert.equal(result.action, "clarify");
+  assert.equal(calls.brains, before);
+  assert.equal(calls.weather.length, 0);
+  assert.equal((await state()).context.timeWindow.startMinute, 480);
+});
+
 test("a time-only answer while an ambiguous city is pending saves the clock without guessing the city", async () => {
   const {ask, send, calls, state} = setup();
   await ask("Chcem outfit zajtra na sanky.", "destination");

@@ -45,7 +45,7 @@ const {resolvePinnedItemV2, planPinnedEditV2, orderedPinnedIdsV2, narrowPinnedEd
   require("./stylist_pinned_edit_v2");
 const {explicitlyRequiredDressShoesV2, verifiedCasualOnlyFootwearV2} = require("./stylist_work_footwear_gap_v2");
 const {buildHikingWardrobeCompromiseV2, outdoorRecommendationV2, spectatorStylingLineV2, clubWardrobeContextV2} = require("./stylist_outfit_compromise_v2");
-const {broadGeographicRangeHintV2, isActivityOnlyLocationQueryV2, locationRegionScopeV2, scopedLocationQueryV2, semanticLocationQueryCandidatesV2} = require("./guarded_location_resolver_v2");
+const {broadGeographicRangeHintV2, embeddedCountryLocationScopeV2, isActivityOnlyLocationQueryV2, locationRegionScopeV2, scopedLocationQueryV2, semanticLocationQueryCandidatesV2} = require("./guarded_location_resolver_v2");
 const {ONE_BRAIN_MAX_MODEL_CALLS} = require("./openai_one_brain_model_port_v2");
 const {
   parseDeterministicDateV2,
@@ -212,6 +212,31 @@ function broadPlaceFromUserTextV2(value) {
     .replace(/\s+(?:(?:o|okolo|cca|priblizne)\s+)?(?:[01]?\d|2[0-3])\s+[0-5]\d(?:\s+hod\w*)?$/, "");
   if (normalized.length < 3 && !/^[A-Z]{2}$/.test(raw)) return null;
   return broadGeographicRangeHintV2(normalized) || broadConversationLocationV2(normalized);
+}
+
+// A pending ambiguous city is an anchor, not permission to guess a country.
+// Accept an explicit country qualifier for that exact city (plus an optional
+// unambiguous clock), and still require a matching country-scoped lookup.
+function pendingCountryClockAnswerV2(value, pendingPlace) {
+  if (pendingPlace?.granularity !== "ambiguous") return null;
+  const raw = String(value || "").trim();
+  const namedClock = normalizeConversationTextV2(raw).match(
+      /(?:^|\s)o ([1-9]|1[01]) rano$/u);
+  const clock = userClockWindowV2(raw) || (namedClock ? userClockWindowV2(namedClock[1] + ":00") : null);
+  const placeText = raw.replace(/[.!?]+$/u, "").replace(
+      /[,\s]+(?:o\s+)?(?:[01]?\d|2[0-3])[:.][0-5]\d(?:\s*(?:do|[-\u2013\u2014])\s*(?:[01]?\d|2[0-3]):[0-5]\d)?$/iu, "")
+    .replace(/[,\s]+o\s+(?:[1-9]|1[01])\s+r[a\u00e1]no$/iu, "")
+    .replace(/^(?:[a\u00e1]no[, ]+)?(?:(?:je|bude) to\s+)?(?:v\s+|vo\s+)?/iu, "").trim();
+  if (clock && /^[\s,]*(?:o\s+)?(?:[01]?\d|2[0-3])(?::[0-5]\d|\s+r[a\u00e1]no)[.!?]*$/iu.test(raw)) {
+    return {clock, countryCode: null};
+  }
+  if (/\b(?:nie|mozno|alebo|asi|najprv|potom|odchod)\b/u.test(normalizeConversationTextV2(placeText))) return null;
+  const scoped = embeddedCountryLocationScopeV2(placeText);
+  const same = semanticLocationQueryCandidatesV2(scoped.query).some((candidate) =>
+    normalizeConversationTextV2(candidate) === normalizeConversationTextV2(pendingPlace.label));
+  const countryCode = scoped.countryCode ? (same ? scoped.countryCode : null) :
+    localCountryLocationHintV2(placeText)?.countryCode;
+  return countryCode ? {countryCode, clock} : null;
 }
 
 function preserveUserPlaceQualifierV2(userInput, proposedQuery) {
@@ -1388,7 +1413,7 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
         return reply ? {...decision, assistantText: reply,
           clarification: {...decision.clarification, question: reply}} : decision;
       }
-      const providedClock = userClockWindowV2(request.latestUserInput);
+      let providedClock = userClockWindowV2(request.latestUserInput);
       const textActivity = weatherSensitiveTerrainActivityV2(request.latestUserInput);
       const tripActivity = textActivity || weatherSensitiveTerrainActivityV2(workingState.context.activity?.id);
       const requestedNewOutdoorOutfit = Boolean(textActivity &&
@@ -1412,15 +1437,18 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
 
       const pendingWeatherField = pendingQuestion?.field;
       const pendingPlace = workingState.context[pendingWeatherField];
+      const countryAndClock = pendingCountryClockAnswerV2(request.latestUserInput, pendingPlace);
+      if (countryAndClock?.clock) providedClock ||= countryAndClock.clock;
       const timeOnly = /^(?:(?:az|tak) )?(?:(?:dnes|zajtra|pozajtra) )?(?:(?:od|o|okolo|cca) )?\d{1,2}(?: \d{2})?(?: do \d{1,2}(?: \d{2})?)?$/
         .test(normalizeConversationTextV2(request.latestUserInput));
       if (REMOTE_LOCATION_FIELDS.includes(pendingWeatherField) && pendingPlace?.granularity === "ambiguous" &&
-          pendingQuestion.resumeAction === "generate_outfit" && providedClock && !isDepartureClock && timeOnly) {
+          pendingQuestion.resumeAction === "generate_outfit" && providedClock && !isDepartureClock &&
+          (timeOnly || countryAndClock && !countryAndClock.countryCode)) {
         workingState.context.timeWindow = providedClock;
         workingState.context.weather = null;
         const concise = pendingPlace.countryCode ?
-          "Mám čas. Ktorý región máš na mysli pri meste " + pendingPlace.label + "?" :
-          "Mám čas. V ktorej krajine je " + pendingPlace.label + "?";
+          "Čas mám. Ktorý región máš na mysli pri meste " + pendingPlace.label + "?" :
+          "Čas mám. V ktorej krajine je " + pendingPlace.label + "?";
         return commitResultV2({
           durableRepository, uid, request, originalState, workingState,
           decision: {action: "clarify", assistantText: concise, clarification: {...pendingQuestion, question: concise},
@@ -1452,7 +1480,8 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
       }
       const isResolvingTrip = [...REMOTE_LOCATION_FIELDS, "date", "timeWindow"].includes(pendingWeatherField);
       const explicitBroadPlace = isResolvingTrip && !userRequestsBestEffortV2(request.latestUserInput) &&
-        broadPlaceFromUserTextV2(request.latestUserInput);
+        (countryAndClock?.countryCode ? {granularity: "country", countryCode: countryAndClock.countryCode} :
+          broadPlaceFromUserTextV2(request.latestUserInput));
       let resolvedCountryFollowup = null;
       if (explicitBroadPlace) {
         const requestedField = workingState.context.groundingRequirements?.weatherLocationField;
@@ -1483,6 +1512,7 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
             workingState.context.groundingRequirements = {
               weatherRequired: true, weatherLocationField: field, terrainRequiredFields: [],
             };
+            if (providedClock && !isDepartureClock) workingState.context.timeWindow = providedClock;
             workingState = clearPendingQuestionV2(workingState);
             const nextQuestion = remoteOutfitClarificationV2(workingState, field, "generate_outfit");
             if (nextQuestion) {
