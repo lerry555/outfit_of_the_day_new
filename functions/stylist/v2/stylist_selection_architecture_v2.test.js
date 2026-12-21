@@ -1043,6 +1043,23 @@ test("plain verified swap renders actual replacement and original reason without
   assert.match(message, /Lepsie ladia s kabatom/);
 });
 
+test("verified fast swap speaks plain Slovak without touching the actual wardrobe label", async () => {
+  const language = createOpenAiStylistLanguageV2({logger: {}, async executeStructured() {
+    assert.fail("wording polish must not spend an extra model call");
+  }});
+  const context = {selection: {action: "edit_outfit", intentSummary: "Vymen iba nohavice.",
+    currentOutfit: {itemIds: ["top", "old"]}},
+  singleReplacement: {targetId: "old", candidateIds: ["new"]},
+  candidateItems: [{id: "new", name: "Casual Outfit Denim"}]};
+  const selection = output(["top", "new"], {new: "Tmavomodra dobre doplni casual outfit."},
+      ["Povodne teplaky uz boli urcene na loungewear."], []);
+  const message = await language.render(context, selection);
+  assert.match(message, /Casual Outfit Denim/);
+  assert.match(message, /neform\u00e1lny outfit/);
+  assert.match(message, /na dom\u00e1ce nosenie/);
+  assert.doesNotMatch(message, /loungewear/);
+});
+
 test("actually applied swap never says no alternative and preserves the documented compromise", async () => {
   let calls = 0;
   const language = createOpenAiStylistLanguageV2({logger: {}, async executeStructured() {

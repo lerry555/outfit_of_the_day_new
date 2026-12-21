@@ -19,6 +19,7 @@ const places = [
   ["Martin", "US", "Tennessee", 36.34, -88.85, "America/Chicago"],
   ["Springfield", "US", "Illinois", 39.78, -89.65, "America/Chicago"],
   ["Springfield", "US", "Missouri", 37.21, -93.29, "America/Chicago"],
+  ["Bratislava", "SK", "Bratislava", 48.15, 17.11, "Europe/Bratislava"],
 ].map(([name, country_code, admin1, latitude, longitude, timezone], index) =>
   ({id: index + 10, name, country_code, admin1, latitude, longitude, timezone,
     feature_code: "PPL", population: 150000 - index * 10000}));
@@ -329,9 +330,24 @@ test("country confirmation completes a trip that already has a date and time", a
 test("a shared city name without device position still asks instead of assuming", async () => {
   const { ask, calls } = setup({plannedPlace: null, withGps: false});
   await ask(forest, "destination");
+  const before = calls.brains;
   await ask("Pri Martine", "destination");
+  assert.equal(calls.brains, before);
+  assert.deepEqual(calls.geo, [["Martin", null]]);
   assert.equal(calls.weather.length, 0);
   await ask("Na Slovensku", "date");
+});
+
+test("a unique exact nearby locality is reused without a second geocoder or planner", async () => {
+  const {ask, send, calls, state} = setup({plannedPlace: null, withGps: false});
+  await ask("Co si mam zajtra o 08:00 obliect na huby?", "destination");
+  const before = calls.brains;
+  const result = await send("Pri Bratislave");
+  assert.equal(result.action, "generate_outfit");
+  assert.equal(calls.brains, before);
+  assert.deepEqual(calls.geo, [["Bratislava", null]]);
+  assert.equal(calls.weather[0].name, "Bratislava");
+  assert.equal((await state()).context.timeWindow.startMinute, 480);
 });
 
 test("a same-city country and 8 rano answer are both retained before choosing the outfit", async () => {

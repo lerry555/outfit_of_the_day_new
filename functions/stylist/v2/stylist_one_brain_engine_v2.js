@@ -1459,14 +1459,21 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
       // When a verified geocoder finds more than one exact match to a bare city
       // answer, one narrow question suffices. Keep richer replies on the Brain path.
       const bareTown = String(request.latestUserInput || "").trim().replace(/\.$/u, "");
+      const namedNearbyTown = !workingState.context.currentLocationObservation && tripActivity &&
+        pendingWeatherField === "destination" && userPlace && !userPlace.correction && !userPlace.countryCode &&
+        /^(?:[Pp]ri|[Vv]|[Vv]o|[Vv] okol[i\u00ed]|[Nn]e[d\u010f]aleko)\s+\p{Lu}[\p{L}\p{M}-]{2,40}$/u.test(bareTown) ?
+        semanticLocationQueryCandidatesV2(userPlace.query)[0] : null;
+      const verifiedTownQuery = namedNearbyTown || bareTown;
+      let resolvedLocationFollowup = null;
       if (REMOTE_LOCATION_FIELDS.includes(pendingWeatherField) && !pendingPlace &&
-          pendingQuestion?.resumeAction === "generate_outfit" && pendingQuestion.actionId?.startsWith("outing_") &&
-          /^\p{Lu}[\p{L}\p{M}-]{2,40}$/u.test(bareTown) &&
+          pendingQuestion?.resumeAction === "generate_outfit" && (pendingQuestion.actionId?.startsWith("outing_") || namedNearbyTown) &&
+          /^\p{Lu}[\p{L}\p{M}-]{2,40}$/u.test(verifiedTownQuery) &&
           !/^(?:ano|jasne|hej|teraz|neskor|zajtra|dnes|vecer|rano|inde|vonku|vnutri|rozumiem)$/u
             .test(normalizeConversationTextV2(bareTown))) {
-        const match = await Promise.resolve().then(() => locationResolver.resolve(bareTown)).catch(() => null);
-        if (match?.granularity === "ambiguous" && normalizeConversationTextV2(match.label) ===
-            normalizeConversationTextV2(bareTown)) {
+        const match = await Promise.resolve().then(() => locationResolver.resolve(verifiedTownQuery)).catch(() => null);
+        const exactTown = normalizeConversationTextV2(match?.label?.split(",")[0]) ===
+          normalizeConversationTextV2(verifiedTownQuery);
+        if (match?.granularity === "ambiguous" && exactTown) {
           workingState.context[pendingWeatherField] = clone(match);
           workingState.context.weather = null;
           const decision = remoteOutfitClarificationV2(workingState, pendingWeatherField, "generate_outfit");
@@ -1477,13 +1484,30 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
             wardrobeItems: [], authorizedEditScope: null,
           });
         }
+        // Reuse a verified ordinary locality instead of calling the planner
+        // and geocoder again. A fuzzy hit or an unverified place does not count.
+        if (namedNearbyTown && exactTown && match?.granularity === "locality" &&
+            specificRemoteLocationV2(match, pendingWeatherField)) {
+          resolvedLocationFollowup = {field: pendingWeatherField, location: match};
+          workingState = restoreTrustedExplicitLocationV2(workingState, resolvedLocationFollowup);
+          workingState.context.groundingRequirements = {
+            weatherRequired: true, weatherLocationField: pendingWeatherField, terrainRequiredFields: [],
+          };
+          workingState = clearPendingQuestionV2(workingState);
+          const nextQuestion = remoteOutfitClarificationV2(workingState, pendingWeatherField, "generate_outfit");
+          if (nextQuestion) {
+            return commitResultV2({
+              durableRepository, uid, request, originalState, workingState,
+              decision: nextQuestion, wardrobeItems: [], authorizedEditScope: null,
+            });
+          }
+        }
       }
       const isResolvingTrip = [...REMOTE_LOCATION_FIELDS, "date", "timeWindow"].includes(pendingWeatherField);
       const explicitBroadPlace = isResolvingTrip && !userRequestsBestEffortV2(request.latestUserInput) &&
         (countryAndClock?.countryCode ? {granularity: "country", countryCode: countryAndClock.countryCode} :
           broadPlaceFromUserTextV2(request.latestUserInput));
-      let resolvedCountryFollowup = null;
-      if (explicitBroadPlace) {
+      if (explicitBroadPlace && !resolvedLocationFollowup) {
         const requestedField = workingState.context.groundingRequirements?.weatherLocationField;
         const field = REMOTE_LOCATION_FIELDS.includes(pendingWeatherField) ? pendingWeatherField :
           REMOTE_LOCATION_FIELDS.includes(requestedField) ? requestedField :
@@ -1507,8 +1531,8 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
             normalizeConversationTextV2(previousPlace.label);
           if (sameCity && resolvedPlace?.countryCode === explicitBroadPlace.countryCode &&
               specificRemoteLocationV2(resolvedPlace, field)) {
-            resolvedCountryFollowup = {field, location: resolvedPlace};
-            workingState = restoreTrustedExplicitLocationV2(workingState, resolvedCountryFollowup);
+            resolvedLocationFollowup = {field, location: resolvedPlace};
+            workingState = restoreTrustedExplicitLocationV2(workingState, resolvedLocationFollowup);
             workingState.context.groundingRequirements = {
               weatherRequired: true, weatherLocationField: field, terrainRequiredFields: [],
             };
@@ -1536,7 +1560,7 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
             });
           }
         }
-        if (!resolvedCountryFollowup) {
+        if (!resolvedLocationFollowup) {
           const country = workingState.context[field]?.countryCode || null;
           const scopedPlace = explicitBroadPlace.granularity === "range" && country ?
             broadGeographicRangeHintV2(explicitBroadPlace.label, country) : explicitBroadPlace;
@@ -1797,7 +1821,7 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
       // We therefore let the Brain parse explicit activity/date/environment into
       // statePatch, then deterministically commit the one useful location question.
       let forcedBroadClarification = null;
-      let trustedExplicitLocation = resolvedCountryFollowup || confirmedHikeCorrection;
+      let trustedExplicitLocation = resolvedLocationFollowup || confirmedHikeCorrection;
       if (!pendingQuestionAtBrain && !bestEffortDirective) {
         const explicitDestination = !requestedNewOutdoorOutfit && explicitStylingDestinationCandidateV2(request.latestUserInput);
         if (explicitDestination) {
@@ -1904,7 +1928,7 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
           selectionAction: "generate_outfit",
           requests: [{tool: "wardrobe", scope: "full_relevant", category: null, editScope: null}],
         };
-      } else if (resolvedCountryFollowup) {
+      } else if (resolvedLocationFollowup) {
         toolEnvelope = {
           kind: "tool_request",
           pendingReplyDisposition: "none",

@@ -72,6 +72,14 @@ function selectedSwapLineV2(selectionContext, selection) {
   return {name: tidy(name), reason: tidy(reason)};
 }
 
+// The fast swap path renders selector reasons directly. Localize only
+// unambiguous wording in those reasons, not garment names or dress codes.
+function plainSwapWordingSkV2(text) {
+  return text.replace(/\bcasual outfit\b/giu, "neform\u00e1lny outfit")
+    .replace(/\bdom\u00e1ci neform\u00e1lny outfit\b/giu, "outfit na doma")
+    .replace(/\bna loungewear\b/giu, "na dom\u00e1ce nosenie");
+}
+
 function straightforwardSwapLineV2(selectionContext, frozenSelection) {
   if (!selectionContext.singleReplacement) return null;
   const compromises = (frozenSelection.compromises || []).map(sentenceFragmentV2).filter(Boolean);
@@ -81,8 +89,8 @@ function straightforwardSwapLineV2(selectionContext, frozenSelection) {
   const phrase = selectionContext.selection?.intentSummary || "";
   // Keep the natural language layer for longer, mixed-intent requests.
   if (!swap?.reason || phrase.trim().split(/\s+/).length > 12 || /[.!?]\s+\S/u.test(phrase)) return null;
-  return ["Men\u00edm len tento k\u00fasok: " + swap.name + ".", swap.reason + ".",
-    ...compromises.map((entry) => entry + ".")].join(" ");
+  return ["Men\u00edm len tento k\u00fasok: " + swap.name + ".", plainSwapWordingSkV2(swap.reason) + ".",
+    ...compromises.map((entry) => plainSwapWordingSkV2(entry) + ".")].join(" ");
 }
 
 function contradictsAppliedSwapV2(text, selectionContext, selection) {
