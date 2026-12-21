@@ -18,6 +18,7 @@ const crypto = require("crypto");
 const sharp = require("sharp");
 const {routeStylistRequest} = require("./stylist/ai_router");
 const {runPhotoStylistTurnV2} = require("./stylist/photo_stylist_discussion_v2");
+const {completePhotoStylistOpenAiV2} = require("./stylist/photo_stylist_openai_v2");
 const {createFirestoreWardrobeToolV2} = require("./stylist/v2/firestore_wardrobe_tool_v2");
 const {buildChatSystemPrompt} = require("./stylist/chat_prompts");
 const {wardrobeDocToSummaryLine} = require("./stylist/wardrobe_doc_summary");
@@ -4167,8 +4168,9 @@ exports.attachCleanImageOnWardrobeWrite = functions
         try {
           const result = await runPhotoStylistTurnV2({uid, bucket: admin.storage().bucket().name, data,
             wardrobeTool: createFirestoreWardrobeToolV2({db, uid}),
-            complete: async (messages) => extractFirstJsonObject(await callStylistChatOpenAi(messages,
-              {temperature: 0.35, max_tokens: 540})),
+            complete: (messages) => completePhotoStylistOpenAiV2({
+              messages, uid, apiKey: getBoundStylistOpenAiKey(), meteredFetch: meteredOpenAiFetchV1,
+            }),
             sanitize: sanitizeStylistChatReply,
           });
           return await finalizeStylistResult(uid, notifyJobId, chatId, result);

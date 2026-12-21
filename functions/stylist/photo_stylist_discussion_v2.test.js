@@ -3,6 +3,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const {ownedPhotoUrlV2, classifyPhotoTurnV2, photoCategoryMatchesV2, runPhotoStylistTurnV2} =
   require("./photo_stylist_discussion_v2");
+const {completePhotoStylistOpenAiV2} = require("./photo_stylist_openai_v2");
 
 const bucket = "test.firebasestorage.app";
 const uid = "fake-owner";
@@ -51,6 +52,64 @@ test("vague rating asks once about the occasion without wardrobe access or model
   }
   assert.equal(f.calls.vision.length, 0);
   assert.equal(f.calls.wardrobe.length, 0);
+});
+
+test("first-photo print question reads only the visible words, not wardrobe or shops", async () => {
+  const f = fixture({modelReply: {
+    reply: "Vidím „MAKE IT COUNT“, teda približne „Nech to stojí za to.“ Zvyšok nápisu je rozmazaný.",
+    suggestedItemIds: ["owned-chinos"],
+  }});
+  for (const message of ["Čo znamená potlač na tomto tričku?", "Prelož mi nápis na tričku, čo znamená?"]) {
+    assert.deepEqual(classifyPhotoTurnV2({message, askOccasion: true}), {kind: "print", target: null});
+    const result = await f.run(message, {askOccasion: true, wardrobeAccess: true});
+    assert.equal(result.photoAwaitsOccasion, undefined);
+    assert.deepEqual(result.suggestedItems, []);
+    assert.match(result.reply, /MAKE IT COUNT.*rozmazaný/u);
+  }
+  assert.equal(f.calls.wardrobe.length, 0);
+  assert.equal(f.calls.vision.length, 2);
+  const [system, input] = f.calls.vision[0];
+  assert.match(system.content, /len to, čo je skutočne čitateľné/u);
+  assert.match(system.content, /Nevymýšľaj chýbajúce písmená/u);
+  assert.deepEqual(Object.keys(JSON.parse(input.content[0].text)), ["message"]);
+  assert.deepEqual(input.content[1].image_url, {url: photo, detail: "high"});
+});
+
+test("photo Luna transport uses the same image and structured reply without old-model parameters", async () => {
+  const messages = [{role: "user", content: [
+    {type: "text", text: "Prelož nápis, odpovedz v JSON."},
+    {type: "image_url", image_url: {url: photo, detail: "high"}},
+  ]}];
+  let calls = 0;
+  const expected = {reply: "Vidím MAKE IT COUNT.", suggestedItemIds: []};
+  const actual = await completePhotoStylistOpenAiV2({
+    messages, uid, apiKey: "not-a-live-secret",
+    async meteredFetch(url, options, accounting) {
+      calls++;
+      assert.equal(url, "https://api.openai.com/v1/chat/completions");
+      assert.deepEqual(JSON.parse(options.body), {
+        model: "gpt-6-luna", messages, reasoning_effort: "none", max_completion_tokens: 540,
+        response_format: {type: "json_object"},
+      });
+      assert.deepEqual(accounting, {uid, feature: "stylist_photo_discussion_v2", model: "gpt-6-luna"});
+      assert.equal(options.signal.aborted, false);
+      return {ok: true, async json() {
+        return {choices: [{finish_reason: "stop", message: {content: JSON.stringify(expected)}}]};
+      }};
+    },
+  });
+  assert.equal(calls, 1);
+  assert.deepEqual(actual, expected);
+});
+
+test("photo provider failure or truncated output does not silently become advice", async () => {
+  const run = (response) => completePhotoStylistOpenAiV2({
+    messages: [], uid, apiKey: "not-a-live-secret", meteredFetch: async () => response,
+  });
+  await assert.rejects(run({ok: false, status: 404}), /stylist_photo_provider_404/u);
+  await assert.rejects(run({ok: true, async json() {
+    return {choices: [{finish_reason: "length", message: {content: "{\"reply\":\"unfinished"}}]};
+  }}), /stylist_photo_response_incomplete/u);
 });
 
 test("given occasion or a specific improvement gets a grounded answer directly", async () => {
