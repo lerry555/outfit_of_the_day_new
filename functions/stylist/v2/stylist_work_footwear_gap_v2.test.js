@@ -229,6 +229,20 @@ test("outage during initial home selection shows actual indoor pieces without ca
   assert.deepEqual(f.calls.map(({stage}) => stage), ["outfit_selection"]);
 });
 
+test("home provider outage handles an unrated canonical tee and joggers without inventing formal status", async () => {
+  const rows = [...wardrobe.filter(({id}) => id !== "tee"),
+    {...item("tee", "t_shirt", null, "Tmavomodre tricko"), formality: null},
+    {...item("joggers", "joggers", null, "Cierne teplaky"), formality: null},
+    item("formal_sweatpants", "sweatpants", 8, "Sive teplaky"),
+    item("outdoor", "winter_boots", 1, "Zimne cizmy")];
+  const f = fixture({rows, outage: () => true});
+  const reply = await f.send("Dnes vecer budem doma pozerat film. Vyskladaj mi pohodlny outfit z mojho satnika.", "home-real-shape");
+  assert.equal(reply.action, "show_items");
+  assert.deepEqual(reply.displayItemIds.toSorted(), ["joggers", "tee"]);
+  assert.deepEqual(f.calls.map(({stage}) => stage), ["outfit_selection"]);
+  assert.equal(reply.outfitChanged, false);
+});
+
 test("ordinary home model success is still judged; the local option does not replace it", async () => {
   const f = fixture({rows: homeRows, select: () => proposal(["tee", "comfy"], false)});
   const reply = await f.send(homeMessage, "home");

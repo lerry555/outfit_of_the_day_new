@@ -3593,8 +3593,8 @@
     },
     {
       "canonicalType": "joggers",
-      "canonicalFamily": "top",
-      "parentType": null,
+      "canonicalFamily": "bottom",
+      "parentType": "trousers",
       "aliases": [
         "jogger pants"
       ],
@@ -3605,11 +3605,11 @@
         "subcategory": "nohavice_joggery"
       },
       "defaultBodySlots": [
-        "upper_body"
+        "lower_body"
       ],
-      "defaultLayerPosition": "base",
+      "defaultLayerPosition": "outer",
       "supportedLayerPositions": [
-        "base"
+        "outer"
       ],
       "outfitFunctions": [
         "coverage",

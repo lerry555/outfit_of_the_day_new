@@ -74,6 +74,13 @@ void main() {
     expect(chinos.supportedLayerPositions, ['outer']);
     expect(ontology.definition('dress_shirt')?.defaultLayerPosition, 'base');
   });
+  test('joggers stay in the lower-body wardrobe slot', () {
+    final joggers = ontology.definition('joggers')!;
+    expect(joggers.canonicalFamily, ontology.definition('trousers')!.canonicalFamily);
+    expect(joggers.parentType, 'trousers');
+    expect(joggers.defaultBodySlots, ['lower_body']);
+    expect(joggers.defaultLayerPosition, 'outer');
+  });
   test('one-piece and separates completeness are distinct', () {
     final dress = item('dress', 'one_piece', ['full_body'], 'outer'),
         shoe = item('sneakers', 'footwear', ['feet'], 'not_applicable');

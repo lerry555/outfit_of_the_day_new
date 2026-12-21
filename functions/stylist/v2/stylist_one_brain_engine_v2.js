@@ -1110,7 +1110,7 @@ async function selectionDecisionV2({selectionPipeline, languageGenerator, action
     intent: eventIntent, selection: resolved.selection, wardrobeItems});
   if (selection.localCompromise && selection.localKind === "home") {
     return {action: "show_items",
-      assistantText: "Na oddych doma skús tieto pohodlné kúsky zo svojho šatníka. Je to jednoduchý záložný návrh, keďže podrobnejší výber som nestihol dokončiť.",
+      assistantText: "Na oddych doma skús tieto pohodlné kúsky zo svojho šatníka. Je to jednoduchý záložný návrh, keďže podrobnejší výber teraz nie je k dispozícii.",
       display: {kind: "items", itemIds: [...selection.selectedItemIds]}};
   }
   if (selection.localCompromise) {

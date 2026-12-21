@@ -21,3 +21,11 @@ test("wardrobe V2 rejects warmth outside the canonical type range",()=>{const x=
 test("user overrides survive analyzer reanalysis",()=>{const x=item("t_shirt");x.userOverrideFields=["canonicalType"];x.fieldSources.canonicalType="user_correction";const y=v2.applyAnalyzerResult(x,{identity:{canonicalType:"dress"},observed:{},inferred:{},evidence:{fieldConfidence:{}}});assert.equal(y.canonicalType,"t_shirt");});
 test("set membership does not alter composition",()=>{const x=item("blazer");x.setMembership={setId:"set-1",setType:"suit"};assert.equal(v2.validateWardrobeItemV2(x).ok,true);assert.equal(Object.hasOwn(x,"compositionRole"),false);});
 test("Gemini transport projection is flat and omits canonical taxonomy enum",()=>{const schema=analyzer.buildGeminiResponseSchema();assert.equal(schema.properties.canonicalType.enum,undefined);assert.equal(schema.properties.identity,undefined);assert.equal(schema.properties.contractVersion.enum[0],"wardrobe-analyzer-v2");});
+
+test("joggers are lower-body trousers, not a base top", () => {
+  const item = v2.enrichIdentity("joggers");
+  assert.equal(item.canonicalFamily, "bottom");
+  assert.deepEqual(item.bodySlots, ["lower_body"]);
+  assert.equal(item.layerPosition, "outer");
+  assert.equal(v2.canonicalDefinition("joggers").parentType, "trousers");
+});

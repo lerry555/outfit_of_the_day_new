@@ -207,6 +207,7 @@ function buildSelectionContextV2({action, intentSummary, requestedConstraints, r
 module.exports = {
   DEFAULT_VISUAL_EVIDENCE_LIMIT,
   explicitlyHomeOnlyV2,
+  isKnownIndoorFootwearV2,
   routineHomeOutfitV2,
   balancedVisualEvidenceV2,
   buildSelectionContextV2,
