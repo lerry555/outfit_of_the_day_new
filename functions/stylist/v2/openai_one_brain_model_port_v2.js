@@ -51,7 +51,23 @@ function preserveNonMutatingOutfitV2(envelope, input) {
   };
 }
 
-function schemaForStageV2(stage, allowClarification, requiredAnswerAction = null) {
+// Personal, event- or time-bound requests in the wardrobe assistant should
+// not be answered as generic styling theory. Leave narrow advice, follow-ups,
+// cancellations and ambiguous intents to the normal planner.
+function isDirectPersonalOutfitRequestV2(input) {
+  if (input.referenceItems?.length || input.runtimeConstraints?.pendingReplyRequired ||
+      input.session?.conversationMemory?.pendingQuestion || input.session?.conversationMemory?.pendingAction) return false;
+  const text = String(input.request?.latestUserInput || "").normalize("NFD").replace(/[\u0300-\u036f]/gu, "")
+    .toLowerCase().replace(/[^a-z0-9 ]/gu, " ").replace(/\s+/gu, " ").trim();
+  if (!text || text.length > 300 ||
+      /\b(?:vseobecne|hypoteticky|teoreticky|cisto zo zaujmu|nechcem|nemusis|netreba|nemam nic|nic nevyberaj|bez vyberu|iba porad|len porad|len radu|iba radu|nevyber\w*|len mi povedz|vymen\w*|nahrad\w*|dokup\w*|kup\w*|k (?:tymto|tomuto|tejto|tomu|mojim)|aky (?:typ|druh))\b/u.test(text)) return false;
+  const personalQuestion = /\b(?:co|aky outfit) (?:si mam|mam si|si mozem|si mohol|si mohla)\b/u.test(text) &&
+    /\b(?:obliec\w*|dat na seba|vziat na seba)\b/u.test(text);
+  const eventOrTime = /\b(?:dnes|zajtra|vecer|rano|poobede|popoludni|pon\w*|utork\w*|stred\w*|stvrt\w*|piatok|sobot\w*|nedel\w*|na|do|von|vonku)\b/u.test(text);
+  return personalQuestion && eventOrTime;
+}
+
+function schemaForStageV2(stage, allowClarification, requiredAnswerAction = null, personalOutfit = false) {
   const schema = clone(stage === "answer" ? FINAL_SCHEMA : PLAN_SCHEMA);
   if (stage !== "answer") {
     schema.required = [...schema.required, "pendingReplyDisposition", "selectionHandoffIntent"];
@@ -67,6 +83,9 @@ function schemaForStageV2(stage, allowClarification, requiredAnswerAction = null
   const action = schema?.properties?.action;
   if (allowClarification === false && Array.isArray(action?.enum)) {
     action.enum = action.enum.filter((value) => value !== "clarify");
+  }
+  if (stage === "tools" && personalOutfit && Array.isArray(action?.enum)) {
+    action.enum = action.enum.filter((value) => value !== "chat");
   }
   if (stage === "answer" && ["generate_outfit", "edit_outfit"].includes(requiredAnswerAction) &&
       Array.isArray(action?.enum) && action.enum.includes(requiredAnswerAction)) {
@@ -122,6 +141,7 @@ function oneBrainPromptV2(stage) {
     "Ak toolResults.wardrobeItems už obsahuje kúsky, celý relevantný šatník je prednačítaný. Nežiadaj ho znova len preto, aby si ho znovu načítal; pri editácii však stále vyžiadaj wardrobe request so scope/editScope, aby runtime zmrazil autorizovaný rozsah zmeny.",
     "Runtime môže explicitný cieľ cesty geokódovať ešte pred tebou. Ak session už obsahuje destination/eventLocation s providerId pre miesto z aktuálnej správy, location tool pre to isté miesto znovu nežiadaj.",
     "Ak má vzniknúť nový outfit a wardrobeItems už sú prednačítané, môžeš vyžiadať iba potrebný location tool. Ak prednačítané nie sú, vyžiadaj wardrobe fakty. Location tool vyžiadaj iba ak používateľ uviedol cieľ, ktorý je užitočné rozlíšiť, alebo ak jeho rozlíšenie materiálne pomôže.",
+      "If intentHint is personal_outfit_from_wardrobe, the user wants actual owned pieces, not general advice. For a tool request set selectionHandoffIntent and selectionAction to generate_outfit and request full_relevant wardrobe unless already available. If essential information is missing, ask one concrete question and preserve the original outfit intent. Do not waive weather, safety, dress code or a real reason to stop.",
       "Location a wardrobe môžeš vyžiadať naraz. Runtime po tomto kroku nepovolí ďalší tool-planning round.",
       "For an outdoor outfit where weather or ground conditions materially change footwear, clothing or safety, ask for the missing destination, day and approximate local time before selecting pieces. Do not silently use the phone location or today for a different outing. Ask only for what is missing and group naturally when useful. Treat a short answer to a pending when or where question as context for the original outfit, never as a swap. If the person says they do not know the time, use the known part of the day or name the limitations of a whole-day forecast.",
       "weatherRequired nastav iba keď forecast naozaj stojí za pokus. Ak sa nedá spoľahlivo získať, runtime ho označí unavailable a ty potom musíš pokračovať bez neho.",
@@ -212,8 +232,10 @@ function createOpenAiOneBrainModelPortV2({executeStructured, userStylePreference
       const wardrobeV2 = Array.isArray(input?.toolResults?.wardrobeItems) ? input.toolResults.wardrobeItems : [];
       const references = (input.referenceItems || []).slice(0, 6);
       const referenceImageIds = references.filter((item) => item.catalogEvidenceUrl).map(({id}) => id);
+      const personalOutfit = stage === "tools" && isDirectPersonalOutfitRequestV2(input);
       const payload = {
         request: input.request,
+        ...(personalOutfit ? {intentHint: "personal_outfit_from_wardrobe"} : {}),
         selectedWardrobeReferences: compactWardrobeForModelV2(references),
         referenceImageIds,
         session: compactSessionForModelV2(input.session, stage === "tools" ? "plan" : "final"),
@@ -235,6 +257,7 @@ function createOpenAiOneBrainModelPortV2({executeStructured, userStylePreference
         stage,
         allowClarification,
         input?.runtimeConstraints?.requiredAnswerAction || null,
+        personalOutfit,
       );
       const startedAt = Date.now();
       let raw;
@@ -269,14 +292,27 @@ function createOpenAiOneBrainModelPortV2({executeStructured, userStylePreference
       }
       if (stage === "tools") {
         const envelope = planEnvelope(raw, {...input, phase: "plan"});
+        const directTools = personalOutfit && envelope.kind === "tool_request" &&
+          raw?.selectionAction !== "edit_outfit" && raw?.selectionHandoffIntent !== "edit_outfit" &&
+          !(envelope.requests || []).some((entry) => entry.tool === "wardrobe" && entry.editScope);
+        if (directTools && !wardrobeV2.length &&
+            !envelope.requests.some((entry) => entry.tool === "wardrobe" && entry.scope === "full_relevant")) {
+          envelope.requests = [...envelope.requests.filter((entry) => entry.tool !== "wardrobe"),
+            {tool: "wardrobe", scope: "full_relevant", category: null, editScope: null}];
+        }
+        if (personalOutfit && envelope.result?.action === "clarify" && envelope.result.clarification) {
+          envelope.result.clarification.resumeAction = "generate_outfit";
+        }
         const disposition = ["none", "answer", "skip", "meta", "unrelated"].includes(raw?.pendingReplyDisposition) ?
           raw.pendingReplyDisposition : "none";
         return {
           ...envelope,
           pendingReplyDisposition: disposition,
-          selectionHandoffIntent: ["generate_outfit", "edit_outfit"].includes(raw?.selectionHandoffIntent) ?
+          selectionHandoffIntent: directTools ? "generate_outfit" :
+            ["generate_outfit", "edit_outfit"].includes(raw?.selectionHandoffIntent) ?
             raw.selectionHandoffIntent : "non_mutating",
-          selectionAction: ["generate_outfit", "edit_outfit"].includes(raw?.selectionAction) ?
+          selectionAction: directTools ? "generate_outfit" :
+            ["generate_outfit", "edit_outfit"].includes(raw?.selectionAction) ?
             raw.selectionAction : null,
           selectionIntentSummary: typeof raw?.selectionIntentSummary === "string" ?
             raw.selectionIntentSummary.trim().slice(0, 800) || null : null,
@@ -297,6 +333,7 @@ module.exports = {
   createOpenAiOneBrainModelPortV2,
   oneBrainPromptV2,
   useQuickStyleAdviceV2,
+  isDirectPersonalOutfitRequestV2,
   preserveNonMutatingOutfitV2,
   schemaForStageV2,
 };
