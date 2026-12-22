@@ -504,3 +504,21 @@ test("natural city inflection does not cause a duplicate forecast preamble", () 
   assert.equal(recommendationMentionsCityV2("V okolí Žiliny bude chladno.", "Bratislava"), false);
   assert.equal(recommendationMentionsCityV2("V Bystrici bude chladno.", "Banská Bystrica"), false);
 });
+
+
+test("the fast event question never guesses complex, uncertain or edited intent", () => {
+  const {explicitEventVenueQuestionPlanV2} = require("./stylist_outing_context_v2");
+  const plan = (latestUserInput, overrides = {}) => explicitEventVenueQuestionPlanV2({request: {latestUserInput},
+    pristine: true, parsedDate: {dateKey: "2026-12-23"}, providedClock: {startMinute: 960}, ...overrides});
+  for(const sentence of ["Zajtra o 16:00 idem na koncert v Bratislave, co si mam obliect bez potlace?",
+    "Dnes o 10:30 pojdem na festival v Žiline, čo si mám obliecť?",
+    "Pozajtra o 19:00 idem na hudobné podujatie v Martine, potrebujem outfit."]) assert.ok(plan(sentence), sentence);
+  const simple = "Zajtra o 16:00 idem na koncert v Bratislave, co si mam obliect bez potlace?";
+  for(const sentence of [simple + " Ale stále neviem, či tam pôjdem.", simple.replace("Bratislave", "Bratislave alebo Viedni"),
+    simple.replace("bez potlace", "bez potlace a len cierne"), simple.replace("koncert", "futbal"),
+    simple.replace("koncert", "koncert vonku"), simple.replace("co si mam obliect", "potrebujem outfit"),
+    "Zajtra idem na koncert v Bratislave, čo si mám obliecť?", "Čo si mám obliecť na koncert?"]) assert.equal(plan(sentence), null, sentence);
+  assert.equal(plan(simple, {pristine: false}), null);
+  assert.equal(plan(simple, {request: {latestUserInput: simple, referencedWardrobeItemIds: ["id"]}}), null);
+  assert.equal(plan(simple, {request: {latestUserInput: simple, referenceItems: [{id: "photo"}]}}), null);
+});

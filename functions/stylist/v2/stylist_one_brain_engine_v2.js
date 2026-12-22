@@ -32,7 +32,7 @@ const {
 const {locationIsTooBroadForWeatherV2, localCountryLocationHintV2, matchesWeatherWindowV2, validCoordinatesV2} = require("./open_meteo_ports_v2");
 const {applyDestinationDateV2, explicitPeriodV2, explicitTerrainHazardsV2,
   outdoorPlaceV2} = require("./stylist_outdoor_context_v2");
-const {prepareOutingV2, outingQuestionV2, venueFactsV2, directOutingTimeV2, completePavedFestivalPlanV2, explicitIndoorTravelOptOutV2, recommendationMentionsCityV2} = require("./stylist_outing_context_v2");
+const {prepareOutingV2, outingQuestionV2, venueFactsV2, directOutingTimeV2, completePavedFestivalPlanV2, explicitIndoorTravelOptOutV2, recommendationMentionsCityV2, explicitEventVenueQuestionPlanV2} = require("./stylist_outing_context_v2");
 const {categoryMatches} = require("./firestore_wardrobe_tool_v2");
 const {routineHomeOutfitV2} = require("./stylist_selection_context_v2");
 const {groundCasualWorkSneakerV2} = require("./stylist_indoor_compromise_v2");
@@ -1323,7 +1323,7 @@ async function selectionDecisionV2({selectionPipeline, languageGenerator, action
 
 function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locationResolver,
   weatherTool, shoppingTool, stylistBrain, selectionPipeline = null, languageGenerator = null,
-  clarificationLanguage = null,
+  clarificationLanguage = null, explicitEventQuestionFastPathEnabled = false,
   userStylePreferences = null, clock = () => Date.now(), logger = console}) {
   const durableRepository = requirePort(sessionRepository, "sessionRepository");
   for (const method of ["ensure", "ensureFromLegacy", "get", "commitTurn"]) {
@@ -2025,11 +2025,15 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
         !parsedDate && !providedClock && !forcedBroadClarification &&
         lastEventFactV2(originalState, request, exactEventCity, clock());
       let toolEnvelope;
-      let completePavedFestival = !forcedBroadClarification && !bestEffortDirective && selectionPipeline &&
-        !pendingQuestionAtBrain && completePavedFestivalPlanV2({request, parsedDate, providedClock,
-          trustedLocation: trustedExplicitLocation, pristine: originalState.revision === 0 && !originalState.currentOutfit.itemIds.length});
-      if (completePavedFestival) {
-        const place = completePavedFestival.requests.find((item) => item.tool === "location");
+      const directEventInput = {request, originalMessage, parsedDate, providedClock,
+        trustedLocation: trustedExplicitLocation, pristine: originalState.revision === 0 && !originalState.currentOutfit.itemIds.length};
+      const mayPreflightEvent = !forcedBroadClarification && !bestEffortDirective && selectionPipeline && !pendingQuestionAtBrain;
+      let completePavedFestival = mayPreflightEvent && completePavedFestivalPlanV2(directEventInput);
+      let firstVenueQuestion = mayPreflightEvent && explicitEventQuestionFastPathEnabled &&
+        isDirectPersonalOutfitRequestV2({request, session: originalState}) && explicitEventVenueQuestionPlanV2(directEventInput);
+      let directEventPlan = completePavedFestival || firstVenueQuestion;
+      if (directEventPlan) {
+        const place = directEventPlan.requests.find((item) => item.tool === "location");
         const startedAt = Date.now();
         const locality = trustedExplicitLocation?.location || (place ?
           await Promise.resolve().then(() => locationResolver.resolve(place.query)).catch(() => null) : null);
@@ -2038,16 +2042,16 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
         // Do not turn a named city into a university or other similarly named POI.
         if (locality?.granularity !== "locality" || !specificRemoteLocationV2(locality, "eventLocation") ||
             !acceptedNames.includes(normalizeConversationTextV2(locality.label?.split(",")[0]))) {
-          completePavedFestival = null;
+          directEventPlan = null;
         } else {
           trustedExplicitLocation = {field: "eventLocation", location: locality};
-          completePavedFestival.requests = completePavedFestival.requests.filter((item) => item.tool !== "location");
+          directEventPlan.requests = directEventPlan.requests.filter((item) => item.tool !== "location");
           logger?.info?.("STYLIST_V2_FAST_PATH_GEOCODE", {durationMs: Date.now() - startedAt});
         }
       }
-      if (completePavedFestival) {
-        toolEnvelope = completePavedFestival;
-        logger?.info?.("STYLIST_V2_PLAN_FAST_PATH", {mode: "complete_paved_festival"});
+      if (directEventPlan) {
+        toolEnvelope = directEventPlan;
+        logger?.info?.("STYLIST_V2_PLAN_FAST_PATH", {mode: firstVenueQuestion ? "first_event_venue_question" : "complete_paved_festival"});
       } else if (userPlace?.correction && !bestEffortDirective &&
           (pendingQuestionAtBrain?.resumeAction === "generate_outfit" || workingState.currentOutfit.itemIds.length)) {
         toolEnvelope = {

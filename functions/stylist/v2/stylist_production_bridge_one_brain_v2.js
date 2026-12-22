@@ -225,7 +225,7 @@ function createStylistChatV2Handler({
   modelDeadlineOptions = {},
   plannerQaGrant = null,
   selectorQaGrant = null,
-  newDirectPlannerEnabled = false,
+  newDirectPlannerEnabled = false, explicitEventQuestionFastPathEnabled = false,
   wardrobeToolFactory = null,
   shoppingToolFactory = null,
   // This is a server-side rollout decision. A client flag only enables the dry run.
@@ -435,6 +435,7 @@ function createStylistChatV2Handler({
       let committedHere = false;
       let finalState = existing?.state || null;
       const engine = createStylistOneBrainEngineV2({
+        explicitEventQuestionFastPathEnabled: explicitEventQuestionFastPathEnabled === true && !plannerQaGrant && !selectorQaGrant,
         sessionRepository: {
           ...repository,
           ...((checkQa || checkSelectorQa) ? {async ensureFromLegacy(input) {

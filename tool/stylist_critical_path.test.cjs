@@ -22,7 +22,7 @@ const stageNames = ["one_brain_tools", "outfit_selection", "outfit_quality_judgm
 const times = [5000, 9000, 5000, 2500];
 const spin = () => new Promise(setImmediate);
 function fixture(t, {activity = "concert", environment = null, repair = false, rejected = false, noBrief = null, noCorrectionSummary = false,
-  block = null, geo = city, weatherFailure = false, weatherOverrides = {}} = {}) {
+  block = null, geo = city, weatherFailure = false, weatherOverrides = {}, firstVenueFastPath = false} = {}) {
   t.mock.timers.enable({apis: ["Date", "setTimeout"], now: start});
   clearWardrobeCacheV2();
   const rows = wardrobe(), item = n => rows[n].id;
@@ -32,7 +32,7 @@ function fixture(t, {activity = "concert", environment = null, repair = false, r
   const log = (name, data) => events.push({name, data});
   let original, question, counter = 0, selections = 0, reviews = 0;
   const handler = createGroundedStylistChatV2Handler({
-    db, sessionRepository: repository, clock: Date.now, newDirectPlannerEnabled: true,
+    db, sessionRepository: repository, clock: Date.now, newDirectPlannerEnabled: true, explicitEventQuestionFastPathEnabled: firstVenueFastPath,
     admin: {messaging: () => ({sendEachForMulticast: async () => io.push("push")})},
     logger: {info: log, warn: log}, resolveOpenAISecret: () => "offline",
     locationResolver: {resolve: async q => {
@@ -120,6 +120,8 @@ function fixture(t, {activity = "concert", environment = null, repair = false, r
         output = rejected || (repair && reviews === 1) ?
           {verdict: "retry", problems: ["Strih spodnej časti."], retryGuidance: "Zvoľ iné nohavice."} :
           {verdict: "pass", problems: [], retryGuidance: null};
+      } else if (name === "clarification_language") {
+        output = {reply: "V ktorej krajine to bude?"};
       } else if (name === "language") {
         output = {assistantText: "Košeľa a nohavice farebne ladia. Bundu si môžeš podľa potreby odložiť."};
       } else {
@@ -410,4 +412,46 @@ test("explicitly opting out of the journey leaves the indoor outfit ungrounded",
   assert.equal(result.action, "generate_outfit");
   assert.equal(result.resolvedContext.weatherAvailable, false);
   assert.equal(f.forecasts.length, 0);
+});
+
+
+test("explicit dated named event asks its single missing venue fact without planning calls", async t => {
+  const f = fixture(t, {firstVenueFastPath: true, noBrief: "clarify"});
+  const first = await f.send(literalEvent);
+  assert.equal(first.action, "clarify");
+  assert.match(first.reply, /vonku/);
+  assert.equal(f.calls.length, 0);
+  assert.equal(f.forecasts.length, 0);
+  const state = await f.state();
+  assert.equal(state.conversationMemory.outfitBrief.summary, literalEvent);
+  assert.deepEqual(state.conversationMemory.outfitBrief.constraints, ["bez potlace"]);
+  const second = await f.send("V hale.");
+  assert.equal(second.action, "generate_outfit");
+  assert.deepEqual(f.calls.map(c => c.name), stageNames.slice(1));
+  assert.deepEqual(f.forecasts, [["demo-city", "2026-09-11", "afternoon", false]]);
+  assert.ok(f.calls[0].data.intentSummary.includes(literalEvent));
+  assert.deepEqual(f.calls[0].data.requestedConstraints, ["bez potlace"]);
+});
+
+
+test("event venue preflight applies to another explicit event and preserves all downstream checks", async t => {
+  const f = fixture(t, {activity: "festival", firstVenueFastPath: true, noBrief: "clarify"});
+  const prompt = "Zajtra o 16:00 idem na festival v Bratislave, čo si mám obliecť?";
+  const first = await f.send(prompt);
+  assert.equal(first.action, "clarify");
+  assert.equal(f.calls.length, 0);
+  const second = await f.send("Na tráve.");
+  assert.equal(second.action, "generate_outfit");
+  assert.deepEqual(f.calls.map(c => c.name), stageNames.slice(1));
+  assert.deepEqual(f.forecasts, [["demo-city", "2026-09-11", "afternoon", true]]);
+  assert.equal(f.calls[0].data.intentSummary, prompt);
+});
+
+for (const geo of [{label: "Bratislava", granularity: "ambiguous", providerId:"ambiguous:1:2"}, {...city, granularity:"poi", label:"Bratislava University"}]) test("venue preflight rejects ambiguous or mismatched place " + geo.granularity, async t => {
+    const f = fixture(t, {firstVenueFastPath: true, noBrief: "clarify", geo});
+    const result = await f.send(literalEvent);
+    assert.equal(result.action, "clarify");
+    assert.ok(f.calls.some(c => c.name === "one_brain_tools" || c.name === "clarification_language"));
+    assert.ok(!f.calls.some(c => c.name === "outfit_selection"));
+    assert.ok(!f.events.some(e => e.name === "STYLIST_V2_PLAN_FAST_PATH" && e.data.mode === "first_event_venue_question"));
 });

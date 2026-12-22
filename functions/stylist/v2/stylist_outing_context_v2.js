@@ -215,6 +215,28 @@ function prepareOutingV2({request, state, original, envelope, pending, dispositi
   return {field, followup, correction, kind, indoor, skipWeather, venueUnknown, sportsEvent, place};
 }
 
+// A single missing fact can be requested without invoking a planning model.
+// This admits only a small, unambiguous sentence shape. Any extra intent,
+// uncertain city, event detail, or existing context goes through the planner.
+function explicitEventVenueQuestionPlanV2({request, originalMessage, parsedDate, providedClock, pristine}) {
+  const input = originalMessage || request.latestUserInput;
+  if (!pristine || request.explicitUiActionId || request.referencedWardrobeItemIds?.length || request.referenceItems?.length ||
+      !parsedDate?.dateKey || !Number.isInteger(providedClock?.startMinute) || venueFactsV2(input)) return null;
+  const folded = String(input).normalize("NFD").replace(/\p{M}/gu, "");
+  const match = /^(?:dnes|zajtra|pozajtra)\s+o\s+\d{1,2}:\d{2}\s+(?:idem|pojdem)\s+na\s+(koncert|festival|hudobne podujatie)\s+(?:v|vo)\s+([\p{Lu}][\p{L}'-]*(?:\s+(?:nad|pod|na|[\p{Lu}][\p{L}'-]*)){0,4})\s*[,.;]\s*(?:co si mam obliect|co si mam dat|co si obliect|potrebujem outfit)(?:\s+bez\s+(?:potlace|vzorov|loga))?[.!?]?$/u.exec(folded.replace(/^./u, c => c.toLowerCase()));
+  if (!match) return null;
+  // Only exclusions already understood by firstEventBriefV2 may bypass planning.
+  if (/\bbez\s+/.test(folded) && !/obliect\s+bez\s+(?:potlace|vzorov|loga)[.!?]?$/.test(folded)) return null;
+  const place = outingPlaceV2(input, false, null);
+  if (!place) return null;
+  const activity = match[1] === "festival" ? "festival" : "concert";
+  return {kind: "tool_request", pendingReplyDisposition: "none", selectionAction: "generate_outfit",
+    // firstEventBriefV2 preserves the exact original wording and exclusion.
+    statePatch: {context: {activity: {id: activity, label: activity === "festival" ? "festival" : "koncert", source: "user"}}},
+    requests: [{tool: "location", targetField: "eventLocation", ...place},
+      {tool: "wardrobe", scope: "full_relevant", category: null, editScope: null}]};
+}
+
 // For an unambiguous text-only full outfit request, the outing parser already
 // knows every fact the planner would extract. Tools still resolve the city and
 // obtain real forecast/wardrobe data before the independent outfit passes.
@@ -237,4 +259,4 @@ function completePavedFestivalPlanV2({request, parsedDate, providedClock, truste
       {tool: "wardrobe", scope: "full_relevant", category: null, editScope: null}]};
 }
 
-module.exports = {prepareOutingV2, outingQuestionV2, venueFactsV2, directOutingTimeV2, completePavedFestivalPlanV2, explicitIndoorTravelOptOutV2, recommendationMentionsCityV2};
+module.exports = {prepareOutingV2, outingQuestionV2, venueFactsV2, directOutingTimeV2, completePavedFestivalPlanV2, explicitIndoorTravelOptOutV2, recommendationMentionsCityV2, explicitEventVenueQuestionPlanV2};
