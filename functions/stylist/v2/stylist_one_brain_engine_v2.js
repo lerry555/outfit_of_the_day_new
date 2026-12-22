@@ -8,6 +8,7 @@ const {
   validateStylistSessionStateV2,
 } = require("./stylist_session_state_v2");
 const {validateTurnRequestV2} = require("./stylist_turn_contract_v2");
+const {isStylistModelDeadlineV2} = require("./stylist_model_deadline_v2");
 const {
   AmbiguousAffirmationError,
   StaleSessionRevisionError,
@@ -1776,6 +1777,10 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
           const allowed = narrowPinnedEditV2(plan, decision.resultingOutfit.itemIds);
           return allowed ? finish(decision, {...plan, ...allowed}) : unchanged(unverified);
         } catch (error) {
+          // A provider deadline is not a completed edit. Preserve the original
+          // pin clarification and let the bridge record the terminal job.
+          if (isStylistModelDeadlineV2(error) &&
+              ["stylist_v2_selector", "stylist_v2_quality_judge"].includes(error.feature)) throw error;
           if (error?.code === "pin_declined") return unchanged(
             "Nové kombinácie mi k pôvodnému zámeru nesedia. Zatiaľ nechávam pôvodný outfit.");
           if (error?.code === "simple_agent_provider_failed" && error.providerStatus === 429) {

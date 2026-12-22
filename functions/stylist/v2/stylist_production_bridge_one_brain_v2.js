@@ -153,7 +153,11 @@ function completionWaitV2(logger) {
   };
 }
 
-async function writeJobResult({db, admin, uid, notifyJobId, result}) {
+function deadlineReply() {
+  return failClosedResponse("Stylista nestihol dokončiť výber. Tvoj outfit zostal nezmenený. Skús to o chvíľu znova.");
+}
+
+async function writeJobResult({db, admin, uid, notifyJobId, result, recordTimeout}) {
   if (!notifyJobId || !db?.collection) return false;
   try {
     const job = db.collection("users").doc(uid).collection("stylistJobs").doc(notifyJobId);
@@ -165,6 +169,9 @@ async function writeJobResult({db, admin, uid, notifyJobId, result}) {
       result,
     };
     // Another instance may have delivered the same turn while this one failed.
+    if (result.failClosed && result.retryableOutfitTimeout && recordTimeout) {
+      return await recordTimeout(job, value);
+    }
     if (result.failClosed) await job.create(value);
     else await job.set(value, {merge: true});
     return true;
@@ -259,15 +266,26 @@ function createStylistChatV2Handler({
     const turnStartedAt = Date.now();
     const usageWrites = [];
     const complete = completionWaitV2(logger);
+    let expectedRevision = 0;
+    const recordTimeout = repository.recordOutfitTimeout && ((job, value) =>
+      repository.recordOutfitTimeout({uid, chatId: sessionId, turnId, expectedRevision, job, value}));
     const saveJob = (result) => complete("save", () =>
-      writeJobResult({db, admin, uid, notifyJobId, result}), false);
+      writeJobResult({db, admin, uid, notifyJobId, result, recordTimeout}), false);
     let alreadyCommitted = false;
     let timing;
     try {
       await migrateProvisionalSession({repository, uid, previousSessionId, sessionId});
       const existing = !previousSessionId && initial?.uid === uid && initial.chatId === sessionId ?
-        initial.record : await repository.get({uid, chatId: sessionId});
+        initial.record : await repository.get({uid, chatId: sessionId, turnId});
       alreadyCommitted = existing?.state?.replay?.turns?.some((entry) => entry.turnId === turnId) === true;
+      expectedRevision = existing?.state?.revision ?? 0;
+      if (!alreadyCommitted && existing?.outfitTimeout) {
+        const {revision, until} = existing.outfitTimeout;
+        if (revision !== expectedRevision || until <= Date.now()) {
+          return failClosedResponse("Tento pokyn už vypršal. Aktuálny outfit nemením.");
+        }
+        return {...deadlineReply(), retryableOutfitTimeout: true, outfitRetryExpiresAtMs: until};
+      }
 
       // Shopping execution remains a typed tool workflow. It does not decide
       // stylist conversation or inject clarification questions above the Brain.
@@ -453,7 +471,7 @@ function createStylistChatV2Handler({
       const request = {
         chatId: sessionId,
         turnId,
-        expectedSessionRevision: existing?.state?.revision ?? 0,
+        expectedSessionRevision: expectedRevision,
         latestUserInput: message,
         referencedWardrobeItemIds,
         explicitUiActionId: clean(data?.explicitUiActionId, 160) || null,
@@ -530,8 +548,7 @@ function createStylistChatV2Handler({
         totalMs: Date.now() - turnStartedAt,
       });
       const modelUnavailable = error?.code === "simple_agent_provider_failed" && error.providerStatus === 429;
-      const response = isStylistModelDeadlineV2(error) ?
-        failClosedResponse("Stylista nestihol dokončiť výber. Tvoj outfit zostal nezmenený. Skús to o chvíľu znova.") :
+      const response = isStylistModelDeadlineV2(error) ? deadlineReply() :
         modelUnavailable ?
         failClosedResponse("Stylista teraz nevie odpovedať. Tvoj outfit zostal nezmenený.") :
         error?.code === "selector_validation_failed" ?

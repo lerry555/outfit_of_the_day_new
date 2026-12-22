@@ -267,6 +267,95 @@ void main() {
     });
   }
 
+  for (final expired in [false, true]) {
+    testWidgets('two notification taps restore a pinned edit exactly once (expired=$expired)', (tester) async {
+      final app = Entry();
+      await app.mount(tester);
+      await app.send(tester, 'Navrhni outfit na koncert.');
+      const original = ['jacket', 'dark-jeans', 'grey-sweater'];
+      await app.resolve(tester, answer('Pôvodný outfit.', ids: original));
+      app.transport = (_) async => throw TimeoutException('offline');
+      const edit = 'Túto bundu nechaj, ostatné zmeň.';
+      await app.send(tester, edit);
+      await tester.pump(const Duration(minutes: 3, seconds: 1));
+      await tester.pumpAndSettle();
+      expect(app.store.chats['chat-1']!['pendingTextJobId'], 'job-2');
+      expect(retryButton, findsNothing);
+      app.transport = null;
+      app.jobs['job-2'] = {
+        ...timeoutReply(),
+        'sessionId': 'chat-1',
+        if (expired) 'outfitRetryExpiresAtMs': DateTime.now().millisecondsSinceEpoch - 1,
+      };
+      const tap = StylistNotificationIntent(jobId: 'job-2', chatId: 'chat-1');
+      for (var i = 0; i < 2; i++) {
+        notifications.replace(tap);
+        await tester.pumpAndSettle();
+      }
+      expect(app.requests, hasLength(2));
+      expect(app.deleted.where((id) => id == 'job-2'), hasLength(1));
+      final messages = app.store.chats['chat-1']!['messages'] as List;
+      expect(messages.where((m) => m['sourceJobId'] == 'job-2'), hasLength(1));
+      expect(messages.where((m) => m['text'] == edit), hasLength(1));
+      expect(retryButton, expired ? findsNothing : findsOneWidget);
+      if (expired) return;
+      await tester.tap(retryButton);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 320));
+      expect(app.requests, hasLength(3));
+      final sent = app.requests.last;
+      expect(sent['v2SessionId'], 'chat-1');
+      expect(sent['turnId'], 'job-3');
+      expect(sent['notifyJobId'], 'job-3');
+      expect(sent['currentOutfitItemIds'], original);
+      expect(sent['message'], edit);
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(waiting, findsOneWidget);
+      expect(retryButton, findsNothing);
+      await app.resolve(tester, answer('Bunda ostala.', ids: ['jacket', 'other-jeans', 'white-tee']));
+      expect(find.text('Bunda ostala.'), findsOneWidget);
+    });
+  }
+
+  for (final photo in [false, true]) {
+    testWidgets('a saved retry retains exact catalog references and excludes photo conversations (photo=$photo)', (tester) async {
+      final app = Entry();
+      const edit = 'Zmeň outfit podľa týchto kúskov.';
+      app.store.chats['saved'] = {
+        'title': 'Outfit',
+        'pendingTextJobId': 'pending',
+        if (photo) 'photoStage': 'discussing',
+        'messages': [
+          {
+            'isUser': true, 'text': edit,
+            'wardrobeReferences': [
+              {'id': 'dark-jeans', 'name': 'Rifle'},
+              {'id': 'grey-sweater', 'name': 'Sveter'},
+            ],
+          },
+        ],
+      };
+      app.jobs['pending'] = {...timeoutReply(), 'sessionId': 'saved'};
+      await app.mount(tester);
+      await app.openHistory(tester, 'Outfit');
+      expect(app.requests, isEmpty);
+      if (photo) {
+        expect(retryButton, findsNothing);
+        return;
+      }
+      expect(find.text('Skúsiť znova'), findsOneWidget);
+      await tester.tap(retryButton);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 320));
+      final sent = app.requests.single;
+      expect(sent['message'], edit);
+      expect(sent['v2SessionId'], 'saved');
+      expect(sent['notifyJobId'], isNot('pending'));
+      expect(sent['referencedWardrobeItemIds'], ['dark-jeans', 'grey-sweater']);
+      await app.resolve(tester, answer('Hotovo.', ids: ['dark-jeans', 'grey-sweater']));
+    });
+  }
+
   testWidgets('ordinary failure does not offer a paid retry', (tester) async {
     final app = Entry();
     await app.mount(tester);

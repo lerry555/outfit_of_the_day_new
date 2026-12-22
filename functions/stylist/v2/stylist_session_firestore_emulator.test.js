@@ -14,6 +14,7 @@ const {
 } = require("@firebase/rules-unit-testing");
 const {deleteDoc, doc, getDoc, setDoc} = require("firebase/firestore");
 const {createGroundedStylistChatV2Handler} = require("./stylist_production_grounding_guard_v2");
+const {STYLIST_MODEL_DEADLINE_CODE_V2} = require("./stylist_model_deadline_v2");
 const {clearWardrobeCacheV2, createFirestoreWardrobeToolV2} = require("./firestore_wardrobe_tool_v2");
 const {clone, createEmptySessionStateV2} = require("./stylist_session_state_v2");
 const {
@@ -229,6 +230,51 @@ test("a failing invocation can publish a failure only when no other instance has
   assert.equal((await jobs.doc("new").get()).data().result.failClosed, true);
 });
 
+test("outfit deadline and job are atomic, survive consumption, and cannot overwrite an accepted turn", async t => {
+  const {app, repository} = adminRepository();
+  t.after(() => deleteApp(app));
+  const db = getFirestore(app), uid = "owner", chatId = "saved";
+  const original = await repository.ensure({uid, chatId});
+  const session = db.doc(serverOnlySessionPathV2(uid, chatId));
+  const jobs = db.collection("users/owner/stylistJobs");
+  const until = Date.now() + 300000;
+  const value = {status: "done", result: {failClosed: true, retryableOutfitTimeout: true,
+    sessionId: chatId, outfitRetryExpiresAtMs: until}};
+  const save = (turnId, expectedRevision = 0) => repository.recordOutfitTimeout({
+    uid, chatId, turnId, expectedRevision, job: jobs.doc(turnId), value,
+  });
+  const read = turnId => createServerOnlyFirestoreStylistSessionRepositoryV2(db).get({uid, chatId, turnId});
+  await jobs.doc("occupied").create({status: "done", result: {ok: true}});
+  await assert.rejects(save("occupied"));
+  assert.equal((await read("occupied")).outfitTimeout, undefined);
+  assert.equal((await jobs.doc("occupied").get()).data().result.ok, true);
+  const race = await Promise.all([save("failed"), save("failed")]);
+  assert.deepEqual(race.sort(), [false, true]);
+  assert.deepEqual((await jobs.doc("failed").get()).data(), value);
+  await jobs.doc("failed").delete();
+  assert.equal(await save("failed"), false);
+  assert.equal((await jobs.doc("failed").get()).exists, false);
+  const after = await read("failed");
+  assert.deepEqual(after.state, original.state);
+  assert.deepEqual(after.outfitTimeout, {revision: 0, until});
+  const commit = turnId => repository.commitTurn({uid, chatId, turnId, expectedRevision: 0,
+    ...acceptedTurn(original.state, turnId)});
+  await assert.rejects(commit("failed"), {code: "SESSION_CONFLICT"});
+  assert.equal((await commit("manual")).replayed, false);
+  assert.equal(await save("manual", 1), false);
+  assert.equal(await save("stale"), false);
+  assert.equal((await read("manual")).outfitTimeout, undefined);
+  assert.equal((await read("failed")).outfitTimeout.revision, 0);
+  for (let i = 0; i < 9; i++) assert.equal(await save("other" + i, 1), true);
+  const raw = (await session.get()).data();
+  assert.equal(raw.outfitTimeouts.length, 8);
+  assert.equal(raw.state.revision, 1);
+  for (const entry of raw.outfitTimeouts) {
+    assert.deepEqual(Object.keys(entry).sort(), ["key", "revision", "until"]);
+    assert.match(entry.key, /^[a-f0-9]{64}$/);
+  }
+});
+
 test("grounded handler and real Firestore retain a pinned ID, isolate new chats and deliver once", async (t) => {
   const {app, repository} = adminRepository();
   t.after(() => deleteApp(app));
@@ -248,7 +294,7 @@ test("grounded handler and real Firestore retain a pinned ID, isolate new chats 
   }
   await batch.commit();
   const calls = {plans: 0, selections: 0, judgments: 0, pushes: []};
-  function handler() {
+  function handler(reviewTimeout = false) {
     return createGroundedStylistChatV2Handler({
       sessionRepository: createServerOnlyFirestoreStylistSessionRepositoryV2(db), db, logger: {},
       admin: {messaging: () => ({async sendEachForMulticast(value) {calls.pushes.push(value);}})},
@@ -271,7 +317,13 @@ test("grounded handler and real Firestore retain a pinned ID, isolate new chats 
         return {selectedItemIds: ids, selectionReasons: ids.map((itemId) => ({itemId, reason: "Pohodlný strih."})),
           compromises: [], missingWardrobeNeeds: []};
       }}),
-      judgeFactory: () => ({async judge() {calls.judgments++; return {verdict: "pass"};}}),
+      judgeFactory: () => ({async judge() {
+        calls.judgments++;
+        if (reviewTimeout) throw Object.assign(new Error("deadline"), {
+          code: STYLIST_MODEL_DEADLINE_CODE_V2, feature: "stylist_v2_quality_judge",
+        });
+        return {verdict: "pass"};
+      }}),
       languageFactory: () => ({async render() {return "Bunda zvýrazní jednoduché tričko.";}}),
     });
   }
@@ -310,6 +362,24 @@ test("grounded handler and real Firestore retain a pinned ID, isolate new chats 
   assert.deepEqual(saved.currentOutfit.requestedConstraints, ["bez vzorov"]);
   assert.equal(calls.plans, 1);
   assert.equal(calls.pushes.length, 4);
+  const edit = "Túto bundu nechaj, ostatné zmeň.";
+  const failed = await send(handler(true), "five", edit);
+  assert.equal(failed.retryableOutfitTimeout, true);
+  const failedJob = owner.collection("stylistJobs").doc("five");
+  assert.equal((await failedJob.get()).data().result.outfitRetryExpiresAtMs, failed.outfitRetryExpiresAtMs);
+  await failedJob.delete();
+  const counts = [calls.plans, calls.selections, calls.judgments, calls.pushes.length];
+  assert.deepEqual(await send(handler(), "five", edit), failed);
+  assert.equal((await failedJob.get()).exists, false);
+  assert.deepEqual([calls.plans, calls.selections, calls.judgments, calls.pushes.length], counts);
+  assert.deepEqual((await repository.get({uid: "owner", chatId: "saved"})).state, saved);
+  const manual = await send(handler(), "six", edit);
+  assert.equal(manual.action, "edit_outfit");
+  assert.equal(manual.sessionRevision, 4);
+  assert.deepEqual(new Set(manual.displayItemIds), new Set(["tee", "jacket", "pants2", "shoes"]));
+  assert.equal(calls.pushes.length, 5);
+  assert.equal((await send(handler(), "five", edit)).retryableOutfitTimeout, undefined);
+  assert.equal(calls.pushes.length, 5);
 });
 
 

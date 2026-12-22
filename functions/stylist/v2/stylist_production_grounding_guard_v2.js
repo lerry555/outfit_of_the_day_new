@@ -42,7 +42,8 @@ async function initialSessionV2(sessionRepository, data, context) {
     .filter(Boolean);
   for (const chatId of ids) {
     try {
-      const existing = await sessionRepository.get({uid, chatId});
+      const existing = await sessionRepository.get({uid, chatId,
+        turnId: safeId(data?.turnId || data?.notifyJobId || data?.requestId)});
       if (existing?.state || chatId === ids.at(-1)) return {uid, chatId, record: existing || null};
     } catch (_) {}
   }
@@ -104,7 +105,7 @@ function createGroundedStylistChatV2Handler({
   const MAX_FAILURE_REPLAYS = 256;
   async function run(data, context, retry = null) {
     const initial = await initialSessionV2(sessionRepository, data, context);
-    if (retry && initial?.chatId === retry.session &&
+    if (retry && initial?.chatId === retry.session && !initial.record?.outfitTimeout &&
         !initial.record?.state?.replay?.turns?.some((entry) => entry.turnId === retry.turn)) {
       // A transport retry of the same turn can reuse a finished failure.
       // A durable success from another instance always wins.

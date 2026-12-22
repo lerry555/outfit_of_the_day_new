@@ -1,5 +1,6 @@
 "use strict";
 
+const {createHash} = require("node:crypto");
 const {
   bootstrapExistingChatV2,
   clone,
@@ -21,6 +22,14 @@ function requiredId(value, label) {
     throw new StylistSessionRepositoryV2Error("SESSION_MALFORMED", `invalid_${label}`);
   }
   return text;
+}
+
+// The mobile job is consumable and client-writable. Keep only bounded
+// fingerprints in the server envelope, outside chat history and model input.
+const MAX_TIMEOUT_RECEIPTS = 8;
+const timeoutKey = id => createHash("sha256").update(id).digest("hex");
+function timeoutReceipts(raw) {
+  return Array.isArray(raw?.outfitTimeouts) ? raw.outfitTimeouts.slice(-MAX_TIMEOUT_RECEIPTS) : [];
 }
 
 function validateIdentity(uid, chatId) {
@@ -71,11 +80,35 @@ function createServerOnlyFirestoreStylistSessionRepositoryV2(
   }
 
   const api = {
-    async get({uid, chatId}) {
+    async get({uid, chatId, turnId = null}) {
       ({uid, chatId} = validateIdentity(uid, chatId));
       const {sessionRef} = refs(uid, chatId);
       const snapshot = await sessionRef.get();
-      return snapshot.exists ? decodeSessionDocument(snapshot.data(), {uid, chatId}) : null;
+      if (!snapshot.exists) return null;
+      const raw = snapshot.data();
+      const record = decodeSessionDocument(raw, {uid, chatId});
+      if (turnId && raw.outfitTimeouts) {
+        const key = timeoutKey(turnId);
+        const prior = timeoutReceipts(raw).find(entry => entry.key === key);
+        if (prior) record.outfitTimeout = {revision: prior.revision, until: prior.until};
+      }
+      return record;
+    },
+
+    async recordOutfitTimeout({uid, chatId, turnId, expectedRevision, job, value}) {
+      const {sessionRef} = refs(uid, chatId, turnId);
+      const key = timeoutKey(turnId);
+      return db.runTransaction(async transaction => {
+        const raw = (await transaction.get(sessionRef)).data();
+        const {state} = decodeSessionDocument(raw, {uid, chatId});
+        const prior = timeoutReceipts(raw);
+        if (state.revision !== expectedRevision || state.replay.turns.some(t => t.turnId === turnId) ||
+            prior.some(entry => entry.key === key)) return false;
+        const receipt = {key, revision: state.revision, until: value.result.outfitRetryExpiresAtMs};
+        transaction.create(job, value);
+        transaction.set(sessionRef, {...raw, outfitTimeouts: [...prior.slice(1 - MAX_TIMEOUT_RECEIPTS), receipt]});
+        return true;
+      });
     },
 
     async ensure({uid, chatId, bootstrapState = null}) {
@@ -140,21 +173,26 @@ function createServerOnlyFirestoreStylistSessionRepositoryV2(
         if (!snapshot.exists) {
           throw new StylistSessionRepositoryV2Error("SESSION_NOT_FOUND");
         }
-        const current = decodeSessionDocument(snapshot.data(), {uid, chatId});
-        if (current.state.revision !== expectedRevision) {
+        const raw = snapshot.data();
+        const current = decodeSessionDocument(raw, {uid, chatId});
+        const timeouts = timeoutReceipts(raw);
+        const key = timeouts.length && timeoutKey(turnId);
+        // An earlier success has priority above. A late worker must not mutate
+        // an outfit after delivery of a terminal failure for this same turn.
+        if (current.state.revision !== expectedRevision ||
+            timeouts.some(entry => entry.key === key)) {
           throw new StylistSessionRepositoryV2Error("SESSION_CONFLICT");
         }
 
         const timestamp = now();
-        transaction.set(
-          sessionRef,
-          encodeSessionDocument({
-            uid,
-            state: validatedNext,
-            createdAt: current.createdAt ?? timestamp,
-            updatedAt: timestamp,
-          }),
-        );
+        const encoded = encodeSessionDocument({
+          uid,
+          state: validatedNext,
+          createdAt: current.createdAt ?? timestamp,
+          updatedAt: timestamp,
+        });
+        if (timeouts.length) encoded.outfitTimeouts = timeouts;
+        transaction.set(sessionRef, encoded);
         transaction.create(
           turnRef,
           encodeTurnReceipt({

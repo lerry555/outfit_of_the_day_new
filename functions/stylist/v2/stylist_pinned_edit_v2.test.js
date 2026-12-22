@@ -8,6 +8,7 @@ const {createOpenAiOutfitQualityJudgeV2} = require("./openai_outfit_quality_judg
 const {categoryMatches} = require("./firestore_wardrobe_tool_v2");
 const {validateAuthoritativeTurnV2} = require("./stylist_turn_validator_v2");
 const {planPinnedEditV2} = require("./stylist_pinned_edit_v2");
+const {STYLIST_MODEL_DEADLINE_CODE_V2} = require("./stylist_model_deadline_v2");
 
 const original = ["tee", "hood", "jacket", "pants", "shoes"];
 const clock = () => Date.parse("2026-09-10T10:00:00Z");
@@ -23,8 +24,13 @@ const items = [
 });
 const constraints = ["bez výrazných farieb"];
 const purpose = "Večerný koncert pod holým nebom";
-function harness({absent = [], twoJackets = false, corrupt = null, reject = false, blankReasons = false,
+function harness({absent = [], twoJackets = false, corrupt = null, reject = false, blankReasons = false, deadline = null,
   partial = false, judgeIssue = false, cap = false, activity = "concert", paved = false, providerLimit = false} = {}) {
+  function failOnce(feature) {
+    if (deadline !== feature) return;
+    deadline = null;
+    throw Object.assign(new Error("timeout"), {code: STYLIST_MODEL_DEADLINE_CODE_V2, feature});
+  }
   const uid = "fixture";
   const chatId = "evening";
   const repository = createMemoryStylistSessionRepositoryV2({now: clock});
@@ -74,6 +80,7 @@ function harness({absent = [], twoJackets = false, corrupt = null, reject = fals
       calls.selections.push({context: structuredClone(context), attempt});
       let ids = twoJackets ? [...original, "jacket2"] : [...original];
       if (scope) {
+        failOnce("stylist_v2_selector");
         if (providerLimit) throw Object.assign(new Error("limit"), {code: "simple_agent_provider_failed", providerStatus: 429});
         if (reject === "all") return {decision: "reject_all"};
         if (reject) return {selectedItemIds: [], selectionReasons: [], compromises: [], missingWardrobeNeeds: []};
@@ -90,6 +97,7 @@ function harness({absent = [], twoJackets = false, corrupt = null, reject = fals
     judgeFactory: () => ({async judge(context, selection) {
       calls.judges++;
       if (context.selection.pinnedEdit) {
+        failOnce("stylist_v2_quality_judge");
         if (judgeIssue === "offline") throw new Error("unavailable");
         if (judgeIssue === "malformed") return createOpenAiOutfitQualityJudgeV2({logger: {},
           async executeStructured() {return {verdict: "pass"};},
@@ -238,6 +246,26 @@ test("ambiguous pin asks only which jacket and a color reply resumes that exact 
   assert.equal(calls.planner, 1);
 });
 
+for (const deadline of ["stylist_v2_selector", "stylist_v2_quality_judge"]) {
+  test("retry after " + deadline + " retains the pending jacket question and exact color answer", async () => {
+    const {send, outfit, state, calls} = harness({twoJackets: true, deadline});
+    await outfit();
+    assert.equal((await send("Nechaj bundu a zmeň zvyšok.")).action, "clarify");
+    const pending = await state();
+    const failure = await send("Tú čiernu.");
+    assert.equal(failure.retryableOutfitTimeout, true);
+    assert.equal(failure.outfitChanged, false);
+    assert.deepEqual(failure.displayItemIds, []);
+    assert.deepEqual(await state(), pending);
+    const success = await send("Tú čiernu.");
+    assert.equal(success.action, "edit_outfit");
+    assert.ok(success.resultingOutfitItemIds.includes("jacket"));
+    assert.ok(success.resultingOutfitItemIds.includes("pants2"));
+    assert.deepEqual((await state()).context, pending.context);
+    assert.equal(calls.planner, 1);
+  });
+}
+
 for (const corrupt of ["pin", "role", "id"]) {
   test("a selector cannot change a lock, swap roles or invent an ID - " + corrupt, async () => {
     const {send, outfit, state, calls} = harness({corrupt});
@@ -361,6 +389,7 @@ test("provider limit preserves pinned outfit and does not blame wardrobe suitabi
   const before = await outfit();
   const reply = await send("Tuto bundu nechaj, ostatne zmen.");
   assert.equal(reply.action, "chat");
+  assert.equal(reply.retryableOutfitTimeout, undefined);
   assert.deepEqual((await state()).currentOutfit, before.currentOutfit);
   assert.match(reply.reply, /teraz nevie/);
   assert.doesNotMatch(reply.reply, /nepasuje|nemam v satniku/);
