@@ -7,8 +7,9 @@ const WINDOW_MS = 10 * 60_000;
 const CALLABLE_MS = 120_000; // Do not start a pair member that could outlive the grant.
 const ALLOCATION_MS = 1200;
 
-// Only the operator's server setting and a matching Firebase Auth custom claim
-// authorize this test. The two Admin-only documents record consumption only.
+// Only the operator's expiring server setting and the verified Firebase Auth
+// identity authorize this test. No account claims or client-controlled flags.
+// The two Admin-only documents record consumption only.
 function createPlannerQaV2(raw, {db, clock = Date.now, logger} = {}) {
   if (typeof raw !== "string" || !raw || raw.length > 1024) return null;
   let grant;
@@ -26,7 +27,7 @@ function createPlannerQaV2(raw, {db, clock = Date.now, logger} = {}) {
   return async ({auth, data, sessionId, turnId, message}) => {
     const token = auth?.token;
     const provider = token?.firebase?.sign_in_provider;
-    if (exhausted || auth?.uid !== uid || token?.sub !== uid || token.stylistPlannerQaRun !== runId ||
+    if (exhausted || auth?.uid !== uid || token?.sub !== uid ||
         typeof provider !== "string" || !provider || provider === "anonymous" || !open(clock())) return false;
     // Only the ordinary first-turn Android payload, never a provisional migration,
     // an edit, a reference, or an arbitrary prompt. None of these fields grant access.

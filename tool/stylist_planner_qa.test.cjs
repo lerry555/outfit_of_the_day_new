@@ -11,7 +11,7 @@ const now = Date.parse("2026-09-10T09:30:00Z");
 const sha = text => createHash("sha256").update(text).digest("hex");
 const grant = {uid: "demo", runId: "a".repeat(32), startsAtMs: now - 1000, expiresAtMs: now + 550000,
   messageSha256: sha(sample("city").message)};
-const token = {sub: grant.uid, firebase: {sign_in_provider: "google.com"}, stylistPlannerQaRun: grant.runId};
+const token = {sub: grant.uid, firebase: {sign_in_provider: "google.com"}};
 const payload = (id, name = "city") => ({...sample(name), chatId: "chat" + id, v2SessionId: "chat" + id,
   turnId: "turn" + id, notifyJobId: "turn" + id});
 
@@ -69,8 +69,8 @@ test("callable: unauthorized, mistimed, malformed or injected configuration neve
     config({uid: "other"}), config({startsAtMs: now + 1}), config({expiresAtMs: now - 1, startsAtMs: now - 360000}),
     config({expiresAtMs: now + 600000}), config({expiresAtMs: now + 120000}), config({expiresAtMs: "never"}),
     config({limit: 3}), config({messageSha256: "f".repeat(64)}), {token: undefined}, {token: {sub: "demo"}},
-    {token: {...token, sub: "other"}}, {token: {...token, stylistPlannerQaRun: true}},
-    {token: {...token, stylistPlannerQaRun: "b".repeat(32)}}, {token: {...token, firebase: {sign_in_provider: "anonymous"}}},
+    {token: {...token, sub: "other"}}, {token: {...token, firebase: {sign_in_provider: ""}}},
+    {token: {...token, firebase: null}}, {token: {...token, firebase: {sign_in_provider: "anonymous"}}},
   ];
   const injection = {auth: {uid: "demo", token}, plannerQaGrant: JSON.stringify(grant), reasoningEffort: "low",
     provider: "other", model: "other", qa: {slot: "B"}, env: {STYLIST_V2_PLANNER_QA_GRANT: JSON.stringify(grant)}};
@@ -132,6 +132,9 @@ test("denied or uncertain Firestore outcomes do not release B, including a hangi
     assert.equal((await slots.doc("B").get()).exists, false);
   }
   await before.set(record);
+  const spoofed = {...request(2), auth: {uid: "another-user", token: {...token, sub: grant.uid}}};
+  assert.equal(await authorize(db)(spoofed), false);
+  assert.equal((await slots.doc("B").get()).exists, false);
   for (const read of [async () => {throw Error("offline");}, () => new Promise(() => {})]) {
     assert.equal(await authorize({...db, getAll: read})(request(2)), false);
   }

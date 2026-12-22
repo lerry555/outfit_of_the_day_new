@@ -353,7 +353,7 @@ function createStylistChatV2Handler({
       // the canonical session creation transaction may take a planner slot.
       let createdHere = false;
       const checkQa = plannerQa && !existing && !previousSessionId && !brainFactory &&
-        context.auth.token?.stylistPlannerQaRun;
+        context.auth.token?.sub === uid;
       const rawStylistBrain = brainFactory ? brainFactory({uid, turnId, data}) :
         createOpenAiOneBrainModelPortV2({
           userStylePreferences: safeMap(data?.userStylePreferences),
