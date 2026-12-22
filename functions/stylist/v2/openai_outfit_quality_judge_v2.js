@@ -3,6 +3,7 @@
 const {isStylistModelDeadlineV2} = require("./stylist_model_deadline_v2");
 
 const {GROUND_GUIDANCE_V2} = require("./stylist_ground_evidence_v2");
+const {USER_VISUAL_REQUEST_GUIDANCE_V2} = require("./stylist_visual_request_guidance_v2");
 const {INDOOR_OCCASION_FOOTWEAR_V2} = require("./stylist_indoor_compromise_v2");
 
 const {balancedVisualEvidenceV2, imageUrlV2} = require("./stylist_selection_context_v2");
@@ -105,6 +106,7 @@ function focusedJudgeAllowedV2(selectionContext, selection) {
 function judgePromptV2() {
   return [
     GROUND_GUIDANCE_V2,
+    USER_VISUAL_REQUEST_GUIDANCE_V2,
     INDOOR_OCCASION_FOOTWEAR_V2,
     "Si OUTFIT QUALITY JUDGE. Nevyberáš ani nemeníš item IDs. Kontroluješ návrh Selectora proti rovnakému selection contractu.",
     "Vráť pass iba ak je návrh použiteľný ako celý outfit a dôvody sú pravdivé vzhľadom na autoritatívne metadata.",

@@ -4,6 +4,7 @@ const {TAILORING_LIMIT} = require("./stylist_work_footwear_gap_v2");
 
 const {formatTemperatureRangeSkV2} = require("./stylist_temperature_text_v2");
 const {GROUND_GUIDANCE_V2} = require("./stylist_ground_evidence_v2");
+const {USER_VISUAL_REQUEST_GUIDANCE_V2} = require("./stylist_visual_request_guidance_v2");
 
 const LANGUAGE_MODEL = "gpt-5.6-luna";
 const LANGUAGE_REASONING_EFFORT = "low";
@@ -22,6 +23,7 @@ function clean(value, max = 700) {
 function languagePromptV2() {
   return [
     GROUND_GUIDANCE_V2,
+    USER_VISUAL_REQUEST_GUIDANCE_V2,
     "Si posledná LANGUAGE fáza slovenského AI Stylistu. Outfitové IDs sú už zmrazené a nesmieš ich meniť ani vracať.",
     "Napíš iba stručnú prirodzenú odpoveď používateľovi, zvyčajne 2 až 4 úplné vety. Použi bežné slovenské slová, nie módne anglicizmy ako party-casual. Názov dress codu z pozvánky môžeš zopakovať doslova.",
     "Tykanie a tón kamaráta, ktorý sa vyzná v oblečení. Odborný úsudok, ale normálna reč. Keď sa to hodí, povedz napríklad „K tomu by som dal…“ alebo „Tu by som nechal…“ namiesto holého rozkazu.",

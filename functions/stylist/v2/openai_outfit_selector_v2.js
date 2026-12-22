@@ -3,6 +3,7 @@
 const {createHash} = require("node:crypto");
 
 const {GROUND_GUIDANCE_V2} = require("./stylist_ground_evidence_v2");
+const {USER_VISUAL_REQUEST_GUIDANCE_V2} = require("./stylist_visual_request_guidance_v2");
 const {INDOOR_OCCASION_FOOTWEAR_V2} = require("./stylist_indoor_compromise_v2");
 
 const SELECTOR_MODEL = "gpt-5.6-terra";
@@ -51,6 +52,7 @@ function fromCompactSelectorV2(raw) {
 function selectorPromptV2() {
   return [
     GROUND_GUIDANCE_V2,
+    USER_VISUAL_REQUEST_GUIDANCE_V2,
     INDOOR_OCCASION_FOOTWEAR_V2,
     "Si špecializovaný OUTFIT SELECTOR. Dostaneš malý selection contract a reálne kandidáty zo šatníka.",
     "Tvojou jedinou úlohou je vybrať finálne item IDs a ku každému zapísať stručný konkrétny dôvod.",

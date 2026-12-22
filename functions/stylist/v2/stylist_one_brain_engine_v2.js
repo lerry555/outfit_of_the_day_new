@@ -36,7 +36,7 @@ const {prepareOutingV2, outingQuestionV2, venueFactsV2, directOutingTimeV2, comp
 const {categoryMatches} = require("./firestore_wardrobe_tool_v2");
 const {routineHomeOutfitV2} = require("./stylist_selection_context_v2");
 const {groundCasualWorkSneakerV2} = require("./stylist_indoor_compromise_v2");
-const {KIND: PARTNER_PREVIEW, partnerNeedV2, outfitPartnerOfferV2, dressCodePartnerOfferV2, partnerPreviewTurnV2, directPartnerIntakeV2} =
+const {KIND: PARTNER_PREVIEW, partnerNeedV2, automaticPartnerOutfitV2, outfitPartnerOfferV2, dressCodePartnerOfferV2, partnerPreviewTurnV2, directPartnerIntakeV2} =
   require("./stylist_partner_preview_v2");
 const {occasionKindV2, occasionQuestionV2, occasionAnswerV2, mandatoryEventColorV2, itemMatchesEventColorV2, strictFormalDressV2} =
   require("./stylist_occasion_intent_v2");
@@ -1094,10 +1094,10 @@ async function commitResultV2({durableRepository, uid, request, originalState, w
   if (!decision.qualityReviewUnavailable && request.clientCapabilities.shoppingEnabled === true &&
       !validatedResult.quickReplies.length &&
       !workingState.conversationMemory.pendingAction) {
-    const need = partnerNeedV2(validatedResult, workingState, wardrobeItems);
+    const need = partnerNeedV2(validatedResult, workingState, wardrobeItems, request);
     if (need) {
       const offer = outfitPartnerOfferV2(need, workingState.context, validatedResult.display.itemIds,
-          wardrobeItems, validatedResult.resultingOutfit);
+          wardrobeItems, automaticPartnerOutfitV2(validatedResult.resultingOutfit, workingState, request));
       validatedResult = validate({...validatedResult, quickReplies: offer.quickReplies, quickReplyPrompt: offer.prompt});
       workingState.conversationMemory.pendingAction = offer.pending;
     }

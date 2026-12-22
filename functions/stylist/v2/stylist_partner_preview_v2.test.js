@@ -384,5 +384,48 @@ test("an at-home wardrobe swap can disclose a comfort tradeoff without upselling
     resultingOutfit: {missingWardrobeNeeds: ["Pohodlne nohavice na doma"],
       compromises: ["Rifle su menej pohodlne ako teplaky."]}};
   assert.equal(partnerNeedV2(result, state, items), null);
-  assert.equal(partnerNeedV2(result, {context: {...state.context, activity: {id: "work_event"}}}, items), "bottom");
+  assert.equal(partnerNeedV2(result, {context: {...state.context, activity: {id: "work_event"}}}, items), null);
+});
+
+
+test("ordinary wardrobe outfit does not invent a shopping gap from cosmetic tradeoffs", () => {
+  const {partnerNeedV2} = require("./stylist_partner_preview_v2");
+  const state = {context: {activity:{id:"concert"},environment:"indoor",groundingRequirements:{weatherRequired:true},weather:{snapshot:{representativeTempC:6,willRain:false,willSnow:false,isWindy:false}}},conversationMemory:{outfitBrief:{summary:"Zajtra idem na koncert, čo si mám obliecť bez potlače?",source:"user_request"}}};
+  const wardrobe = [{id:"jacket",category:"outerwear",canonicalType:"winter_jacket",layerPosition:"outer"}, {id:"top",category:"tops",bodySlots:["upper_body"]},{id:"pants",category:"bottoms",bodySlots:["lower_body"]}];
+  for(const [role, description] of [["jacket","Bunda má malé logo"],["top","Tričko nie je úplne bez loga"],["pants","Nohavice majú malý značkový prvok"]]) {
+    const result={action:"generate_outfit",display:{itemIds:wardrobe.map(i=>i.id)},resultingOutfit:{compromises:[description],missingWardrobeNeeds:[]}};
+    assert.equal(partnerNeedV2(result,state,wardrobe),null,role);
+    result.resultingOutfit.missingWardrobeNeeds=[role === "jacket" ? "Bunda bez loga" : role === "top" ? "Tričko bez loga" : "Nohavice bez loga"];
+    assert.equal(partnerNeedV2(result,state,wardrobe),null,role);
+  }
+  const actualGap={action:"generate_outfit",display:{itemIds:["jacket","top","pants"]},resultingOutfit:{missingWardrobeNeeds:["nepremokavá bunda do dažďa"],compromises:["Zobrazená bunda nemá overenú ochranu pred dažďom"]}};
+  assert.equal(partnerNeedV2(actualGap,state,wardrobe),null);
+  state.context.weather.snapshot.willRain=true;
+  assert.equal(partnerNeedV2(actualGap,state,wardrobe),"outerwear");
+  const {partnerOfferV2}=require("./stylist_partner_preview_v2");
+  assert.equal(partnerOfferV2("outerwear",state.context,actualGap.resultingOutfit).pending.detailKey,"rain_layer");
+  actualGap.resultingOutfit.missingWardrobeNeeds=["nepremokavá bunda do dažďa bez loga"];
+  assert.equal(partnerNeedV2(actualGap,state,wardrobe),"outerwear");
+  const {automaticPartnerOutfitV2}=require("./stylist_partner_preview_v2");
+  assert.equal(partnerOfferV2("outerwear",state.context,automaticPartnerOutfitV2(actualGap.resultingOutfit,state)).pending.detailKey,"rain_layer");
+});
+
+
+test("explicit visual requirements and weather gaps still offer a concrete item in every relevant role", () => {
+  const {partnerNeedV2, automaticPartnerOutfitV2, partnerOfferV2} = require("./stylist_partner_preview_v2");
+  const state={context:{activity:{id:"concert"},environment:"indoor",groundingRequirements:{weatherRequired:true},weather:{snapshot:{representativeTempC:4,willRain:false,willSnow:false}}}};
+  const items=[{id:"jacket",layerPosition:"outer"},{id:"tee",bodySlots:["upper_body"]},{id:"pants",bodySlots:["lower_body"]}];
+  for(const [role,line,detail] of [["outerwear","Bunda bez loga","logo_free_outerwear"],["top","Tričko bez loga","logo_free_top"],["bottom","Nohavice bez loga","logo_free_bottom"]]){
+    const result={action:"generate_outfit",display:{itemIds:items.map(i=>i.id)},resultingOutfit:{missingWardrobeNeeds:[line]}};
+    assert.equal(partnerNeedV2(result,state,items,{latestUserInput:"Chcem outfit bez loga."}),role);
+    const filtered=automaticPartnerOutfitV2(result.resultingOutfit,state,{latestUserInput:"Chcem outfit bez loga."});
+    assert.equal(partnerOfferV2(role,state.context,filtered).pending.detailKey,detail);
+    assert.equal(partnerNeedV2(result,state,items,{latestUserInput:"Chcem outfit bez potlače."}),null);
+  }
+  const warmth={action:"generate_outfit",display:{itemIds:items.map(i=>i.id)},resultingOutfit:{missingWardrobeNeeds:["Teplejšia mikina"]}};
+  assert.equal(partnerNeedV2(warmth,state,items),"top");
+  assert.equal(partnerOfferV2("top",state.context,warmth.resultingOutfit).pending.detailKey,"thermal_top");
+  const other={...warmth,resultingOutfit:{missingWardrobeNeeds:["Teplejšie nohavice"]}};
+  assert.equal(partnerNeedV2(other,state,items),"bottom");
+  assert.equal(partnerOfferV2("bottom",state.context,other.resultingOutfit).pending.detailKey,"thermal_bottom");
 });

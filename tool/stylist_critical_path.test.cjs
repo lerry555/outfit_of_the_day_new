@@ -22,7 +22,7 @@ const stageNames = ["one_brain_tools", "outfit_selection", "outfit_quality_judgm
 const times = [5000, 9000, 5000, 2500];
 const spin = () => new Promise(setImmediate);
 function fixture(t, {activity = "concert", environment = null, repair = false, rejected = false, noBrief = null, noCorrectionSummary = false,
-  block = null, geo = city, weatherFailure = false, weatherOverrides = {}, firstVenueFastPath = false} = {}) {
+  block = null, geo = city, weatherFailure = false, weatherOverrides = {}, firstVenueFastPath = false, selectionGaps = null} = {}) {
   t.mock.timers.enable({apis: ["Date", "setTimeout"], now: start});
   clearWardrobeCacheV2();
   const rows = wardrobe(), item = n => rows[n].id;
@@ -105,7 +105,7 @@ function fixture(t, {activity = "concert", environment = null, repair = false, r
       } else if (name === "outfit_selection") {
         const selected = (repair && selections++ ? [0, 4, 2, 3] : ids).map(item);
         output = {selectedItemIds: selected, selectionReasons: selected.map(itemId => ({itemId, reason})),
-          compromises: [], missingWardrobeNeeds: []};
+          compromises: [], missingWardrobeNeeds: [], ...selectionGaps};
       } else if (name === "single_replacement") {
         output = {replacementItemId: data.singleReplacement.candidateIds[0], reason,
           compromises: [], missingWardrobeNeeds: []};
@@ -454,4 +454,17 @@ for (const geo of [{label: "Bratislava", granularity: "ambiguous", providerId:"a
     assert.ok(f.calls.some(c => c.name === "one_brain_tools" || c.name === "clarification_language"));
     assert.ok(!f.calls.some(c => c.name === "outfit_selection"));
     assert.ok(!f.events.some(e => e.name === "STYLIST_V2_PLAN_FAST_PATH" && e.data.mode === "first_event_venue_question"));
+});
+
+
+test("accepted indoor concert outfit with a logo comment must not advertise a new jacket", async t => {
+  const f = fixture(t, {firstVenueFastPath: true, noBrief: "clarify", weatherOverrides: {representativeTempC:6.5,willRain:false,willSnow:false},
+    selectionGaps: {compromises:["Bunda má malé logo"],missingWardrobeNeeds:["Bunda bez loga"]}});
+  await f.send(literalEvent);
+  const reply=await f.send("V hale.");
+  assert.equal(reply.action,"generate_outfit");
+  assert.equal(reply.resolvedContext.weatherAvailable,true);
+  assert.equal(reply.quickReplyMode,"none");
+  assert.equal((await f.state()).conversationMemory.pendingAction,null);
+  assert.deepEqual(f.calls.map(c=>c.name),stageNames.slice(1));
 });

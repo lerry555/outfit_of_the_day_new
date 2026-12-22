@@ -23,7 +23,31 @@ function norm(value) {
   return String(value || "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
 }
 
-function partnerNeedV2(result, state, wardrobeItems) {
+// Preserve only explicit, supported visual gaps in automatic shopping offers.
+// This is an offer filter, not an outfit or wardrobe classifier.
+function automaticPartnerOutfitV2(outfit, state, request = null) {
+  if (!outfit) return outfit;
+  const original = norm([request?.latestUserInput,
+    state.conversationMemory?.outfitBrief?.source === "user_request" ? state.conversationMemory.outfitBrief.summary : null,
+    state.conversationMemory?.occasionStyleV2?.input].filter(Boolean).join(" "));
+  const noLogos = /\b(?:bez (?:viditeln\w* )?(?:log\w*|znack\w*)|ziadn\w* (?:log\w*|znack\w*)|nechcem (?:log\w*|znack\w*)|no (?:logos?|branding))\b/u.test(original);
+  const noPrint = /\b(?:bez (?:potlac\w*|vzor\w*)|ziadn\w* (?:potlac\w*|vzor\w*)|no (?:print\w*|pattern\w*))\b/u.test(original);
+  const declined = /\b(?:netreba|nepotreb\w*|nechcem|nechyb\w*|not needed)\b/u;
+  const brandOnly = /\b(?:bez (?:viditeln\w* )?(?:log\w*|znack\w*)|log\w*|branding|znackov\w*)\b/u;
+  const printOnly = /\b(?:bez (?:potlac\w*|vzor\w*)|plain|unprinted|patternless)\b/u;
+  const missing = (outfit.missingWardrobeNeeds || []).map(value => {
+    let line = norm(value);
+    if (declined.test(line)) return null;
+    // Retain a separately supported material need (e.g. rain protection)
+    // while removing an invented decorative qualifier from the shop query.
+    if (!noLogos) line = line.replace(/\bbez (?:viditeln\w* )?(?:log\w*|znack\w*)\b/gu, "").trim();
+    if (!noPrint) line = line.replace(/\bbez (?:potlac\w*|vzor\w*)\b/gu, "").trim();
+    return line && (!brandOnly.test(line) || noLogos) && (!printOnly.test(line) || noPrint) ? line : null;
+  }).filter(Boolean);
+  return {...outfit, missingWardrobeNeeds: missing};
+}
+
+function partnerNeedV2(result, state, wardrobeItems, request = null) {
   if (!["generate_outfit", "edit_outfit", "show_items"].includes(result.action)) return null;
   const activity = state.context.activity?.id;
   // Styling or swapping lounge clothes at home is not a shopping request.
@@ -36,7 +60,8 @@ function partnerNeedV2(result, state, wardrobeItems) {
   if (!seen.size) return null;
   const shoes = wardrobeItems.filter((i) => seen.has(i.id) &&
     (i.category === "footwear" || i.bodySlots?.includes("feet")));
-  const evidence = norm([...(result.resultingOutfit?.missingWardrobeNeeds || []),
+  const filteredOutfit = automaticPartnerOutfitV2(result.resultingOutfit, state, request);
+  const evidence = norm([...(filteredOutfit?.missingWardrobeNeeds || []),
     ...(result.resultingOutfit?.compromises || [])].join(" "));
   const footwear = FOOTWEAR.test(evidence);
   const hasTechnical = wardrobeItems.some(isHikingTechnicalFootwearV2);
@@ -55,7 +80,7 @@ function partnerNeedV2(result, state, wardrobeItems) {
         intent: [state.conversationMemory?.occasionStyleV2?.input, result.resultingOutfit?.intentSummary].join(" ")})) {
     // A remark about the selected shoes is not a shopping need. For a style
     // upgrade require both a named gap and the server's complete inventory proof.
-    const detail = partnerSearchDetailV2("shoes", state.context, result.resultingOutfit);
+    const detail = partnerSearchDetailV2("shoes", state.context, filteredOutfit);
     if (!detail || !shoes.length) return null;
     if (detail === "formal_shoes") {
       if (!verifiedCasualOnlyFootwearV2(wardrobeItems, wardrobeItems)) return null;
@@ -63,23 +88,21 @@ function partnerNeedV2(result, state, wardrobeItems) {
       // Forecast alone does not turn a style comment into a weather gap.
       const condition = detail === "snow" ? /\b(?:sneh\w*|zimn\w*|zateplen\w*|snow|winter)\b/u :
         /\b(?:daz\w*|mokr\w*|nepremok\w*|vodoodol\w*|prilnav\w*|protismyk\w*|rain|wet|waterproof|grip)\b/u;
-      if (!result.resultingOutfit?.missingWardrobeNeeds?.map(norm).some((line) =>
+      if (!filteredOutfit?.missingWardrobeNeeds?.map(norm).some((line) =>
         FOOTWEAR.test(line) && condition.test(line))) return null;
     }
     return "shoes";
   }
-  if (/\b(?:bunda|bundu|bundy|plast\w*|kab[aá]t\w*|outerwear|jacket)\b/u.test(evidence)) {
-    const forecast = state.context.weather?.snapshot;
-    const displayedOuter = wardrobeItems.some((item) => seen.has(item.id) &&
-      (["outer", "shell"].includes(item.layerPosition) || /(?:jacket|parka|coat|shell)/u.test(item.canonicalType || "")));
-    const weatherGapOnly = displayedOuter && Number.isFinite(forecast?.representativeTempC) &&
-      forecast.representativeTempC >= 8 && !forecast.willRain && !forecast.willSnow && !forecast.isWindy &&
-      !["work_event", "wedding", "hiking", "foraging", "outdoor_terrain", "sledding"].includes(activity) &&
-      !/\b(?:povinn\w*|dress code|formal\w*|spolocensk\w*)\b/u.test(evidence);
-    if (!weatherGapOnly) return "outerwear";
+  const relevant = filteredOutfit?.missingWardrobeNeeds || [];
+  const roles = {
+    outerwear: /\b(?:bund\w*|plast\w*|kabat\w*|sak[oa]|sako|outerwear|jacket|blazer)\b/u,
+    top: /\b(?:trick\w*|kosel\w*|mikin\w*|termovrstv\w*|sweater|shirt|thermal top)\b/u,
+    bottom: /\b(?:nohavic\w*|rifl\w*|pants|trousers)\b/u,
+  };
+  for (const [role, pattern] of Object.entries(roles)) {
+    if (!relevant.some(line => pattern.test(norm(line)))) continue;
+    if (partnerSearchDetailV2(role, state.context, filteredOutfit)) return role;
   }
-  if (/\b(?:nohavic\w*|rifl\w*|pants|trousers)\b/u.test(evidence)) return "bottom";
-  if (/\b(?:trick\w*|kosel\w*|mikin\w*|shirt|sweater)\b/u.test(evidence)) return "top";
   return null;
 }
 
@@ -96,6 +119,19 @@ const SEARCH_DETAILS = Object.freeze({
     criteria: ["closed_toe", "wet_traction"]},
   formal_shoes: {label: "klasické uzavreté spoločenské poltopánky", criteria: ["closed_toe", "formal"]},
   formal_layer: {label: "jednoduché spoločenské sako, ktoré zladím s nohavicami", criteria: ["formal", "blazer"]},
+  formal_top: {label: "spoločenskú košeľu, ktorá sa hodí k outfitu", criteria: ["formal", "dress_shirt"]},
+  thermal_top: {label: "teplejšiu základnú alebo strednú vrstvu do chladu", criteria: ["warm_layer"]},
+  thermal_bottom: {label: "teplejšie nohavice do chladu", criteria: ["warm_layer"]},
+  rain_bottom: {label: "nohavice odolné voči dažďu", criteria: ["rain_protection"]},
+  breathable_top: {label: "ľahký priedušný vrchný diel do tepla", criteria: ["breathable"]},
+  breathable_bottom: {label: "ľahké priedušné nohavice do tepla", criteria: ["breathable"]},
+  logo_free_outerwear: {label: "jednoduchú bundu bez viditeľného loga", criteria: ["no_visible_logo"]},
+  logo_free_top: {label: "vrchný diel bez viditeľného loga", criteria: ["no_visible_logo"]},
+  logo_free_bottom: {label: "nohavice bez viditeľného loga", criteria: ["no_visible_logo"]},
+  print_free_outerwear: {label: "jednoduchú bundu bez potlače", criteria: ["no_print"]},
+  print_free_top: {label: "jednoduchý vrchný diel bez potlače", criteria: ["no_print"]},
+  print_free_bottom: {label: "jednoduché nohavice bez potlače", criteria: ["no_print"]},
+  formal_bottom: {label: "spoločenské nohavice, ktoré sa hodia k outfitu", criteria: ["formal", "dress_trousers"]},
   black_tie: {label: "smoking so smokingovými nohavicami, bielu smokingovú košeľu, čierneho motýlika a čierne spoločenské topánky",
     criteria: ["black_tie", "tuxedo", "tuxedo_trousers", "white_dress_shirt", "black_bow_tie", "black_dress_shoes"]},
   white_tie: {label: "frak s frakovými nohavicami, bielu formálnu košeľu, bielu vestu, bieleho motýlika a čierne lakované topánky",
@@ -115,7 +151,7 @@ function partnerSearchDetailV2(need, context, outfit) {
     // A local formal fallback already verified the gap before building this
     // offer. For automatic offers the venue alone cannot supply a dress code.
     if (need === "shoes" && !outfit) return "formal_shoes";
-    if (need === "outerwear") return "formal_layer";
+    if (need === "outerwear" && (!outfit || (outfit.missingWardrobeNeeds || []).map(norm).some(line => /\b(?:sako|sak[ao]|formal\w*|spolocensk\w*|blazer)\b/u.test(line)))) return "formal_layer";
   }
   // Prefer the stated wardrobe gap over a generic category when it names
   // a concrete formal item. A venue, weather or sneakers alone do not prove
@@ -133,10 +169,27 @@ function partnerSearchDetailV2(need, context, outfit) {
     if (snapshot.willRain === true) return "rain_shoes";
     if (ground === "wet" || ["wet", "muddy"].includes(context?.terrain?.condition)) return "wet_shoes";
   }
-  if (need === "outerwear" && context?.environment !== "indoor") {
-    if (snapshot.willRain === true) return "rain_layer";
-    if (snapshot.isWindy === true) return "wind_layer";
-    if (snapshot.willSnow === true || Number.isFinite(snapshot.representativeTempC) && snapshot.representativeTempC <= 6) return "cold_layer";
+  if (["outerwear", "top", "bottom"].includes(need)) {
+    const rolePattern = {outerwear: /\b(?:bund\w*|plast\w*|kabat\w*|sak[oa]|sako|outerwear|jacket|blazer)\b/u,
+      top: /\b(?:trick\w*|kosel\w*|mikin\w*|termovrstv\w*|sweater|shirt|thermal top)\b/u,
+      bottom: /\b(?:nohavic\w*|rifl\w*|pants|trousers)\b/u}[need];
+    const matching = missing.filter(line => rolePattern.test(line));
+    if (["work_event", "wedding", "theatre", "theater"].includes(context?.activity?.id) &&
+        matching.some(line => /\b(?:formal\w*|spolocensk\w*|dress shirt|dress pants|tailored|sako|blazer)\b/u.test(line))) return {outerwear:"formal_layer",top:"formal_top",bottom:"formal_bottom"}[need];
+    const has = pattern => !outfit || matching.some(line => pattern.test(line));
+    const rain = /\b(?:nepremok\w*|vodoodol\w*|dazd\w*|rain|waterproof)\b/u;
+    const warm = /\b(?:teplejs\w*|tepl\w*|zateplen\w*|zimn\w*|termo\w*|warm\w*|thermal|cold)\b/u;
+    const mildIndoorOnly = context?.environment === "indoor" && !(context?.weather && context?.groundingRequirements?.weatherRequired);
+    const cold = snapshot.willSnow === true || Number.isFinite(snapshot.representativeTempC) && snapshot.representativeTempC <= 6;
+    if (!mildIndoorOnly) {
+      if (snapshot.willRain === true && has(rain) && need !== "top") return need === "outerwear" ? "rain_layer" : "rain_bottom";
+      if (need === "outerwear" && snapshot.isWindy === true && has(/\b(?:vetruodol\w*|vietor|vetra|wind\w*)\b/u)) return "wind_layer";
+      if (cold && has(warm)) return {outerwear:"cold_layer",top:"thermal_top",bottom:"thermal_bottom"}[need];
+      if (need !== "outerwear" && Number.isFinite(snapshot.representativeTempC) && snapshot.representativeTempC >= 25 &&
+          has(/\b(?:priedusn\w*|lahk\w*|breathable|lightweight)\b/u)) return "breathable_" + need;
+    }
+    if (matching.some(line => /\b(?:bez (?:viditeln\w* )?(?:log\w*|znack\w*)|no (?:logos?|branding))\b/u.test(line))) return "logo_free_" + need;
+    if (matching.some(line => /\b(?:bez (?:potlac\w*|vzor\w*)|unprinted|patternless)\b/u.test(line))) return "print_free_" + need;
   }
   return null;
 }
@@ -344,5 +397,5 @@ function partnerPreviewTurnV2(pending, message, explicitAction) {
     ". Je to test, žiadny obchod som neprehľadal.", pending: null, query};
 }
 
-module.exports = {KIND, partnerNeedV2, partnerOfferV2, outfitPartnerOfferV2, dressCodePartnerOfferV2,
+module.exports = {KIND, partnerNeedV2, automaticPartnerOutfitV2, partnerOfferV2, outfitPartnerOfferV2, dressCodePartnerOfferV2,
   partnerPreviewTurnV2, planPartnerSearchTargetsV2, directPartnerIntakeV2};
