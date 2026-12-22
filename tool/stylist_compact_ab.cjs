@@ -207,6 +207,8 @@ async function simulate(name, incoming) {
 async function slot(payload) {
   // Only fake adapters are installed. Fail rather than use an ambient HTTP client.
   global.fetch = async () => {throw Error("external network disabled");};
+  // This assertion is worker-local, including for transports other than fetch.
+  require("node:net").Socket.prototype.connect = () => {throw Error("external network disabled");};
   console.info = () => {};
   if (payload) {
     assert.equal(payload.message, inTown);
@@ -281,3 +283,6 @@ else if (require.main === module) {
   }
   run(process.argv[2] === "--widget").catch(fail);
 }
+
+// The debug-only loopback harness reuses these exact worker and equality checks.
+module.exports = {runWorker, order, invariant, sample};

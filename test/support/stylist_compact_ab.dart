@@ -7,6 +7,7 @@ import 'package:firebase_core/firebase_core.dart';
 // Optional offline harness uses the test mocks already pinned by FlutterFire.
 // ignore: depend_on_referenced_packages
 import 'package:firebase_core_platform_interface/test.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -23,35 +24,50 @@ class _OfflineAuth implements FirebaseAuth {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-void main() {
+void main() => runComposerAb();
+
+void runComposerAb({Future<fixture.Json> Function(Map payload)? loopback}) {
+  if (!kDebugMode) throw UnsupportedError('Debug tests only');
   TestWidgetsFlutterBinding.ensureInitialized();
   setupFirebaseCoreMocks();
   setUpAll(() async {
-    await Firebase.initializeApp();
+    final app = await Firebase.initializeApp();
+    expect(app.options.projectId, '123'); // FlutterFire core test double only.
   });
   testWidgets(
     'AB/BA through the composer and production FirebaseFunctions call',
     (tester) async {
-      final runner = (await tester.runAsync(() async {
-        final proc = await Process.start('node', [
-          'tool/stylist_compact_ab.cjs',
-          '--widget',
-        ]);
-        return (
-          process: proc,
-          errors: proc.stderr.transform(utf8.decoder).join(),
+      late final Process process;
+      late final StreamIterator<String> lines;
+      late final Future<String> errors;
+      if (loopback == null) {
+        final runner = (await tester.runAsync(() async {
+          final proc = await Process.start('node', [
+            'tool/stylist_compact_ab.cjs',
+            '--widget',
+          ]);
+          return (
+            process: proc,
+            errors: proc.stderr.transform(utf8.decoder).join(),
+          );
+        }))!;
+        process = runner.process;
+        lines = StreamIterator(
+          process.stdout
+              .transform(utf8.decoder)
+              .transform(const LineSplitter()),
         );
-      }))!;
-      final process = runner.process;
-      final lines = StreamIterator(
-        process.stdout.transform(utf8.decoder).transform(const LineSplitter()),
-      );
-      final errors = runner.errors;
-      addTearDown(() async {
-        await process.stdin.close();
-        await lines.cancel();
-        process.kill();
-      });
+        errors = runner.errors;
+        addTearDown(() async {
+          await process.stdin.close();
+          await lines.cancel();
+          process.kill();
+        });
+      } else if (!tester.testTextInput.isRegistered) {
+        // Live integration tests normally use the device keyboard.
+        tester.testTextInput.register();
+        addTearDown(tester.testTextInput.unregister);
+      }
       final messenger = tester.binding.defaultBinaryMessenger;
       const channel = MethodChannel('plugins.flutter.io/firebase_functions');
       const text = 'Co si mam dnes vecer obliect do divadla v Bratislave?';
@@ -107,6 +123,7 @@ void main() {
           isEmpty,
         );
         final response = (await tester.runAsync(() async {
+          if (loopback != null) return loopback(payload);
           process.stdin.writeln(jsonEncode(payload));
           if (!await lines.moveNext().timeout(const Duration(seconds: 12))) {
             throw StateError('Local runner stopped. ${await errors}');
@@ -139,11 +156,16 @@ void main() {
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.pump();
       }
-      await tester.runAsync(() async {
-        await process.stdin.close();
-        expect(await process.exitCode.timeout(const Duration(seconds: 10)), 0);
-        expect(await errors.timeout(const Duration(seconds: 5)), isEmpty);
-      });
+      if (loopback == null) {
+        await tester.runAsync(() async {
+          await process.stdin.close();
+          expect(
+            await process.exitCode.timeout(const Duration(seconds: 10)),
+            0,
+          );
+          expect(await errors.timeout(const Duration(seconds: 5)), isEmpty);
+        });
+      }
     },
   );
 }
