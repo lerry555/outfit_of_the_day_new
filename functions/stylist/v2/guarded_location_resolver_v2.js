@@ -272,10 +272,93 @@ async function resolveCountryScopedNominatimLocationV2(fetchImpl, query, country
   return nominatimLocationFromJsonV2(hits, query);
 }
 
+// A contextual result is admissible only when the provider independently
+// confirms BOTH the literal named venue and the city in its address. Never
+// infer a country from model output or from the most populous namesake.
+function contextualLocalityEvidenceV2(hits, cityNames, cue, countryCode = null) {
+  const names = new Set(cityNames.map(normalizeLocationIntentTextV2).filter(Boolean));
+  const wanted = normalizeLocationIntentTextV2(cue);
+  const matches = (Array.isArray(hits) ? hits : []).filter((hit) => {
+    const address = hit?.address || {};
+    const country = String(address.country_code || "").toUpperCase();
+    const venue = normalizeLocationIntentTextV2(hit?.name || String(hit?.display_name || "").split(",")[0]);
+    return wanted && venue === wanted && !names.has(venue) && /^[A-Z]{2}$/.test(country) &&
+      (!countryCode || country === countryCode) &&
+      [address.city, address.town, address.village, address.municipality]
+                .some((value) => {
+          const alias = normalizeLocationIntentTextV2(value);
+          // Nominatim uses formal metropolitan names in city, e.g. Greater
+          // London. Accept that administrative prefix, not arbitrary substrings.
+          return names.has(alias) || alias.startsWith("greater ") && names.has(alias.slice(8));
+        }) &&
+      validCoordinatesV2(hit?.lat, hit?.lon);
+  });
+  const scopes = new Set(matches.map((hit) => [hit.address.country_code.toUpperCase(),
+    normalizeLocationIntentTextV2(hit.address.state || hit.address.region || "")].join("|")));
+  if (scopes.size !== 1) return null;
+  return {countryCode: matches[0].address.country_code.toUpperCase(),
+    region: matches[0].address.state || matches[0].address.region || null,
+    lat: Number(matches[0].lat), lng: Number(matches[0].lon)};
+}
 function createGuardedOpenMeteoLocationResolverV2({
   fetchImpl = fetch, providerTimeoutMs = 3_000, lookupBudgetMs = 7_000,
 } = {}) {
   return Object.freeze({
+    async resolveContextualLocality(query, ambiguous, cue, userInput) {
+      const scoped = locationRegionScopeV2(query);
+      if (ambiguous?.granularity !== "ambiguous" || !scoped.query || scoped.countryCode || scoped.region) return null;
+      const named = normalizeLocationIntentTextV2(cue);
+      const text = ` ${normalizeLocationIntentTextV2(userInput)} `;
+      // Do not repair a contradiction or an explicit country qualifier by
+      // choosing a location from a second cue. Leave such cases to the normal
+      // clarification/correction flow even if the planner dropped a qualifier.
+      if (/\b(?:nie|not|alebo|or|nakoniec|pardon|oprava|instead|rather)\b/u.test(text)) return null;
+      for (const match of String(userInput || "").matchAll(/(?=(?:\b(?:v|vo|do|in)\s+|,\s*)([\p{L}\p{M}]+(?:\s+[\p{L}\p{M}]+){0,4}))/giu)) {
+        const words = match[1].split(/\s+/u);
+        for (let count = 1; count <= words.length; count += 1) {
+          const qualifier = words.slice(0, count).join(" ");
+          if (qualifier.length < 3 && !/^[A-Z]{2}$/.test(qualifier)) continue;
+          if (localCountryLocationHintV2(qualifier)) return null;
+        }
+      }
+      if (!named || named.length < 3 || named.length > 100 || !text.includes(` ${named} `) ||
+          isActivityOnlyLocationQueryV2(named) || localCountryLocationHintV2(named)) return null;
+      const cityNames = [...new Set([ambiguous.label, ...semanticLocationQueryCandidatesV2(scoped.query)].filter(Boolean))];
+      if (!cityNames.some((name) => text.includes(` ${normalizeLocationIntentTextV2(name)} `))) return null;
+      if (cityNames.map(normalizeLocationIntentTextV2).includes(named)) return null;
+      try {
+        return await withinProviderTimeV2(async (signal) => {
+          const params = new URLSearchParams({q: `${cue}, ${ambiguous.label}`,
+            format: "jsonv2", addressdetails: "1", limit: "5", "accept-language": "en,sk"});
+          const response = await fetchImpl(`https://nominatim.openstreetmap.org/search?${params}`, {
+            signal, headers: {Accept: "application/json", "User-Agent": "OOTD-AI-Stylist-V2/1.0"},
+          });
+          if (!response.ok) return null;
+          const evidence = contextualLocalityEvidenceV2(await response.json(), cityNames, cue, ambiguous.countryCode);
+          if (!evidence || signal.aborted) return null;
+          // Confirm the exact city with a second provider, in the verified country.
+          // If the country still has multiple namesakes, do not choose one.
+          for (const candidate of cityNames.slice(0, 3)) {
+            let city = await resolveRankedOpenMeteoLocationV2(fetchImpl, candidate,
+                evidence.countryCode, null, null, signal);
+            if (city?.granularity === "ambiguous" && evidence.region && !signal.aborted) {
+              city = await resolveRankedOpenMeteoLocationV2(fetchImpl, candidate,
+                evidence.countryCode, evidence.region, null, signal);
+            }
+            if (signal.aborted) return null;
+            const rad = (number) => number * Math.PI / 180;
+            const h = Math.sin(rad(city?.lat - evidence.lat) / 2) ** 2 +
+              Math.cos(rad(evidence.lat)) * Math.cos(rad(city?.lat)) * Math.sin(rad(city?.lng - evidence.lng) / 2) ** 2;
+            const near = 12742 * Math.asin(Math.sqrt(Math.min(1, h))) <= 50;
+            if (near && city?.granularity === "locality" && city.countryCode === evidence.countryCode &&
+                cityNames.map(normalizeLocationIntentTextV2).includes(normalizeLocationIntentTextV2(city.label.split(",")[0]))) return city;
+          }
+          return null;
+        }, Math.min(providerTimeoutMs, lookupBudgetMs), "stylist_contextual_geocode_timeout");
+      } catch (_) {
+        return null;
+      }
+    },
     async resolve(query, {nearbyObservation = null} = {}) {
       const scoped = locationRegionScopeV2(query);
       if (!scoped.query || isActivityOnlyLocationQueryV2(scoped.query)) return null;
@@ -320,6 +403,7 @@ function createGuardedOpenMeteoLocationResolverV2({
 
 module.exports = {
   bestOpenMeteoResultV2,
+  contextualLocalityEvidenceV2,
   broadGeographicRangeHintV2,
   countryScopedLocativeFallbackQueriesV2,
   createGuardedOpenMeteoLocationResolverV2,

@@ -70,7 +70,8 @@ function isDirectPersonalOutfitRequestV2(input) {
 function schemaForStageV2(stage, allowClarification, requiredAnswerAction = null, personalOutfit = false) {
   const schema = clone(stage === "answer" ? FINAL_SCHEMA : PLAN_SCHEMA);
   if (stage !== "answer") {
-    schema.required = [...schema.required, "pendingReplyDisposition", "selectionHandoffIntent"];
+    schema.required = [...schema.required, "pendingReplyDisposition", "selectionHandoffIntent", "contextualLocationCue"];
+    schema.properties.contextualLocationCue = {type: ["string", "null"]};
     schema.properties.pendingReplyDisposition = {
       type: "string",
       enum: ["none", "answer", "skip", "meta", "unrelated"],
@@ -135,6 +136,7 @@ function oneBrainPromptV2(stage) {
 
   if (stage === "tools") {
     return [...shared,
+      "If the user explicitly names both a city and an independently named venue, landmark, club, university or similar place in the same message, set contextualLocationCue to the exact literal name of the second entity (not a country you inferred). Otherwise null. The runtime can verify that the cue belongs to the city; never guess one. Keep the requested city, date and activity in the plan.",
       "Toto je prvý a jediný TOOL-DECISION krok tohto turnu. Rozhodni, či môžeš odpovedať hneď, položiť najviac jednu skutočne nutnú otázku, alebo vyžiadať potrebné nástroje.",
     "Ak runtimeConstraints.pendingReplyRequired=false, pendingReplyDisposition nastav na none. Ak je true, klasifikácia pending odpovede je povinná pred akýmkoľvek tool requestom.",
     "Ak runtimeConstraints.forcedClarificationField nie je null, zachyť do statePatch všetky explicitné fakty z aktuálnej správy (najmä aktivitu, dátum, prostredie a grounding), ale runtime po tomto kroku autoritatívne položí jednu location otázku. Nestrácaj kontext pôvodnej požiadavky.",
@@ -317,6 +319,8 @@ function createOpenAiOneBrainModelPortV2({executeStructured, userStylePreference
           raw.pendingReplyDisposition : "none";
         return {
           ...envelope,
+          contextualLocationCue: typeof raw?.contextualLocationCue === "string" ?
+            raw.contextualLocationCue.trim().slice(0, 100) || null : null,
           pendingReplyDisposition: disposition,
           selectionHandoffIntent: directTools ? "generate_outfit" :
             ["generate_outfit", "edit_outfit"].includes(raw?.selectionHandoffIntent) ?

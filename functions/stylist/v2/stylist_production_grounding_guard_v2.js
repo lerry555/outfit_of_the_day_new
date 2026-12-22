@@ -67,6 +67,13 @@ function createGroundedStylistChatV2Handler({
 
   const turnContext = new AsyncLocalStorage();
   const contextualLocationResolver = Object.freeze({
+    async resolveContextualLocality(query, ambiguous, cue, userInput) {
+      if (typeof locationResolver.resolveContextualLocality !== "function") return null;
+      const sessionState = turnContext.getStore()?.sessionState || null;
+      const qualified = qualifyPendingLocationQueryV2(query, sessionState);
+      if (qualified && qualified !== query) return null;
+      return locationResolver.resolveContextualLocality(query, ambiguous, cue, userInput);
+    },
     async resolve(query, options) {
       const sessionState = turnContext.getStore()?.sessionState || null;
       const contextualQuery = qualifyPendingLocationQueryV2(query, sessionState);

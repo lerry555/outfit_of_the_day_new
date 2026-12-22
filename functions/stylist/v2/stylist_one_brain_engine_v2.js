@@ -809,7 +809,7 @@ function nearbyNamedEventCueV2({locationRequest, observation, userInput, pending
 async function executeRequestedToolsV2({envelope, state, wardrobeTool, locationResolver, weatherTool,
   knownWardrobeItems = null, trustedExplicitLocation = null, pendingLocationParent = null,
   requiredRemoteField = null, resumeAction = null, skipWeather = false, outing = null,
-  previousHikeDestinationWhileAskingTime = null, userTerrain = {}, userInput = null, logger = null}) {
+  previousHikeDestinationWhileAskingTime = null, userTerrain = {}, userInput = null, contextualLocationCue = null, logger = null}) {
   let workingState = applyBrainStatePatchV2(state, envelope.statePatch);
   workingState = restoreTrustedExplicitLocationV2(workingState, trustedExplicitLocation);
   const preloadedWardrobe = Array.isArray(knownWardrobeItems) ? clone(knownWardrobeItems) : null;
@@ -835,6 +835,12 @@ async function executeRequestedToolsV2({envelope, state, wardrobeTool, locationR
       const nearbyObservation = localOutdoor ? workingState.context.currentLocationObservation : eventCue;
       resolved = broadConversationLocationV2(locationRequest.query) ||
         await locationResolver.resolve(locationRequest.query, nearbyObservation ? {nearbyObservation} : undefined);
+      if (!pendingLocationParent && resolved?.granularity === "ambiguous" && contextualLocationCue &&
+          typeof locationResolver.resolveContextualLocality === "function") {
+        const contextual = await Promise.resolve().then(() => locationResolver.resolveContextualLocality(
+          locationRequest.query, resolved, contextualLocationCue, userInput)).catch(() => null);
+        if (contextual?.granularity === "locality") resolved = contextual;
+      }
     } catch (_) {
       resolved = null;
     }
@@ -1907,6 +1913,7 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
             if (locationIsTooBroadForWeatherV2(resolvedExplicitDestination)) {
               forcedBroadClarification = {
                 field,
+                query: explicitDestination.query,
                 location: clone(resolvedExplicitDestination),
                 decision: broadLocationClarificationDecisionV2(
                   {tool: "location", query: explicitDestination.query, targetField: field},
@@ -2035,6 +2042,24 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
 
     // A country preflight must preserve explicit scenario facts parsed from the
     // original message before runtime stops for the one useful location question.
+    if (forcedBroadClarification?.location?.granularity === "ambiguous" &&
+        toolEnvelope.contextualLocationCue && typeof locationResolver.resolveContextualLocality === "function") {
+      const verified = await Promise.resolve().then(() => locationResolver.resolveContextualLocality(
+        forcedBroadClarification.query, forcedBroadClarification.location,
+        toolEnvelope.contextualLocationCue, request.latestUserInput)).catch(() => null);
+      if (verified?.granularity === "locality" &&
+          forcedBroadClarification.decision?.clarification?.resumeAction === "generate_outfit" &&
+          (toolEnvelope.kind === "tool_request" && toolEnvelope.selectionAction === "generate_outfit" ||
+            toolEnvelope.result?.action === "clarify" && toolEnvelope.result.clarification?.field === forcedBroadClarification.field)) {
+        trustedExplicitLocation = {field: forcedBroadClarification.field, location: verified};
+        if (toolEnvelope.kind === "final") {
+          toolEnvelope = {...toolEnvelope, kind: "tool_request", selectionAction: "generate_outfit",
+            selectionHandoffIntent: "generate_outfit", requests: [
+              {tool: "wardrobe", scope: "full_relevant", category: null, editScope: null}]};
+        }
+        forcedBroadClarification = null;
+      }
+    }
     if (forcedBroadClarification) {
       workingState = applyBrainStatePatchV2(workingState, toolEnvelope.statePatch);
       workingState = restoreTrustedBroadLocationV2(workingState, forcedBroadClarification);
@@ -2217,6 +2242,7 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
         state: workingState,
         userTerrain,
         userInput: request.latestUserInput,
+        contextualLocationCue: toolEnvelope.contextualLocationCue,
         wardrobeTool,
         locationResolver,
         weatherTool,

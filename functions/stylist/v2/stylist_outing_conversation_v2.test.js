@@ -17,16 +17,22 @@ const clothes = [
   {id: "trail", category: "footwear", bodySlots: ["feet"], canonicalType: "hiking_shoes"},
 ];
 
-function conversation({device = gps, activity = "casual", ask = true, advice = false, fuzzyFestivalPlace = false, shoppingEnabled = false} = {}) {
+function conversation({device = gps, activity = "casual", ask = true, advice = false, fuzzyFestivalPlace = false, shoppingEnabled = false, contextualCue = null, contextualProof = false} = {}) {
   const uid = "fixture";
   const chatId = "outing";
   const repo = createMemoryStylistSessionRepositoryV2({now: clock});
-  const calls = {geo: [], weather: [], selections: [], wardrobes: 0, plans: 0, judges: 0};
+  const calls = {geo: [], weather: [], selections: [], wardrobes: 0, plans: 0, judges: 0, contextual: []};
   const handler = createGroundedStylistChatV2Handler({
     sessionRepository: repo, db: {}, logger: {}, clock,
     resolveOpenAISecret() {throw new Error("offline");}, shoppingToolFactory: () => ({}),
-    locationResolver: {async resolve(query) {
+    locationResolver: {async resolveContextualLocality(query, ambiguous, cue, userInput) {
+      calls.contextual.push({query, cue, userInput});
+      return contextualProof && cue === "Chelsea" && ambiguous.label === "London" ?
+        {label: "London", providerId: "london-gb", lat: 51.5, lng: -0.12,
+          granularity: "locality", timezone: "Europe/London", countryCode: "GB"} : null;
+    }, async resolve(query) {
       calls.geo.push(query);
+      if (/^(?:londyne|london)$/iu.test(query)) return {label: "London", providerId: "ambiguous:gb:ca", granularity: "ambiguous"};
       if (query === scopedLocationQueryV2("Manchesteru", "GB") || query === scopedLocationQueryV2("Manchester", "GB")) {
         return {label: "Manchester", providerId: "manchester-gb", lat: 53.48, lng: -2.24, granularity: "locality",
           timezone: "Europe/London", countryCode: "GB"};
@@ -59,7 +65,7 @@ function conversation({device = gps, activity = "casual", ask = true, advice = f
     brainFactory: () => ({async brainTurn(input) {
       calls.plans++;
       const pending = input.session.conversationMemory.pendingQuestion;
-      const base = {pendingReplyDisposition: pending ? "answer" : "none", statePatch: {}};
+      const base = {pendingReplyDisposition: pending ? "answer" : "none", statePatch: {}, contextualLocationCue: contextualCue};
       if (pending || advice) return {...base, kind: "final", result: {action: "chat",
         assistantText: advice ? "K modrej skús krémovú." : "Rozumiem.", display: {kind: "none", itemIds: []}}};
       base.statePatch.context = {activity: {id: activity, label: activity, source: "user"},
@@ -457,4 +463,34 @@ test("fuzzy facility match must not enter the no-planner festival path", async (
   const {send, calls} = conversation({activity: "festival", fuzzyFestivalPlace: true});
   await send("Zajtra o 15:00 idem na festival na vydláždenom námestí vonku v Bratislave. Čo si mám obliecť?");
   assert.ok(calls.plans >= 1);
+});
+
+
+test("explicit city and verified club cue complete outfit without redundant country question", async () => {
+  const {send, calls} = conversation({activity: "sports_match", contextualCue: "Chelsea", contextualProof: true});
+  const out = await send("Co si mam zajtra o 15:00 miestneho casu obliect na futbal v Londyne na Chelsea?");
+  assert.notEqual(out.action, "clarify", JSON.stringify(out));
+  assert.equal(calls.contextual.length, 1);
+  assert.equal(calls.weather.at(-1)[0], "London");
+  assert.equal(calls.selections.length, 1);
+  assert.equal(calls.judges, 1);
+});
+
+test("unverified contextual cue retains the useful location question", async () => {
+  const {send, calls} = conversation({activity: "sports_match", contextualCue: "Chelsea"});
+  const out = await send("Co si mam zajtra o 15:00 miestneho casu obliect na futbal v Londyne na Chelsea?");
+  assert.equal(out.action, "clarify");
+  assert.equal(calls.contextual.length, 1);
+  assert.equal(calls.weather.length, 0);
+  assert.equal(calls.selections.length, 0);
+});
+
+test("explicit destination preflight does not discard independent confirmed contextual cue", async () => {
+  const {send, calls} = conversation({activity: "concert", ask: false, contextualCue: "Chelsea", contextualProof: true});
+  const out = await send("Zajtra o 15:00 idem do London na koncert Chelsea vonku na vydláždenom námestí, čo si mám obliecť?");
+  assert.notEqual(out.action, "clarify", JSON.stringify(out));
+  assert.equal(calls.contextual.length, 1);
+  assert.equal(calls.weather.at(-1)[0], "London");
+  assert.equal(calls.selections.length, 1);
+  assert.equal(calls.judges, 1);
 });
