@@ -456,3 +456,54 @@ test("selector pilot in real callable routes exactly two fresh owner turns while
   assert.ok(requests.filter(x => x.text.format.name === "stylist_v2_outfit_quality_judgment").every(x => x.model === "gpt-5.6-terra"));
   assert.deepEqual(f.events.filter(x => x.name === "STYLIST_V2_SELECTOR_QA").map(x => x.value.slot), ["A", "B"]);
 });
+
+test("measured first-stage caps preserve normal slower successes and recover a stall earlier", async (t) => {
+  const {createStylistModelRecoveryV2} = require("./stylist_model_deadline_v2");
+  t.mock.timers.enable({apis: ["Date", "setTimeout"], now: Date.UTC(2026, 11, 22)});
+  for (const [feature, successMs, capMs] of [["stylist_v2_selector", 22870, 26000],
+    ["stylist_v2_quality_judge", 16932, 22000]]) {
+    const events = [];
+    const logger = {warn(name, value) {events.push({name, value});}, info(name, value) {events.push({name, value});}};
+    let calls = 0;
+    let start = Date.now();
+    let wrap = createStylistModelRecoveryV2({turnStartedAt: start, logger});
+    let run = wrap(async () => {calls++; return new Promise(resolve => setTimeout(() => resolve("success"), successMs));},
+      {feature, turnStartedAt: start, logger});
+    let result = run(input, {modelAttempt: 1});
+    await new Promise(setImmediate);
+    t.mock.timers.tick(successMs);
+    assert.equal(await result, "success");
+    assert.equal(calls, 1);
+    assert.equal(events.length, 0);
+    start = Date.now(); calls = 0;
+    wrap = createStylistModelRecoveryV2({turnStartedAt: start, logger});
+    run = wrap(async () => ++calls === 1 ? forever() : "recovered", {feature, turnStartedAt: start, logger});
+    result = run(input, {modelAttempt: 1});
+    await new Promise(setImmediate);
+    t.mock.timers.tick(capMs);
+    assert.equal(await result, "recovered");
+    assert.equal(calls, 2);
+    assert.equal(events.find(x => x.name === "STYLIST_V2_MODEL_DEADLINE").value.budgetMs, capMs);
+    assert.equal(events.find(x => x.name === "STYLIST_V2_MODEL_RECOVERY").value.budgetMs, 20000);
+  }
+});
+
+test("forced repair review retains original stage limit, not the initial-response cap", async (t) => {
+  const {createStylistModelRecoveryV2} = require("./stylist_model_deadline_v2");
+  t.mock.timers.enable({apis: ["Date", "setTimeout"], now: Date.UTC(2026, 11, 22)});
+  const feature = "stylist_v2_quality_judge", start = Date.now();
+  const events = [];
+  const logger = {warn(name, value) {events.push({name, value});}, info() {}};
+  const run = createStylistModelRecoveryV2({turnStartedAt: start, logger})(async () => forever(),
+    {feature, turnStartedAt: start, logger});
+  const rejected = assert.rejects(run(input, {modelAttempt: 1, repairReview: true,
+    signal: AbortSignal.timeout(100_000)}), {code: DEADLINE});
+  await new Promise(setImmediate);
+  t.mock.timers.tick(22_000);
+  assert.equal(events.length, 0);
+  t.mock.timers.tick(18_000);
+  await new Promise(setImmediate);
+  assert.equal(events[0].value.budgetMs, 40_000);
+  t.mock.timers.tick(20_000);
+  await rejected;
+});

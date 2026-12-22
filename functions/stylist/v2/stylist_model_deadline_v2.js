@@ -82,7 +82,8 @@ function withStylistModelDeadlineV2(execute, {
 // a fresh abort signal; never replay application writes or waive kind of review.
 function createStylistModelRecoveryV2({
   turnStartedAt, turnBudgetMs = MODEL_TURN_BUDGET_MS_V2, now = Date.now,
-  maxRecoveryMs = 20_000, minRecoveryMs = 12_000, repairSelectionBudgetMs = 28_000, logger = console,
+  maxRecoveryMs = 20_000, minRecoveryMs = 12_000, repairSelectionBudgetMs = 28_000,
+  firstSelectorBudgetMs = 26_000, firstJudgeBudgetMs = 22_000, logger = console,
 } = {}) {
   let used = false;
   return (execute, options) => {
@@ -94,9 +95,16 @@ function createStylistModelRecoveryV2({
       // letting a single hung repair spend that whole window.
       const configuredStageMs = options.stageBudgetsMs?.[feature] ?? MODEL_STAGE_BUDGET_MS_V2[feature];
       const repair = feature === "stylist_v2_selector" && callOptions.modelAttempt === 2;
-      const attempt = repair && repairSelectionBudgetMs < configuredStageMs ?
-        withStylistModelDeadlineV2(execute, {...options, stageBudgetsMs: {[feature]: repairSelectionBudgetMs}}) :
-        run;
+      // 19–22 Dec observed 59 successful selectors up to 22.87 s and 57
+      // successful reviews up to 16.93 s. Reserve recovery sooner for an
+      // unusually stalled first response, without reducing model effort or
+      // altering repair budgets. Explicit shorter caller limits still win.
+      const first = (callOptions.modelAttempt || 1) === 1 && callOptions.repairReview !== true;
+      const firstCap = feature === "stylist_v2_selector" ? firstSelectorBudgetMs :
+        feature === "stylist_v2_quality_judge" ? firstJudgeBudgetMs : configuredStageMs;
+      const cap = repair ? repairSelectionBudgetMs : first ? firstCap : configuredStageMs;
+      const attempt = cap < configuredStageMs ?
+        withStylistModelDeadlineV2(execute, {...options, stageBudgetsMs: {[feature]: cap}}) : run;
       try {
         return await attempt(input, callOptions);
       } catch (error) {

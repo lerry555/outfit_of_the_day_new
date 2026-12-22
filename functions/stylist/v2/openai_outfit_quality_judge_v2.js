@@ -236,7 +236,7 @@ function createOpenAiOutfitQualityJudgeV2({executeStructured, logger = console, 
             // the entire request unchanged and avoids implicit writes.
             ...(env.STYLIST_V2_JUDGE_DISABLE_PROMPT_CACHE !== "false" ?
               {disableJudgePromptCache: true} : {}),
-          }, {modelAttempt: attempt, ...(signal ? {signal} : {})});
+          }, {modelAttempt: attempt, ...(forceFull ? {repairReview: true} : {}), ...(signal ? {signal} : {})});
           // Incomplete provider results may be returned as a transport sentinel.
           // A full review must never approve anything without a valid verdict.
           if (!focused && !formalEvidence && !validTerminalJudgmentV2(result)) {
