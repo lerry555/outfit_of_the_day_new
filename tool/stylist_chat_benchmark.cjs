@@ -309,4 +309,5 @@ async function main() {
   }));
   process.stdout.write(JSON.stringify({node: process.version, repetitions, delayMs, summary, samples}, null, 2) + "\n");
 }
+module.exports = {offlineDatabase};
 if (require.main === module) main().catch((error) => {console.error(error.name); process.exitCode = 1;});
