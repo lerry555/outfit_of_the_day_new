@@ -62,3 +62,58 @@ test("judge still rejects incomplete decisions with caching switched off", async
     {code: "stylist_quality_review_invalid"});
   assert.deepEqual(calls[0].prompt_cache_options, {mode: "explicit"});
 });
+
+
+test("full weather-grounded review can finish beyond the former 700-token cap", async () => {
+  const calls = [];
+  const executeStructured = createOpenAiSimpleAgentExecutorV1({feature: "stylist_v2_quality_judge", logger: {},
+    resolveOpenAISecret: () => "fake", fetchImpl: async (_, request) => {
+      const body = JSON.parse(request.body); calls.push(body);
+      const completed = body.max_output_tokens >= 1000;
+      return {ok: true, status: 200, json: async () => completed ?
+        {status: "completed", output_text: JSON.stringify(pass)} :
+        {status: "incomplete", incomplete_details: {reason: "max_output_tokens"}, output_text: JSON.stringify(pass)}};
+    }});
+  const judge = createOpenAiOutfitQualityJudgeV2({executeStructured, logger: {}, env: {}});
+  assert.deepEqual(await judge.judge(context, selection, {forceFull: true}), pass);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].max_output_tokens, 1200);
+  assert.equal(calls[0].reasoning.effort, "medium");
+  assert.ok(calls[0].input[1].content.some(({type}) => type === "input_image"));
+});
+
+test("a truncated full review remains unavailable even if partial verdict looks valid", async () => {
+  const executeStructured = createOpenAiSimpleAgentExecutorV1({feature: "stylist_v2_quality_judge", logger: {},
+    resolveOpenAISecret: () => "fake", fetchImpl: async () => ({ok: true, status: 200, json: async () => ({
+      status: "incomplete", incomplete_details: {reason: "max_output_tokens"}, output_text: JSON.stringify(pass)})})});
+  const judge = createOpenAiOutfitQualityJudgeV2({executeStructured, logger: {}, env: {}});
+  await assert.rejects(judge.judge(context, selection, {forceFull: true}), {code: "stylist_quality_review_invalid"});
+});
+
+
+test("only a full review truncated by the provider may use the existing single recovery slot", async () => {
+  const {createStylistModelRecoveryV2} = require("./stylist_model_deadline_v2");
+  const feature = "stylist_v2_quality_judge";
+  for (const [retryReason, expectedCalls] of [["max_output_tokens", 2], ["content_filter", 1]]) {
+    const calls = [];
+    const execute = createOpenAiSimpleAgentExecutorV1({feature, logger: {}, resolveOpenAISecret: () => "fake",
+      fetchImpl: async (_, request) => {
+        const body = JSON.parse(request.body); calls.push(body);
+        return {ok: true, status: 200, json: async () => body.max_output_tokens >= 1800 ?
+          {status: "completed", output_text: JSON.stringify(pass)} : {status: "incomplete",
+            incomplete_details: {reason: retryReason}, output_text: JSON.stringify(pass)}};
+      }});
+    const now = Date.now();
+    const recovery = createStylistModelRecoveryV2({turnStartedAt: now, logger: {}});
+    const judge = createOpenAiOutfitQualityJudgeV2({executeStructured: recovery(execute, {feature, turnStartedAt: now, logger: {}}), logger: {}, env: {}});
+    if (expectedCalls === 2) {
+      assert.deepEqual(await judge.judge(context, selection, {forceFull: true}), pass);
+      assert.equal(calls[0].max_output_tokens, 1200);
+      assert.equal(calls[1].max_output_tokens, 1800);
+      const {max_output_tokens: a, ...first} = calls[0];
+      const {max_output_tokens: b, ...second} = calls[1];
+      assert.deepEqual(first, second);
+    } else await assert.rejects(judge.judge(context, selection, {forceFull: true}), {code: "stylist_quality_review_invalid"});
+    assert.equal(calls.length, expectedCalls);
+  }
+});

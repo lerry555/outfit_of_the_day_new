@@ -1012,7 +1012,15 @@ function createOpenAiSimpleAgentExecutorV1({
       };
       // Even parseable partial JSON is not a completed response. Any repair
       // stays in the existing two-attempt loop, with no extra provider retry.
-      if (json?.status === "incomplete") return invalidOutput();
+      if (json?.status === "incomplete") {
+        const invalid = invalidOutput();
+        if (feature === "stylist_v2_quality_judge" && json?.incomplete_details?.reason === "max_output_tokens") {
+          throw Object.assign(new Error("stylist_quality_review_invalid"), {
+            code: "stylist_quality_review_invalid", providerIncompleteReason: "max_output_tokens",
+          });
+        }
+        return invalid;
+      }
       if (!text) {
         const error = new Error("simple_agent_openai_empty_result");
         error.code = "simple_agent_provider_empty_result";

@@ -230,7 +230,9 @@ function createOpenAiOutfitQualityJudgeV2({executeStructured, logger = console, 
             schema: focused || formalEvidence ? FOCUSED_JUDGE_SCHEMA : JUDGE_SCHEMA,
             schemaName: formalEvidence ? "stylist_v2_formal_footwear_quality_judgment" :
               focused ? "stylist_v2_focused_quality_judgment" : "stylist_v2_outfit_quality_judgment",
-            maxOutputTokens: 700, input,
+            // The full multimodal review needs room for reasoning plus a complete verdict.
+            // Focused reviews retain their smaller cap; neither case treats partial JSON as approval.
+            maxOutputTokens: focused || formalEvidence ? 700 : 1200, input,
             // Terra implicit mode was writing one-off multimodal judgments
             // without reusing them. Explicit mode without a breakpoint keeps
             // the entire request unchanged and avoids implicit writes.
