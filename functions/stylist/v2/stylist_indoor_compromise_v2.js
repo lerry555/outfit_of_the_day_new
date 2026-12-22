@@ -20,7 +20,7 @@ const SHOE_NOTE = "Jednoduché uzavreté tenisky pôsobia k týmto nohaviciam up
 // Common standard for independent selection and review. A dark color does
 // not change a shoe's style; unseen outdoor conditions are not evidence.
 const INDOOR_OCCASION_FOOTWEAR_V2 =
-  "For a dressy indoor occasion, prefer a known simple closed sneaker over a visibly insulated, chunky or documented casual winter boot when both are wardrobe compromises and no actual outdoor condition requires the boot. Do not invent a cold or wet journey as justification. Neither shoe satisfies a strict dress code that requires dress shoes. Known snow, ice, a substantive outdoor segment, or an explicit user requirement still takes priority; do not claim a sole or material has capabilities that are not established.";
+  "For a dressy indoor occasion, prefer a known simple closed sneaker over a visibly insulated, chunky or documented casual winter boot when both are wardrobe compromises and no actual outdoor condition requires the boot. Do not invent a cold or wet journey as justification. Neither shoe satisfies a strict dress code that requires dress shoes. Known snow, ice, a substantive outdoor segment, or real forecast cold and snow still require suitable travel footwear. A dressy indoor occasion does not turn a winter boot into a formal shoe. If footwear for the journey and venue differs, explain the need to change shoes; name a second owned pair only if verified by wardrobe evidence, never present an unowned item as selected. Do not claim a sole or material has capabilities that are not established.";
 
 function indoorFormalCompromiseV2(context) {
   if (!context.selection?.verifiedWardrobeGap) return null;

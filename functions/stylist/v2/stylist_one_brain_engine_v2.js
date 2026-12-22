@@ -32,7 +32,7 @@ const {
 const {locationIsTooBroadForWeatherV2, localCountryLocationHintV2, matchesWeatherWindowV2, validCoordinatesV2} = require("./open_meteo_ports_v2");
 const {applyDestinationDateV2, explicitPeriodV2, explicitTerrainHazardsV2,
   outdoorPlaceV2} = require("./stylist_outdoor_context_v2");
-const {prepareOutingV2, outingQuestionV2, venueFactsV2, directOutingTimeV2, completePavedFestivalPlanV2} = require("./stylist_outing_context_v2");
+const {prepareOutingV2, outingQuestionV2, venueFactsV2, directOutingTimeV2, completePavedFestivalPlanV2, explicitIndoorTravelOptOutV2} = require("./stylist_outing_context_v2");
 const {categoryMatches} = require("./firestore_wardrobe_tool_v2");
 const {routineHomeOutfitV2} = require("./stylist_selection_context_v2");
 const {groundCasualWorkSneakerV2} = require("./stylist_indoor_compromise_v2");
@@ -1479,7 +1479,13 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
       }
       workingState = applyDayDefaultV2(workingState);
 
+      // Keep style-only advice fast. A real, dated or located visit must
+      // retain the normal event grounding path, even if the hall is indoors.
+      const occasionHasTransitDetails = completedOccasion && !explicitIndoorTravelOptOutV2(completedOccasion.input) &&
+        (parsedDate || userClockWindowV2(completedOccasion.input) ||
+          /\b(?:v|vo|do|pri)\s+\p{Lu}[\p{L}.-]+/u.test(completedOccasion.input));
       if (selectionPipeline && completedOccasion && ["dress", "formality", "theme"].includes(completedOccasion.kind) &&
+          !occasionHasTransitDetails &&
           !/\b(?:vonku|outdoor|na trave|na luke|pod holym nebom|pod sirym nebom|v zahrade|v exterieri)\b/u.test(normalizeConversationTextV2(completedOccasion.input))) {
         workingState.context.environment = venueFactsV2(completedOccasion.input)?.environment || null;
         const activities = {dress: "wedding", formality: "work_event", theme: "themed_event"};
@@ -2317,7 +2323,8 @@ Neskoršie doplnenie (pri rozpore má prednosť): ${originalMessage || request.l
         ) ? "eventLocation" : null);
       const continuation = pendingDisposition === "answer" ? runtimeConstraints.pendingResumeAction : null;
       const plannedSelection = resolveSelectionHandoffV2(effectiveToolEnvelope, continuation);
-      const skipWeather = outing?.indoor || (pendingSkipDirective && pendingQuestion.field !== "timeWindow") ||
+      const skipWeather = outing?.skipWeather ||
+        (workingState.context.environment === "indoor" && explicitIndoorTravelOptOutV2(request.latestUserInput)) || (pendingSkipDirective && pendingQuestion.field !== "timeWindow") ||
         /\bbez pocasia\b/.test(normalizeConversationTextV2(request.latestUserInput));
       const requiredRemoteField = !bestEffortDirective && pendingDisposition !== "skip" &&
         plannedSelection === "generate_outfit" && REMOTE_LOCATION_FIELDS.includes(groundedField) ? groundedField : null;

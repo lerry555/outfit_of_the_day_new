@@ -22,7 +22,7 @@ const stageNames = ["one_brain_tools", "outfit_selection", "outfit_quality_judgm
 const times = [5000, 9000, 5000, 2500];
 const spin = () => new Promise(setImmediate);
 function fixture(t, {activity = "concert", environment = null, repair = false, rejected = false, noBrief = null, noCorrectionSummary = false,
-  block = null, geo = city, weatherFailure = false} = {}) {
+  block = null, geo = city, weatherFailure = false, weatherOverrides = {}} = {}) {
   t.mock.timers.enable({apis: ["Date", "setTimeout"], now: start});
   clearWardrobeCacheV2();
   const rows = wardrobe(), item = n => rows[n].id;
@@ -46,7 +46,7 @@ function fixture(t, {activity = "concert", environment = null, repair = false, r
       return {locationProviderId: location.providerId, dateKey: date.dateKey,
         clockRangeKey: timeWindow.startMinute == null ? null : timeWindow.startMinute + ":" + timeWindow.endMinute,
         timeWindowKey: timeWindow.key, source: "open-meteo", fetchedAt: new Date().toISOString(),
-        snapshot: {representativeTempC: 17, minTempC: 16, maxTempC: 18, maxWindKph: 8, willRain: false,
+        snapshot: {representativeTempC: 17, minTempC: 16, maxTempC: 18, maxWindKph: 8, willRain: false, ...weatherOverrides,
           ...(surfaceHistory ? {groundHistory: {days: 4, rainMm: 18, wetDays: 3, snowfallCm: 0}} : {})}};
     }},
     fetchImpl: async (_, options) => {
@@ -96,6 +96,11 @@ function fixture(t, {activity = "concert", environment = null, repair = false, r
           assert.ok(schema.properties.action.enum.includes(output.action));
           for (const key of schema.required) assert.ok(Object.hasOwn(output, key), key);
           for (const key of schema.properties.patch.required) assert.ok(Object.hasOwn(output.patch, key), key);
+        }
+        if (question && data.request.latestUserInput.includes("Cestu neries")) {
+          output.pendingReplyDisposition = "none";
+          output.selectionIntentSummary = original + " V hale. Cestu neries.";
+          output.patch = {...output.patch, environment: "indoor", replaceGroundingRequirements: true, weatherRequired: false, weatherLocationField: "none"};
         }
       } else if (name === "outfit_selection") {
         const selected = (repair && selections++ ? [0, 4, 2, 3] : ids).map(item);
@@ -168,7 +173,7 @@ for (const [i, [activity, prompt, answer, environment, history]] of cases.entrie
     assert.equal(state.context.activity.id, activity);
     assert.equal(state.context.eventLocation.providerId, city.providerId);
     assert.equal(state.context.timeWindow.startMinute, 960);
-    assert.deepEqual(f.forecasts, i === 0 ? [] : [["demo-city", "2026-09-11", "afternoon", history]]);
+    assert.deepEqual(f.forecasts, [["demo-city", "2026-09-11", "afternoon", history]]);
     if (environment) assert.match(result.reply, /neutrálnu kombináciu/u);
     assert.equal(selected.data.candidateItems.length, 48);
     assert.equal(f.calls[0].model, "gpt-6.1-terra");
@@ -227,7 +232,7 @@ for (const [noBrief, prompt, answer, exclusion] of [
     assert.ok(selected.data.requestedConstraints.includes(exclusion));
     assert.ok(JSON.stringify(judge.data).includes(prompt));
     assert.ok(JSON.stringify(judge.data).includes(JSON.stringify(exclusion)));
-    assert.equal(f.forecasts.length, answer === "V hale." ? 0 : 1);
+    assert.equal(f.forecasts.length, 1);
     const saved = await f.state();
     assert.ok(saved.currentOutfit.requestedConstraints.includes(exclusion));
     assert.equal(saved.currentOutfit.intentSummary, prompt);
@@ -368,4 +373,41 @@ for (const pin of [false, true]) test("edit after the event preserves the approv
   assert.equal((await f.state()).currentOutfit.intentSummary, intent);
   assert.deepEqual(edited.resultingOutfitItemIds.filter(id => before.resultingOutfitItemIds.includes(id)).sort(),
     (pin ? [3] : [0, 2, 3]).map(f.item).sort());
+});
+
+
+test("indoor destination retains snow and cold forecast through selection and independent review", async t => {
+  const f = fixture(t, {noBrief: "clarify", weatherOverrides: {representativeTempC: -4, minTempC: -6, maxTempC: -2, willSnow: true, localSnowDepthM: 0.5}});
+  await f.send(literalEvent);
+  const result = await f.send("V hale.");
+  assert.equal(result.action, "generate_outfit");
+  assert.equal(result.resolvedContext.weatherAvailable, true);
+  assert.deepEqual(f.forecasts, [["demo-city", "2026-09-11", "afternoon", false]]);
+  assert.deepEqual(f.calls.map(c => c.name), stageNames);
+  for (const stage of ["outfit_selection", "outfit_quality_judgment", "language"]) {
+    const payload = JSON.stringify(f.calls.find(c => c.name === stage).data);
+    assert.match(payload, /"representativeTempC":-4/);
+    assert.match(payload, /"(?:modeledLocalSnowDepthM|localSnowDepthM)":0.5/);
+  }
+});
+
+test("indoor destination with unavailable forecast does not invent outside weather", async t => {
+  const f = fixture(t, {noBrief: "clarify", weatherFailure: true});
+  await f.send(literalEvent);
+  const result = await f.send("V hale.");
+  assert.equal(result.action, "generate_outfit");
+  assert.equal(result.resolvedContext.weatherAvailable, false);
+  assert.equal(f.forecasts.length, 1);
+  assert.deepEqual(f.calls.map(c => c.name), stageNames);
+  assert.ok(!f.calls[1].data.context.weather);
+});
+
+
+test("explicitly opting out of the journey leaves the indoor outfit ungrounded", async t => {
+  const f = fixture(t, {noBrief: "clarify"});
+  await f.send(literalEvent);
+  const result = await f.send("V hale. Cestu neries.");
+  assert.equal(result.action, "generate_outfit");
+  assert.equal(result.resolvedContext.weatherAvailable, false);
+  assert.equal(f.forecasts.length, 0);
 });

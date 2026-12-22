@@ -5,6 +5,12 @@ const {explicitPeriodV2, outdoorPlaceV2} = require("./stylist_outdoor_context_v2
 const {localCountryLocationHintV2} = require("./open_meteo_ports_v2");
 const {emptyTerrain} = require("./stylist_session_state_v2");
 
+// An indoor destination is not the same as staying indoors for the whole trip.
+function explicitIndoorTravelOptOutV2(input) {
+  const text = normalize(input);
+  return /\b(?:cestu neries|neries cestu|presun neries|neries presun|bez pocasia|uz som (?:vnutri|v hale|v sale|na mieste|v kancelarii)|iba do interieru bez cesty|len vnutri bez cesty|nepojdem von|zostavam doma)\b/u.test(text);
+}
+
 // The planner identifies the activity. Only explicit evidence establishes a
 // surface. A change of venue supersedes the old surface and its hazards.
 function venueFactsV2(input) {
@@ -119,7 +125,9 @@ function prepareOutingV2({request, state, original, envelope, pending, dispositi
   const localHint = /\b(?:u nas|tu v meste|tu doma|miestn\w*|lokaln\w*|tuto)\b/.test(text);
   const travel = /\b(?:cestujem\w*|odchadzam\w*|leti(?:m|me) (?:do|na)|zahranic\w*|vylet\w*|dovolen\w*|mimo mesta|inom meste|inde|trip|travel)\b/.test(text);
   const sensitive = /\b(?:divadl\w*|theat\w*|turu|tura|turistik\w*|hiking|trek\w*|hora\w*|lesa|lese|huby|sank\w*|sledding|foraging|outdoor terrain|svadb\w*|wedding|pohovor\w*|lyz\w*)\b/.test(text + " " + activity);
-  const routine = /\b(?:prechadzk\w*|prejst|prebehnut|kav\w*|vybavi\w*|po meste|von|walk|cafe|casual|errands|everyday|daily)\b/.test(text + " " + activity);
+  const actualLocalVisit = /\b(?:idem\w*|pojdem\w*|skocim|vyraz\w*|dnes|zajtra|pozajtra)\b/u.test(text) &&
+    /\b(?:do prace|v praci|do kancelarie|v kancelarii|do skoly|v skole|do kina|v kine|do fitka|vo fitku|office|cinema|work|school|gym)\b/u.test(text + " " + activity);
+  const routine = actualLocalVisit || /\b(?:prechadzk\w*|prejst|prebehnut|kav\w*|vybavi\w*|po meste|von|walk|cafe|casual|errands|everyday|daily)\b/.test(text + " " + activity);
   const concrete = /\b(?:idem\w*|pojdem\w*|skocim|vyraz\w*|chystam|letim|cestujem|na seba|oblie\w*|co si dat|vyber mi|outfit|navrhni mi)\b/.test(text);
   if (!followup && !correction && (!concrete || sensitive || travel && !event && trustedLocation || !event && !setting &&
       !routine && plan.groundingRequirements?.weatherLocationField !== "currentLocationObservation")) return null;
@@ -177,10 +185,15 @@ function prepareOutingV2({request, state, original, envelope, pending, dispositi
       label: "dnes", source: "local_outing_default"};
   }
   const indoor = context.environment === "indoor";
-  context.groundingRequirements = {weatherRequired: !indoor, weatherLocationField: indoor ? null : field, terrainRequiredFields: []};
-  if (indoor || !context[field]) context.weather = null;
+  const priorRequest = followup ? original.conversationMemory.outfitBrief?.summary : null;
+  // A real outing to an indoor venue still has an outdoor journey. The
+  // forecast is for the destination vicinity, never an indoor temperature.
+  const skipWeather = indoor && (explicitIndoorTravelOptOutV2([priorRequest, input].filter(Boolean).join(" ")) ||
+    (!isEvent && !context[field] && !place));
+  context.groundingRequirements = {weatherRequired: !skipWeather, weatherLocationField: skipWeather ? null : field, terrainRequiredFields: []};
+  if (skipWeather || !context[field] || indoor && previous.environment !== "indoor") context.weather = null;
   const venueUnknown = isEvent && !sportsEvent && !context.environment;
-  return {field, followup, correction, kind, indoor, venueUnknown, sportsEvent, place};
+  return {field, followup, correction, kind, indoor, skipWeather, venueUnknown, sportsEvent, place};
 }
 
 // For an unambiguous text-only full outfit request, the outing parser already
@@ -205,4 +218,4 @@ function completePavedFestivalPlanV2({request, parsedDate, providedClock, truste
       {tool: "wardrobe", scope: "full_relevant", category: null, editScope: null}]};
 }
 
-module.exports = {prepareOutingV2, outingQuestionV2, venueFactsV2, directOutingTimeV2, completePavedFestivalPlanV2};
+module.exports = {prepareOutingV2, outingQuestionV2, venueFactsV2, directOutingTimeV2, completePavedFestivalPlanV2, explicitIndoorTravelOptOutV2};

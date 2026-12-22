@@ -197,7 +197,8 @@ test("festival keeps time and location through a venue question, then a plan mov
   assert.equal((await state()).context.timeWindow.label, "16:00");
   assert.ok(changed.displayItemIds.includes("mesh"));
   assert.doesNotMatch(changed.reply, /blat|mokr/iu);
-  assert.equal(calls.weather.length, 1);
+  assert.equal(calls.weather.length, 2);
+  assert.deepEqual(calls.weather.at(-1), ["Bratislava", "2026-07-14", "afternoon", false]);
   assert.equal(calls.selections.at(-1).context.weather?.snapshot?.groundHistory, undefined);
 });
 
