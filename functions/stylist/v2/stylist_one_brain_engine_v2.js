@@ -32,7 +32,7 @@ const {
 const {locationIsTooBroadForWeatherV2, localCountryLocationHintV2, matchesWeatherWindowV2, validCoordinatesV2} = require("./open_meteo_ports_v2");
 const {applyDestinationDateV2, explicitPeriodV2, explicitTerrainHazardsV2,
   outdoorPlaceV2} = require("./stylist_outdoor_context_v2");
-const {prepareOutingV2, outingQuestionV2, venueFactsV2, directOutingTimeV2, completePavedFestivalPlanV2, explicitIndoorTravelOptOutV2} = require("./stylist_outing_context_v2");
+const {prepareOutingV2, outingQuestionV2, venueFactsV2, directOutingTimeV2, completePavedFestivalPlanV2, explicitIndoorTravelOptOutV2, recommendationMentionsCityV2} = require("./stylist_outing_context_v2");
 const {categoryMatches} = require("./firestore_wardrobe_tool_v2");
 const {routineHomeOutfitV2} = require("./stylist_selection_context_v2");
 const {groundCasualWorkSneakerV2} = require("./stylist_indoor_compromise_v2");
@@ -1284,10 +1284,10 @@ async function selectionDecisionV2({selectionPipeline, languageGenerator, action
   const spectatorLine = spectatorStylingLineV2({action, context: workingState.context,
     intentSummary: eventIntent, wardrobeItems, selectedIds: orderedIds});
   if (spectatorLine) assistantText = [spectatorLine, assistantText].filter(Boolean).join(" ");
-  if (action === "generate_outfit" && toolResults.outing && workingState.context.groundingRequirements?.weatherRequired) {
+  if (action === "generate_outfit" && toolResults.outing && workingState.context.weather && workingState.context.groundingRequirements?.weatherRequired) {
     const place = workingState.context[workingState.context.groundingRequirements.weatherLocationField];
     const city = place?.label?.split(",")[0]?.trim();
-    if (city && !normalizeConversationTextV2(assistantText).includes(normalizeConversationTextV2(city))) {
+    if (city && !recommendationMentionsCityV2(assistantText, city)) {
       assistantText = "Rátam s počasím v okolí mesta " + city + ". " + assistantText;
     }
   }

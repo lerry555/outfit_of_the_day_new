@@ -1337,3 +1337,12 @@ test("selector QA compares identical full visual requests, leaves repair, edits 
   assert.equal(logs[2].qaSlot, undefined);
   assert.equal(logs[3].qaSlot, undefined);
 });
+
+test("localized event wording preserves the wardrobe and weather facts", () => {
+  const {naturalizeVenueWordingV2, languagePromptV2} = require("./openai_stylist_language_v2");
+  assert.equal(naturalizeVenueWordingV2("Na indoor koncert sa hodia čižmy. Vonku bude 6,5 °C."),
+    "Na koncert v interiéri sa hodia čižmy. Vonku bude 6,5 °C.");
+  assert.equal(naturalizeVenueWordingV2("Na outdoor festival zober bundu."), "Na festival vonku zober bundu.");
+  assert.equal(naturalizeVenueWordingV2("Model Indoor Court je z tvojho šatníka."), "Model Indoor Court je z tvojho šatníka.");
+  assert.match(languagePromptV2(), /(?:indoor|outdoor)/);
+});

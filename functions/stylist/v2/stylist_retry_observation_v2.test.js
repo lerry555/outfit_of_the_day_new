@@ -47,9 +47,12 @@ async function simulate({picks = [first, repaired], judgments = [retry, pass], l
 function summary(run, source, reasonCategory, sameGarmentIds, outcome) {
   assert.equal(run.events.length, 1);
   const [data] = run.events;
-  assert.deepEqual(Object.keys(data).sort(), ["outcome", "reasonCategory", "reviewMs", "sameGarmentIds", "selectorMs", "source"]);
-  const {selectorMs, reviewMs} = data;
-  assert.deepEqual(data, {source, reasonCategory, sameGarmentIds, outcome, selectorMs, reviewMs});
+  assert.deepEqual(Object.keys(data).sort(), ["outcome", "reasonCategories", "reasonCategory", "reviewMs", "sameGarmentIds", "selectorMs", "source"]);
+  const {selectorMs, reviewMs, reasonCategories} = data;
+  assert.deepEqual(data, {source, reasonCategory, reasonCategories, sameGarmentIds, outcome, selectorMs, reviewMs});
+  assert.ok(reasonCategories.length > 0 && reasonCategories.length <= 7);
+  if (reasonCategory === "mixed") assert.ok(reasonCategories.length > 1);
+  else assert.deepEqual(reasonCategories, [reasonCategory]);
   const bounded = (n) => Number.isSafeInteger(n) && n >= 0 && n <= 600000;
   assert.ok(bounded(selectorMs));
   if (["approved", "rejected", "review_error", "unknown_review"].includes(outcome)) assert.ok(bounded(reviewMs));
@@ -155,13 +158,21 @@ test("only retry stages are timed and unknown signals never become new labels", 
   observe.selected(repaired);
   time += 72;
   observe.reviewed(pass);
-  assert.deepEqual(events[0], {source: "quality_judge", reasonCategory: "weather_thermal",
+  assert.deepEqual(events[0], {source: "quality_judge", reasonCategory: "weather_thermal", reasonCategories: ["weather_thermal"],
     sameGarmentIds: false, outcome: "approved", selectorMs: 125, reviewMs: 72});
   const clipped = observeRetryV2(logger, first, {source: "quality_judge", problems: [marker]});
   time -= 200;
   clipped.selected(first);
   time += 800000;
   clipped.reviewed({verdict: marker});
-  assert.deepEqual(events[1], {source: "quality_judge", reasonCategory: "other",
+  assert.deepEqual(events[1], {source: "quality_judge", reasonCategory: "other", reasonCategories: ["other"],
     sameGarmentIds: true, outcome: "unknown_review", selectorMs: 0, reviewMs: 600000});
+});
+
+
+test("mixed review reasons retain only the individual fixed categories", async () => {
+  const run = await simulate({judgments: [{...retry, problems: ["Wrong color, unsuitable for cold weather and dress code."]}, pass]});
+  assert.deepEqual(run.events[0].reasonCategories, ["weather_thermal", "occasion_formality", "visual"]);
+  assert.equal(run.events[0].reasonCategory, "mixed");
+  assert.doesNotMatch(JSON.stringify(run.events[0]), /Wrong color|unsuitable/);
 });

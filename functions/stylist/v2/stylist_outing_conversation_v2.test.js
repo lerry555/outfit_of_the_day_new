@@ -495,3 +495,12 @@ test("explicit destination preflight does not discard independent confirmed cont
   assert.equal(calls.selections.length, 1);
   assert.equal(calls.judges, 1);
 });
+
+test("natural city inflection does not cause a duplicate forecast preamble", () => {
+  const {recommendationMentionsCityV2} = require("./stylist_outing_context_v2");
+  assert.equal(recommendationMentionsCityV2("V Bratislave bude 6,5 °C.", "Bratislava"), true);
+  assert.equal(recommendationMentionsCityV2("V Martine bude chladno.", "Martin"), true);
+  assert.equal(recommendationMentionsCityV2("V Banskej Bystrici bude pršať.", "Banská Bystrica"), true);
+  assert.equal(recommendationMentionsCityV2("V okolí Žiliny bude chladno.", "Bratislava"), false);
+  assert.equal(recommendationMentionsCityV2("V Bystrici bude chladno.", "Banská Bystrica"), false);
+});

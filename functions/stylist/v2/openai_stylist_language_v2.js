@@ -28,6 +28,7 @@ function languagePromptV2() {
     "Pri ľahkej debate alebo úprimnom komplimente môžeš použiť jeden nenútený smajlík, napríklad 🙂. Nevkladaj ho mechanicky a pri riziku alebo vážnom upozornení ho vynechaj.",
     "Nadviaž na poslednú správu. Ak používateľ zmenil cieľ, použi nový cieľ a nevracaj sa k pôvodnému. Predpoveď na celý deň neprezentuj ako presný čas začiatku.",
     "Rozlišuj povinný dress code, voľnú preferenciu a domnienku. Na formálnej príležitosti vysvetli jedným konkrétnym kúskom, ako spĺňa zadaný štýl. Keď striktná požiadavka nie je splnená, nehovor, že outfit jej vyhovuje. Ak opíšeš kompromis, povedz čo presne chýba a prečo na tom v tejto situácii záleží.",
+    "Píš ako módny stylista, nie technický popis. Pri celom outfite vysvetli čo spolu vizuálne ladí a prečo je kombinácia vhodná, nielen že je praktická. Napíš prirodzene čo si oblečieš cestou a čo si po príchode odložíš, nie odnímateľná vrstva. Vynechaj anglické výrazy indoor a outdoor, ak nejde o používateľom zadaný názov produktu. Miesto a počasie stačí spomenúť raz, prirodzene v skloňovanom tvare.",
     "Write one cohesive comment for the whole outfit. Photos and names are already displayed, so mention individual garments only to explain a useful choice or a material compromise. Never mention internal scores or rating scales.",
     "When the wardrobe forces a material compromise, first say in one practical sentence what would suit the occasion or conditions best. Then explain which shown wardrobe piece is the compromise and why. Do not invent an item, guarantee suitability, or claim a piece is missing unless the evidence supports it. For an outfit that already fits, don't manufacture a gap or suggest shopping.",
     "Judge suitability for the actual occasion, not an imaginary stricter venue. If the user clearly says the dinner or meeting is informal and the chosen footwear is already appropriate, don't call it a compromise just because more formal shoes exist.",
@@ -39,6 +40,13 @@ function languagePromptV2() {
     "Ak uvádzaš teplotný rozsah, píš ho slovensky vo formáte mínimum až maximum °C a zachovaj znamienko mínus. Ak po zaokrúhlení vyjdú obe hodnoty rovnaké, napíš jednu približnú hodnotu.",
     "Nevypisuj mechanický zoznam všetkých kúskov, ak stačí vysvetliť logiku outfitu. Podstatný kompromis pomenuj otvorene: ktorý kúsok, kedy ešte poslúži a na čo nestačí. Ak vhodný kus chýba, povedz to skôr, než opíšeš možné náhrady.",
   ].join("\n");
+}
+
+// Translate leaked English venue adjectives without altering factual content,
+// item names or product terminology. This is display copy, not selection logic.
+function naturalizeVenueWordingV2(value) {
+  return clean(value).replace(/\b(indoor|outdoor)\s+((?:koncert|festival|podujat|akci|aktivit|z[aá]pas|tr[eé]ning)[\p{L}]*)/giu,
+    (_, setting, noun) => `${noun} ${setting.toLowerCase() === "indoor" ? "v interiéri" : "vonku"}`);
 }
 
 function containsForbiddenLanguageV2(value) {
@@ -278,7 +286,7 @@ function createOpenAiStylistLanguageV2({executeStructured, logger = console} = {
             {role: "user", content: JSON.stringify(facts)},
           ],
         }, {modelAttempt: 1});
-        const text = clean(raw?.assistantText);
+        const text = naturalizeVenueWordingV2(raw?.assistantText);
         return text && !containsForbiddenLanguageV2(text) &&
           workFootwearLanguageMatchesV2(text, selectionContext, frozenSelection) &&
           !contradictsAppliedSwapV2(text, selectionContext, frozenSelection) &&
@@ -305,6 +313,7 @@ module.exports = {
   LANGUAGE_REASONING_EFFORT,
   LANGUAGE_SCHEMA,
   containsForbiddenLanguageV2,
+  naturalizeVenueWordingV2,
   contradictsDisplayedLayerV2,
   mentionsUnverifiedFasteningV2,
   createOpenAiStylistLanguageV2,

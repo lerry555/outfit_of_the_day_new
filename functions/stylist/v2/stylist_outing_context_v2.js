@@ -1,9 +1,28 @@
 "use strict";
 
-const {normalizeLocationIntentTextV2: normalize} = require("./guarded_location_resolver_v2");
+const {normalizeLocationIntentTextV2: normalize, semanticLocationQueryCandidatesV2} = require("./guarded_location_resolver_v2");
 const {explicitPeriodV2, outdoorPlaceV2} = require("./stylist_outdoor_context_v2");
 const {localCountryLocationHintV2} = require("./open_meteo_ports_v2");
 const {emptyTerrain} = require("./stylist_session_state_v2");
+
+// Only used to avoid redundant location wording, not to validate geocoding.
+// Compare complete words and common Slovak case endings; a city may already
+// appear in the model's natural inflected form (Bratislava / Bratislave).
+function recommendationMentionsCityV2(reply, city) {
+  const target = normalize(city).split(" ").filter(Boolean);
+  const words = normalize(reply).split(" ").filter(Boolean);
+  if (!target.length) return false;
+  const aliases = word => semanticLocationQueryCandidatesV2(word).map(normalize);
+  const wordMatches = (part, word) => {
+    if (part === word || aliases(word).includes(part)) return true;
+    if (part.length < 4) return false;
+    const stem = /[aeoy]$/.test(part) ? part.slice(0, -1) : part;
+    return stem.length >= 4 && word.startsWith(stem) &&
+      /^(?:a|e|i|u|y|om|ovi|ou|och|ach|ov|ej|skej|skou)$/.test(word.slice(stem.length));
+  };
+  return words.some((_, index) => target.every((part, offset) =>
+    words[index + offset] && wordMatches(part, words[index + offset])));
+}
 
 // An indoor destination is not the same as staying indoors for the whole trip.
 function explicitIndoorTravelOptOutV2(input) {
@@ -218,4 +237,4 @@ function completePavedFestivalPlanV2({request, parsedDate, providedClock, truste
       {tool: "wardrobe", scope: "full_relevant", category: null, editScope: null}]};
 }
 
-module.exports = {prepareOutingV2, outingQuestionV2, venueFactsV2, directOutingTimeV2, completePavedFestivalPlanV2, explicitIndoorTravelOptOutV2};
+module.exports = {prepareOutingV2, outingQuestionV2, venueFactsV2, directOutingTimeV2, completePavedFestivalPlanV2, explicitIndoorTravelOptOutV2, recommendationMentionsCityV2};
