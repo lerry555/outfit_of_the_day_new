@@ -20,10 +20,14 @@ class StylistSimpleAgentResultV1 {
     required this.quickReplyPrompt,
     required this.resultingOutfitItems,
     required this.displayItems,
+    this.retryableOutfitTimeout = false,
+    this.outfitRetryExpiresAtMs,
   });
 
   final bool ok;
   final bool failClosed;
+  final bool retryableOutfitTimeout;
+  final int? outfitRetryExpiresAtMs;
   final String stylistComment;
   final List<String> resultingOutfitItemIds;
   final List<String> displayItemIds;
@@ -66,7 +70,12 @@ class StylistSimpleAgentResultV1 {
     if (failClosed) {
       return StylistSimpleAgentResultV1(ok: false, failClosed: true, stylistComment: comment,
         resultingOutfitItemIds: const [], displayItemIds: const [], outfitChanged: false,
-        quickReplyMode: 'none', quickReplyPrompt: null, resultingOutfitItems: const [], displayItems: const []);
+        quickReplyMode: 'none', quickReplyPrompt: null, resultingOutfitItems: const [], displayItems: const [],
+        retryableOutfitTimeout: data['v2'] == true && data['ok'] == false &&
+            data['retryableOutfitTimeout'] == true && data['offline'] != true &&
+            data['outfitRetryExpiresAtMs'] is int,
+        outfitRetryExpiresAtMs: data['outfitRetryExpiresAtMs'] is int
+            ? data['outfitRetryExpiresAtMs'] as int : null);
     }
     final resultIds = _ids(data['resultingOutfitItemIds']);
     final displayIds = _ids(data['displayItemIds']);
@@ -101,6 +110,10 @@ class StylistSimpleAgentResultV1 {
     'resultingOutfitItemIds': resultingOutfitItemIds, 'displayItemIds': displayItemIds, 'outfitChanged': outfitChanged,
     'quickReplyMode': quickReplyMode, if (quickReplyPrompt != null) 'quickReplyPrompt': quickReplyPrompt,
     'resultingOutfitItems': resultingOutfitItems, 'displayItems': displayItems,
+    if (failClosed && retryableOutfitTimeout) ...{
+      'retryableOutfitTimeout': true,
+      'outfitRetryExpiresAtMs': outfitRetryExpiresAtMs,
+    },
     'action': failClosed ? 'simple_agent_fail_closed' : 'simple_agent_result',
   };
 }

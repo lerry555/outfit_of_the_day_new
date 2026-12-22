@@ -45,6 +45,7 @@ function withStylistModelDeadlineV2(execute, {
     const timeout = () => {
       const error = Object.assign(new Error(STYLIST_MODEL_DEADLINE_CODE_V2), {
         code: STYLIST_MODEL_DEADLINE_CODE_V2,
+        feature,
         deadlineLimit: remaining <= stageMs ? "turn" : "stage",
       });
       try {

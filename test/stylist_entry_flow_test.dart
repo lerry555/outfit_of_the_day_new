@@ -182,6 +182,100 @@ void main() {
   setUp(notifications.resetForTest);
   tearDown(notifications.resetForTest);
 
+  final retryButton = find.byKey(const ValueKey('stylist-retry-outfit'));
+  Json timeoutReply({bool retryable = true}) => {
+    'ok': false, 'simpleAgent': true, 'v2': true, 'failClosed': true,
+    'stylistComment': 'Vyber sa nepodarilo dokoncit. Outfit nemenim.',
+    if (retryable) ...{
+      'retryableOutfitTimeout': true,
+      'outfitRetryExpiresAtMs': DateTime.now().add(const Duration(minutes: 5)).millisecondsSinceEpoch,
+    },
+  };
+
+  testWidgets('confirmed outfit deadline offers a new explicit retry preserving outfit and references', (tester) async {
+    final app = Entry();
+    await app.mount(tester);
+    await app.send(tester, 'Navrhni mi outfit');
+    await app.resolve(tester, answer('Tu je outfit', ids: ['white-tee', 'grey-sweater']));
+    await tester.tap(find.byTooltip('Priložiť zo šatníka'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tmavé rifle'));
+    await tester.tap(find.text('Sivý sveter'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Priložiť (2/6)'));
+    await tester.pumpAndSettle();
+    await app.send(tester, 'Zmen outfit podla tychto kuskov');
+    await app.resolve(tester, timeoutReply());
+    expect(app.requests.length, 2);
+    expect(retryButton, findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'Nieco ine');
+    await tester.pump();
+    expect(retryButton, findsNothing);
+    await tester.enterText(find.byType(TextField), '');
+    await tester.pump();
+    expect(retryButton, findsOneWidget);
+    await tester.tap(retryButton);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 320));
+    expect(app.requests.length, 3);
+    expect(app.requests.last['message'], app.requests[1]['message']);
+    expect(app.requests.last['referencedWardrobeItemIds'], ['dark-jeans', 'grey-sweater']);
+    expect(app.requests.last['currentOutfitItemIds'], ['white-tee', 'grey-sweater']);
+    expect(app.requests.last['notifyJobId'], isNot(app.requests[1]['notifyJobId']));
+    expect(retryButton, findsNothing);
+    await app.resolve(tester, answer('Hotovo', ids: ['white-tee', 'dark-jeans']));
+    expect(retryButton, findsNothing);
+    expect(app.requests.length, 3);
+  });
+
+  testWidgets('deadline offer expires without an automatic retry', (tester) async {
+    final app = Entry();
+    await app.mount(tester);
+    await app.send(tester, 'Vyber mi outfit do mesta');
+    await app.resolve(tester, timeoutReply());
+    expect(retryButton, findsOneWidget);
+    await tester.pump(const Duration(minutes: 5));
+    expect(retryButton, findsNothing);
+    expect(app.requests.length, 1);
+  });
+
+  for (final expired in [false, true]) {
+    testWidgets('saved pending deadline is recovered without sending again (expired=$expired)', (tester) async {
+      final app = Entry();
+      app.store.chats['saved'] = {
+        'title': 'Outfit',
+        'pendingTextJobId': 'pending',
+        'messages': [
+          {'text': 'Zmen nohavice', 'isUser': true,
+           'wardrobeReferences': [{'id': 'dark-jeans', 'name': 'Rifle'}]},
+        ],
+      };
+      app.jobs['pending'] = {
+        ...timeoutReply(),
+        'sessionId': 'saved',
+        if (expired) 'outfitRetryExpiresAtMs': DateTime.now().subtract(const Duration(minutes: 1)).millisecondsSinceEpoch,
+      };
+      await app.mount(tester);
+      await app.openHistory(tester, 'Outfit');
+      expect(app.requests, isEmpty);
+      expect(app.deleted, ['pending']);
+      expect(retryButton, expired ? findsNothing : findsOneWidget);
+      await tester.tap(find.byTooltip('Nový chat'));
+      await tester.pumpAndSettle();
+      expect(retryButton, findsNothing);
+      expect(app.requests, isEmpty);
+    });
+  }
+
+  testWidgets('ordinary failure does not offer a paid retry', (tester) async {
+    final app = Entry();
+    await app.mount(tester);
+    await app.send(tester, 'Vyber mi outfit do mesta');
+    await app.resolve(tester, timeoutReply(retryable: false));
+    expect(retryButton, findsNothing);
+    expect(app.requests.length, 1);
+  });
+
   testWidgets(
     'composer attaches two exact wardrobe references without changing active outfit',
     (tester) async {

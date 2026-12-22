@@ -536,7 +536,20 @@ function createStylistChatV2Handler({
         failClosedResponse("Stylista teraz nevie odpovedať. Tvoj outfit zostal nezmenený.") :
         error?.code === "selector_validation_failed" ?
         failClosedResponse("Nepodarilo sa mi vybrať kombináciu zo šatníka, za ktorou by som si stál. Nechcem ti poslať náhodný outfit.") : failClosedResponse();
-      if (!alreadyCommitted) await saveJob({...response, sessionId});
+      if (!alreadyCommitted && isStylistModelDeadlineV2(error) &&
+          ["stylist_v2_selector", "stylist_v2_quality_judge"].includes(error.feature)) {
+        response.retryableOutfitTimeout = true;
+        response.outfitRetryExpiresAtMs = Date.now() + 5 * 60 * 1000;
+      }
+      if (!alreadyCommitted) {
+        const saved = await saveJob({...response, sessionId});
+        // With a job ID, another execution may have delivered the answer.
+        // Do not invite a second paid turn if terminal failure was not stored.
+        if (notifyJobId && !saved) {
+          delete response.retryableOutfitTimeout;
+          delete response.outfitRetryExpiresAtMs;
+        }
+      }
       return response;
     } finally {
       // Only the residual wait is serial. These writes started during the model stages.

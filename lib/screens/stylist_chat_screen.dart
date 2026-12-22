@@ -306,6 +306,8 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
   late final _chatStore = widget._offline?.store ?? StylistChatStore();
   final _hourlyWeatherService = HourlyWeatherService();
   final _controller = TextEditingController();
+  Timer? _outfitRetryTimer;
+  ({String? chatId, String text, List<Map<String, dynamic>> references, int messageCount, int expiresAtMs})? _outfitRetry;
   List<Map<String, dynamic>> _pendingWardrobeReferences = const [];
   final _scrollController = ScrollController();
 
@@ -562,6 +564,8 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
     }
 
     try {
+      final retryUser = _pendingOutfitRetryUser(jobId);
+      final retryChatId = _activeChatId;
       final start = _assistantInsertIndex;
       final consumed = await consumeCompletedJobSafely(
         snapshot: snapshot,
@@ -576,6 +580,10 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
       if (!consumed && mounted) setState(() => _isSending = false);
       if (consumed) {
         store.markHydrationHandled(intent.dedupeKey);
+        final recoveredResponse = snapshot.response;
+        if (recoveredResponse != null) {
+          _offerRecoveredOutfitRetry(retryChatId, jobId, retryUser, recoveredResponse);
+        }
       }
     } catch (_) {
       if (mounted) setState(() => _isSending = false);
@@ -659,6 +667,7 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
     final hasScheduledSave = _saveTimer?.isActive ?? false;
     _saveTimer?.cancel();
     _longWaitTimer?.cancel();
+    _outfitRetryTimer?.cancel();
     unawaited(_entitlementSubscription?.cancel());
     StylistNotificationIntentStore.instance.removeListener(
       _onStylistNotificationIntent,
@@ -777,6 +786,7 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
   }
 
   void _resetThreadContext() {
+    _clearOutfitRetry();
     _pendingWardrobeReferences = const [];
     _shoppingState = const StylistShoppingSessionState();
     _currentOutfitUsedCompromise = false;
@@ -891,6 +901,7 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
           !_jobMatchesThread(snapshot.response, chatId)) {
         return;
       }
+      final retryUser = _pendingOutfitRetryUser(jobId);
       if (!_chatAlreadyHasJob(jobId)) {
         final start = _assistantInsertIndex;
         await _applyNormalizedJobResponse(snapshot.response!);
@@ -901,6 +912,7 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
       }
       _pendingTextJobId = null;
       await _completeSuccessfulJob(jobId);
+      _offerRecoveredOutfitRetry(chatId, jobId, retryUser, snapshot.response!);
     } catch (_) {
       // An unavailable connection must not replace the chat's saved messages.
     } finally {
@@ -949,6 +961,86 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
     freeMessageLimit: _freeMessageLimit,
   );
 
+  void _clearOutfitRetry() {
+    _outfitRetryTimer?.cancel();
+    _outfitRetryTimer = null;
+    _outfitRetry = null;
+  }
+
+  bool get _canRetryOutfit {
+    final offer = _outfitRetry;
+    return offer != null &&
+        offer.chatId == _activeChatId &&
+        offer.messageCount == _messages.length &&
+        offer.expiresAtMs > DateTime.now().millisecondsSinceEpoch &&
+        !_isSending && !_isLoadingChat &&
+        _inFlightJobId == null && _pendingTextJobId == null &&
+        _photoStage == _PhotoStage.none &&
+        _pendingImage == null && _pendingWardrobeReferences.isEmpty &&
+        _controller.text.trim().isEmpty;
+  }
+
+  void _offerOutfitRetry(String text, List<Map<String, dynamic>> references,
+      Map<String, dynamic> response) {
+    final expiry = response['outfitRetryExpiresAtMs'];
+    if (response['retryableOutfitTimeout'] != true ||
+        response['failClosed'] != true || response['offline'] == true ||
+        expiry is! int) return;
+    final remaining = Duration(milliseconds: expiry - DateTime.now().millisecondsSinceEpoch);
+    // A delayed notification or resumed chat must not offer an old request.
+    if (remaining <= Duration.zero || remaining > const Duration(minutes: 5)) return;
+    _clearOutfitRetry();
+    setState(() {
+      _outfitRetry = (
+        chatId: _activeChatId,
+        text: text,
+        references: List.unmodifiable(references.map((r) => Map<String, dynamic>.from(r))),
+        messageCount: _messages.length,
+        expiresAtMs: expiry,
+      );
+    });
+    _outfitRetryTimer = Timer(remaining, () {
+      if (mounted) setState(_clearOutfitRetry);
+    });
+  }
+
+  StylistChatMessage? _pendingOutfitRetryUser(String jobId) {
+    if (_pendingTextJobId != jobId || _photoStage != _PhotoStage.none) return null;
+    final durable = _messages.where((m) => !m.ephemeral);
+    if (durable.isEmpty) return null;
+    final last = durable.last;
+    return last.isUser && last.localImage == null && last.imageUrl == null &&
+        last.text.trim().isNotEmpty ? last : null;
+  }
+
+  void _offerRecoveredOutfitRetry(
+    String? chatId, String jobId, StylistChatMessage? user,
+    Map<String, dynamic> response,
+  ) {
+    if (!mounted || _activeChatId != chatId || _pendingTextJobId != null ||
+        _inFlightJobId != null || _isSending || user == null ||
+        _messages.length < 2 || !identical(_messages[_messages.length - 2], user) ||
+        _messages.last.sourceJobId != jobId || _messages.last.isUser) return;
+    _offerOutfitRetry(user.text, user.wardrobeReferences, response);
+  }
+
+  Future<void> _retryOutfit() async {
+    if (!_canRetryOutfit) return;
+    if (_freeLimitReached) {
+      _showPremiumBottomSheet();
+      return;
+    }
+    final offer = _outfitRetry!;
+    // This is a new, explicit user turn, never a transport replay.
+    // Restore the original exact wardrobe references, not a new search.
+    setState(() {
+      _clearOutfitRetry();
+      _pendingWardrobeReferences = offer.references;
+      _controller.text = offer.text;
+    });
+    await _sendMessage();
+  }
+
   Future<void> _sendMessage() async {
     if (_isSending || _isLoadingChat) return;
     final input = _controller.text.trim();
@@ -984,6 +1076,7 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
     }
 
     setState(() {
+      _clearOutfitRetry();
       _messages.removeWhere((message) => message.ephemeral);
       _messages.add(
         StylistChatMessage(
@@ -1090,7 +1183,14 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
           await _completeSuccessfulJob(jobId);
         }
       }
-      if (_inFlightJobId == jobId) _inFlightJobId = null;
+      if (_inFlightJobId == jobId) {
+        _inFlightJobId = null;
+        if (response['retryableOutfitTimeout'] == true &&
+            response['failClosed'] == true && response['offline'] != true &&
+            mounted && _activeChatId == sendingChatId) {
+          _offerOutfitRetry(text, references, response);
+        }
+      }
     } catch (_) {
       if (!mounted ||
           _activeChatId != sendingChatId ||
@@ -5422,6 +5522,18 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
                         );
                       },
                     ),
+                  ),
+                  ValueListenableBuilder<TextEditingValue>(
+                    valueListenable: _controller,
+                    builder: (context, _, _) {
+                      if (!_canRetryOutfit) return const SizedBox.shrink();
+                      return TextButton.icon(
+                        key: const ValueKey('stylist-retry-outfit'),
+                        onPressed: _retryOutfit,
+                        icon: const Icon(Icons.refresh),
+                        label: const Text('Skúsiť znova'),
+                      );
+                    },
                   ),
                   if (_pendingWardrobeReferences.isNotEmpty)
                     SizedBox(

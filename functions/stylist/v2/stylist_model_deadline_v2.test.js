@@ -156,7 +156,7 @@ const selection = (ids = chosen) => ({
 });
 
 function fixture({hang, message, retry = false, recover = false, quota = false, heavy = false, beforeHeaders = null,
-  record = async () => {}, planner = null, newDirectPlannerEnabled = false, plannerQaGrant = null, selectorQaGrant = null} = {}) {
+  record = async () => {}, planner = null, newDirectPlannerEnabled = false, plannerQaGrant = null, selectorQaGrant = null, writeJob = async () => {}} = {}) {
   const calls = [], events = [], requests = [], signals = [], clientIds = [];
   const reply = (value) => ({ok: true, status: 200, json: async () =>
     ({status: "completed", output_text: JSON.stringify(value)})});
@@ -170,7 +170,7 @@ function fixture({hang, message, retry = false, recover = false, quota = false, 
   })}), create: record})}), async getAll(...refs) {return refs.map(ref => ({exists: slotData.has(ref.key), data: () => slotData.get(ref.key)}));}};
   const handler = createGroundedStylistChatV2Handler({
     sessionRepository, newDirectPlannerEnabled, plannerQaGrant, selectorQaGrant, db: selectorQaGrant ? slotDb : {collection: () => ({doc: () => ({collection: () => ({doc: () => ({
-      create: async () => {}, set: async () => {},
+      create: writeJob, set: async () => {},
     })}), create: record})})},
     logger: {info(name, value) {events.push({name, value});}, warn(name, value) {events.push({name, value});}},
     locationResolver: {resolve: planner ? async () => ({
@@ -221,8 +221,8 @@ function fixture({hang, message, retry = false, recover = false, quota = false, 
     },
   });
   return {calls, events, requests, signals, clientIds, sendQa: (id, uid="uid") => handler({message, chatId: "qa-" + id, v2SessionId: "qa-" + id, turnId: "turn-" + id, notifyJobId: "turn-" + id, history: [], currentOutfitItemIds: [], supportsIndependentDisplayItems: true}, {auth: {uid, token: {sub: uid, firebase: {sign_in_provider: "google.com"}}}}),
-    send: () => handler({message: message || "Co si mam obliect na formalny pohovor v banke na manazersku poziciu?",
-      chatId: "deadline-chat", turnId: "turn", supportsIndependentDisplayItems: true}, {auth: {uid: "uid"}}),
+    send: (options = {}) => handler({message: message || "Co si mam obliect na formalny pohovor v banke na manazersku poziciu?",
+      chatId: "deadline-chat", turnId: "turn", supportsIndependentDisplayItems: true, ...options}, {auth: {uid: "uid"}}),
     read: () => sessionRepository.get({uid: "uid", chatId: "deadline-chat"}),
   };
 }
@@ -305,6 +305,9 @@ test("real callable fails closed without saving an outfit, for selector, first j
     const f = fixture({retry, hang: (name, nth) => name === "stylist_v2_" + hung && nth === (retry ? 2 : 1)});
     const result = await f.send();
     assert.equal(result.failClosed, true);
+    assert.equal(result.retryableOutfitTimeout, true);
+    assert.ok(result.outfitRetryExpiresAtMs > Date.now());
+    assert.ok(result.outfitRetryExpiresAtMs <= Date.now() + 300_000);
     assert.deepEqual(result.displayItemIds, []);
     assert.deepEqual(f.calls, expected.map((name) => "stylist_v2_" + name));
     assert.equal(f.events.filter((event) => event.name === "STYLIST_V2_MODEL_DEADLINE").length, 1);
@@ -313,6 +316,23 @@ test("real callable fails closed without saving an outfit, for selector, first j
     assert.deepEqual(stored.state.currentOutfit.itemIds, []);
     assert.equal(stored.state.revision, 0);
     assert.deepEqual(stored.state.replay.turns, []);
+  }
+});
+
+test("retry invitation is only exposed when the failed terminal job can be recorded", async () => {
+  for (const conflict of [false, true]) {
+    const jobs = [];
+    const f = fixture({hang: (name) => name.endsWith("outfit_selection"),
+      writeJob: async (value) => {
+        if (conflict) throw new Error("already exists");
+        jobs.push(value);
+      }});
+    const result = await f.send({notifyJobId: "real-job"});
+    assert.equal(result.failClosed, true);
+    assert.equal(result.retryableOutfitTimeout, conflict ? undefined : true);
+    assert.equal(jobs.length, conflict ? 0 : 1);
+    if (!conflict) assert.equal(jobs[0].result.retryableOutfitTimeout, true);
+    assert.deepEqual((await f.read()).state.currentOutfit.itemIds, []);
   }
 });
 
@@ -426,7 +446,9 @@ test("a persistent stall gets one extra call for the whole turn; no unreviewed o
 
 test("a permanent provider quota rejection does not trigger a recovery attempt", async () => {
   const f = fixture({recover: true, quota: true, hang: () => false});
-  assert.equal((await f.send()).failClosed, true);
+  const result = await f.send();
+  assert.equal(result.failClosed, true);
+  assert.equal(result.retryableOutfitTimeout, undefined);
   assert.equal(f.calls.length, 1);
   assert.equal(f.events.filter((e) => e.name === "STYLIST_V2_MODEL_RECOVERY").length, 0);
 });
