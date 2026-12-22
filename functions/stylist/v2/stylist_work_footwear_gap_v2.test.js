@@ -565,3 +565,16 @@ test("an unavailable full review displays a provisional outfit without unverifie
   assert.equal(reply.quickReplyPrompt, null);
   assert.deepEqual(f.calls.map(({stage}) => stage), ["outfit_selection", "outfit_quality_judgment"]);
 });
+
+test("accepted verified formal-footwear gap still offers concrete shopping if selector omitted the structured shoe need", async () => {
+  const rows = [...indoorRows, item("casual-jacket", "bomber_jacket", 2)];
+  const f = fixture({rows, shoppingEnabled: true,
+    select: () => ({...proposal(), missingWardrobeNeeds: [], compromises: [disclosure]}),
+    language: disclosure + " Chyba sako."});
+  const reply = await f.send();
+  assert.equal(reply.action, "generate_outfit");
+  assert.deepEqual(reply.displayItemIds.toSorted(), outfit.toSorted());
+  assert.deepEqual(f.calls.map(({stage}) => stage), ["outfit_selection", "outfit_quality_judgment", "language"]);
+  assert.match(reply.quickReplyPrompt || "", /poltop/u);
+  assert.equal(reply.quickReplyMode, "yes_no");
+});

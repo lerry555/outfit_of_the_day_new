@@ -1246,7 +1246,13 @@ async function selectionDecisionV2({selectionPipeline, languageGenerator, action
       requestedConstraints: editing ? workingState.currentOutfit.requestedConstraints || [] :
         bounded(resolved.context?.selection?.requestedConstraints, 16),
       compromises: [...selection.compromises],
-      missingWardrobeNeeds: [...selection.missingWardrobeNeeds],
+      // A server-verified actual wardrobe gap remains a structured need even
+      // if an accepted model response only described it in prose. This is
+      // downstream of independent review and cannot certify missing stock.
+      missingWardrobeNeeds: !editing && !selection.casualWorkSneakerFit &&
+        resolved.context?.selection?.verifiedWardrobeGap?.evidence === "complete_wardrobe_casual_only" ?
+        bounded(["Spolo\u010densk\u00e9 poltop\u00e1nky", ...selection.missingWardrobeNeeds], 8) :
+        [...selection.missingWardrobeNeeds],
     },
     display: {kind: "outfit", itemIds: [...orderedIds]},
     ...(action === "edit_outfit" ? {editScope: clone(narrowed?.authorizedEditScope || toolResults.authorizedEditScope)} : {}),
