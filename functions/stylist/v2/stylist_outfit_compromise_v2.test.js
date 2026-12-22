@@ -158,3 +158,31 @@ test("an ordinary hot outdoor outfit keeps a grounded styling explanation withou
   assert.doesNotMatch(copy, /urcite bezpecny/u);
   assert.doesNotMatch(outdoorRecommendationV2({...given, selectedIds: ["shorts", "shoes"], rendered: ""}), /tielko/u);
 });
+
+test("wet history is conditional for unknown venue surfaces, not muddy sidewalks or an automatic sneaker compromise", () => {
+  const {outdoorRecommendationV2} = require("./stylist_outfit_compromise_v2");
+  const shoe = item("shoes", "sneakers", "feet", 2);
+  const state = {context: {environment: "outdoor", activity: {id: "sports_match"},
+    groundingRequirements: {weatherLocationField: "eventLocation"},
+    weather: {snapshot: {representativeTempC: 11, willRain: false,
+      groundHistory: {rainMm: 17, wetDays: 3, snowfallCm: 0}}}}};
+  const get = () => outdoorRecommendationV2({rendered: "Pohodlná kombinácia.", action: "generate_outfit",
+    state, wardrobeItems: [shoe], selectedIds: [shoe.id]});
+  for (const activity of ["sports_match", "festival", "outdoor_concert"]) {
+    state.context.activity.id = activity;
+    const unknown = get();
+    assert.match(unknown, /Ak budeš na tráve alebo nespevnenom povrchu/u);
+    assert.doesNotMatch(unknown, /chodníky.*blatisté|obuv je kompromis/u);
+    assert.match(unknown, /priľnavosť/u);
+  }
+  state.context.terrain = {surface: "grass"};
+  assert.match(get(), /Tráva.*blatistá/u);
+  assert.match(get(), /obuv je kompromis/u);
+  state.context.terrain = {surface: "trail"};
+  assert.match(get(), /Nespevnený povrch.*blatistý/u);
+  assert.match(get(), /obuv je kompromis/u);
+  state.context.terrain = {surface: "paved"};
+  assert.doesNotMatch(get(), /blat|kompromis/u);
+  state.context.terrain = {condition: "muddy"};
+  assert.match(get(), /obuv je kompromis/u);
+});

@@ -75,7 +75,9 @@ function nearbyWeatherV2(context) {
   }
   const ground = snow ? "Miestami môže zostať sneh. Stav povrchu si over priamo na mieste." :
     rain ? context.terrain?.surface === "grass" ? "Tráva môže byť po dažďoch ešte mokrá a miestami blatistá." :
-      "Po daždi z predošlých dní môžu byť chodníky ešte mokré alebo blatisté." :
+      ["trail", "forest_floor"].includes(context.terrain?.surface) ? "Nespevnený povrch môže byť po daždi ešte mokrý alebo blatistý." :
+      ["wet", "muddy", "standing_water"].includes(context.terrain?.condition) ? "Po predchádzajúcich dažďoch môže mokrý povrch zostať šmykľavý." :
+      "Ak budeš na tráve alebo nespevnenom povrchu, po daždi tam môže byť ešte mokro a blato." :
       groundSignalV2(context) === "unknown" ? "O predošlých zrážkach nemám úplné údaje, povrch si over na mieste." :
       "Stav povrchu sa z predpovede nedá spoľahlivo určiť.";
   return forecast + " " + ground;
@@ -230,9 +232,15 @@ function outdoorRecommendationV2({rendered, action, state, wardrobeItems, select
   if (!classic) {
     const clothing = styling || (!editing ? hotWeatherStylingV2(context, wardrobeItems, selectedIds) : "");
     if (ordinaryBootChoice) return [clothing, nearbyWeatherV2(context), ordinaryBootChoice].filter(Boolean).join(" ");
+    // History describes an area, not proof of an unpaved venue. An unknown
+    // surface warrants a conditional caution, not a definitive compromise.
+    const conditionalWetRisk = signal === "wet" && !context.terrain?.surface &&
+      !["wet", "muddy", "standing_water", "snow", "ice"].includes(context.terrain?.condition) &&
+      !["hiking", "foraging", "outdoor_terrain", "sledding"].includes(context.activity?.id);
     const footwear = !shoe ? "V šatníku chýba obuv. Zvoľ uzavreté topánky podľa povrchu." :
       ["snow", "wet"].includes(signal) && footwearPreferenceV2(shoe, context) <= 0 ?
-        "Táto obuv je kompromis: zo šatníka neviem potvrdiť, že podrážka drží na mokrom povrchu alebo že topánky neprepustia vodu." : "";
+        conditionalWetRisk ? "Ak pôjdeš mimo spevnených chodníkov, pri týchto topánkach si over priľnavosť a odolnosť voči vode." :
+          "Táto obuv je kompromis: zo šatníka neviem potvrdiť, že podrážka drží na mokrom povrchu alebo že topánky neprepustia vodu." : "";
     const w = context.weather?.snapshot;
     const warmWetIdeal = footwear && context.terrain?.surface === "grass" && signal === "wet" &&
       Number.isFinite(w?.representativeTempC) && w.representativeTempC >= 22 &&
