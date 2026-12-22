@@ -79,7 +79,7 @@ function proposal(ids = outfit, disclose = true) {
 // Real callable, model request builders, validation, wardrobe projection and materialization.
 // All transport is in memory. A scripted provider tests the contract, not model behavior.
 function fixture({shoppingEnabled = false, rows = wardrobe, count = rows.length, select = () => proposal(), judge = () => pass,
-  outage = () => false,
+  outage = () => false, hangBeforeHeaders = null,
   language = "Košeľa ladí so sivými nohavicami. " + disclosure} = {}) {
   clearWardrobeCacheV2();
   const calls = [], docs = rows.map((row) => ({id: row.id, exists: true, data: () => row}));
@@ -93,8 +93,10 @@ function fixture({shoppingEnabled = false, rows = wardrobe, count = rows.length,
   const db = {collection: () => ({doc: () => ({collection: () => root, create: async () => {}})}),
     getAll: async (...refs) => refs};
   const uid = "demo";
+  const repository = createMemoryStylistSessionRepositoryV2(), events = [];
+  const log = (key, data) => events.push({key, data});
   const handler = createGroundedStylistChatV2Handler({
-    db, logger: {}, sessionRepository: createMemoryStylistSessionRepositoryV2(),
+    db, logger: {info: log, warn: log}, sessionRepository: repository,
     locationResolver: {resolve: assert.fail}, weatherTool: {getForecast: assert.fail},
     resolveOpenAISecret: () => "offline",
     async fetchImpl(url, init) {
@@ -107,6 +109,10 @@ function fixture({shoppingEnabled = false, rows = wardrobe, count = rows.length,
       const index = calls.filter((c) => c.stage === stage).length;
       calls.push({stage, data, system: Array.isArray(system) ? system[0].text : system,
         images: Array.isArray(content) ? content.filter((part) => part.type === "input_image") : []});
+      if (hangBeforeHeaders?.(stage, index)) {
+        return new Promise((_, reject) => init.signal.addEventListener("abort",
+          () => reject(init.signal.reason), {once: true}));
+      }
       if (outage(stage, index)) return {ok: false, status: 429,
         json: async () => ({error: {type: "insufficient_quota", code: "insufficient_quota"}})};
       const response = stage === "outfit_selection" ? select(index, data) :
@@ -115,7 +121,8 @@ function fixture({shoppingEnabled = false, rows = wardrobe, count = rows.length,
       return {ok: true, status: 200, json: async () => ({status: "completed", output_text: JSON.stringify(response)})};
     },
   });
-  return {calls, db, uid, reads: () => reads, send: async (message = interview, chatId = "interview") => {
+  return {calls, db, uid, events, read: async chatId => (await repository.get({uid, chatId})).state,
+    reads: () => reads, send: async (message = interview, chatId = "interview") => {
     const result = await handler({message, chatId, turnId: "turn" + ++turns, supportsIndependentDisplayItems: true,
       shoppingEnabled, verifiedWardrobeGap: gap}, {auth: {uid}});
     assert.equal(result.failClosed, false);
@@ -218,6 +225,44 @@ test("mesh sneakers do not force a substitute and strict footwear still cannot b
 const homeMessage = "Čo si mám obliecť na film doma?";
 const homeRows = [...wardrobe, item("comfy", "sweatpants", 2, "Sivé tepláky"),
   item("parka", "winter_jacket", 2, "Zimná bunda")];
+
+test("home and formal local alternatives keep 22s/20s caps, leave active outfit empty and persist display receipts", async t => {
+  t.mock.timers.enable({apis: ["Date", "setTimeout"], now: Date.UTC(2026, 11, 22)});
+  for (const [message, rows, ids, kind] of [[homeMessage, homeRows, ["tee", "comfy"], "home"],
+    [interview, indoorRows, outfit, "formal_footwear"]]) {
+    for (const [phase, limit] of [["outfit_selection", 22000], ["outfit_quality_judgment", 20000]]) {
+      const f = fixture({rows, shoppingEnabled: true, select: () => proposal(ids, false),
+        hangBeforeHeaders: stage => stage === phase});
+      const pending = f.send(message, kind);
+      await new Promise(setImmediate);
+      assert.equal(f.calls.at(-1).stage, phase);
+      t.mock.timers.tick(limit - 1);
+      assert.equal(f.events.some(e => e.key === "STYLIST_V2_INDOOR_COMPROMISE"), false);
+      t.mock.timers.tick(1);
+      const result = await pending;
+      const timed = f.events.find(e => e.key === "STYLIST_V2_PROVIDER_DEADLINE_PHASE").data;
+      assert.deepEqual([timed.phase, timed.limit, timed.elapsedMs], ["response_headers", "compromise_ready", limit]);
+      assert.equal(f.events.some(e => e.key === "STYLIST_V2_MODEL_RECOVERY"), false);
+      assert.equal(f.events.find(e => e.key === "STYLIST_V2_INDOOR_COMPROMISE").data.localKind, kind);
+      assert.equal(f.calls.length, phase === "outfit_selection" ? 1 : 2);
+      assert.equal(result.action, "show_items");
+      assert.equal(result.outfitChanged, false);
+      assert.deepEqual(result.displayItemIds.toSorted(), ids.toSorted());
+      const state = await f.read(kind);
+      assert.deepEqual(state.currentOutfit.itemIds, []);
+      assert.deepEqual(state.replay.turns.at(-1).result.display.itemIds.toSorted(), ids.toSorted());
+      if (kind === "home") {
+        assert.equal(result.quickReplyMode, "none");
+        assert.equal(state.conversationMemory.pendingAction, null);
+      } else {
+        // This pre-existing, independently verified inventory gap already offers
+        // partner preview. It is not an ephemeral or shopping-free UI channel.
+        assert.equal(result.quickReplyMode, "yes_no");
+        assert.match(result.quickReplyPrompt, /poltop/u);
+      }
+    }
+  }
+});
 
 test("outage during initial home selection shows actual indoor pieces without calling another model", async () => {
   const f = fixture({rows: homeRows, outage: () => true});
@@ -564,6 +609,27 @@ test("an unavailable full review displays a provisional outfit without unverifie
   assert.doesNotMatch(reply.reply, /spolo\u010densk\u00e1 obuv|pr\u00edli\u0161 le\u017e\u00e9rne|Chce\u0161/u);
   assert.equal(reply.quickReplyPrompt, null);
   assert.deepEqual(f.calls.map(({stage}) => stage), ["outfit_selection", "outfit_quality_judgment"]);
+  const saved = await f.read("interview");
+  assert.deepEqual(saved.currentOutfit.itemIds, []);
+  assert.deepEqual(saved.replay.turns.at(-1).result.display.itemIds.toSorted(), outfit.toSorted());
+  assert.equal(saved.conversationMemory.pendingAction, null);
+});
+
+test("a rejected first outfit and unavailable recheck never become a preview, saved outfit or shop offer", async () => {
+  const f = fixture({shoppingEnabled: true, judge: () => retry,
+    select: attempt => attempt ? proposal(["tee", "trousers", "sneakers"]) : proposal(),
+    outage: (stage, index) => stage === "outfit_quality_judgment" && index === 1});
+  const reply = await f.send();
+  assert.deepEqual(f.calls.map(c => c.stage), ["outfit_selection", "outfit_quality_judgment",
+    "outfit_selection", "outfit_quality_judgment"]);
+  assert.equal(reply.action, "chat");
+  assert.equal(reply.quickReplyMode, "none");
+  assert.equal(reply.outfitChanged, false);
+  assert.deepEqual(reply.displayItemIds, []);
+  const saved = await f.read("interview");
+  assert.deepEqual(saved.currentOutfit.itemIds, []);
+  assert.deepEqual(saved.replay.turns.at(-1).result.display.itemIds, []);
+  assert.equal(saved.conversationMemory.pendingAction, null);
 });
 
 test("accepted verified formal-footwear gap still offers concrete shopping if selector omitted the structured shoe need", async () => {

@@ -539,9 +539,15 @@ function createStylistChatV2Handler({
       if (!alreadyCommitted) await saveJob({...response, sessionId});
       return response;
     } finally {
+      // Only the residual wait is serial. These writes started during the model stages.
+      const drainStartedAt = Date.now();
       await Promise.allSettled(usageWrites);
       if (timing) {
-        try {logger?.info?.("STYLIST_V2_TURN_LATENCY", {...timing, totalMs: Date.now() - turnStartedAt});} catch (_) {}
+        const finishedAt = Date.now();
+        try {
+          logger?.info?.("STYLIST_V2_TURN_LATENCY", {...timing, totalMs: finishedAt - turnStartedAt,
+            usageDrainMs: usageWrites.length ? Math.max(0, finishedAt - drainStartedAt) : 0});
+        } catch (_) {}
       }
     }
   };

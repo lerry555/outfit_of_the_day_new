@@ -855,6 +855,14 @@ function providerErrorDetailsV1(response, body) {
   });
 }
 
+// Optional provider timing, never a free-form response header or body.
+function providerProcessingMsV2(response) {
+  try {
+    const value = response.headers?.get?.("openai-processing-ms");
+    return typeof value === "string" && /^\d{1,6}(?:\.\d{1,3})?$/.test(value) ? Number(value) : null;
+  } catch (_) {return null;}
+}
+
 function createOpenAiSimpleAgentExecutorV1({
   fetchImpl,
   resolveOpenAISecret,
@@ -867,6 +875,7 @@ function createOpenAiSimpleAgentExecutorV1({
   if (typeof fetchImpl !== "function" || typeof resolveOpenAISecret !== "function") {
     throw new Error("simple_agent_transport_dependencies_missing");
   }
+  const traceV2 = feature.startsWith("stylist_v2_");
   return async function executeModel(input, {modelAttempt = 1, signal, maxProviderAttempts = 2} = {}) {
     const requestBody = JSON.stringify({
       model: input.model,
@@ -892,8 +901,11 @@ function createOpenAiSimpleAgentExecutorV1({
       store: false,
     });
     for (let providerAttempt = 1; providerAttempt <= maxProviderAttempts; providerAttempt += 1) {
+      // Cancellation during backoff is not another attempted request or receipt.
+      if (traceV2) signal?.throwIfAborted();
       const eventId = randomUUID();
       const started = Date.now();
+      let headersMs = null, providerProcessingMs = null;
       async function report(response, json) {
         const model = cleanText(json?.model, 100) || input.model;
         try {
@@ -903,6 +915,7 @@ function createOpenAiSimpleAgentExecutorV1({
             providerResponseId: cleanText(json?.id, 160) || null,
             providerStatus: response?.status ?? null,
             latencyMs: Date.now() - started,
+            ...(traceV2 ? {headersMs, providerProcessingMs} : {}),
             ...openAiUsageV1({model, usage: json?.usage,
               cacheRetention: Array.isArray(input.input) ? null : "30m"}),
           });
@@ -914,16 +927,20 @@ function createOpenAiSimpleAgentExecutorV1({
       // Only emit on a V2 stage deadline. Successful requests need no extra
       // logs, and the marker contains no user input, URLs, or provider payload.
       async function waitForPhase(phase, start) {
-        if (!signal || !feature.startsWith("stylist_v2_")) return start();
+        if (!signal || !traceV2) return start();
         const phaseStarted = Date.now();
         const onAbort = () => {
           if (signal.reason?.code !== "stylist_v2_model_deadline") return;
-          safeLog(logger, "warn", "STYLIST_V2_PROVIDER_DEADLINE_PHASE", {
-            feature, phase, modelAttempt, providerAttempt,
-            providerStatus: response?.status ?? null,
-            elapsedMs: Date.now() - started,
-            phaseElapsedMs: Date.now() - phaseStarted,
-          });
+          const limit = signal.reason.deadlineLimit;
+          try {
+            safeLog(logger, "warn", "STYLIST_V2_PROVIDER_DEADLINE_PHASE", {
+              feature, phase, eventId, modelAttempt, providerAttempt, headersMs, providerProcessingMs,
+              limit: ["stage", "turn", "compromise_ready"].includes(limit) ? limit : null,
+              providerStatus: Number.isInteger(response?.status) ? response.status : null,
+              elapsedMs: Date.now() - started,
+              phaseElapsedMs: Date.now() - phaseStarted,
+            });
+          } catch (_) {} // Never interrupt cancellation or recovery for a diagnostic.
         };
         signal.addEventListener("abort", onAbort, {once: true});
         try {
@@ -937,11 +954,17 @@ function createOpenAiSimpleAgentExecutorV1({
         method: "POST",
         headers: {
           "Content-Type": "application/json",
+          // Existing UUID per physical attempt, including transport retries and recovery.
+          ...(traceV2 ? {"X-Client-Request-Id": eventId} : {}),
           Authorization: `Bearer ${resolveOpenAISecret()}`,
         },
         body: requestBody,
           ...(signal ? {signal} : {}),
         }));
+        if (traceV2) {
+          headersMs = Date.now() - started;
+          providerProcessingMs = providerProcessingMsV2(response);
+        }
       } catch (error) {
         await waitForPhase("usage_record", () => report(null, null));
         throw error;

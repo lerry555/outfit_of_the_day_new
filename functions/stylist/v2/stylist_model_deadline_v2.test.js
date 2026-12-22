@@ -55,9 +55,12 @@ test("whole-turn exhaustion avoids starting a later stage, and original caller c
 
 test("a deadline during existing provider backoff never dispatches a second provider call", async () => {
   let calls = 0;
+  const receipts = [];
   const sleeping = defer();
   const resume = defer();
   const execute = createOpenAiSimpleAgentExecutorV1({
+    feature: stage,
+    recordUsage: async entry => receipts.push(entry),
     fetchImpl: guardedStylistModelFetchV2(async () => {
       calls++;
       return {ok: false, status: 503, json: async () => ({})};
@@ -77,21 +80,27 @@ test("a deadline during existing provider backoff never dispatches a second prov
   resume.resolve();
   await new Promise(setImmediate);
   assert.equal(calls, 1);
+  assert.equal(receipts.length, 1, "no phantom receipt after the signal was cancelled");
 });
 
 test("provider deadline logs only its blocked phase and safe metadata", async () => {
   for (const phase of ["response_headers", "response_body", "usage_record", "retry_backoff", null]) {
     const rows = [];
     const caller = new AbortController();
-    const reason = Object.assign(new Error("not logged"), {code: DEADLINE});
+    const reason = Object.assign(new Error("not logged"), {code: DEADLINE, deadlineLimit: "compromise_ready"});
+    let sent;
     const abort = () => { caller.abort(reason); return forever(); };
     const executor = createOpenAiSimpleAgentExecutorV1({
       feature: stage,
       logger: {warn(name, payload) {if (name === "STYLIST_V2_PROVIDER_DEADLINE_PHASE") rows.push(payload);}},
       resolveOpenAISecret: () => "not logged",
-      fetchImpl: async () => phase === "response_headers" ? abort() : {
-        ok: phase !== "retry_backoff", status: phase === "retry_backoff" ? 503 : 200,
-        json: async () => phase === "response_body" ? abort() : {output_text: "{}"},
+      fetchImpl: async (_, options) => {
+        sent = options.headers["X-Client-Request-Id"];
+        return phase === "response_headers" ? abort() : {
+          ok: phase !== "retry_backoff", status: phase === "retry_backoff" ? 503 : 200,
+          headers: {get: () => "not logged"},
+          json: async () => phase === "response_body" ? abort() : {output_text: "{}"},
+        };
       },
       recordUsage: async () => phase === "usage_record" ? abort() : undefined,
       sleepImpl: abort,
@@ -104,12 +113,37 @@ test("provider deadline logs only its blocked phase and safe metadata", async ()
     } else {
       await new Promise(setImmediate);
       assert.equal(rows.length, 1);
-      const {elapsedMs, phaseElapsedMs, ...fields} = rows[0];
-      assert.deepEqual(fields, {feature: stage, phase, providerAttempt: 1, modelAttempt: 1,
+      const {elapsedMs, phaseElapsedMs, headersMs, ...fields} = rows[0];
+      assert.match(sent, /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/);
+      assert.ok(phase === "response_headers" ? headersMs === null : Number.isInteger(headersMs));
+      assert.deepEqual(fields, {feature: stage, phase, eventId: sent, limit: "compromise_ready",
+        providerProcessingMs: null, providerAttempt: 1, modelAttempt: 1,
         providerStatus: phase === "response_headers" ? null : phase === "retry_backoff" ? 503 : 200});
       assert.ok(elapsedMs >= phaseElapsedMs && phaseElapsedMs >= 0);
     }
   }
+});
+
+test("each physical V2 attempt has its own receipt UUID, no payload or header content in timing", async (t) => {
+  t.mock.timers.enable({apis: ["Date"], now: Date.UTC(2026, 11, 22)});
+  const sent = [], rows = [];
+  const execute = createOpenAiSimpleAgentExecutorV1({
+    logger: off, feature: stage, resolveOpenAISecret: () => "private", sleepImpl: async () => {},
+    recordUsage: async entry => rows.push(entry),
+    fetchImpl: async (_, options) => {
+      sent.push(options.headers["X-Client-Request-Id"]);
+      t.mock.timers.tick(40);
+      const ok = sent.length === 2;
+      return {ok, status: ok ? 200 : 503, headers: {get: key =>
+        key === "openai-processing-ms" ? (ok ? "31" : "private") : null},
+      json: async () => ({output_text: "{}"})};
+    },
+  });
+  await execute({...input, input: [{role: "user", content: "private"}]});
+  assert.equal(new Set(sent).size, 2);
+  assert.deepEqual(rows.map(r => r.eventId), sent);
+  assert.deepEqual(rows.map(r => [r.providerAttempt, r.headersMs, r.providerProcessingMs]), [[1, 40, null], [2, 40, 31]]);
+  assert.ok(!JSON.stringify(rows).includes("private"));
 });
 
 const wardrobe = ["dress_shirt", "trousers", "sneakers", "jeans"].map((type, i) => ({
@@ -121,9 +155,9 @@ const selection = (ids = chosen) => ({
   compromises: [], missingWardrobeNeeds: [],
 });
 
-function fixture({hang, message, retry = false, recover = false, quota = false, heavy = false,
+function fixture({hang, message, retry = false, recover = false, quota = false, heavy = false, beforeHeaders = null,
   record = async () => {}, planner = null, newDirectPlannerEnabled = false, plannerQaGrant = null, selectorQaGrant = null} = {}) {
-  const calls = [], events = [], requests = [], signals = [];
+  const calls = [], events = [], requests = [], signals = [], clientIds = [];
   const reply = (value) => ({ok: true, status: 200, json: async () =>
     ({status: "completed", output_text: JSON.stringify(value)})});
   const sessionRepository = createMemoryStylistSessionRepositoryV2();
@@ -151,7 +185,7 @@ function fixture({hang, message, retry = false, recover = false, quota = false, 
     resolveOpenAISecret: () => "offline",
     wardrobeToolFactory: () => ({retrieve: async () => wardrobe,
       materialize: async (ids) => ids.map((id) => wardrobe.find((item) => item.id === id))}),
-    modelDeadlineOptions: {turnBudgetMs: 100_000, maxRecoveryMs: recover ? 40 : 0,
+    modelDeadlineOptions: beforeHeaders ? {} : {turnBudgetMs: 100_000, maxRecoveryMs: recover ? 40 : 0,
       minRecoveryMs: 15, stageBudgetsMs: {
       stylist_v2_selector: 25, stylist_v2_quality_judge: 25, stylist_v2_language: 25,
     }},
@@ -159,12 +193,14 @@ function fixture({hang, message, retry = false, recover = false, quota = false, 
       assert.equal(new URL(url).hostname, "api.openai.com");
       const name = JSON.parse(options.body).text.format.name;
       calls.push(name);
+      clientIds.push(options.headers["X-Client-Request-Id"]);
       requests.push(options.body);
       signals.push(options.signal);
       if (quota) return {ok: false, status: 429, json: async () => ({error: {
         code: "credit_balance_exhausted", type: "insufficient_quota",
       }})};
       const nth = calls.filter((entry) => entry === name).length;
+      if (beforeHeaders) await beforeHeaders(name, nth, options.signal);
       if (hang(name, nth)) {
         // Model stall after headers. Neither a result nor an approval exists.
         return {ok: true, status: 200, json: forever};
@@ -184,12 +220,51 @@ function fixture({hang, message, retry = false, recover = false, quota = false, 
       assert.fail("Unexpected model stage: " + name);
     },
   });
-  return {calls, events, requests, signals, sendQa: (id, uid="uid") => handler({message, chatId: "qa-" + id, v2SessionId: "qa-" + id, turnId: "turn-" + id, notifyJobId: "turn-" + id, history: [], currentOutfitItemIds: [], supportsIndependentDisplayItems: true}, {auth: {uid, token: {sub: uid, firebase: {sign_in_provider: "google.com"}}}}),
+  return {calls, events, requests, signals, clientIds, sendQa: (id, uid="uid") => handler({message, chatId: "qa-" + id, v2SessionId: "qa-" + id, turnId: "turn-" + id, notifyJobId: "turn-" + id, history: [], currentOutfitItemIds: [], supportsIndependentDisplayItems: true}, {auth: {uid, token: {sub: uid, firebase: {sign_in_provider: "google.com"}}}}),
     send: () => handler({message: message || "Co si mam obliect na formalny pohovor v banke na manazersku poziciu?",
       chatId: "deadline-chat", turnId: "turn", supportsIndependentDisplayItems: true}, {auth: {uid: "uid"}}),
     read: () => sessionRepository.get({uid: "uid", chatId: "deadline-chat"}),
   };
 }
+
+test("production budgets: a no-header stall, recovery and full review have distinct traceable attempts", async (t) => {
+  t.mock.timers.enable({apis: ["Date", "setTimeout"], now: Date.UTC(2026, 11, 22)});
+  for (const [stage, cap] of [["outfit_selection", 26000], ["outfit_quality_judgment", 22000]]) {
+    const rows = [];
+    const f = fixture({hang: () => false, record: async row => rows.push(row),
+      beforeHeaders: (name, n, signal) => {
+        if (!name.endsWith(stage)) return;
+        return n === 1 ? new Promise((_, reject) =>
+          signal.addEventListener("abort", () => reject(signal.reason), {once: true})) :
+          new Promise(resolve => setTimeout(resolve, 18350));
+      }});
+    const pending = f.send();
+    await new Promise(setImmediate);
+    t.mock.timers.tick(cap);
+    await new Promise(setImmediate);
+    const phase = f.events.find(e => e.name === "STYLIST_V2_PROVIDER_DEADLINE_PHASE").value;
+    const index = f.calls.indexOf("stylist_v2_" + stage);
+    assert.equal(phase.phase, "response_headers");
+    assert.equal(phase.eventId, f.clientIds[index]);
+    assert.equal(phase.elapsedMs, cap);
+    assert.equal(phase.limit, "stage");
+    assert.equal(phase.headersMs, null);
+    assert.equal(f.requests[index], f.requests[index + 1]);
+    t.mock.timers.tick(18350);
+    const result = await pending;
+    assert.equal(result.action, "generate_outfit");
+    assert.equal(f.calls.length, 4);
+    assert.equal(new Set(f.clientIds).size, 4);
+    assert.equal(rows.find(row => row.eventId === phase.eventId).estimatedCostUsd, null);
+    assert.equal(rows.find(row => row.eventId === f.clientIds[index + 1]).headersMs, 18350);
+    const latency = f.events.find(e => e.name === "STYLIST_V2_TURN_LATENCY").value;
+    assert.equal(latency.usageDrainMs, 0, "provider wait must not count as a write drain");
+    assert.equal(latency.totalMs, cap + 18350);
+    assert.deepEqual(await f.send(), result);
+    assert.equal(rows.length, 4);
+    assert.equal(f.calls.length, 4);
+  }
+});
 
 test("the delivery deadline never skips a usage receipt or bills a replay after a judged repair", async (t) => {
   t.mock.timers.enable({apis: ["Date", "setTimeout"], now: Date.UTC(2026, 8, 1)});
@@ -216,7 +291,9 @@ test("the delivery deadline never skips a usage receipt or bills a replay after 
   assert.equal(f.calls.length, 5);
   assert.equal(receipts.length, 5);
   assert.equal(f.events.some((e) => e.name === "STYLIST_V2_COMPLETION_DEADLINE"), false);
-  assert.equal(f.events.find((e) => e.name === "STYLIST_V2_TURN_LATENCY")?.value.totalMs, 5000);
+  const timing = f.events.find((e) => e.name === "STYLIST_V2_TURN_LATENCY").value;
+  assert.equal(timing.totalMs, 5000);
+  assert.equal(timing.usageDrainMs, 5000, "overlapping receipts count only once at the end");
 });
 
 test("real callable fails closed without saving an outfit, for selector, first judge, and replacement judge timeout", async () => {
@@ -300,6 +377,8 @@ test("configured callable automatically recovers stalled selection and reviews b
   assert.deepEqual(f.calls, ["outfit_selection", "outfit_selection", "outfit_quality_judgment", "language"]
     .map((name) => "stylist_v2_" + name));
   assert.equal(f.requests[0], f.requests[1]);
+  assert.equal(new Set(f.clientIds).size, f.calls.length);
+  assert.equal(f.events.find(e => e.name === "STYLIST_V2_PROVIDER_DEADLINE_PHASE").value.eventId, f.clientIds[0]);
   assert.equal(f.signals[0].aborted, true);
   assert.equal(f.signals[1].aborted, false);
   assert.equal((await f.read()).state.revision, 1);
@@ -315,6 +394,8 @@ test("stalled full review is retried with the same evidence and approval is stil
   assert.equal(result.failClosed, false);
   assert.deepEqual(result.displayItemIds.toSorted(), chosen.toSorted());
   assert.equal(f.requests[1], f.requests[2]);
+  assert.notEqual(f.clientIds[1], f.clientIds[2]);
+  assert.equal(f.events.find(e => e.name === "STYLIST_V2_PROVIDER_DEADLINE_PHASE").value.eventId, f.clientIds[1]);
   assert.equal(f.signals[1].aborted, true);
   assert.equal((await f.read()).state.revision, 1);
 });
