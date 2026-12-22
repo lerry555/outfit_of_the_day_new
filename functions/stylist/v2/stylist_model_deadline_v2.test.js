@@ -122,17 +122,25 @@ const selection = (ids = chosen) => ({
 });
 
 function fixture({hang, message, retry = false, recover = false, quota = false, heavy = false,
-  record = async () => {}} = {}) {
+  record = async () => {}, planner = null, newDirectPlannerEnabled = false, plannerQaGrant = null} = {}) {
   const calls = [], events = [], requests = [], signals = [];
   const reply = (value) => ({ok: true, status: 200, json: async () =>
     ({status: "completed", output_text: JSON.stringify(value)})});
   const sessionRepository = createMemoryStylistSessionRepositoryV2();
   const handler = createGroundedStylistChatV2Handler({
-    sessionRepository, db: {collection: () => ({doc: () => ({collection: () => ({doc: () => ({
+    sessionRepository, newDirectPlannerEnabled, plannerQaGrant, db: {collection: () => ({doc: () => ({collection: () => ({doc: () => ({
       create: async () => {}, set: async () => {},
     })}), create: record})})},
     logger: {info(name, value) {events.push({name, value});}, warn(name, value) {events.push({name, value});}},
-    locationResolver: {resolve: assert.fail}, weatherTool: {getForecast: assert.fail},
+    locationResolver: {resolve: planner ? async () => ({
+      label: "Martin, Slovakia", providerId: "martin-sk", lat: 49.06, lng: 18.92, granularity: "locality",
+      countryCode: "SK", timezone: "Europe/Bratislava",
+    }) : assert.fail},
+    weatherTool: {getForecast: planner ? async ({date, location, timeWindow}) => ({
+      locationProviderId: location.providerId, dateKey: date.dateKey, timeWindowKey: timeWindow.key,
+      clockRangeKey: timeWindow.startMinute == null ? null : timeWindow.startMinute + ":" + timeWindow.endMinute,
+      source: "open-meteo", fetchedAt: new Date().toISOString(), snapshot: {representativeTempC: 18, willRain: false},
+    }) : assert.fail},
     resolveOpenAISecret: () => "offline",
     wardrobeToolFactory: () => ({retrieve: async () => wardrobe,
       materialize: async (ids) => ids.map((id) => wardrobe.find((item) => item.id === id))}),
@@ -154,6 +162,7 @@ function fixture({hang, message, retry = false, recover = false, quota = false, 
         // Model stall after headers. Neither a result nor an approval exists.
         return {ok: true, status: 200, json: forever};
       }
+      if (planner && name === "stylist_v2_one_brain_tools") return reply(planner);
       if (/outfit_selection/.test(name)) {
         if (heavy && nth === 1 && JSON.parse(options.body).max_output_tokens < 1250) {
           return {ok: true, status: 200, json: async () => ({status: "incomplete",
@@ -368,4 +377,30 @@ test("an ordinary complete outfit has enough headroom to avoid the observed trun
   assert.equal(f.calls.filter((name) => name.endsWith("outfit_quality_judgment")).length, 1);
   assert.equal(JSON.parse(f.requests[0]).max_output_tokens, 1600);
   assert.equal((await f.read()).state.revision, 1);
+});
+
+test("production bridge routes only server-enabled first direct planning and keeps selector and reviewer unchanged", async () => {
+  const planner = {kind:"tool_request",action:"none",wardrobeScope:"full_relevant",selectionAction:"generate_outfit",
+    selectionHandoffIntent:"generate_outfit",pendingReplyDisposition:"none",selectionIntentSummary:null,selectionConstraints:[],
+    replaceItemIds:[],retainItemIds:[],allowedSlots:[],allowedCategories:[],allowRemovalOnly:false,
+    locationQuery:"Martin, Slovakia",locationTargetField:"eventLocation",wardrobeCategory:null,scenarioMode:"new",
+    patch:{activityId:"theatre",activityLabel:"divadlo",environment:"indoor",weatherRequired:false,weatherLocationField:"none",
+      terrainRequiredFields:[]}};
+  const opts={planner,hang:()=>false,message:"Co si mam dnes o 19:00 obliect do divadla v Martine na Slovensku?"};
+  const normal=fixture(opts), enabled=fixture({...opts,newDirectPlannerEnabled:true}),
+    protectedQa=fixture({...opts,newDirectPlannerEnabled:true,plannerQaGrant:"invalid-grant"});
+  for(const f of [normal,enabled,protectedQa]){
+    const result=await f.send();
+    assert.equal(result.failClosed,false,JSON.stringify({result,calls:f.calls,events:f.events}));
+    assert.deepEqual(result.displayItemIds.toSorted(),chosen.toSorted(),JSON.stringify({result,calls:f.calls}));
+    assert.equal(f.calls[0],"stylist_v2_one_brain_tools");
+    assert.equal(f.calls.filter(x=>x==="stylist_v2_outfit_selection").length,1);
+    assert.equal(f.calls.filter(x=>x==="stylist_v2_outfit_quality_judgment").length,1);
+    assert.equal(result.resolvedContext.weatherAvailable,true);
+    assert.equal(result.resolvedContext.weatherSource,"open-meteo");
+  }
+  const models=f=>f.requests.map(x=>JSON.parse(x).model);
+  assert.deepEqual(models(normal),["gpt-5.6-terra","gpt-5.6-terra","gpt-5.6-terra","gpt-5.6-luna"]);
+  assert.deepEqual(models(enabled),["gpt-6.1-terra",...models(normal).slice(1)]);
+  assert.deepEqual(models(protectedQa),models(normal));
 });

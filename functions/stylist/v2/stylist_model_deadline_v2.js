@@ -100,8 +100,12 @@ function createStylistModelRecoveryV2({
       try {
         return await attempt(input, callOptions);
       } catch (error) {
-        if (error?.code !== STYLIST_MODEL_DEADLINE_CODE_V2 || error.deadlineLimit !== "stage" ||
-            used || callOptions.signal?.aborted) throw error;
+        const routedDirectPlanner = feature === "stylist_v2_one_brain" &&
+          callOptions.directPlannerFallback === true && input.model === "gpt-6.1-terra";
+        const modelNotFound = routedDirectPlanner && error?.code === "simple_agent_provider_failed" &&
+          error.providerStatus === 404 && error.providerErrorCode === "model_not_found";
+        const stageExpired = error?.code === STYLIST_MODEL_DEADLINE_CODE_V2 && error.deadlineLimit === "stage";
+        if ((!stageExpired && !modelNotFound) || used || callOptions.signal?.aborted) throw error;
         // A recovered selection still needs a meaningful window for review.
         const reserveMs = feature === "stylist_v2_one_brain" ? 30_000 :
           feature === "stylist_v2_selector" ? 18_000 : 0;
@@ -113,7 +117,14 @@ function createStylistModelRecoveryV2({
         const recover = withStylistModelDeadlineV2(execute, {...options,
           stageBudgetsMs: {[feature]: budgetMs}});
         try {
-          const result = await recover(input, callOptions);
+          // Reuse the same single recovery slot and contract. Never retry quota
+          // errors or remove the independent reviewer. QA comparisons stay on their assigned model.
+          const recoveryInput = routedDirectPlanner ? {...input, model: "gpt-5.6-terra"} : input;
+          const recoveryOptions = routedDirectPlanner ? {...callOptions, maxProviderAttempts: 1,
+            modelAttempt: (callOptions.modelAttempt || 1) + 1} : callOptions;
+          if (routedDirectPlanner) logger?.info?.("STYLIST_V2_DIRECT_PLANNER_FALLBACK",
+            {reason: modelNotFound ? "model_not_found" : "stage_deadline", model: recoveryInput.model});
+          const result = await recover(recoveryInput, recoveryOptions);
           logger?.info?.("STYLIST_V2_MODEL_RECOVERY", {feature, outcome: "responded"});
           return result;
         } catch (recoveryError) {

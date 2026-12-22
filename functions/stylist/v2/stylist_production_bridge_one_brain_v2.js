@@ -217,6 +217,7 @@ function createStylistChatV2Handler({
   languageFactory = null,
   modelDeadlineOptions = {},
   plannerQaGrant = null,
+  newDirectPlannerEnabled = false,
   wardrobeToolFactory = null,
   shoppingToolFactory = null,
   // This is a server-side rollout decision. A client flag only enables the dry run.
@@ -358,6 +359,8 @@ function createStylistChatV2Handler({
         createOpenAiOneBrainModelPortV2({
           userStylePreferences: safeMap(data?.userStylePreferences),
           executeStructured,
+          // Any configured experiment takes precedence, including malformed grants.
+          newDirectPlannerEnabled: newDirectPlannerEnabled === true && !plannerQaGrant,
           takePlannerQa: checkQa ? () => {
             if (!createdHere) return false;
             createdHere = false;

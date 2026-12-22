@@ -223,11 +223,15 @@ async function answerQuickStyleAdviceV2(input, executeStructured) {
   }
 }
 
-function createOpenAiOneBrainModelPortV2({executeStructured, userStylePreferences = null, takePlannerQa = null} = {}) {
+function createOpenAiOneBrainModelPortV2({executeStructured, userStylePreferences = null, takePlannerQa = null,
+  newDirectPlannerEnabled = false} = {}) {
   if (typeof executeStructured !== "function") throw new TypeError("one_brain_structured_model_executor_required");
+  let firstToolsDecision = true;
   return Object.freeze({
     async brainTurn(input) {
       const stage = input?.stage === "answer" ? "answer" : "tools";
+      const firstTools = stage === "tools" && firstToolsDecision;
+      if (stage === "tools") firstToolsDecision = false;
       const allowClarification = input?.runtimeConstraints?.allowClarification !== false;
       const wardrobeV2 = Array.isArray(input?.toolResults?.wardrobeItems) ? input.toolResults.wardrobeItems : [];
       const references = (input.referenceItems || []).slice(0, 6);
@@ -253,7 +257,11 @@ function createOpenAiOneBrainModelPortV2({executeStructured, userStylePreference
       }
       const qaNewModel = takePlannerQa && personalOutfit && !quickAdvice && !input.runtimeConstraints?.structuralRepair &&
         await takePlannerQa() === true;
-      const model = qaNewModel ? "gpt-6.1-terra" : "gpt-5.6-terra";
+      // Server-only, tested first direct planner scope. All other calls, including
+      // structural repairs, ordinary advice, edits and final answers, stay on the old model.
+      const rolloutNewModel = newDirectPlannerEnabled === true && !takePlannerQa && firstTools &&
+        personalOutfit && !quickAdvice && !input.runtimeConstraints?.structuralRepair;
+      const model = qaNewModel || rolloutNewModel ? "gpt-6.1-terra" : "gpt-5.6-terra";
       const reasoningEffort = "medium";
       const schema = schemaForStageV2(
         stage,
@@ -285,7 +293,7 @@ function createOpenAiOneBrainModelPortV2({executeStructured, userStylePreference
             {role: "system", content: oneBrainPromptV2(stage)},
             {role: "user", content: JSON.stringify(payload)},
           ]}),
-        }, {modelAttempt: quickAdvice ? 2 : 1});
+        }, {modelAttempt: quickAdvice ? 2 : 1, ...(rolloutNewModel ? {directPlannerFallback: true} : {})});
       } finally {
         console.info("STYLIST_V2_ONE_BRAIN_MODEL_LATENCY", {
           stage, model, reasoningEffort, mode: "standard",
