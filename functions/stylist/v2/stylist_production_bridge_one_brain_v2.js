@@ -245,7 +245,7 @@ function createStylistChatV2Handler({
     sessionStore: createFirestoreShoppingSessionStore(db),
   });
 
-  return async function stylistChatV2OneBrain(data, context, initial = null) {
+  return async function stylistChatV2OneBrain(data, context, initial = null, originalMessage = null) {
     const uid = context?.auth?.uid;
     if (!uid) {
       const error = new Error("auth_required");
@@ -483,6 +483,7 @@ function createStylistChatV2Handler({
       const result = await engine.resolveTurn({
         uid,
         request,
+        originalMessage,
         knownCanonicalState: existing?.state || null,
         knownWardrobeItems,
         knownWardrobeScope: readPlan.scope,

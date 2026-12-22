@@ -214,15 +214,15 @@ for (const cold of [true,false]) test("terminal job redelivery " + (cold?"fresh 
   assert.deepEqual(duplicate,failure);
 });
 
-test("approved full outfit keeps the complete model path and database operations", async t => {
+test("approved two-turn outfit uses one planner overall and keeps the full selection and review", async t => {
   const f=fixture(t);
   await f.send(cases[0][1]);
-  const n=f.calls.length, writes=f.io.length;
+  assert.deepEqual(f.calls.map(c=>c.name),["one_brain_tools"]);
   const result=await f.send(cases[0][2]);
-  const calls=f.calls.slice(n);
+  const calls=f.calls;
   console.log("NORMAL_METRICS",JSON.stringify({stages:calls.map(c=>c.name),images:calls.map(c=>c.images),
     candidates:calls.find(c=>c.name==="outfit_selection").data.candidateItems.length,
-    inputs:sha(calls.map(c=>c.hash)), reply:sha(result), operations:f.io.slice(writes)}));
+    inputs:sha(calls.map(c=>c.hash)), reply:sha(result), operations:f.io}));
   assert.equal(result.outfitChanged,true);
   assert.deepEqual(calls.map(c=>c.name),stageNames);
   assert.deepEqual(calls.map(c=>c.images),[0,24,16,0]);

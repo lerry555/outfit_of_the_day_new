@@ -47,7 +47,7 @@ const {resolvePinnedItemV2, planPinnedEditV2, orderedPinnedIdsV2, narrowPinnedEd
 const {explicitlyRequiredDressShoesV2, verifiedCasualOnlyFootwearV2} = require("./stylist_work_footwear_gap_v2");
 const {buildHikingWardrobeCompromiseV2, outdoorRecommendationV2, spectatorStylingLineV2, clubWardrobeContextV2} = require("./stylist_outfit_compromise_v2");
 const {broadGeographicRangeHintV2, embeddedCountryLocationScopeV2, isActivityOnlyLocationQueryV2, locationRegionScopeV2, scopedLocationQueryV2, semanticLocationQueryCandidatesV2} = require("./guarded_location_resolver_v2");
-const {ONE_BRAIN_MAX_MODEL_CALLS} = require("./openai_one_brain_model_port_v2");
+const {ONE_BRAIN_MAX_MODEL_CALLS, isDirectPersonalOutfitRequestV2} = require("./openai_one_brain_model_port_v2");
 const {
   parseDeterministicDateV2,
   detectDeterministicEditScopeV2,
@@ -264,6 +264,32 @@ function specificRemoteLocationV2(location, field) {
     validCoordinatesV2(location.lat, location.lng);
 }
 
+// A final clarification deliberately has no selection summary. Preserve the
+// full user request only for an explicit new outfit awaiting the event venue.
+// The text is evidence, never permission to select or to waive a check.
+function firstEventBriefV2(outing, request, originalMessage, state, envelope) {
+  if (outing.kind !== "event" || !outing.venueUnknown || outing.followup || outing.correction ||
+      state.revision !== 0 || state.currentOutfit.itemIds.length || request.explicitUiActionId ||
+      request.referencedWardrobeItemIds?.length || request.referenceItems?.length ||
+      !(envelope.kind === "tool_request" && envelope.selectionAction === "generate_outfit" ||
+        envelope.result?.action === "clarify" && envelope.result.clarification?.resumeAction === "generate_outfit") ||
+      !isDirectPersonalOutfitRequestV2({request, session: state})) return null;
+  const summary = originalMessage || request.latestUserInput;
+  if (summary.length > 800) return null; // Never truncate a requirement.
+  // Quote a standalone trailing exclusion without translating it or treating
+  // other phrases as mandatory. The complete wording always travels with it.
+  const exclusion = /(?:obliec[tť]|(?:da[tť]|vzia[tť]) na seba)\s+(bez\s+[\p{L}\p{M}-]+)[.!?]?$/iu.exec(summary);
+  return {summary, constraints: exclusion ? [exclusion[1]] : [], source: "user_request"};
+}
+
+function exactVenueAnswerV2(input) {
+  const raw = input.trim();
+  const answer = normalizeConversationTextV2(raw);
+  return /^[\p{L}\p{M} ]+[.!]?$/u.test(raw) &&
+    /^(?:(?:je|bude)(?: to)? )?(?:v hale|v sale|vnutri|dnu|vonku|(?:vonku )?na (?:trave|asfalte|dlazbe|betone))$/u.test(answer) &&
+    Boolean(venueFactsV2(raw));
+}
+
 // Reuse a recent complete event plan for a single outstanding fact. The
 // existing outing path still restores the brief, obtains the forecast and
 // runs the entire selection and independent review. Never parse a new plan.
@@ -287,11 +313,7 @@ function lastEventFactV2(state, request, exactCity, now) {
     return "city";
   }
   if (pending.field !== "environment" || context.environment || context.terrain?.surface) return null;
-  const raw = request.latestUserInput.trim();
-  const answer = normalizeConversationTextV2(raw);
-  return /^[\p{L}\p{M} ]+[.!]?$/u.test(raw) &&
-    /^(?:(?:je|bude)(?: to)? )?(?:v hale|v sale|vnutri|dnu|vonku|(?:vonku )?na (?:trave|asfalte|dlazbe|betone))$/u.test(answer) &&
-    venueFactsV2(raw) ? "venue" : null;
+  return exactVenueAnswerV2(request.latestUserInput) ? "venue" : null;
 }
 
 function remoteOutfitClarificationV2(state, field, resumeAction) {
@@ -746,12 +768,15 @@ function validateAnswerEnvelopeV2(envelope, {requiredAction = null} = {}) {
 }
 
 function brainInputV2(request, state, stage, toolResults, runtimeConstraints) {
+  const memory = state.conversationMemory;
   return {
     stage,
     request: {
       chatId: request.chatId,
       turnId: request.turnId,
       latestUserInput: request.latestUserInput,
+      ...(stage === "tools" && memory.pendingQuestion?.actionId === "outing_event" &&
+        memory.outfitBrief?.source === "user_request" ? {previousEventRequest: memory.outfitBrief.summary} : {}),
       explicitUiActionId: request.explicitUiActionId,
       clientCapabilities: request.clientCapabilities,
     },
@@ -1314,7 +1339,7 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
   }
 
   return Object.freeze({
-    async resolveTurn({uid, request: untrustedRequest, bootstrapInput = null, knownCanonicalState = null,
+    async resolveTurn({uid, request: untrustedRequest, originalMessage = null, bootstrapInput = null, knownCanonicalState = null,
     knownWardrobeItems = null, knownWardrobeScope = "full_relevant"}) {
       let request = validateTurnRequestV2(untrustedRequest);
       const originalState = knownCanonicalState ? validateStylistSessionStateV2(knownCanonicalState) :
@@ -2200,11 +2225,29 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
         envelope: toolEnvelope, pending: pendingQuestionAtBrain, disposition: pendingDisposition,
         parsedDate, providedClock, trustedLocation: trustedExplicitLocation, now: clock()});
     if (outing) {
-      const brief = outing.followup ? workingState.conversationMemory.outfitBrief || {} : {};
+      let brief = (outing.followup ? workingState.conversationMemory.outfitBrief :
+        !effectiveToolEnvelope.selectionIntentSummary &&
+          firstEventBriefV2(outing, request, originalMessage, originalState, toolEnvelope)) || {};
+      // A richer reply can revise the initial request. Use the planner's
+      // updated brief instead of pinning an exclusion the user just withdrew.
+      if (outing.followup && brief.source === "user_request" && !exactVenueAnswerV2(request.latestUserInput)) {
+        if (effectiveToolEnvelope.selectionIntentSummary) brief = {};
+        else {
+          // A second missing summary must not silently enforce an earlier
+          // literal exclusion that the newer user message may have withdrawn.
+          // Pass both exact statements in chronological order to selection and
+          // review, without inventing a structured replacement constraint.
+          const combined = `Pôvodné zadanie: ${brief.summary}
+Neskoršie doplnenie (pri rozpore má prednosť): ${originalMessage || request.latestUserInput}`;
+          brief = combined.length <= 800 ?
+            {summary: combined, constraints: [], source: "user_request"} : {};
+        }
+      }
       const summary = outing.sportsEvent && !outing.followup ? request.latestUserInput :
         brief.summary || effectiveToolEnvelope.selectionIntentSummary;
       const constraints = bounded([...(brief.constraints || []), ...(effectiveToolEnvelope.selectionConstraints || [])], 16);
-      workingState.conversationMemory.outfitBrief = {summary: summary || null, constraints: bounded(constraints, 16)};
+      workingState.conversationMemory.outfitBrief = {summary: summary || null, constraints,
+        ...(brief.source === "user_request" ? {source: brief.source} : {})};
       effectiveToolEnvelope = {kind: "tool_request", selectionAction: "generate_outfit",
         selectionIntentSummary: summary, selectionConstraints: constraints,
         requests: [...(outing.place ? [{tool: "location", targetField: outing.field, query: outing.place.query}] : []),

@@ -117,8 +117,9 @@ function createGroundedStylistChatV2Handler({
     const normalizedMessage = normalizeActivityFirstLocationOrderV2(originalMessage);
     const nextData = normalizedMessage && normalizedMessage !== originalMessage ?
       {...(data || {}), message: normalizedMessage} : data;
-    // The third parameter is internal. Never hydrate server state from data.
-    return turnContext.run({sessionState: initial?.record?.state}, () => handler(nextData, context, initial));
+    // The internal arguments never come from client-supplied state. Keep the
+    // user's wording separate from the geocoding word-order normalization.
+    return turnContext.run({sessionState: initial?.record?.state}, () => handler(nextData, context, initial, originalMessage));
   }
   return async function groundedStylistChatV2(data, context) {
     const uid = context?.auth?.uid;

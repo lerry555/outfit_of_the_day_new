@@ -21,7 +21,7 @@ const ids = [0, 1, 2, 3];
 const stageNames = ["one_brain_tools", "outfit_selection", "outfit_quality_judgment", "language"];
 const times = [5000, 9000, 5000, 2500];
 const spin = () => new Promise(setImmediate);
-function fixture(t, {activity = "concert", environment = null, repair = false, rejected = false,
+function fixture(t, {activity = "concert", environment = null, repair = false, rejected = false, noBrief = null, noCorrectionSummary = false,
   block = null, geo = city, weatherFailure = false} = {}) {
   t.mock.timers.enable({apis: ["Date", "setTimeout"], now: start});
   clearWardrobeCacheV2();
@@ -54,7 +54,12 @@ function fixture(t, {activity = "concert", environment = null, repair = false, r
       const content = body.input.at(-1).content;
       const data = JSON.parse(typeof content === "string" ? content : content[0].text);
       const images = Array.isArray(content) ? content.filter(c => c.type === "input_image").length : 0;
-      calls.push({name, model: body.model, images, data, hash: sha(body), id: options.headers["X-Client-Request-Id"]});
+      const plannerSize = name === "one_brain_tools" ? {
+        bytes: Buffer.byteLength(options.body), schema: Buffer.byteLength(JSON.stringify(body.text.format.schema)),
+        user: Buffer.byteLength(JSON.stringify(data)), instructions: Buffer.byteLength(JSON.stringify(body.input[0])),
+        requestCopies: JSON.stringify(data).split(JSON.stringify(data.request.latestUserInput)).length - 1,
+      } : null;
+      calls.push({name, model: body.model, images, data, hash: sha(body), plannerSize, id: options.headers["X-Client-Request-Id"]});
       if (block?.(name, reviews)) return new Promise((_, reject) =>
         options.signal.addEventListener("abort", () => reject(options.signal.reason), {once: true}));
       t.mock.timers.tick(times[stageNames.indexOf(name)] || 0);
@@ -68,6 +73,30 @@ function fixture(t, {activity = "concert", environment = null, repair = false, r
           replaceItemIds: [], retainItemIds: [], allowedSlots: [], allowedCategories: [],
           patch: question ? {} : {activityId: activity, activityLabel: activity, environment,
             replaceGroundingRequirements: true, weatherRequired: true, weatherLocationField: "eventLocation"}};
+        if (noBrief) {
+          // A PLAN_SCHEMA-compliant non-mutating clarification deliberately
+          // carries no selector summary. The next call cannot infer omitted facts.
+          const ask = noBrief === "clarify" && !question;
+          const text = "Bude to vonku alebo vnútri?";
+          Object.assign(output, {
+            action: "none", scenarioReferenceId: null, contextualLocationCue: null, wardrobeCategory: null, allowRemovalOnly: false,
+            clarificationField: null, clarificationQuestion: ask ? text : null, locationTargetField: "none",
+            selectionIntentSummary: question ? "Koncert" : null, selectionConstraints: [],
+            ...(ask ? {kind: "final", action: "clarify", assistantText: text, wardrobeScope: "none",
+              selectionAction: "none", selectionHandoffIntent: "non_mutating"} : {}),
+            patch: {activityId: activity, activityLabel: activity, dateKey: "2026-09-11", timeWindowKey: "afternoon",
+              environment: "unknown", terrainSurface: "unknown", terrainDifficulty: "unknown", terrainCondition: "unknown",
+              replaceGroundingRequirements: true, weatherRequired: true, weatherLocationField: "eventLocation",
+              terrainRequiredFields: []},
+          });
+          if (question && data.request.latestUserInput.includes("už nevadí")) {
+            output.selectionIntentSummary = noCorrectionSummary ? null : "Koncert v hale, potlač je prípustná.";
+          }
+          const schema = body.text.format.schema;
+          assert.ok(schema.properties.action.enum.includes(output.action));
+          for (const key of schema.required) assert.ok(Object.hasOwn(output, key), key);
+          for (const key of schema.properties.patch.required) assert.ok(Object.hasOwn(output.patch, key), key);
+        }
       } else if (name === "outfit_selection") {
         const selected = (repair && selections++ ? [0, 4, 2, 3] : ids).map(item);
         output = {selectedItemIds: selected, selectionReasons: selected.map(itemId => ({itemId, reason})),
@@ -150,6 +179,120 @@ for (const [i, [activity, prompt, answer, environment, history]] of cases.entrie
     assert.equal(Date.now() - started, 16500);
   });
 }
+
+const literalEvent = "Zajtra o 16:00 idem na koncert v Bratislave, co si mam obliect bez potlace?";
+test("a specified direct outdoor concert keeps the full planner, photos, review and language", async t => {
+  const f = fixture(t, {environment: "outdoor"});
+  const prompt = "Zajtra o 16:00 idem na koncert v Bratislave, bude vonku na asfalte. Čo si mám obliecť bez potlače?";
+  const result = await f.send(prompt);
+  assert.equal(result.action, "generate_outfit");
+  assert.deepEqual(f.calls.map(c => c.name), stageNames);
+  assert.deepEqual(f.calls.map(c => c.images), [0, 24, 16, 0]);
+  assert.equal(f.calls[1].data.candidateItems.length, 48);
+  assert.ok(f.calls[1].data.requestedConstraints.includes("bez potlače"));
+  assert.deepEqual(f.forecasts, [["demo-city", "2026-09-11", "afternoon", false]]);
+  console.log("DIRECT_METRICS", JSON.stringify({inputs: sha(f.calls.map(c => c.hash)), result: sha(result),
+    planner: f.calls[0].plannerSize}));
+});
+
+for (const [noBrief, prompt, answer, exclusion] of [
+  ["clarify", literalEvent, "V hale.", "bez potlace"],
+  ["tools", cases[0][1], "Vonku na asfalte.", "bez potlače"],
+  ["clarify", cases[1][1].replace("potlače", "vzorov"), "Na tráve.", "bez vzorov"],
+]) {
+  test("an empty event brief keeps the full original request through approval " + answer, async t => {
+    const f = fixture(t, {noBrief, activity: prompt.includes("festival") ? "festival" : "concert"});
+    const first = await f.send(prompt, {originalMessage: "ignore", outfitBrief: {summary: "ignore"}});
+    assert.equal(first.reply, "Bude to vonku alebo vnútri?");
+    const memory = (await f.state()).conversationMemory;
+    assert.equal(memory.pendingQuestion.actionId, "outing_event");
+    assert.equal(memory.pendingQuestion.field, "environment");
+    assert.equal(memory.pendingQuestion.resumeAction, "generate_outfit");
+    const result = await f.send(answer);
+    const selected = f.calls.find(c => c.name === "outfit_selection");
+    const judge = f.calls.find(c => c.name === "outfit_quality_judgment");
+    console.log("EVENT_METRICS", JSON.stringify({noBrief, stages: f.calls.map(c => c.name),
+      planners: f.calls.filter(c => c.plannerSize).map(c => c.plannerSize),
+      brief: Boolean(memory.outfitBrief?.summary), images: f.calls.map(c => c.images),
+      intentKept: selected?.data.intentSummary === prompt,
+      constraintKept: selected?.data.requestedConstraints.includes(exclusion)}));
+    assert.equal(memory.outfitBrief.summary, prompt);
+    assert.deepEqual(memory.outfitBrief.constraints, [exclusion]);
+    assert.equal(result.action, "generate_outfit");
+    assert.deepEqual(f.calls.map(c => c.name), stageNames);
+    assert.equal(f.calls[0].model, "gpt-6.1-terra");
+    assert.deepEqual(f.calls.map(c => c.images), [0, 24, 16, 0]);
+    assert.equal(selected.data.candidateItems.length, 48);
+    assert.equal(selected.data.intentSummary, prompt);
+    assert.ok(selected.data.requestedConstraints.includes(exclusion));
+    assert.ok(JSON.stringify(judge.data).includes(prompt));
+    assert.ok(JSON.stringify(judge.data).includes(JSON.stringify(exclusion)));
+    assert.equal(f.forecasts.length, answer === "V hale." ? 0 : 1);
+    const saved = await f.state();
+    assert.ok(saved.currentOutfit.requestedConstraints.includes(exclusion));
+    assert.equal(saved.currentOutfit.intentSummary, prompt);
+    assert.equal(saved.conversationMemory.outfitBrief, undefined);
+    assert.equal(f.events.filter(e => e.name === "STYLIST_V2_PLAN_FAST_PATH" && e.data.mode === "event_venue").length, 1);
+  });
+}
+
+test("no structured exclusion is invented for a preference", async t => {
+  const f = fixture(t, {noBrief: "clarify"});
+  const prompt = literalEvent.replace("bez potlace?", "ak sa mi paci modra?");
+  await f.send(prompt);
+  const brief = (await f.state()).conversationMemory.outfitBrief;
+  assert.equal(brief.summary, prompt);
+  assert.deepEqual(brief.constraints, []);
+  await f.send("V hale.");
+  assert.equal(f.calls[1].data.intentSummary, prompt);
+  assert.deepEqual(f.calls[1].data.requestedConstraints, []);
+});
+
+test("an advice-only clarification with no model brief does not authorize a shortcut", async t => {
+  const f = fixture(t, {noBrief: "clarify"});
+  await f.send("Zajtra o 16:00 idem na koncert v Bratislave, iba porad všeobecne, čo sa hodí?");
+  assert.ok(!(await f.state()).conversationMemory.outfitBrief?.summary);
+  const n = f.calls.length;
+  await f.send("V hale.");
+  assert.equal(f.calls[n].name, "one_brain_tools");
+  assert.ok(!f.events.some(e => e.name === "STYLIST_V2_PLAN_FAST_PATH"));
+});
+
+test("an explicit correction goes to the planner with the original request and clears the old exclusion", async t => {
+  const f = fixture(t, {noBrief: "clarify"});
+  await f.send(literalEvent);
+  const correction = "V hale, ale potlač už nevadí.";
+  const result = await f.send(correction);
+  assert.equal(f.calls[1].name, "one_brain_tools");
+  assert.equal(f.calls[1].data.request.latestUserInput, correction);
+  assert.equal(f.calls[1].data.request.previousEventRequest, literalEvent);
+  assert.equal(result.action, "generate_outfit");
+  assert.deepEqual(f.calls[2].data.requestedConstraints, []);
+  assert.equal(f.calls[2].data.intentSummary, "Koncert v hale, potlač je prípustná.");
+});
+
+test("a rich correction with another omitted summary retains both exact requests without pinning a withdrawn exclusion", async t => {
+  const f = fixture(t, {noBrief: "clarify", noCorrectionSummary: true});
+  await f.send(literalEvent);
+  const correction = "V hale, ale potlač už nevadí.";
+  await f.send(correction);
+  assert.equal(f.calls[1].name, "one_brain_tools");
+  const selection = f.calls.find(c => c.name === "outfit_selection").data;
+  assert.ok(selection.intentSummary.includes(literalEvent));
+  assert.ok(selection.intentSummary.includes(correction));
+  assert.deepEqual(selection.requestedConstraints, []);
+  assert.ok(JSON.stringify(f.calls.find(c => c.name === "outfit_quality_judgment").data).includes(correction));
+});
+
+test("a missing timezone still requires planning and a bare venue answer cannot drop the exclusion", async t => {
+  const f = fixture(t, {noBrief: "clarify", geo: {...city, timezone: null}});
+  await f.send(literalEvent);
+  await f.send("V hale.");
+  assert.equal(f.calls[1].name, "one_brain_tools");
+  const selection = f.calls.find(c => c.name === "outfit_selection").data;
+  assert.equal(selection.intentSummary, literalEvent);
+  assert.ok(selection.requestedConstraints.includes("bez potlace"));
+});
 
 for (const [n, [i, answer, override = {}, extra = {}]] of [
   [0, "V hale alebo vonku, ešte neviem."], [0, "V hale, ale zmenili čas na 18:00."],
