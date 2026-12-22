@@ -6,6 +6,8 @@ const path = require("node:path");
 const test = require("node:test");
 const {initializeApp, deleteApp} = require("firebase-admin/app");
 const {getFirestore} = require("firebase-admin/firestore");
+const {createHash} = require("node:crypto");
+const {createPlannerQaV2} = require("./stylist_planner_qa_v2");
 const {
   assertFails,
   initializeTestEnvironment,
@@ -57,6 +59,40 @@ test.before(async () => {
 
 test.after(async () => { await environment?.cleanup(); });
 test.beforeEach(async () => { clearWardrobeCacheV2(); await environment.clearFirestore(); });
+
+test("planner QA slots deny client writes and survive concurrent Admin attempts and restart", async (t) => {
+  const runId = "a".repeat(32), uid = "owner", message = "Co si mam dnes vecer obliect do divadla?";
+  const grant = JSON.stringify({runId, uid, startsAtMs: 1, expiresAtMs: 500001,
+    messageSha256: createHash("sha256").update(message).digest("hex")});
+  const user = environment.authenticatedContext(uid, {stylistPlannerQaRun: runId}).firestore();
+  const path = `stylistPlannerQaV2Server/${runId}/slots/`;
+  await assertFails(setDoc(doc(user, path + "A"), {used: true}));
+  const events = [];
+  function instance() {
+    const {app} = adminRepository();
+    t.after(() => deleteApp(app));
+    return createPlannerQaV2(grant, {db: getFirestore(app), clock: () => 100,
+      logger: {info: (_, e) => events.push(e.slot)}});
+  }
+  function request(id) {
+    const sessionId = "chat" + id, turnId = "turn" + id;
+    return {auth: {uid, token: {sub: uid, stylistPlannerQaRun: runId, firebase: {sign_in_provider: "google.com"}}},
+      sessionId, turnId, message, data: {message, history: [], currentOutfitItemIds: [],
+        chatId: sessionId, v2SessionId: sessionId, turnId, notifyJobId: turnId}};
+  }
+  const first = instance(), next = instance();
+  assert.deepEqual(await Promise.all([first(request(1)), next(request(1))]), [false, false]);
+  assert.deepEqual(events, ["A"]);
+  assert.equal(await next(request(1)), false);
+  await assertFails(deleteDoc(doc(user, path + "A")));
+  await assertFails(getDoc(doc(user, path + "A")));
+  await assertFails(setDoc(doc(user, path + "B"), {used: false}));
+  const race = await Promise.all([first(request(2)), next(request(3))]);
+  assert.equal(race.filter(Boolean).length, 1);
+  await assertFails(deleteDoc(doc(user, path + "B")));
+  assert.equal(await instance()(request(4)), false);
+  assert.deepEqual(events, ["A", "B"]);
+});
 
 test("canonical V2 sessions and receipts are server-only under the existing rules baseline", async () => {
   const fixture = adminRepository();

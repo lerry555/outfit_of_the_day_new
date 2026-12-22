@@ -28,14 +28,27 @@ function money(value) {
   return Number(value.toFixed(9));
 }
 
-function openAiUsageV1({model, usage, now = Date.now()}) {
+// Verified again against the two official model pages and Standard pricing on
+// 2026-12-22. Use only from verification date; historical receipts are unchanged.
+// https://developers.openai.com/api/docs/models/gpt-5.6-terra
+// https://developers.openai.com/api/docs/models/gpt-6.1-terra
+// https://developers.openai.com/api/docs/pricing
+const TERRA_PRICE_VERIFIED = Date.parse("2026-12-22T00:00:00Z");
+const TERRA_PRICES = Object.freeze({
+  "gpt-5.6-terra": {input: 2, cached: 0.20, write: 2.50, writeLongTtl: 5, output: 12},
+  "gpt-6.1-terra": {input: 1, cached: 0.05, write: 1.25, writeLongTtl: 2.50, output: 5},
+});
+function openAiUsageV1({model, usage, now = Date.now(), cacheRetention = null}) {
   const inputTokens = tokenCount(usage?.input_tokens ?? usage?.prompt_tokens);
   const outputTokens = tokenCount(usage?.output_tokens ?? usage?.completion_tokens);
   const details = usage?.input_tokens_details ?? usage?.prompt_tokens_details;
   const cachedInputTokens = tokenCount(details?.cached_tokens);
   const oldLaunchPricing = String(model).startsWith("gpt-5.6-");
   const luna6 = /^(gpt-6-luna)(-|$)/.test(model);
-  const explicitWrites = oldLaunchPricing || luna6;
+  const terraModel = Object.keys(TERRA_PRICES).find(key => model === key ||
+    new RegExp(`^${key}-\\d{4}-\\d{2}-\\d{2}$`).test(model));
+  const currentTerra = Boolean(terraModel && now >= TERRA_PRICE_VERIFIED);
+  const explicitWrites = oldLaunchPricing || luna6 || Boolean(terraModel);
   const cacheWriteTokens = explicitWrites ? tokenCount(details?.cache_write_tokens) : 0;
   const reasoningTokens = tokenCount(
     usage?.output_tokens_details?.reasoning_tokens ??
@@ -45,8 +58,12 @@ function openAiUsageV1({model, usage, now = Date.now()}) {
     new RegExp(`^${key}-\\d{4}-\\d{2}-\\d{2}$`).test(model));
   // The 5.6 public launch rates are only promised through Nov 21. Do not keep
   // silently claiming these are current after that date.
-  const price = oldLaunchPricing && now >= Date.parse("2026-11-22T00:00:00Z") ?
-    null : PRICES[baseModel];
+  let price = currentTerra ? {...TERRA_PRICES[terraModel]} :
+    oldLaunchPricing && now >= Date.parse("2026-11-22T00:00:00Z") ? null : PRICES[baseModel];
+  if (currentTerra && inputTokens > 272000) {
+    for (const key of ["input", "cached", "write", "writeLongTtl"]) price[key] *= 2;
+    price.output *= 1.5;
+  }
   let estimatedCostUsd = null;
   let estimatedCostUsdMin = null;
   let estimatedCostUsdMax = null;
@@ -58,19 +75,23 @@ function openAiUsageV1({model, usage, now = Date.now()}) {
     // Reasoning is ALREADY included in OpenAI output_tokens, never add it again.
     const base = cachedInputTokens * price.cached + outputTokens * price.output;
     if (cacheWriteTokens !== null) {
-      estimatedCostUsd = money((base + cacheWriteTokens * price.write +
-        (remaining - cacheWriteTokens) * price.input) / 1e6);
-      estimatedCostUsdMin = estimatedCostUsdMax = estimatedCostUsd;
+      const rest = base + (remaining - cacheWriteTokens) * price.input;
+      const writeMin = currentTerra && cacheRetention === "12h" ? price.writeLongTtl : price.write;
+      // Do not guess the cache lifetime if this caller did not specify it.
+      const writeMax = currentTerra && cacheRetention !== "30m" ? price.writeLongTtl : writeMin;
+      estimatedCostUsdMin = money((rest + cacheWriteTokens * writeMin) / 1e6);
+      estimatedCostUsdMax = money((rest + cacheWriteTokens * writeMax) / 1e6);
+      if (estimatedCostUsdMin === estimatedCostUsdMax) estimatedCostUsd = estimatedCostUsdMin;
     } else {
       estimatedCostUsdMin = money((base + remaining * price.input) / 1e6);
-      estimatedCostUsdMax = money((base + remaining * price.write) / 1e6);
+      estimatedCostUsdMax = money((base + remaining * (currentTerra && cacheRetention !== "30m" ? price.writeLongTtl : price.write)) / 1e6);
     }
   }
   return {
     inputTokens, outputTokens, cachedInputTokens, cacheWriteTokens, reasoningTokens,
     usageComplete: valid && cacheWriteTokens !== null,
     estimatedCostUsd, estimatedCostUsdMin, estimatedCostUsdMax,
-    priceVersion: luna6 ? "standard-usd-2026-12-08" : PRICE_VERSION, currency: "USD",
+    priceVersion: currentTerra ? "standard-usd-2026-12-22" : luna6 ? "standard-usd-2026-12-08" : PRICE_VERSION, currency: "USD",
   };
 }
 

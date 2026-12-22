@@ -48,6 +48,29 @@ test("unknown models and expired launch price estimates never pretend to cost ze
       prompt_tokens_details: {cached_tokens: 0}}}).estimatedCostUsd, 0.00021);
 });
 
+test("verified current Terra rates, both models, TTL ranges and long context", () => {
+  const now = Date.parse("2026-12-22T08:00:00Z");
+  const old = openAiUsageV1({model: "gpt-5.6-terra", usage, now, cacheRetention: "30m"});
+  const newer = openAiUsageV1({model: "gpt-6.1-terra", usage, now, cacheRetention: "30m"});
+  assert.equal(old.estimatedCostUsd, 0.0347);
+  assert.equal(newer.estimatedCostUsd, 0.01505);
+  assert.equal(newer.priceVersion, "standard-usd-2026-12-22");
+  assert.equal(newer.cacheWriteTokens, 3000);
+  const unknownTtl = openAiUsageV1({model: "gpt-6.1-terra", usage, now});
+  assert.equal(unknownTtl.estimatedCostUsd, null);
+  assert.equal(unknownTtl.estimatedCostUsdMin, 0.01505);
+  assert.equal(unknownTtl.estimatedCostUsdMax, 0.0188);
+  assert.equal(openAiUsageV1({model: "gpt-6.1-terra", usage, now, cacheRetention: "12h"}).estimatedCostUsd, 0.0188);
+  assert.equal(openAiUsageV1({model: "gpt-5.6-terra", usage, now: Date.parse("2026-12-21")}).estimatedCostUsd, null);
+  const long = openAiUsageV1({model: "gpt-6.1-terra-2026-12-22", now, cacheRetention: "30m",
+    usage: {input_tokens: 300000, output_tokens: 1000, input_tokens_details: {cached_tokens: 0, cache_write_tokens: 0}}});
+  assert.equal(long.estimatedCostUsd, 0.6075);
+  const missingWrites = openAiUsageV1({model: "gpt-6.1-terra", now,
+    usage: {...usage, input_tokens_details: {cached_tokens: 6000}}});
+  assert.equal(missingWrites.estimatedCostUsd, null);
+  assert.equal(missingWrites.estimatedCostUsdMax, 0.0203);
+});
+
 test("Gemini Flash estimate uses Flash rates, cached input and separate thoughts", () => {
   assert.equal(geminiUsageV1({promptTokenCount: 1000, candidatesTokenCount: 100,
     thoughtsTokenCount: 200, cachedContentTokenCount: 400}).estimatedCostUsd, 0.00366);

@@ -100,6 +100,7 @@ module.exports.stylistChatV2 = functions
   })
   .https.onCall(createGroundedStylistChatV2Handler({
     handlerFactory: createStylistChatV2Handler,
+    plannerQaGrant: process.env.STYLIST_V2_PLANNER_QA_GRANT,
     db,
     admin,
     logger,

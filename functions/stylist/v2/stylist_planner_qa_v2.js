@@ -1,0 +1,82 @@
+"use strict";
+
+const {createHash} = require("node:crypto");
+const sha = (s) => createHash("sha256").update(s).digest("hex");
+const digest = (s) => typeof s === "string" && /^[a-f0-9]{64}$/.test(s);
+const WINDOW_MS = 10 * 60_000;
+const CALLABLE_MS = 120_000; // Do not start a pair member that could outlive the grant.
+const ALLOCATION_MS = 1200;
+
+// Only the operator's server setting and a matching Firebase Auth custom claim
+// authorize this test. The two Admin-only documents record consumption only.
+function createPlannerQaV2(raw, {db, clock = Date.now, logger} = {}) {
+  if (typeof raw !== "string" || !raw || raw.length > 1024) return null;
+  let grant;
+  try { grant = JSON.parse(raw); } catch (_) { return null; }
+  if (!grant || Object.keys(grant).sort().join() !== "expiresAtMs,messageSha256,runId,startsAtMs,uid") return null;
+  const {uid, runId, startsAtMs, expiresAtMs, messageSha256} = grant;
+  if (typeof uid !== "string" || !/^[a-zA-Z0-9_-]{1,128}$/.test(uid) ||
+      typeof runId !== "string" || !/^[a-f0-9]{32}$/.test(runId) || !digest(messageSha256) ||
+      !Number.isSafeInteger(startsAtMs) || startsAtMs <= 0 || !Number.isSafeInteger(expiresAtMs) ||
+      expiresAtMs - startsAtMs > WINDOW_MS || expiresAtMs - startsAtMs <= CALLABLE_MS) return null;
+
+  const binding = sha(JSON.stringify([uid, runId, startsAtMs, expiresAtMs, messageSha256]));
+  const open = (now) => Number.isSafeInteger(now) && now >= startsAtMs && now + CALLABLE_MS < expiresAtMs;
+  let exhausted = false; // Deny-only warm cache. A cold instance must still check the ledger.
+  return async ({auth, data, sessionId, turnId, message}) => {
+    const token = auth?.token;
+    const provider = token?.firebase?.sign_in_provider;
+    if (exhausted || auth?.uid !== uid || token?.sub !== uid || token.stylistPlannerQaRun !== runId ||
+        typeof provider !== "string" || !provider || provider === "anonymous" || !open(clock())) return false;
+    // Only the ordinary first-turn Android payload, never a provisional migration,
+    // an edit, a reference, or an arbitrary prompt. None of these fields grant access.
+    if (!sessionId || !turnId || data?.chatId !== sessionId || data.v2SessionId !== sessionId ||
+        data.turnId !== turnId || data.notifyJobId !== turnId || data.previousV2SessionId != null ||
+        data.explicitUiActionId != null || !Array.isArray(data.history) || data.history.length ||
+        !Array.isArray(data.currentOutfitItemIds) || data.currentOutfitItemIds.length ||
+        data.referencedWardrobeItemIds != null || data.currentSelectionReasons != null ||
+        message !== data.message || typeof message !== "string" || sha(message) !== messageSha256) return false;
+
+    const chat = sha(sessionId), turn = sha(turnId);
+    const start = clock();
+    const timely = (now) => open(now) && now >= start && now - start < ALLOCATION_MS;
+    let timer, closed = false;
+    try {
+      const slots = db.collection("stylistPlannerQaV2Server").doc(runId).collection("slots");
+      const a = slots.doc("A"), b = slots.doc("B");
+      // Slots are immutable. Firestore create() atomically requires nonexistence.
+      // Only a confirmed winner may use its slot. On a race or uncertain commit
+      // never advance to the other slot, retry, or send a shadow model request.
+      const reserve = (async () => {
+        const [first, second] = await db.getAll(a, b);
+        if (second.exists === true) exhausted = true;
+        if (closed || !timely(clock()) || second.exists !== false) return null;
+        const record = {binding, chat, turn};
+        if (first.exists === false) {
+          await a.create(record);
+          return "A";
+        }
+        const prev = first.data();
+        if (first.exists !== true || prev?.binding !== binding || !digest(prev.chat) || !digest(prev.turn) ||
+            Object.keys(prev).length !== 3 || prev.chat === chat || prev.turn === turn) return null;
+        await b.create(record);
+        exhausted = true;
+        return "B";
+      })();
+      const slot = await Promise.race([reserve, new Promise((resolve) => {
+        timer = setTimeout(() => resolve(null), ALLOCATION_MS);
+      })]);
+      const finished = clock();
+      if (!slot || !timely(finished)) return false;
+      logger?.info?.("STYLIST_V2_PLANNER_QA", {slot, allocationMs: finished - start});
+      return slot === "B";
+    } catch (_) {
+      return false;
+    } finally {
+      closed = true;
+      clearTimeout(timer);
+    }
+  };
+}
+
+module.exports = {createPlannerQaV2};

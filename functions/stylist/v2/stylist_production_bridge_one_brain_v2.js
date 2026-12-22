@@ -19,6 +19,7 @@ const {
   locationIsTooBroadForWeatherV2,
 } = require("./open_meteo_ports_v2");
 const {createOpenAiOneBrainModelPortV2} = require("./openai_one_brain_model_port_v2");
+const {createPlannerQaV2} = require("./stylist_planner_qa_v2");
 const {createOpenAiOutfitSelectorV2} = require("./openai_outfit_selector_v2");
 const {createOpenAiOutfitQualityJudgeV2} = require("./openai_outfit_quality_judge_v2");
 const {createOpenAiStylistLanguageV2} = require("./openai_stylist_language_v2");
@@ -215,6 +216,7 @@ function createStylistChatV2Handler({
   judgeFactory = null,
   languageFactory = null,
   modelDeadlineOptions = {},
+  plannerQaGrant = null,
   wardrobeToolFactory = null,
   shoppingToolFactory = null,
   // This is a server-side rollout decision. A client flag only enables the dry run.
@@ -226,6 +228,7 @@ function createStylistChatV2Handler({
 
   const repository = repositoryOverride || createFirestoreStylistSessionRepositoryV2(db, {now: clock});
   const recordUsage = brainFactory ? null : createAiUsageRecorderV1({db, logger});
+  const plannerQa = createPlannerQaV2(plannerQaGrant, {db, clock, logger});
   const catalogOrchestrator = livePartnerSearchEnabled !== true || shoppingToolFactory ? null :
     createShoppingOrchestrator({
     repository: createFirestoreCatalogSearchRepository(db),
@@ -346,10 +349,20 @@ function createStylistChatV2Handler({
         },
       }), {...modelDeadlineOptions, feature, logger, turnStartedAt});
       const executeStructured = brainFactory ? null : executeForStage("stylist_v2_one_brain");
+      // A stale initial read cannot establish freshness. Only the winner of
+      // the canonical session creation transaction may take a planner slot.
+      let createdHere = false;
+      const checkQa = plannerQa && !existing && !previousSessionId && !brainFactory &&
+        context.auth.token?.stylistPlannerQaRun;
       const rawStylistBrain = brainFactory ? brainFactory({uid, turnId, data}) :
         createOpenAiOneBrainModelPortV2({
           userStylePreferences: safeMap(data?.userStylePreferences),
           executeStructured,
+          takePlannerQa: checkQa ? () => {
+            if (!createdHere) return false;
+            createdHere = false;
+            return plannerQa({auth: context.auth, data, sessionId, turnId, message});
+          } : null,
         });
       const stylistBrain = createDeterministicShellBrainV2(rawStylistBrain);
       const useSelectionArchitecture = !brainFactory ||
@@ -394,6 +407,11 @@ function createStylistChatV2Handler({
       const engine = createStylistOneBrainEngineV2({
         sessionRepository: {
           ...repository,
+          ...(checkQa ? {async ensureFromLegacy(input) {
+            const record = await repository.ensureFromLegacy(input);
+            createdHere = record.created === true;
+            return record;
+          }} : {}),
           async commitTurn(input) {
             const outcome = await repository.commitTurn(input);
             committedHere = outcome?.replayed === false;

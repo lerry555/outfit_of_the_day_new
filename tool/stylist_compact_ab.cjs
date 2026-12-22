@@ -65,7 +65,7 @@ function sample(name) {
       [flag]: String(force), env: {[flag]: String(force)}, diagnostics: {compact: force}, qa: true} : {})};
 }
 
-async function simulate(name, incoming) {
+async function simulate(name, incoming, server = {}) {
   const load = f => require("../functions/stylist/v2/" + f);
   const functions = require("node:module").createRequire(require.resolve("../functions/package.json"))("firebase-functions/v1");
   const {createGroundedStylistChatV2Handler} = load("stylist_production_grounding_guard_v2");
@@ -78,11 +78,12 @@ async function simulate(name, incoming) {
   const now = Date.parse(todayDateKey + "T11:30:00Z") - timezoneOffsetMinutes * 60000;
   const trace = [], events = [], weather = [], io = [], errors = [];
   const rows = wardrobe(), ids = indices => indices.map(i => rows[i].id);
-  const db = offlineDatabase(async op => {io.push(op);}, rows);
+  const db = (server.offlineDatabase || offlineDatabase)(async op => {io.push(op);}, rows);
   const clock = () => now;
   const sessionRepository = createServerOnlyFirestoreStylistSessionRepositoryV2(db, {now: clock});
   const admin = {messaging: () => ({sendEachForMulticast: async () => {io.push("push");}})};
   const log = (key, value) => {
+    if (key === "STYLIST_V2_PLANNER_QA") server.onAllocation?.(value);
     if (key === "STYLIST_V2_SELECTOR_LATENCY") events.push(!!value.compactInitialSelector);
   };
   let firstInput, firstOutput, selected = 0, judged = 0;
@@ -103,6 +104,7 @@ async function simulate(name, incoming) {
       trace.push(entry);
       let output;
       if (stage === "one_brain_tools") {
+        server.onPlanner?.(body);
         const city = name === "city";
         output = {kind: "tool_request", action: "chat", assistantText: "Rozumiem.", scenarioMode: "current",
           pendingReplyDisposition: "none", selectionHandoffIntent: "generate_outfit", selectionAction: "generate_outfit",
@@ -166,14 +168,15 @@ async function simulate(name, incoming) {
   // importing the legacy production triggers, auth network or a real secret.
   const callable = functions.region("us-east1").runWith({timeoutSeconds: 120, memory: "512MB"})
     .https.onCall(createGroundedStylistChatV2Handler({db, admin, clock, sessionRepository, fetchImpl,
+      plannerQaGrant: server.plannerQaGrant,
       resolveOpenAISecret: () => "offline", locationResolver, weatherTool, logger: {info: log, warn: log}}));
-  const invoke = () => callable.run(payload, {auth: {uid: "demo"}});
+  const invoke = () => callable.run(payload, {auth: {uid: "demo", token: server.token}});
   const response = await invoke();
   if (errors.length) throw errors[0];
   const ambiguous = name === "ambiguous";
   assert.equal(response.action, ambiguous ? "clarify" : "generate_outfit");
   assert.equal(trace[0].stage, "one_brain_tools");
-  assert.equal(trace[0].model, "gpt-5.6-terra");
+  assert.equal(trace[0].model, server.expectedPlannerModel || "gpt-5.6-terra");
   assert.equal(trace[0].effort, "medium");
   if (ambiguous) {
     assert.equal(trace.length, 1);
@@ -182,7 +185,7 @@ async function simulate(name, incoming) {
       .state.conversationMemory.pendingQuestion.field, "eventLocation");
   }
   assert.deepEqual(events, ambiguous ? [] : ["repair", "unknown-id"].includes(name) ? [compact, false] : [compact]);
-  assert.equal(weather.length, ambiguous ? 0 : 1);
+  assert.equal(weather.length, ambiguous || server.reuseForecast ? 0 : 1);
   assert.equal(response.resolvedContext.weatherAvailable, !ambiguous && name !== "forecast-outage");
   assert.equal(judged, ambiguous ? 0 : name === "repair" ? 2 : 1);
   if (!ambiguous) {
@@ -285,4 +288,4 @@ else if (require.main === module) {
 }
 
 // The debug-only loopback harness reuses these exact worker and equality checks.
-module.exports = {runWorker, order, invariant, sample};
+module.exports = {runWorker, order, invariant, sample, simulate};

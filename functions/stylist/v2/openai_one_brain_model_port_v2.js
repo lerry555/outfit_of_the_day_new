@@ -223,7 +223,7 @@ async function answerQuickStyleAdviceV2(input, executeStructured) {
   }
 }
 
-function createOpenAiOneBrainModelPortV2({executeStructured, userStylePreferences = null} = {}) {
+function createOpenAiOneBrainModelPortV2({executeStructured, userStylePreferences = null, takePlannerQa = null} = {}) {
   if (typeof executeStructured !== "function") throw new TypeError("one_brain_structured_model_executor_required");
   return Object.freeze({
     async brainTurn(input) {
@@ -246,12 +246,14 @@ function createOpenAiOneBrainModelPortV2({executeStructured, userStylePreference
         runtimeConstraints: clone(input.runtimeConstraints || {}),
         userStylePreferences,
       };
-      const model = "gpt-5.6-terra";
       const quickAdvice = useQuickStyleAdviceV2(input, stage);
       if (quickAdvice) {
         const direct = await answerQuickStyleAdviceV2(input, executeStructured);
         if (direct) return direct;
       }
+      const qaNewModel = takePlannerQa && personalOutfit && !quickAdvice && !input.runtimeConstraints?.structuralRepair &&
+        await takePlannerQa() === true;
+      const model = qaNewModel ? "gpt-6.1-terra" : "gpt-5.6-terra";
       const reasoningEffort = "medium";
       const schema = schemaForStageV2(
         stage,

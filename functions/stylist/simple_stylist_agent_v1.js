@@ -903,7 +903,8 @@ function createOpenAiSimpleAgentExecutorV1({
             providerResponseId: cleanText(json?.id, 160) || null,
             providerStatus: response?.status ?? null,
             latencyMs: Date.now() - started,
-            ...openAiUsageV1({model, usage: json?.usage}),
+            ...openAiUsageV1({model, usage: json?.usage,
+              cacheRetention: Array.isArray(input.input) ? null : "30m"}),
           });
         } catch (_) {
           safeLog(logger, "warn", "AI_USAGE_RECORD_FAILED", {eventId});
