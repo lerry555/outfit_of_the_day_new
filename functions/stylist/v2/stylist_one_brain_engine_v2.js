@@ -784,10 +784,32 @@ function broadLocationClarificationDecisionV2(locationRequest, toolResults, resu
   };
 }
 
+// A nearby exact locality named by the user is a ranking hint, never a
+// substitution for the destination or a country explicitly supplied by them.
+function nearbyNamedEventCueV2({locationRequest, observation, userInput, pendingLocationParent}) {
+  if (locationRequest?.targetField !== "eventLocation" || pendingLocationParent ||
+      locationRequest.correction || observation?.source !== "device_gps" ||
+      !validCoordinatesV2(observation.lat, observation.lng)) return null;
+  const raw = String(userInput || "").trim();
+  const normalized = normalizeConversationTextV2(raw);
+  if (/\b(?:cestujem|cestujeme|letim|letime|prilet|odlet|v zahranici|pardon|prepac|oprava|nakoniec|nie v|nie vo|nie pri)\b/u.test(normalized)) return null;
+  const scope = locationRegionScopeV2(locationRequest.query);
+  if (scope.countryCode || scope.region || !scope.query) return null;
+  // A bounded explicit locality phrase, e.g. 'v Martine' or 'v Londyne'.
+  // Do not infer this hint merely because the model proposed the GPS city.
+  const explicit = raw.match(/(?:^|\s)(?:v|vo|pri)\s+([\p{L}\p{M}][\p{L}\p{M} .'-]{0,80})[!?]?$/iu);
+  if (!explicit) return null;
+  const spoken = outdoorPlaceV2(explicit[0].trim(), {pendingPlace: true, proposedQuery: scope.query});
+  if (!spoken || spoken.countryCode || spoken.correction || locationRegionScopeV2(spoken.query).region) return null;
+  const normalizeCandidates = name => semanticLocationQueryCandidatesV2(name).map(normalizeConversationTextV2);
+  const candidates = normalizeCandidates(scope.query);
+  return normalizeCandidates(spoken.query).some(name => candidates.includes(name)) ? observation : null;
+}
+
 async function executeRequestedToolsV2({envelope, state, wardrobeTool, locationResolver, weatherTool,
   knownWardrobeItems = null, trustedExplicitLocation = null, pendingLocationParent = null,
   requiredRemoteField = null, resumeAction = null, skipWeather = false, outing = null,
-  previousHikeDestinationWhileAskingTime = null, userTerrain = {}, logger = null}) {
+  previousHikeDestinationWhileAskingTime = null, userTerrain = {}, userInput = null, logger = null}) {
   let workingState = applyBrainStatePatchV2(state, envelope.statePatch);
   workingState = restoreTrustedExplicitLocationV2(workingState, trustedExplicitLocation);
   const preloadedWardrobe = Array.isArray(knownWardrobeItems) ? clone(knownWardrobeItems) : null;
@@ -808,10 +830,11 @@ async function executeRequestedToolsV2({envelope, state, wardrobeTool, locationR
     try {
       const localOutdoor = locationRequest.targetField === "destination" &&
         ["foraging", "sledding", "outdoor_terrain"].includes(workingState.context.activity?.id);
+      const eventCue = nearbyNamedEventCueV2({locationRequest,
+        observation: workingState.context.currentLocationObservation, userInput, pendingLocationParent});
+      const nearbyObservation = localOutdoor ? workingState.context.currentLocationObservation : eventCue;
       resolved = broadConversationLocationV2(locationRequest.query) ||
-        await locationResolver.resolve(locationRequest.query, localOutdoor ? {
-          nearbyObservation: workingState.context.currentLocationObservation,
-        } : undefined);
+        await locationResolver.resolve(locationRequest.query, nearbyObservation ? {nearbyObservation} : undefined);
     } catch (_) {
       resolved = null;
     }
@@ -2187,6 +2210,7 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
         envelope: {...effectiveToolEnvelope, statePatch: {}},
         state: workingState,
         userTerrain,
+        userInput: request.latestUserInput,
         wardrobeTool,
         locationResolver,
         weatherTool,
@@ -2348,6 +2372,7 @@ module.exports = {
   createStylistOneBrainEngineV2,
   disableWeatherGroundingV2,
   executeRequestedToolsV2,
+  nearbyNamedEventCueV2,
   explicitStylingDestinationCandidateV2,
   pendingLocationQueryV2,
   pendingReplyDispositionV2,

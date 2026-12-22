@@ -1168,6 +1168,8 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
         'userGpsLocation': location,
         'latitude': lat,
         'longitude': lon,
+        'gpsObservedAt': UserLocationService.instance.verifiedCityAt?.toUtc().toIso8601String(),
+        'gpsAccuracyMeters': UserLocationService.instance.verifiedAccuracyMeters,
       },
     };
   }
