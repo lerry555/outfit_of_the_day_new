@@ -1,0 +1,228 @@
+"use strict";
+
+// Synthetic data only. Same onCall/run entry and model adapters as the Android callable.
+// The virtual delays are assumptions for comparing the critical path, never phone timings.
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const {createHash} = require("node:crypto");
+const {createRequire} = require("node:module");
+const functions = createRequire(require.resolve("../functions/package.json"))("firebase-functions/v1");
+const {wardrobe} = require("./stylist_compact_ab.cjs");
+const {offlineDatabase} = require("./stylist_chat_benchmark.cjs");
+const {createGroundedStylistChatV2Handler} = require("../functions/stylist/v2/stylist_production_grounding_guard_v2");
+const {createServerOnlyFirestoreStylistSessionRepositoryV2} = require("../functions/stylist/v2/server_only_stylist_session_repository_v2");
+const {clearWardrobeCacheV2} = require("../functions/stylist/v2/firestore_wardrobe_tool_v2");
+const sha = x => createHash("sha256").update(JSON.stringify(x)).digest("hex");
+const start = Date.parse("2026-09-10T09:30:00Z");
+const city = {label: "Bratislava", providerId: "demo-city", lat: 48.15, lng: 17.1,
+  granularity: "locality", countryCode: "SK", timezone: "Europe/Bratislava"};
+const auth = {uid: "demo", token: {sub: "demo", firebase: {sign_in_provider: "google.com"}}};
+const ids = [0, 1, 2, 3];
+const stageNames = ["one_brain_tools", "outfit_selection", "outfit_quality_judgment", "language"];
+const times = [5000, 9000, 5000, 2500];
+const spin = () => new Promise(setImmediate);
+function fixture(t, {activity = "concert", environment = null, repair = false, rejected = false,
+  block = null, geo = city, weatherFailure = false} = {}) {
+  t.mock.timers.enable({apis: ["Date", "setTimeout"], now: start});
+  clearWardrobeCacheV2();
+  const rows = wardrobe(), item = n => rows[n].id;
+  const calls = [], io = [], events = [], locations = [], forecasts = [], failures = [];
+  const db = offlineDatabase(async op => io.push(op), rows);
+  const repository = createServerOnlyFirestoreStylistSessionRepositoryV2(db, {now: Date.now});
+  const log = (name, data) => events.push({name, data});
+  let original, question, counter = 0, selections = 0, reviews = 0;
+  const handler = createGroundedStylistChatV2Handler({
+    db, sessionRepository: repository, clock: Date.now, newDirectPlannerEnabled: true,
+    admin: {messaging: () => ({sendEachForMulticast: async () => io.push("push")})},
+    logger: {info: log, warn: log}, resolveOpenAISecret: () => "offline",
+    locationResolver: {resolve: async q => {
+      locations.push(q);
+      if (!/^Bratislav[ae]$/u.test(q)) return null;
+      return geo;
+    }},
+    weatherTool: {getForecast: async ({location, date, timeWindow, surfaceHistory}) => {
+      forecasts.push([location.providerId, date.dateKey, timeWindow.key, !!surfaceHistory]);
+      if (weatherFailure) throw Error("offline fixture");
+      return {locationProviderId: location.providerId, dateKey: date.dateKey,
+        clockRangeKey: timeWindow.startMinute == null ? null : timeWindow.startMinute + ":" + timeWindow.endMinute,
+        timeWindowKey: timeWindow.key, source: "open-meteo", fetchedAt: new Date().toISOString(),
+        snapshot: {representativeTempC: 17, minTempC: 16, maxTempC: 18, maxWindKph: 8, willRain: false,
+          ...(surfaceHistory ? {groundHistory: {days: 4, rainMm: 18, wetDays: 3, snowfallCm: 0}} : {})}};
+    }},
+    fetchImpl: async (_, options) => {
+      const body = JSON.parse(options.body), name = body.text.format.name.replace(/^stylist_v2_/, "");
+      const content = body.input.at(-1).content;
+      const data = JSON.parse(typeof content === "string" ? content : content[0].text);
+      const images = Array.isArray(content) ? content.filter(c => c.type === "input_image").length : 0;
+      calls.push({name, model: body.model, images, data, hash: sha(body), id: options.headers["X-Client-Request-Id"]});
+      if (block?.(name, reviews)) return new Promise((_, reject) =>
+        options.signal.addEventListener("abort", () => reject(options.signal.reason), {once: true}));
+      t.mock.timers.tick(times[stageNames.indexOf(name)] || 0);
+      const reason = "Tmavý odtieň ladí so zvyškom outfitu.";
+      let output;
+      if (name === "one_brain_tools") {
+        output = {kind: "tool_request", action: "chat", assistantText: "Rozumiem.", scenarioMode: "current",
+          pendingReplyDisposition: question ? "answer" : "none", selectionHandoffIntent: "generate_outfit",
+          selectionAction: "generate_outfit", selectionIntentSummary: original, selectionConstraints: ["bez potlače"],
+          wardrobeScope: "full_relevant", locationQuery: null, locationTargetField: null,
+          replaceItemIds: [], retainItemIds: [], allowedSlots: [], allowedCategories: [],
+          patch: question ? {} : {activityId: activity, activityLabel: activity, environment,
+            replaceGroundingRequirements: true, weatherRequired: true, weatherLocationField: "eventLocation"}};
+      } else if (name === "outfit_selection") {
+        const selected = (repair && selections++ ? [0, 4, 2, 3] : ids).map(item);
+        output = {selectedItemIds: selected, selectionReasons: selected.map(itemId => ({itemId, reason})),
+          compromises: [], missingWardrobeNeeds: []};
+      } else if (name === "single_replacement") {
+        output = {replacementItemId: data.singleReplacement.candidateIds[0], reason,
+          compromises: [], missingWardrobeNeeds: []};
+      } else if (name === "pinned_replacements") {
+        const changes = {};
+        for (const group of data.pinnedEdit.groups) for (const id of group.replaceItemIds) {
+          changes[id] = {candidateId: group.candidateIds[0] || null, reason};
+        }
+        output = {changes, compromises: [], missingWardrobeNeeds: []};
+      } else if (name.endsWith("quality_judgment")) {
+        reviews++;
+        output = rejected || (repair && reviews === 1) ?
+          {verdict: "retry", problems: ["Strih spodnej časti."], retryGuidance: "Zvoľ iné nohavice."} :
+          {verdict: "pass", problems: [], retryGuidance: null};
+      } else if (name === "language") {
+        output = {assistantText: "Košeľa a nohavice farebne ladia. Bundu si môžeš podľa potreby odložiť."};
+      } else {
+        failures.push(name);
+        throw Error("unexpected model stage");
+      }
+      return {status: 200, ok: true, json: async () => ({status: "completed", output_text: JSON.stringify(output)})};
+    },
+  });
+  const call = functions.region("us-east1").runWith({timeoutSeconds: 120, memory: "512MB"}).https.onCall(handler);
+  const state = async () => (await repository.get({uid: "demo", chatId: "demo-session"}))?.state;
+  const send = async (message, extra = {}) => {
+    original ||= message;
+    const turnId = "job-" + ++counter;
+    const result = await call.run({chatId: "demo-session", v2SessionId: "demo-session", turnId,
+      notifyJobId: turnId, message, history: [], currentOutfitItemIds: [], supportsIndependentDisplayItems: true,
+      shoppingEnabled: true, clientContext: {todayDateKey: "2026-09-10", tomorrowDateKey: "2026-09-11",
+        timezoneOffsetMinutes: 120}, ...extra}, {auth});
+    question = (await state())?.conversationMemory.pendingQuestion;
+    assert.deepEqual(failures, []);
+    return result;
+  };
+  return {calls, events, io, send, state, forecasts, locations, item};
+}
+
+const cases = [
+  ["concert", "Zajtra o 16:00 idem na koncert v Bratislave, čo si mám obliecť bez potlače?", "V hale.", null, false],
+  ["festival", "Zajtra o 16:00 idem na festival v Bratislave, čo si mám obliecť bez potlače?", "Je vonku na tráve.", null, true],
+  ["concert", "Zajtra o 16:00 idem na koncert v Bratislave, čo si mám obliecť bez potlače?", "Vonku na asfalte.", null, false],
+  ["sports_match", "Čo si mám zajtra o 16:00 obliecť na futbalový zápas vonku? Nefandím nikomu, bez potlače.", "Bratislava", "outdoor", true],
+  ["hockey_match", "Čo si mám zajtra o 16:00 obliecť na hokejový zápas vonku? Nefandím nikomu, bez potlače.", "Bratislava", "outdoor", true],
+  ["basketball_match", "Čo si mám zajtra o 16:00 obliecť na basketbalový zápas vonku? Nefandím nikomu, bez potlače.", "Bratislava", "outdoor", true],
+];
+for (const [i, [activity, prompt, answer, environment, history]] of cases.entries()) {
+  test("last explicit venue or verified city completes the original request " + i + " " + activity, async t => {
+    const f = fixture(t, {activity, environment});
+    const first = await f.send(prompt);
+    assert.equal(first.action, "clarify");
+    assert.equal((await f.state()).conversationMemory.pendingQuestion.field, environment ? "eventLocation" : "environment");
+    const index = f.calls.length, started = Date.now();
+    const result = await f.send(answer);
+    assert.equal(result.action, "generate_outfit");
+    const calls = f.calls.slice(index);
+    const selected = calls.find(c => c.name === "outfit_selection");
+    const state = await f.state();
+    console.log("PATH_METRICS", JSON.stringify({i, stages: calls.map(c => c.name), fakeMs: Date.now() - started,
+      geo: f.locations.length, downstream: sha(calls.filter(c => c.name !== "one_brain_tools").map(c => c.hash)),
+      result: sha(result), images: calls.map(c => c.images), candidates: selected.data.candidateItems.length}));
+    assert.ok(selected.data.intentSummary.includes(prompt));
+    assert.ok(selected.data.requestedConstraints.includes("bez potlače"));
+    assert.equal(state.context.activity.id, activity);
+    assert.equal(state.context.eventLocation.providerId, city.providerId);
+    assert.equal(state.context.timeWindow.startMinute, 960);
+    assert.deepEqual(f.forecasts, i === 0 ? [] : [["demo-city", "2026-09-11", "afternoon", history]]);
+    if (environment) assert.match(result.reply, /neutrálnu kombináciu/u);
+    assert.equal(selected.data.candidateItems.length, 48);
+    assert.equal(f.calls[0].model, "gpt-6.1-terra");
+    assert.deepEqual(calls.map(c => c.name), stageNames.slice(1));
+    assert.deepEqual(calls.map(c => c.images), [24, 16, 0]);
+    assert.deepEqual(calls.map(c => c.model), ["gpt-5.6-terra", "gpt-5.6-terra", "gpt-5.6-luna"]);
+    assert.equal(f.locations.length, 1);
+    assert.equal(Date.now() - started, 16500);
+  });
+}
+
+for (const [n, [i, answer, override = {}, extra = {}]] of [
+  [0, "V hale alebo vonku, ešte neviem."], [0, "V hale, ale zmenili čas na 18:00."],
+  [0, "V hale?"], [0, "Na tráve a vymeň topánky."], [0, "Na tráve, bude tam ľad."],
+  [0, "V hale.", {stale: true}], [0, "V hale.", {}, {referencedWardrobeItemIds: [wardrobe()[0].id]}],
+  [3, "Bratislava", {geo: {...city, granularity: "poi"}}],
+  [3, "Bratislava", {geo: {...city, label: "Bratislava University"}}],
+  [3, "Bratislava", {geo: {...city, timezone: null}}], [3, "Bratislava", {geo: null}],
+  [3, "Bratislava, ale zmena plánu."],
+].entries()) {
+  test("ambiguous, richer, stale or unverified answer keeps planner " + n, async t => {
+    const [activity, prompt, , environment] = cases[i];
+    const f = fixture(t, {activity, environment, ...override});
+    assert.equal((await f.send(prompt)).action, "clarify");
+    if (override.stale) t.mock.timers.tick(31 * 60_000);
+    const count = f.calls.length;
+    await f.send(answer, extra);
+    assert.equal(f.calls[count]?.name, "one_brain_tools");
+    assert.ok(!f.events.some(e => e.name === "STYLIST_V2_PLAN_FAST_PATH"));
+  });
+}
+
+test("a genuinely ambiguous city is still clarified without selecting or consulting weather", async t => {
+  const f = fixture(t, {activity: "sports_match", environment: "outdoor",
+    geo: {label: "Bratislava", granularity: "ambiguous", providerId: "ambiguous:1:2"}});
+  await f.send(cases[3][1]);
+  const answer = await f.send("Bratislava");
+  assert.equal(answer.action, "clarify");
+  assert.match(answer.reply, /krajine/u);
+  assert.equal(f.forecasts.length, 0);
+  assert.deepEqual(f.calls.map(c => c.name), ["one_brain_tools"]);
+});
+
+test("weather outage keeps weather unavailable and does not bypass independent review", async t => {
+  const f = fixture(t, {activity: "festival", weatherFailure: true});
+  await f.send(cases[1][1]);
+  const reply = await f.send(cases[1][2]);
+  assert.equal(reply.resolvedContext.weatherAvailable, false);
+  assert.equal(f.forecasts.length, 1);
+  assert.deepEqual(f.calls.map(c => c.name), stageNames);
+  assert.ok(!f.calls[1].data.context.weather);
+});
+
+for (const rejected of [false, true]) test("review repair uses Luna only after final approval " + !rejected, async t => {
+  const f = fixture(t, {repair: true, rejected});
+  await f.send(cases[0][1]);
+  const reply = await f.send(cases[0][2]);
+  assert.deepEqual(f.calls.map(c => c.name), [...stageNames.slice(0, 3), ...stageNames.slice(1, rejected ? 3 : 4)]);
+  assert.deepEqual(f.calls.slice(1, 5).map(c => c.images), [24, 16, 24, 16]);
+  if (rejected) {
+    assert.equal(reply.outfitChanged, false);
+    assert.deepEqual(reply.displayItemIds, []);
+    assert.equal(reply.quickReplyMode, "none");
+    assert.equal((await f.state()).currentOutfit.itemIds.length, 0);
+  } else {
+    assert.equal(reply.action, "generate_outfit");
+    const final = f.calls.at(-1).data.selectedItems.map(item => item.id);
+    assert.ok(final.includes(f.item(4)) && !final.includes(f.item(1)));
+    assert.deepEqual(final.sort(), reply.displayItemIds.toSorted());
+  }
+});
+
+for (const pin of [false, true]) test("edit after the event preserves the approved intent " + (pin ? "pinned" : "single"), async t => {
+  const f = fixture(t);
+  await f.send(cases[0][1]);
+  const before = await f.send(cases[0][2]);
+  const intent = (await f.state()).currentOutfit.intentSummary;
+  const n = f.calls.length;
+  const edited = await f.send(pin ? "Túto bundu nechaj, ostatné zmeň." : "Vymeň len nohavice.",
+    {currentOutfitItemIds: before.resultingOutfitItemIds});
+  assert.equal(edited.action, "edit_outfit");
+  assert.equal(f.calls[n].name, pin ? "pinned_replacements" : "single_replacement");
+  assert.equal((await f.state()).currentOutfit.intentSummary, intent);
+  assert.deepEqual(edited.resultingOutfitItemIds.filter(id => before.resultingOutfitItemIds.includes(id)).sort(),
+    (pin ? [3] : [0, 2, 3]).map(f.item).sort());
+});

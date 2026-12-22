@@ -288,4 +288,4 @@ else if (require.main === module) {
 }
 
 // The debug-only loopback harness reuses these exact worker and equality checks.
-module.exports = {runWorker, order, invariant, sample, simulate};
+module.exports = {runWorker, order, invariant, sample, simulate, wardrobe};

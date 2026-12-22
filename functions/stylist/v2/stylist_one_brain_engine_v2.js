@@ -264,6 +264,36 @@ function specificRemoteLocationV2(location, field) {
     validCoordinatesV2(location.lat, location.lng);
 }
 
+// Reuse a recent complete event plan for a single outstanding fact. The
+// existing outing path still restores the brief, obtains the forecast and
+// runs the entire selection and independent review. Never parse a new plan.
+function lastEventFactV2(state, request, exactCity, now) {
+  const {context, conversationMemory: memory} = state;
+  const pending = memory.pendingQuestion;
+  const age = now - context.date?.spokenAt;
+  if (pending?.actionId !== "outing_event" || pending.resumeAction !== "generate_outfit" ||
+      memory.pendingAction || !memory.outfitBrief?.summary || !context.activity?.id ||
+      state.currentOutfit.itemIds.length || request.referenceItems?.length || request.explicitUiActionId ||
+      !context.date?.dateKey || context.date.source !== "deterministic_user_text" ||
+      !Number.isFinite(age) || age < 0 || age > 30 * 60_000 ||
+      !KNOWN_WEATHER_WINDOWS.has(context.timeWindow?.key) ||
+      !["deterministic_user_time", "user_time_period"].includes(context.timeWindow.source) ||
+      context.terrain?.condition || context.terrain?.difficulty) return null;
+  const place = exactCity || context.eventLocation;
+  if (place?.granularity !== "locality" || !place.timezone || !place.countryCode ||
+      !specificRemoteLocationV2(place, "eventLocation")) return null;
+  if (pending.field === "eventLocation" && !context.eventLocation && exactCity && context.environment === "outdoor" &&
+      !isActivityOnlyLocationQueryV2(request.latestUserInput) && !localCountryLocationHintV2(request.latestUserInput)) {
+    return "city";
+  }
+  if (pending.field !== "environment" || context.environment || context.terrain?.surface) return null;
+  const raw = request.latestUserInput.trim();
+  const answer = normalizeConversationTextV2(raw);
+  return /^[\p{L}\p{M} ]+[.!]?$/u.test(raw) &&
+    /^(?:(?:je|bude)(?: to)? )?(?:v hale|v sale|vnutri|dnu|vonku|(?:vonku )?na (?:trave|asfalte|dlazbe|betone))$/u.test(answer) &&
+    venueFactsV2(raw) ? "venue" : null;
+}
+
 function remoteOutfitClarificationV2(state, field, resumeAction) {
   const context = state.context;
   const location = context[field];
@@ -1530,6 +1560,7 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
         semanticLocationQueryCandidatesV2(userPlace.query)[0] : null;
       const verifiedTownQuery = namedNearbyTown || bareTown;
       let resolvedLocationFollowup = null;
+      let exactEventCity = null;
       if (REMOTE_LOCATION_FIELDS.includes(pendingWeatherField) && !pendingPlace &&
           pendingQuestion?.resumeAction === "generate_outfit" && (pendingQuestion.actionId?.startsWith("outing_") || namedNearbyTown) &&
           /^\p{Lu}[\p{L}\p{M}-]{2,40}$/u.test(verifiedTownQuery) &&
@@ -1538,6 +1569,7 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
         const match = await Promise.resolve().then(() => locationResolver.resolve(verifiedTownQuery)).catch(() => null);
         const exactTown = normalizeConversationTextV2(match?.label?.split(",")[0]) ===
           normalizeConversationTextV2(verifiedTownQuery);
+        if (pendingWeatherField === "eventLocation" && exactTown && !namedNearbyTown) exactEventCity = match;
         if (match?.granularity === "ambiguous" && exactTown) {
           workingState.context[pendingWeatherField] = clone(match);
           workingState.context.weather = null;
@@ -1958,6 +1990,9 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
         shortDateAnswerV2(request.latestUserInput) && workingState.context.date?.source === "deterministic_user_text";
       const exactPendingAnswer = pendingQuestionAtBrain?.resumeAction === "generate_outfit" &&
         (pendingTimeAnswer || pendingDateAnswer) && !bestEffortDirective;
+      const eventFact = selectionPipeline && pendingQuestionAtBrain && !bestEffortDirective && !tripActivity &&
+        !parsedDate && !providedClock && !forcedBroadClarification &&
+        lastEventFactV2(originalState, request, exactEventCity, clock());
       let toolEnvelope;
       let completePavedFestival = !forcedBroadClarification && !bestEffortDirective && selectionPipeline &&
         !pendingQuestionAtBrain && completePavedFestivalPlanV2({request, parsedDate, providedClock,
@@ -1990,7 +2025,9 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
           requests: [{tool: "location", targetField: "destination", ...userPlace},
             {tool: "wardrobe", scope: "full_relevant", category: null, editScope: null}],
         };
-      } else if (exactPendingAnswer || directOutingTimeV2(request.latestUserInput, pendingQuestionAtBrain, providedClock)) {
+      } else if (eventFact || exactPendingAnswer || directOutingTimeV2(request.latestUserInput, pendingQuestionAtBrain, providedClock)) {
+        if (eventFact === "city") trustedExplicitLocation = {field: "eventLocation", location: exactEventCity};
+        if (eventFact) logger?.info?.("STYLIST_V2_PLAN_FAST_PATH", {mode: "event_" + eventFact});
         if (pendingTimeAnswer) workingState.context.timeWindow = pendingTimeAnswer;
         toolEnvelope = {
           kind: "tool_request",
