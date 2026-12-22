@@ -1,5 +1,7 @@
 "use strict";
 
+const {createHash} = require("node:crypto");
+
 const {GROUND_GUIDANCE_V2} = require("./stylist_ground_evidence_v2");
 const {INDOOR_OCCASION_FOOTWEAR_V2} = require("./stylist_indoor_compromise_v2");
 
@@ -171,7 +173,7 @@ function routineNewOutfitV2(selectionContext) {
     w.willRain === false && w.willSnow === false && w.isWindy === false);
 }
 
-function createOpenAiOutfitSelectorV2({executeStructured, logger = console, env = process.env} = {}) {
+function createOpenAiOutfitSelectorV2({executeStructured, logger = console, env = process.env, takeSelectorQa = null} = {}) {
   if (typeof executeStructured !== "function") throw new TypeError("selector_executor_required");
   return Object.freeze({
     async select(selectionContext, {feedback = null, attempt = 1, signal} = {}) {
@@ -180,11 +182,18 @@ function createOpenAiOutfitSelectorV2({executeStructured, logger = console, env 
       const pinned = selectionContext.selection.pinnedEdit;
       const compact = env.STYLIST_V2_COMPACT_INITIAL_SELECTOR === "true" &&
         selectionContext.selection.action === "generate_outfit" && attempt === 1 && !feedback && !single && !pinned;
+      // A server-side, account-bound one-turn grant can compare the first full
+      // visual selection only. Edits, repairs, candidates, images, independent
+      // review, schema and reasoning effort remain identical in both arms.
+      const qaSlot = !single && !pinned && !compact && attempt === 1 && !feedback &&
+        selectionContext.selection.action === "generate_outfit" && typeof takeSelectorQa === "function" &&
+        await Promise.resolve().then(() => takeSelectorQa()).catch(() => false);
+      const model = qaSlot === "B" ? "gpt-6.1-terra" : SELECTOR_MODEL;
       const reasoningEffort = attempt === 1 && (single || routineNewOutfitV2(selectionContext)) ?
         "low" : SELECTOR_REASONING_EFFORT;
       try {
         const raw = await executeStructured({
-          model: SELECTOR_MODEL,
+          model,
           reasoningEffort,
           schema: pinned ? pinnedReplacementSchemaV2(pinned) :
             single ? singleReplacementSchemaV2(single.candidateIds) : compact ? COMPACT_SELECTOR_SCHEMA_V2 : SELECTOR_SCHEMA,
@@ -195,7 +204,7 @@ function createOpenAiOutfitSelectorV2({executeStructured, logger = console, env 
           // making a second full selection necessary. Keep narrow edits capped.
           maxOutputTokens: !single && !pinned ? 1600 : 1000,
           input: selectorInputV2(selectionContext, feedback, {compact}),
-        }, {modelAttempt: attempt, ...(signal ? {signal} : {})});
+        }, {modelAttempt: attempt, ...(qaSlot === "B" ? {directSelectorQaFallback: true} : {}), ...(signal ? {signal} : {})});
         if (pinned) return resolvePinnedChoicesV2(selectionContext.selection, raw);
         if (!single) return compact ? fromCompactSelectorV2(raw) : raw;
         if (!single.candidateIds.includes(raw?.replacementItemId)) return {selectedItemIds: []};
@@ -208,10 +217,11 @@ function createOpenAiOutfitSelectorV2({executeStructured, logger = console, env 
         };
       } finally {
         logger?.info?.("STYLIST_V2_SELECTOR_LATENCY", {
-          model: SELECTOR_MODEL,
+          model,
           reasoningEffort,
           attempt,
           ...(compact ? {compactInitialSelector: true} : {}),
+          ...(["A", "B"].includes(qaSlot) ? {qaSlot, qaCandidateFingerprint: createHash("sha256").update(JSON.stringify([selectionContext.selection.candidateItems, selectionContext.visualEvidence])).digest("hex")} : {}),
           candidateCount: selectionContext.selection?.candidateItems?.length || 0,
           verifiedWardrobeGap: Boolean(selectionContext.selection?.verifiedWardrobeGap),
           visualEvidenceCount: selectionContext.visualEvidence?.length || 0,

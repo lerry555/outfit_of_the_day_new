@@ -7,7 +7,7 @@ const test = require("node:test");
 const {initializeApp, deleteApp} = require("firebase-admin/app");
 const {getFirestore} = require("firebase-admin/firestore");
 const {createHash} = require("node:crypto");
-const {createPlannerQaV2} = require("./stylist_planner_qa_v2");
+const {createPlannerQaV2, createSelectorQaV2} = require("./stylist_planner_qa_v2");
 const {
   assertFails,
   initializeTestEnvironment,
@@ -310,4 +310,36 @@ test("grounded handler and real Firestore retain a pinned ID, isolate new chats 
   assert.deepEqual(saved.currentOutfit.requestedConstraints, ["bez vzorov"]);
   assert.equal(calls.plans, 1);
   assert.equal(calls.pushes.length, 4);
+});
+
+
+test("selector QA uses a separate immutable ledger and only assigned owner gets slots A/B", async (t) => {
+  const runId = "b".repeat(32), uid = "owner", message = "Co si mam dnes vecer obliect do divadla?";
+  const grant = JSON.stringify({runId, uid, startsAtMs: 1, expiresAtMs: 500001,
+    messageSha256: createHash("sha256").update(message).digest("hex")});
+  const user = environment.authenticatedContext(uid).firestore();
+  const path = `stylistSelectorQaV2Server/${runId}/slots/`;
+  await assertFails(setDoc(doc(user, path + "A"), {used: true}));
+  function instance() {
+    const {app} = adminRepository();
+    t.after(() => deleteApp(app));
+    return createSelectorQaV2(grant, {db: getFirestore(app), clock: () => 100});
+  }
+  function request(id, owner = uid, prompt = message) {
+    const sessionId = "chat" + id, turnId = "turn" + id;
+    return {auth: {uid: owner, token: {sub: owner, firebase: {sign_in_provider: "google.com"}}},
+      sessionId, turnId, message: prompt, data: {message: prompt, history: [], currentOutfitItemIds: [],
+        chatId: sessionId, v2SessionId: sessionId, turnId, notifyJobId: turnId}};
+  }
+  const a = instance(), b = instance();
+  assert.equal(await a(request(1, "other")), false);
+  assert.equal(await a(request(1, uid, "different")), false);
+  const race = await Promise.all([a(request(1)), b(request(1))]);
+  assert.equal(race.filter(x => x === "A").length, 1);
+  assert.equal(await b(request(1)), false);
+  await assertFails(getDoc(doc(user, path + "A")));
+  const next = await Promise.all([a(request(2)), b(request(3))]);
+  assert.equal(next.filter(x => x === "B").length, 1);
+  await assertFails(deleteDoc(doc(user, path + "B")));
+  assert.equal(await instance()(request(4)), false);
 });

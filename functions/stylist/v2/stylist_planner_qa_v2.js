@@ -10,7 +10,10 @@ const ALLOCATION_MS = 1200;
 // Only the operator's expiring server setting and the verified Firebase Auth
 // identity authorize this test. No account claims or client-controlled flags.
 // The two Admin-only documents record consumption only.
-function createPlannerQaV2(raw, {db, clock = Date.now, logger} = {}) {
+function createPlannerQaV2(raw, {db, clock = Date.now, logger, kind = "planner"} = {}) {
+  if (!["planner", "selector"].includes(kind)) return null;
+  const collection = kind === "selector" ? "stylistSelectorQaV2Server" : "stylistPlannerQaV2Server";
+  const logKey = kind === "selector" ? "STYLIST_V2_SELECTOR_QA" : "STYLIST_V2_PLANNER_QA";
   if (typeof raw !== "string" || !raw || raw.length > 1024) return null;
   let grant;
   try { grant = JSON.parse(raw); } catch (_) { return null; }
@@ -43,7 +46,7 @@ function createPlannerQaV2(raw, {db, clock = Date.now, logger} = {}) {
     const timely = (now) => open(now) && now >= start && now - start < ALLOCATION_MS;
     let timer, closed = false;
     try {
-      const slots = db.collection("stylistPlannerQaV2Server").doc(runId).collection("slots");
+      const slots = db.collection(collection).doc(runId).collection("slots");
       const a = slots.doc("A"), b = slots.doc("B");
       // Slots are immutable. Firestore create() atomically requires nonexistence.
       // Only a confirmed winner may use its slot. On a race or uncertain commit
@@ -69,8 +72,8 @@ function createPlannerQaV2(raw, {db, clock = Date.now, logger} = {}) {
       })]);
       const finished = clock();
       if (!slot || !timely(finished)) return false;
-      logger?.info?.("STYLIST_V2_PLANNER_QA", {slot, allocationMs: finished - start});
-      return slot === "B";
+      logger?.info?.(logKey, {slot, allocationMs: finished - start});
+      return kind === "selector" ? slot : slot === "B";
     } catch (_) {
       return false;
     } finally {
@@ -80,4 +83,8 @@ function createPlannerQaV2(raw, {db, clock = Date.now, logger} = {}) {
   };
 }
 
-module.exports = {createPlannerQaV2};
+function createSelectorQaV2(raw, options) {
+  return createPlannerQaV2(raw, {...options, kind: "selector"});
+}
+
+module.exports = {createPlannerQaV2, createSelectorQaV2};

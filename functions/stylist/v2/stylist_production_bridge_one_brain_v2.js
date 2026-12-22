@@ -19,7 +19,7 @@ const {
   locationIsTooBroadForWeatherV2,
 } = require("./open_meteo_ports_v2");
 const {createOpenAiOneBrainModelPortV2} = require("./openai_one_brain_model_port_v2");
-const {createPlannerQaV2} = require("./stylist_planner_qa_v2");
+const {createPlannerQaV2, createSelectorQaV2} = require("./stylist_planner_qa_v2");
 const {createOpenAiOutfitSelectorV2} = require("./openai_outfit_selector_v2");
 const {createOpenAiOutfitQualityJudgeV2} = require("./openai_outfit_quality_judge_v2");
 const {createOpenAiStylistLanguageV2} = require("./openai_stylist_language_v2");
@@ -217,6 +217,7 @@ function createStylistChatV2Handler({
   languageFactory = null,
   modelDeadlineOptions = {},
   plannerQaGrant = null,
+  selectorQaGrant = null,
   newDirectPlannerEnabled = false,
   wardrobeToolFactory = null,
   shoppingToolFactory = null,
@@ -230,6 +231,7 @@ function createStylistChatV2Handler({
   const repository = repositoryOverride || createFirestoreStylistSessionRepositoryV2(db, {now: clock});
   const recordUsage = brainFactory ? null : createAiUsageRecorderV1({db, logger});
   const plannerQa = createPlannerQaV2(plannerQaGrant, {db, clock, logger});
+  const selectorQa = !plannerQaGrant ? createSelectorQaV2(selectorQaGrant, {db, clock, logger}) : null;
   const catalogOrchestrator = livePartnerSearchEnabled !== true || shoppingToolFactory ? null :
     createShoppingOrchestrator({
     repository: createFirestoreCatalogSearchRepository(db),
@@ -353,6 +355,8 @@ function createStylistChatV2Handler({
       // A stale initial read cannot establish freshness. Only the winner of
       // the canonical session creation transaction may take a planner slot.
       let createdHere = false;
+      let selectorCreatedHere = false;
+      const checkSelectorQa = selectorQa && !existing && !previousSessionId && !selectorFactory && !brainFactory && context.auth.token?.sub === uid;
       const checkQa = plannerQa && !existing && !previousSessionId && !brainFactory &&
         context.auth.token?.sub === uid;
       const rawStylistBrain = brainFactory ? brainFactory({uid, turnId, data}) :
@@ -373,6 +377,11 @@ function createStylistChatV2Handler({
       const selector = useSelectionArchitecture ? (selectorFactory ?
         selectorFactory({uid, turnId, data}) : createOpenAiOutfitSelectorV2({
           executeStructured: executeForStage("stylist_v2_selector"), logger,
+          takeSelectorQa: checkSelectorQa ? () => {
+            if (!selectorCreatedHere) return false;
+            selectorCreatedHere = false;
+            return selectorQa({auth: context.auth, data, sessionId, turnId, message});
+          } : null,
         })) : null;
       const judge = useSelectionArchitecture ? (judgeFactory ?
         judgeFactory({uid, turnId, data}) : createOpenAiOutfitQualityJudgeV2({
@@ -410,9 +419,10 @@ function createStylistChatV2Handler({
       const engine = createStylistOneBrainEngineV2({
         sessionRepository: {
           ...repository,
-          ...(checkQa ? {async ensureFromLegacy(input) {
+          ...((checkQa || checkSelectorQa) ? {async ensureFromLegacy(input) {
             const record = await repository.ensureFromLegacy(input);
             createdHere = record.created === true;
+            selectorCreatedHere = record.created === true;
             return record;
           }} : {}),
           async commitTurn(input) {

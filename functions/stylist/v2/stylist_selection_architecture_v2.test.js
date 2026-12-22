@@ -1313,3 +1313,27 @@ test("an incomplete full recheck never approves the proposed repair", async () =
   assert.equal(requests, 2);
   assert.equal(selects, 2);
 });
+
+
+test("selector QA compares identical full visual requests, leaves repair, edits and default unchanged", async () => {
+  const context = buildSelectionContextV2(inputFor([item("tee", "t_shirt"), item("pants", "trousers"), item("shoes", "sneakers")]));
+  const calls = [], logs = [];
+  let allocations = 0;
+  const make = (slot, env = {}) => createOpenAiOutfitSelectorV2({env, logger: {info(_, values) {logs.push(values);}},
+    takeSelectorQa: async () => {allocations++; return slot;}, async executeStructured(request) {
+      calls.push(request); return output(["tee", "pants", "shoes"]);
+    }});
+  await make("A").select(context);
+  await make("B").select(context);
+  assert.deepEqual(calls.map(x => x.model), ["gpt-5.6-terra", "gpt-6.1-terra"]);
+  assert.deepEqual({...calls[0], model: undefined}, {...calls[1], model: undefined});
+  assert.equal(logs[0].qaCandidateFingerprint, logs[1].qaCandidateFingerprint);
+  assert.deepEqual(logs.map(x => x.qaSlot), ["A", "B"]);
+  await make("B").select(context, {attempt: 2, feedback: {reason: "repair"}});
+  await make(false).select(context);
+  assert.equal(calls[2].model, SELECTOR_MODEL);
+  assert.equal(calls[3].model, SELECTOR_MODEL);
+  assert.equal(allocations, 3);
+  assert.equal(logs[2].qaSlot, undefined);
+  assert.equal(logs[3].qaSlot, undefined);
+});

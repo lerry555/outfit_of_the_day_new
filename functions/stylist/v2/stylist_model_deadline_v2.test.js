@@ -122,13 +122,20 @@ const selection = (ids = chosen) => ({
 });
 
 function fixture({hang, message, retry = false, recover = false, quota = false, heavy = false,
-  record = async () => {}, planner = null, newDirectPlannerEnabled = false, plannerQaGrant = null} = {}) {
+  record = async () => {}, planner = null, newDirectPlannerEnabled = false, plannerQaGrant = null, selectorQaGrant = null} = {}) {
   const calls = [], events = [], requests = [], signals = [];
   const reply = (value) => ({ok: true, status: 200, json: async () =>
     ({status: "completed", output_text: JSON.stringify(value)})});
   const sessionRepository = createMemoryStylistSessionRepositoryV2();
+  const slotData = new Map();
+  const slotDb = {collection: (collection) => ({doc: (doc) => ({collection: () => ({doc: (slot) => ({
+    key: `${collection}/${doc}/${slot}`, async create(value) {
+      if (slotData.has(this.key)) throw new Error("occupied");
+      slotData.set(this.key, value);
+    }, set: async () => {},
+  })}), create: record})}), async getAll(...refs) {return refs.map(ref => ({exists: slotData.has(ref.key), data: () => slotData.get(ref.key)}));}};
   const handler = createGroundedStylistChatV2Handler({
-    sessionRepository, newDirectPlannerEnabled, plannerQaGrant, db: {collection: () => ({doc: () => ({collection: () => ({doc: () => ({
+    sessionRepository, newDirectPlannerEnabled, plannerQaGrant, selectorQaGrant, db: selectorQaGrant ? slotDb : {collection: () => ({doc: () => ({collection: () => ({doc: () => ({
       create: async () => {}, set: async () => {},
     })}), create: record})})},
     logger: {info(name, value) {events.push({name, value});}, warn(name, value) {events.push({name, value});}},
@@ -177,7 +184,7 @@ function fixture({hang, message, retry = false, recover = false, quota = false, 
       assert.fail("Unexpected model stage: " + name);
     },
   });
-  return {calls, events, requests, signals,
+  return {calls, events, requests, signals, sendQa: (id, uid="uid") => handler({message, chatId: "qa-" + id, v2SessionId: "qa-" + id, turnId: "turn-" + id, notifyJobId: "turn-" + id, history: [], currentOutfitItemIds: [], supportsIndependentDisplayItems: true}, {auth: {uid, token: {sub: uid, firebase: {sign_in_provider: "google.com"}}}}),
     send: () => handler({message: message || "Co si mam obliect na formalny pohovor v banke na manazersku poziciu?",
       chatId: "deadline-chat", turnId: "turn", supportsIndependentDisplayItems: true}, {auth: {uid: "uid"}}),
     read: () => sessionRepository.get({uid: "uid", chatId: "deadline-chat"}),
@@ -403,4 +410,49 @@ test("production bridge routes only server-enabled first direct planning and kee
   assert.deepEqual(models(normal),["gpt-5.6-terra","gpt-5.6-terra","gpt-5.6-terra","gpt-5.6-luna"]);
   assert.deepEqual(models(enabled),["gpt-6.1-terra",...models(normal).slice(1)]);
   assert.deepEqual(models(protectedQa),models(normal));
+});
+
+
+test("selector B falls back only once on model unavailable, not on exhausted quota", async () => {
+  const {createStylistModelRecoveryV2} = require("./stylist_model_deadline_v2");
+  for (const status of [404, 429]) {
+    const calls = [];
+    const recovery = createStylistModelRecoveryV2({turnStartedAt: Date.now(), logger: off});
+    const run = recovery(async (request) => {
+      calls.push(request.model);
+      if (request.model === "gpt-6.1-terra") throw Object.assign(new Error("model failed"), {
+        code: "simple_agent_provider_failed", providerStatus: status,
+        providerErrorCode: status === 404 ? "model_not_found" : "credit_balance_exhausted",
+      });
+      return {ok: true};
+    }, {feature: stage, logger: off, turnStartedAt: Date.now()});
+    const promise = run({...input, model: "gpt-6.1-terra"}, {directSelectorQaFallback: true, modelAttempt: 1});
+    if (status === 404) {
+      assert.deepEqual(await promise, {ok: true});
+      assert.deepEqual(calls, ["gpt-6.1-terra", "gpt-5.6-terra"]);
+    } else {
+      await assert.rejects(promise, {providerStatus: 429});
+      assert.deepEqual(calls, ["gpt-6.1-terra"]);
+    }
+  }
+});
+
+test("selector pilot in real callable routes exactly two fresh owner turns while judge and all others stay unchanged", async () => {
+  const {createHash} = require("node:crypto");
+  const message = "Co si mam obliect na formalny pohovor v banke na manazersku poziciu?";
+  const now = Date.now();
+  const selectorQaGrant = JSON.stringify({uid: "uid", runId: "c".repeat(32), startsAtMs: now - 1000,
+    expiresAtMs: now + 300000, messageSha256: createHash("sha256").update(message).digest("hex")});
+  const f = fixture({message, selectorQaGrant, newDirectPlannerEnabled: true, hang: () => false});
+  for (const [id, uid] of [["other", "other"], ["a", "uid"], ["b", "uid"], ["c", "uid"]]) {
+    const result = await f.sendQa(id, uid);
+    assert.equal(result.failClosed, false, JSON.stringify(result));
+    assert.equal(result.action, "generate_outfit");
+  }
+  const requests = f.requests.map(JSON.parse);
+  assert.deepEqual(requests.filter(x => x.text.format.name === "stylist_v2_outfit_selection").map(x => x.model),
+    ["gpt-5.6-terra", "gpt-5.6-terra", "gpt-6.1-terra", "gpt-5.6-terra"]);
+  assert.equal(requests.filter(x => x.text.format.name === "stylist_v2_outfit_quality_judgment").length, 4);
+  assert.ok(requests.filter(x => x.text.format.name === "stylist_v2_outfit_quality_judgment").every(x => x.model === "gpt-5.6-terra"));
+  assert.deepEqual(f.events.filter(x => x.name === "STYLIST_V2_SELECTOR_QA").map(x => x.value.slot), ["A", "B"]);
 });
