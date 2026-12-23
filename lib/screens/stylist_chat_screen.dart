@@ -32,6 +32,8 @@ import '../utils/slovak_outfit_instrumental.dart';
 import '../models/stylist_trip_window.dart';
 import '../models/stylist_chat_progress.dart';
 import '../widgets/stylist_quick_reply_buttons.dart';
+import '../models/stylist_style_consultation.dart';
+import '../widgets/stylist_style_consultation_card.dart';
 import '../widgets/stylist_suggested_item_card.dart';
 import 'clothing_detail_screen.dart';
 import '../utils/bottom_family_guidance.dart';
@@ -111,6 +113,7 @@ class StylistChatMessage {
   /// wording, so open questions do not accidentally receive Áno/Nie buttons.
   final String quickReplyMode;
   final String? quickReplyPrompt;
+  final StylistStyleConsultation? styleConsultation;
 
   const StylistChatMessage({
     required this.text,
@@ -129,6 +132,7 @@ class StylistChatMessage {
     this.resultingOutfitItems = const <Map<String, dynamic>>[],
     this.quickReplyMode = 'none',
     this.quickReplyPrompt,
+    this.styleConsultation,
   });
 
   /// A turn can consist solely of an outfit or uploaded image.
@@ -162,6 +166,7 @@ class StylistChatMessage {
       resultingOutfitItems: resultingOutfitItems,
       quickReplyMode: quickReplyMode,
       quickReplyPrompt: quickReplyPrompt,
+      styleConsultation: styleConsultation,
     );
   }
 
@@ -186,6 +191,8 @@ class StylistChatMessage {
       if (outfitUpdateSlot != null && outfitUpdateSlot!.isNotEmpty)
         'outfitUpdateSlot': outfitUpdateSlot,
       if (independentDisplay) 'independentDisplay': true,
+      if (!isUser && styleConsultation != null)
+        'styleConsultation': styleConsultation!.toMap(),
       if (resultingOutfitItems.isNotEmpty)
         'resultingOutfitItems': resultingOutfitItems,
       if (quickReplyMode == 'yes_no' || quickReplyMode == 'photo_yes_no')
@@ -237,6 +244,10 @@ class StylistChatMessage {
           : map['imageUrl'].toString(),
       sourceJobId: sourceJobId.isEmpty ? null : sourceJobId,
       independentDisplay: map['independentDisplay'] == true,
+      styleConsultation: !isUser && map['independentDisplay'] == true
+          ? StylistStyleConsultation.parse(map['styleConsultation'],
+              rawItems is List ? rawItems.whereType<Map>().map((item) => (item['id'] ?? '').toString()) : const <String>[])
+          : null,
       outfitUpdateSlot:
           (map['outfitUpdateSlot'] ?? '').toString().trim().isEmpty
           ? null
@@ -1515,6 +1526,9 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
               .map((item) => Map<String, dynamic>.from(item))
               .toList(growable: false)
         : const <Map<String, dynamic>>[];
+    final consultation = response['outfitChanged'] == false
+        ? StylistStyleConsultation.parse(response['styleConsultation'],
+            displayItems.map((item) => (item['id'] ?? '').toString())) : null;
     final resultingIds = resultingItems
         .map((item) => (item['id'] ?? '').toString().trim())
         .where((id) => id.isNotEmpty)
@@ -1535,7 +1549,8 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
           text: reply,
           isUser: false,
           suggestedItems: displayItems,
-          independentDisplay:
+          styleConsultation: consultation,
+          independentDisplay: consultation != null ||
               response['outfitChanged'] == false && displayItems.isNotEmpty,
           resultingOutfitItems: resultingItems,
           quickReplyMode: response['quickReplyMode'] == 'yes_no'
@@ -5707,7 +5722,7 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
                           onItemTap: _isSending || _isLoadingChat ? null : _showChatItemActions,
                           onQuickReply:
                               shouldShowStylistQuickReplies(
-                                quickReplyMode: message.quickReplyMode,
+                                quickReplyMode: message.styleConsultation != null ? 'yes_no' : message.quickReplyMode,
                                 isUser: message.isUser,
                                 isLatest: index == _messages.length - 1,
                                 isSending: _isSending,
@@ -5954,7 +5969,8 @@ class _MessageBubble extends StatelessWidget {
 
     final isUser = message.isUser;
     final hasItems = !isUser && message.suggestedItems.isNotEmpty;
-    final hasOutfitLayout = hasItems || message.semanticOutfitPreview;
+    final consultation = !isUser ? message.styleConsultation : null;
+    final hasOutfitLayout = hasItems || consultation != null || message.semanticOutfitPreview;
     final hasShoppingAttachments = !isUser && message.attachments.isNotEmpty;
     final hasImage =
         message.localImage != null || (message.imageUrl?.isNotEmpty ?? false);
@@ -6043,7 +6059,13 @@ class _MessageBubble extends StatelessWidget {
                       ),
                       if (hasText) const SizedBox(height: 8),
                     ],
-                    if (hasText)
+                    if (consultation != null)
+                      StylistStyleConsultationCard(
+                        consultation: consultation, items: message.suggestedItems,
+                        watchItem: watchItem, onItemTap: onItemTap,
+                        onQuickReply: onQuickReply,
+                      )
+                    else if (hasText)
                       if (hasOutfitLayout)
                         DecoratedBox(
                           decoration: BoxDecoration(
@@ -6060,7 +6082,7 @@ class _MessageBubble extends StatelessWidget {
                         )
                       else
                         replyText,
-                    if (hasItems) ...[
+                    if (hasItems && consultation == null) ...[
                       if (hasText || hasImage) const SizedBox(height: 14),
                       Row(
                         children: [
@@ -6107,7 +6129,7 @@ class _MessageBubble extends StatelessWidget {
                         ),
                       ),
                     ],
-                    if (!isUser &&
+                    if (!isUser && consultation == null &&
                         const ['yes_no', 'photo_yes_no'].contains(message.quickReplyMode) &&
                         onQuickReply != null) ...[
                       const SizedBox(height: 10),

@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 
 import '../domain/style_preferences/style_preferences_runtime.dart';
 import 'user_style_preferences_reader.dart';
+import '../models/stylist_style_consultation.dart';
 
 class StylistSimpleAgentResultV1 {
   const StylistSimpleAgentResultV1({
@@ -20,10 +21,12 @@ class StylistSimpleAgentResultV1 {
     required this.quickReplyPrompt,
     required this.resultingOutfitItems,
     required this.displayItems,
+    this.styleConsultation,
     this.retryableOutfitTimeout = false,
     this.outfitRetryExpiresAtMs,
   });
 
+  final StylistStyleConsultation? styleConsultation;
   final bool ok;
   final bool failClosed;
   final bool retryableOutfitTimeout;
@@ -98,6 +101,9 @@ class StylistSimpleAgentResultV1 {
     }
     final quickReplyPromptRaw = (data['quickReplyPrompt'] ?? '').toString().trim();
     return StylistSimpleAgentResultV1(ok: true, failClosed: false, stylistComment: comment,
+      styleConsultation: data['v2'] == true && data['outfitChanged'] == false &&
+          (data['action'] == 'show_items' || (data['action'] == 'chat' && displayIds.isEmpty))
+          ? StylistStyleConsultation.parse(data['styleConsultation'], displayIds) : null,
       resultingOutfitItemIds: List<String>.unmodifiable(resultIds), displayItemIds: List<String>.unmodifiable(displayIds),
       outfitChanged: data['outfitChanged'] as bool, quickReplyMode: data['quickReplyMode'] == 'yes_no' ? 'yes_no' : 'none',
       quickReplyPrompt: quickReplyPromptRaw.isEmpty ? null : quickReplyPromptRaw,
@@ -110,6 +116,7 @@ class StylistSimpleAgentResultV1 {
     'resultingOutfitItemIds': resultingOutfitItemIds, 'displayItemIds': displayItemIds, 'outfitChanged': outfitChanged,
     'quickReplyMode': quickReplyMode, if (quickReplyPrompt != null) 'quickReplyPrompt': quickReplyPrompt,
     'resultingOutfitItems': resultingOutfitItems, 'displayItems': displayItems,
+    if (styleConsultation != null) 'styleConsultation': styleConsultation!.toMap(),
     if (failClosed && retryableOutfitTimeout) ...{
       'retryableOutfitTimeout': true,
       'outfitRetryExpiresAtMs': outfitRetryExpiresAtMs,

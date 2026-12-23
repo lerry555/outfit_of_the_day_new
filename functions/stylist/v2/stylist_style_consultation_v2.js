@@ -17,13 +17,32 @@ function styleConsultationReplyV2(message, memory, revision) {
   return null;
 }
 const OFFER = "Chce\u0161, aby som ti z tvojho \u0161atn\u00edka zostavil uk\u00e1\u017ekov\u00fd outfit v tomto \u0161t\u00fdle?";
+const MAX_STYLE_ITEMS = 200;
+const STYLE_CONSULTATION_SCHEMA_V2 = {
+  type: "object", additionalProperties: false,
+  required: ["intro", "bestItemIds", "compromiseItemIds", "recommendedText"],
+  properties: {
+    intro: {type: "string"}, recommendedText: {type: "string"},
+    bestItemIds: {type: "array", maxItems: MAX_STYLE_ITEMS, items: {type: "string"}},
+    compromiseItemIds: {type: "array", maxItems: MAX_STYLE_ITEMS, items: {type: "string"}},
+  },
+};
 function styleConsultationDecisionV2(result, items) {
-  const owned = new Set(items.map(item => item.id));
-  const ids = [...new Set(result?.display?.itemIds || [])].filter(id => owned.has(id)).slice(0,6);
-  const text = String(result?.assistantText || "").trim();
-  // Only surface proposed owned examples; never allow this preview to mutate an outfit or trigger shopping.
-  const description = text && ids.length ? text.replace(/\s*Chce\u0161[^?]*\?\s*$/u, "").trim() :
-    "V tomto \u0161t\u00fdle ti zatia\u013e neviem potvrdi\u0165 konkr\u00e9tne k\u00fasky. M\u00f4\u017eem v\u0161ak sk\u00fasi\u0165 zostavi\u0165 najbli\u017e\u0161iu kombin\u00e1ciu z toho, \u010do m\u00e1\u0161.";
-  return {action:ids.length ? "show_items" : "chat", assistantText:`${description}\n\n${OFFER}`,display:{kind:ids.length?"items":"none",itemIds:ids},preserveActiveOutfit:true,suppressAutomaticShopping:true};
+  const owned = new Set(items.map(item => item.id).filter(id => typeof id === "string").slice(0,MAX_STYLE_ITEMS));
+  const group=result?.styleConsultation;
+  const ids = value => [...new Set(Array.isArray(value)?value:[])].filter(id => owned.has(id));
+  const bestItemIds=ids(group?.bestItemIds ?? result?.display?.itemIds);
+  const compromiseItemIds=ids(group?.compromiseItemIds).filter(id=>!bestItemIds.includes(id));
+  const union=[...bestItemIds,...compromiseItemIds];
+  const clean=value=>typeof value==="string"?value.trim().slice(0,1800):"";
+  const fallback="V tomto štýle ti zatiaľ neviem potvrdiť konkrétne kúsky. Môžem však skúsiť zostaviť najbližšiu kombináciu z toho, čo máš.";
+  let intro=clean(group?.intro ?? result?.assistantText).replace(/\s*Chceš[^?]*\?\s*$/u, "").trim();
+  if(!intro || (!group && !union.length)) intro=fallback;
+  if(items.length>=MAX_STYLE_ITEMS) intro += " Posúdil som najviac 200 dostupných kúskov; ďalšie nemusia byť zahrnuté.";
+  const recommendedText=items.length>=MAX_STYLE_ITEMS?"":clean(group?.recommendedText);
+  const styleConsultation={intro,bestItemIds,compromiseItemIds,recommendedText,offerPrompt:OFFER};
+  const labels=[bestItemIds.length?`Najvhodnejšie kúsky (${bestItemIds.length}).`:"",compromiseItemIds.length?`Použiteľné s kompromisom (${compromiseItemIds.length}).`:""];
+  const assistantText=[intro,...labels,recommendedText,OFFER].filter(Boolean).join("\n\n");
+  return {action:union.length ? "show_items" : "chat", assistantText,styleConsultation,display:{kind:union.length?"items":"none",itemIds:union},preserveActiveOutfit:true,suppressAutomaticShopping:true};
 }
-module.exports={personalStyleConsultationV2,styleConsultationReplyV2,styleConsultationDecisionV2};
+module.exports={STYLE_CONSULTATION_SCHEMA_V2,MAX_STYLE_ITEMS,personalStyleConsultationV2,styleConsultationReplyV2,styleConsultationDecisionV2};

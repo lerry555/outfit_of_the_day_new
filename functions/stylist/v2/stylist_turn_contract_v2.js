@@ -13,7 +13,7 @@ const REQUEST_KEYS = new Set([
 ]);
 const RESULT_KEYS = new Set([
   "turnId", "action", "assistantText", "resultingOutfit", "editScope", "clarification",
-  "display", "shoppingResult", "quickReplies", "quickReplyPrompt", "resultingSessionRevision",
+  "display", "styleConsultation", "shoppingResult", "quickReplies", "quickReplyPrompt", "resultingSessionRevision",
 ]);
 
 function assertExactKeys(value, allowed, label) {
@@ -82,6 +82,13 @@ function validateTurnResultContractV2(rawResult, previousState) {
   }
   if (!Array.isArray(result.display.itemIds) || !Array.isArray(result.quickReplies || [])) {
     throw new TypeError("display IDs and typed quick replies must be arrays");
+  }
+  if (result.styleConsultation != null) {
+    const group=result.styleConsultation;
+    if(typeof group !== "object" || Array.isArray(group)) throw new TypeError("invalid style consultation");
+    assertExactKeys(group,new Set(["intro","bestItemIds","compromiseItemIds","recommendedText","offerPrompt"]),"style consultation");
+    const ids=[...(Array.isArray(group.bestItemIds)?group.bestItemIds:[]),...(Array.isArray(group.compromiseItemIds)?group.compromiseItemIds:[])];
+    if (!["chat","show_items"].includes(result.action) || !Array.isArray(group.bestItemIds) || !Array.isArray(group.compromiseItemIds) || ids.length>200 || new Set(ids).size!==ids.length || ids.some(id=>typeof id!=="string"||!id) || ids.length!==result.display.itemIds.length || ids.some(id=>!result.display.itemIds.includes(id)) || (ids.length?result.display.kind!=="items":result.display.kind!=="none") || result.quickReplies.length || ["intro","recommendedText","offerPrompt"].some(k=>typeof group[k]!=="string") || !group.intro.trim() || !group.offerPrompt.trim()) throw new TypeError("invalid style consultation groups");
   }
   if (result.display.selectionReasonsByItemId != null) {
     const reasons = result.display.selectionReasonsByItemId;

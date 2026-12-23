@@ -206,11 +206,11 @@ function legacyCompatibleResponse({result, sessionId, wardrobeTool, supportsInde
         return {...clone(result.shoppingResult.legacyResponse), v2: true, sessionId, sessionRevision: result.resultingSessionRevision};
       }
       const orderedResultingItems = sortStylistItemsV2(resultingItems);
-      const rawDisplayIds = ["outfit", "items"].includes(result.display?.kind) ? uniqueIds(result.display.itemIds, 12) : [];
+      const rawDisplayIds = ["outfit", "items"].includes(result.display?.kind) ? uniqueIds(result.display.itemIds, result.styleConsultation?200:12) : [];
       // A compromise is a separate set of suggested cards. It must not
       // become the persisted outfit or borrow its item reasons.
-      const displaySource = supportsIndependentDisplayItems && result.action === "show_items" && rawDisplayIds.length ?
-        await wardrobeTool.materialize(rawDisplayIds, result.display.selectionReasonsByItemId || {}) :
+      const displaySource = (supportsIndependentDisplayItems || result.styleConsultation) && result.action === "show_items" && rawDisplayIds.length ?
+        (result.styleConsultation ? (await Promise.all(Array.from({length:Math.ceil(rawDisplayIds.length/20)},(_,i)=>wardrobeTool.materialize(rawDisplayIds.slice(i*20,i*20+20),{})))).flat() : await wardrobeTool.materialize(rawDisplayIds, result.display.selectionReasonsByItemId || {})) :
         orderedResultingItems;
       const byId = new Map(displaySource.map((item) => [item.id, item]));
       const displayItems = sortStylistItemIdsV2(rawDisplayIds, displaySource)
@@ -237,6 +237,7 @@ function legacyCompatibleResponse({result, sessionId, wardrobeTool, supportsInde
         quickReplyPrompt: yesNo ? clean(result.quickReplyPrompt, 240) || null : null,
         resultingOutfitItems: orderedResultingItems,
         displayItems,
+        ...(result.styleConsultation?{styleConsultation:{...clone(result.styleConsultation),bestItemIds:result.styleConsultation.bestItemIds.filter(id=>displayIds.includes(id)),compromiseItemIds:result.styleConsultation.compromiseItemIds.filter(id=>displayIds.includes(id))}}:{}),
         action: result.action,
       };
     });

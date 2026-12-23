@@ -120,7 +120,8 @@ class StylistChatStore {
       final rawMessages = doc.data()['messages'];
       if (rawMessages is! List) continue;
       for (final raw in rawMessages.reversed) {
-        if (raw is! Map || raw['isUser'] == true) continue;
+        if (raw is! Map || raw['isUser'] == true ||
+            raw['independentDisplay'] == true || raw['styleConsultation'] != null) continue;
         final suggested = raw['suggestedItems'];
         if (suggested is! List || suggested.length < 3) continue;
         final ids = suggested

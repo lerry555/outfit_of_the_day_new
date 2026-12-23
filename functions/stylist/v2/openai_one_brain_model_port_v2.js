@@ -1,4 +1,5 @@
 "use strict";
+const {STYLE_CONSULTATION_SCHEMA_V2}=require("./stylist_style_consultation_v2");
 const {trustedPlainAdviceHistoryV2}=require("./stylist_plain_advice_history_v2");
 
 const {
@@ -179,7 +180,6 @@ function oneBrainPromptV2(stage) {
   }
 
   return [...shared,
-    "Ak runtimeConstraints.styleConsultation=true, odpovedaj na osobnú otázku o módnom štýle. Prejdi toolResults.wardrobeItems a ukáž 2 až 6 skutočne vhodných vlastnených kúskov ako samostatné príklady, action=show_items, displayKind=items, displayItemIds ich konkrétne ID. Ak nie sú vhodné, povedz to pravdivo, action=chat, displayKind=none. Vysvetli konkrétne farby, materiál alebo strih vybraných kúskov, ale negeneruj komplet outfit, nepridávaj nevhodný kus len pre pokrytie kategórie a neponúkaj nákup. Runtime ponúkne ukážkový outfit samostatne. Nepýtaj sa na čas, miesto alebo počasie.",
     "Toto je FINÁLNY ANSWER krok. Už nežiadaj ďalšie nástroje. Použi toolResults aj session po vykonaní nástrojov a daj jeden autoritatívny výsledok.",
     "Ak toolResults hlási location/weather unavailable alebo broad, je to informácia o dostupnosti nástroja, nie dôvod automaticky položiť ďalšiu otázku.",
     "Pri generate_outfit musí text, resultingOutfitItemIds a displayItemIds opisovať ten istý outfit. Pri explain/chat outfit nemeníš.",
@@ -299,6 +299,10 @@ function createOpenAiOneBrainModelPortV2({executeStructured, userStylePreference
       const referenceImageIds = references.filter((item) => item.catalogEvidenceUrl).map(({id}) => id);
       const personalOutfit = stage === "tools" && isDirectPersonalOutfitRequestV2(input);
       const implicitVisit = stage === "tools" && isImplicitScheduledPlannerCandidateV2(input);
+      const styleConsultation = stage === "answer" && input.runtimeConstraints?.styleConsultation === true;
+      const compactWardrobe=compactWardrobeForModelV2(wardrobeV2);
+      const wardrobeById=styleConsultation?new Map(wardrobeV2.map(item=>[item.id,item])):null;
+      const styleEvidenceWardrobe=styleConsultation?compactWardrobe.map(item=>{const source=wardrobeById.get(item.id)||{};const boundedText=value=>typeof value==="string"?value.trim().slice(0,380)||null:null;const boundedList=value=>Array.isArray(value)?value.filter(x=>typeof x==="string").slice(0,12):null;return {...item,stylingVisualEvidence:boundedText(source.stylingVisualEvidence),fit:boundedText(source.fit),patterns:boundedList(source.patterns),styles:boundedList(source.styles)};}):compactWardrobe;
       const payload = {
         request: input.request,
         ...(personalOutfit ? {intentHint: "personal_outfit_from_wardrobe"} : {}),
@@ -307,7 +311,7 @@ function createOpenAiOneBrainModelPortV2({executeStructured, userStylePreference
         session: compactSessionForModelV2(input.session, stage === "tools" ? "plan" : "final"),
         toolResults: {
           ...(input.toolResults || {}),
-          wardrobeItems: compactWardrobeForModelV2(wardrobeV2),
+          wardrobeItems: styleEvidenceWardrobe,
         },
         runtimeConstraints: clone(input.runtimeConstraints || {}),
         userStylePreferences,
@@ -328,12 +332,14 @@ function createOpenAiOneBrainModelPortV2({executeStructured, userStylePreference
       const allTerra = (typeof newTerraEnabled === "function" ? newTerraEnabled() : newTerraEnabled === true) && !takePlannerQa;
       const model = qaNewModel || rolloutNewModel || allTerra ? "gpt-6.1-terra" : "gpt-5.6-terra";
       const reasoningEffort = "medium";
-      const schema = schemaForStageV2(
+      const schema = styleConsultation ? STYLE_CONSULTATION_SCHEMA_V2 : schemaForStageV2(
         stage,
         allowClarification,
         input?.runtimeConstraints?.requiredAnswerAction || null,
         personalOutfit,
       );
+      const stylePrompt = "Si profesionálny slovenský módny stylista. Odpovedaj prirodzene po slovensky, tykaj. " + "Ak runtimeConstraints.styleConsultation=true, posúď všetky dostupné vlastnené kúsky, bez ľubovoľného limitu. Najvhodnejšie kúsky patria do bestItemIds, samostatne použiteľné s konkrétnym kompromisom do compromiseItemIds; nevhodné vynechaj. Každé ID najviac raz. Pri neúplných vizuálnych údajoch nepovažuj chýbajúci opis loga, materiálu či strihu za dôkaz ich neprítomnosti. Neutrálne kúsky vhodné pod podmienkou zaraď medzi kompromisy a podmienku vysvetli. Viditeľné výrazné logá posúď podľa konkrétneho štýlu. Intro vysvetľuje štýl a reálnu vhodnosť šatníka; uveď zásadné kompromisy. recommendedText je len slovná rada o kúpe, ak je konkrétny nedostatok doložený súpisom dostupných kúskov; výslovne odlíš chýbajúcu kategóriu od existujúcej, ale nevhodnej kategórie; inak prázdny reťazec. Nevymýšľaj potreby, nezobrazuj fiktívne produkty, negeneruj komplet outfit a neponúkaj nákup ani ďalšiu otázku. Runtime ponúkne ukážkový outfit samostatne. Nepýtaj sa na čas, miesto alebo počasie.";
+      const answerPrompt=styleConsultation?stylePrompt:oneBrainPromptV2(stage);
       const startedAt = Date.now();
       let raw;
       try {
@@ -341,12 +347,12 @@ function createOpenAiOneBrainModelPortV2({executeStructured, userStylePreference
           model,
           reasoningEffort,
           schema,
-          schemaName: stage === "tools" ? "stylist_v2_one_brain_tools" : "stylist_v2_one_brain_answer",
-          maxOutputTokens: stage === "tools" ? 850 : 1150,
+          schemaName: styleConsultation ? "stylist_v2_style_consultation" : stage === "tools" ? "stylist_v2_one_brain_tools" : "stylist_v2_one_brain_answer",
+          maxOutputTokens: styleConsultation ? Math.max(1500,Math.min(14000,1200 + wardrobeV2.length*45)) : stage === "tools" ? 850 : 1150,
           // The cached messages path accepts JSON text only. Send typed
           // multimodal input through the executor's explicit Responses input.
           ...(referenceImageIds.length ? {input: [
-            {role: "developer", content: [{type: "input_text", text: oneBrainPromptV2(stage)}]},
+            {role: "developer", content: [{type: "input_text", text: answerPrompt}]},
             {role: "user", content: [
               {type: "input_text", text: JSON.stringify(payload)},
               ...references.filter((item) => item.catalogEvidenceUrl).flatMap((item) => [
@@ -355,7 +361,7 @@ function createOpenAiOneBrainModelPortV2({executeStructured, userStylePreference
               ]),
             ]},
           ]} : {messages: [
-            {role: "system", content: oneBrainPromptV2(stage)},
+            {role: "system", content: answerPrompt},
             {role: "user", content: JSON.stringify(payload)},
           ]}),
         }, {modelAttempt: quickAdvice ? 2 : 1, ...(allTerra ? {productionTerraFallback: true,maxProviderAttempts:1} : rolloutNewModel ? {directPlannerFallback: true} : {})});
@@ -398,6 +404,7 @@ function createOpenAiOneBrainModelPortV2({executeStructured, userStylePreference
               .filter(Boolean))].slice(0, 16) : [],
         };
       }
+      if (styleConsultation) return {kind:"final",result:{action:"chat",assistantText:raw?.intro,styleConsultation:raw}};
       const guardedRaw = applyHikingShoppingNeedGuardV2(raw, input);
       const envelope = finalEnvelope(guardedRaw, {...input, phase: "final"});
       return preserveNonMutatingOutfitV2(envelope, input);
