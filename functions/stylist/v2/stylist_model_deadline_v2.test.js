@@ -156,7 +156,7 @@ const selection = (ids = chosen) => ({
 });
 
 function fixture({hang, message, retry = false, recover = false, quota = false, heavy = false, beforeHeaders = null,
-  record = async () => {}, planner = null, newDirectPlannerEnabled = false, explicitEventQuestionFastPathEnabled = false, plannerQaGrant = null, selectorQaGrant = null, judgeQaGrant = null, stableSelection = false, writeJob = async () => {}} = {}) {
+  record = async () => {}, planner = null, newTerraEnabled = false, providerStatusFor = null, newDirectPlannerEnabled = false, explicitEventQuestionFastPathEnabled = false, plannerQaGrant = null, selectorQaGrant = null, judgeQaGrant = null, stableSelection = false, writeJob = async () => {}} = {}) {
   const calls = [], events = [], requests = [], signals = [], clientIds = [];
   const reply = (value) => ({ok: true, status: 200, json: async () =>
     ({status: "completed", output_text: JSON.stringify(value)})});
@@ -169,7 +169,7 @@ function fixture({hang, message, retry = false, recover = false, quota = false, 
     }, set: async () => {},
   })}), create: record})}), async getAll(...refs) {return refs.map(ref => ({exists: slotData.has(ref.key), data: () => slotData.get(ref.key)}));}};
   const handler = createGroundedStylistChatV2Handler({
-    sessionRepository, newDirectPlannerEnabled, explicitEventQuestionFastPathEnabled, plannerQaGrant, selectorQaGrant, judgeQaGrant, db: selectorQaGrant || judgeQaGrant ? slotDb : {collection: () => ({doc: () => ({collection: () => ({doc: () => ({
+    sessionRepository, newTerraEnabled, newDirectPlannerEnabled, explicitEventQuestionFastPathEnabled, plannerQaGrant, selectorQaGrant, judgeQaGrant, db: selectorQaGrant || judgeQaGrant ? slotDb : {collection: () => ({doc: () => ({collection: () => ({doc: () => ({
       create: writeJob, set: async () => {},
     })}), create: record})})},
     logger: {info(name, value) {events.push({name, value});}, warn(name, value) {events.push({name, value});}},
@@ -200,6 +200,8 @@ function fixture({hang, message, retry = false, recover = false, quota = false, 
         code: "credit_balance_exhausted", type: "insufficient_quota",
       }})};
       const nth = calls.filter((entry) => entry === name).length;
+      const status = providerStatusFor?.(JSON.parse(options.body), nth);
+      if (status) return {ok:false,status,json:async()=>({error:{code:status===404?"model_not_found":status===429?"credit_balance_exhausted":"server_error",type:status===429?"insufficient_quota":"server_error"}})};
       if (beforeHeaders) await beforeHeaders(name, nth, options.signal);
       if (hang(name, nth)) {
         // Model stall after headers. Neither a result nor an approval exists.
@@ -666,4 +668,52 @@ test("judge B unavailable falls back once to full old review, not on quota", asy
     if(status===404){assert.equal((await promise).verdict,'pass');assert.deepEqual(calls,[spec,{...spec,model:'gpt-5.6-terra'}]);}
     else{await assert.rejects(promise,{providerStatus:429});assert.deepEqual(calls,[spec]);}
   }
+});
+
+const terraAllPlanner={kind:'tool_request',action:'none',wardrobeScope:'full_relevant',selectionAction:'generate_outfit',selectionHandoffIntent:'generate_outfit',pendingReplyDisposition:'none',selectionIntentSummary:null,selectionConstraints:[],replaceItemIds:[],retainItemIds:[],allowedSlots:[],allowedCategories:[],allowRemovalOnly:false,locationQuery:null,locationTargetField:'none',wardrobeCategory:null,scenarioMode:'new',patch:{activityId:'restaurant',activityLabel:'restaurant',environment:'indoor',weatherRequired:false,weatherLocationField:'none',terrainRequiredFields:[]}};
+const terraAllMessage='Co si mam obliect na veceru v restauracii? Smart casual. Cestu neries.';
+test('all Terra server flag changes planner selector judge and retries, not Luna or independent review',async()=>{
+ const opts={message:terraAllMessage,planner:terraAllPlanner,hang:()=>false};
+ const baseline=fixture(opts),global=fixture({...opts,newTerraEnabled:true});
+ for(const f of [baseline,global])assert.equal((await f.sendQa('a')).action,'generate_outfit');
+ const b=baseline.requests.map(JSON.parse),g=global.requests.map(JSON.parse);
+ assert.deepEqual(b.map(x=>x.model),['gpt-5.6-terra','gpt-5.6-terra','gpt-5.6-terra','gpt-5.6-luna']);
+ assert.deepEqual(g.map(x=>x.model),['gpt-6.1-terra','gpt-6.1-terra','gpt-6.1-terra','gpt-5.6-luna']);
+ assert.deepEqual(g.map(x=>({...x,model:undefined})),b.map(x=>({...x,model:undefined})));
+ const repairs=fixture({...opts,newTerraEnabled:true,retry:true});
+ assert.equal((await repairs.sendQa('a')).action,'generate_outfit');
+ const requests=repairs.requests.map(JSON.parse);
+ assert.equal(requests.filter(x=>x.text.format.name==='stylist_v2_outfit_quality_judgment').length,2);
+ assert.ok(requests.filter(x=>x.model!=='gpt-5.6-luna').every(x=>x.model==='gpt-6.1-terra'));
+});
+test('one global 6.1 outage downgrades remaining Terra stages for that turn, not other turns or exhausted quota',async()=>{
+ const opts={message:terraAllMessage,planner:terraAllPlanner,hang:()=>false,newTerraEnabled:true,recover:true};
+ const f=fixture({...opts,providerStatusFor:spec=>spec.model==='gpt-6.1-terra'?404:null});
+ assert.equal((await f.sendQa('a')).action,'generate_outfit');
+ assert.deepEqual(f.requests.map(JSON.parse).map(x=>x.model),['gpt-6.1-terra','gpt-5.6-terra','gpt-5.6-terra','gpt-5.6-terra','gpt-5.6-luna']);
+ assert.equal(f.events.filter(x=>x.name==='STYLIST_V2_TERRA_ROLLOUT_FALLBACK').length,1);
+ assert.equal((await f.sendQa('b')).action,'generate_outfit');
+ assert.equal(f.requests.map(JSON.parse).filter(x=>x.model==='gpt-6.1-terra').length,2);
+ const quota=fixture({...opts,providerStatusFor:()=>429});await quota.sendQa('a');assert.equal(quota.requests.length,1);
+});
+
+test('all Terra switch does not invalidate owner-scoped A/B comparisons or change unrelated turn routing',async()=>{
+ const {createHash}=require('node:crypto');const now=Date.now();const grant=JSON.stringify({uid:'uid',runId:'f'.repeat(32),startsAtMs:now-1000,expiresAtMs:now+300000,messageSha256:createHash('sha256').update(terraAllMessage).digest('hex')});
+ for(const field of ['selectorQaGrant','judgeQaGrant']){
+   const f=fixture({message:terraAllMessage,planner:terraAllPlanner,hang:()=>false,newTerraEnabled:true,stableSelection:true,[field]:grant});
+   for(const [id,uid] of [['foreign','other'],['a','uid'],['b','uid']])assert.equal((await f.sendQa(id,uid)).action,'generate_outfit');
+   const req=f.requests.map(JSON.parse);
+   const selected=req.filter(x=>x.text.format.name==='stylist_v2_outfit_selection').map(x=>x.model),judged=req.filter(x=>x.text.format.name==='stylist_v2_outfit_quality_judgment').map(x=>x.model);
+   assert.deepEqual(selected,field==='selectorQaGrant'?['gpt-6.1-terra','gpt-5.6-terra','gpt-6.1-terra']:['gpt-6.1-terra','gpt-5.6-terra','gpt-5.6-terra']);
+   assert.deepEqual(judged,field==='judgeQaGrant'?['gpt-6.1-terra','gpt-5.6-terra','gpt-6.1-terra']:['gpt-6.1-terra','gpt-5.6-terra','gpt-5.6-terra']);
+ }
+});
+
+test('all Terra safety refusal or content filter stays terminal, never retries the old model',async()=>{
+ const {createOpenAiSimpleAgentExecutorV1}=require('../simple_stylist_agent_v1');const {createStylistModelRecoveryV2}=require('./stylist_model_deadline_v2');
+ for(const body of [{status:'incomplete',incomplete_details:{reason:'content_filter'}},{status:'completed',output:[{type:'message',content:[{type:'refusal',refusal:'no'}]}]}]){
+  let requests=0,down=0;const exec=createOpenAiSimpleAgentExecutorV1({feature:'stylist_v2_quality_judge',logger:off,resolveOpenAISecret:()=>"fake",fetchImpl:async()=>{requests++;return {ok:true,status:200,json:async()=>body};}});
+  const wrapped=createStylistModelRecoveryV2({turnStartedAt:Date.now(),logger:off,onProductionTerraDowngrade:()=>down++})(exec,{feature:'stylist_v2_quality_judge',turnStartedAt:Date.now(),logger:off});
+  await assert.rejects(wrapped({...input,model:'gpt-6.1-terra',schemaName:'stylist_v2_outfit_quality_judgment'},{productionTerraFallback:true,maxProviderAttempts:1}),{code:'stylist_provider_refused'});assert.equal(requests,1);assert.equal(down,0);
+ }
 });

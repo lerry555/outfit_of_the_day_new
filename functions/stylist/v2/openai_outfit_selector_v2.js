@@ -224,7 +224,7 @@ function productionPrefixAllowedV2(selectionContext) {
   return !/\b(?:black tie|white tie|business formal|formal|formaln\w*|mandatory|required|must|povinn\w*|predpisan\w*|musi\w*|spolocensk\w+ (?:obuv|topank\w*|poltopan\w*)|dress shoes|tura|turu|turistik\w*|hiking|trek\w*|sank\w*|huby|foraging|sledding|skiing|lyz\w*|snowboard\w*|outdoor terrain|sneh\w*|lad|namraz\w*|bezpecnos\w*|safety|technical|technick\w*)\b/u.test(text);
 }
 
-function createOpenAiOutfitSelectorV2({executeStructured, logger = console, env = process.env, takeSelectorQa = null, observationScope = null, observeReuse = observeSelectorReuseV2, productionPrefixEnabled = false} = {}) {
+function createOpenAiOutfitSelectorV2({executeStructured, logger = console, env = process.env, takeSelectorQa = null, observationScope = null, observeReuse = observeSelectorReuseV2, productionPrefixEnabled = false, newTerraEnabled = false} = {}) {
   if (typeof executeStructured !== "function") throw new TypeError("selector_executor_required");
   return Object.freeze({
     async select(selectionContext, {feedback = null, attempt = 1, signal} = {}) {
@@ -241,16 +241,17 @@ function createOpenAiOutfitSelectorV2({executeStructured, logger = console, env 
       const input = selectorInputV2(selectionContext, feedback, {compact});
       const fullSample = selectionContext.visualEvidence?.length === 24 &&
         selectionContext.selection.candidateItems?.length === 48;
-      const qaInputDigest = () => createHash("sha256").update(JSON.stringify([SELECTOR_MODEL, reasoningEffort, SELECTOR_SCHEMA, input])).digest("hex");
-      const qaPrefixDigest = () => {
+      const qaInputDigest = (digestModel = SELECTOR_MODEL) => createHash("sha256").update(JSON.stringify([digestModel, reasoningEffort, SELECTOR_SCHEMA, input])).digest("hex");
+      const qaPrefixDigest = (digestModel = SELECTOR_MODEL) => {
         const [system,user] = prefixInputV2(input);
-        return createHash("sha256").update(JSON.stringify([SELECTOR_MODEL,reasoningEffort,SELECTOR_SCHEMA,
+        return createHash("sha256").update(JSON.stringify([digestModel,reasoningEffort,SELECTOR_SCHEMA,
           {mode:"explicit",ttl:"30m"},[system,{...user,content:user.content.slice(0,-1)}]])).digest("hex");
       };
       const qaSlot = !single && !pinned && !compact && attempt === 1 && !feedback &&
         selectionContext.selection.action === "generate_outfit" && typeof takeSelectorQa === "function" &&
         await Promise.resolve().then(() => takeSelectorQa(() => fullSample ? qaInputDigest() : null, () => fullSample ? qaPrefixDigest() : null)).catch(() => false);
-      const model = qaSlot === "B" ? "gpt-6.1-terra" : SELECTOR_MODEL;
+      const allTerra = (typeof newTerraEnabled === "function" ? newTerraEnabled() : newTerraEnabled === true) && !takeSelectorQa;
+      const model = qaSlot === "B" || allTerra ? "gpt-6.1-terra" : SELECTOR_MODEL;
       const qaPrefixCache = fullSample && ["prefix_A", "prefix_B"].includes(qaSlot);
       const productionPrefixCache = productionPrefixEnabled === true && !takeSelectorQa && !qaSlot &&
         typeof observationScope === "string" && /^[a-f0-9]{64}$/.test(observationScope) &&
@@ -277,14 +278,14 @@ function createOpenAiOutfitSelectorV2({executeStructured, logger = console, env 
             prefixInput = null;
             return once;
           }} : {}),
-        }, {modelAttempt: attempt, ...(qaSlot === "B" ? {directSelectorQaFallback: true} : {}), ...(signal ? {signal} : {})});
+        }, {modelAttempt: attempt, ...(allTerra ? {productionTerraFallback: true,maxProviderAttempts:1} : qaSlot === "B" ? {directSelectorQaFallback: true} : {}), ...(signal ? {signal} : {})});
         // A successful ordinary first full selection lets us measure whether a
         // stable prefix would be reusable for distinct requests, without an extra
         // provider call, cache layout, raw digest logging or changed output.
-        if (observationScope && selectionContext.visualEvidence?.length >= 8 && !qaSlot && !single && !pinned && !compact && attempt===1 && !feedback &&
+        if ((!allTerra || typeof newTerraEnabled !== "function" || newTerraEnabled()) && observationScope && selectionContext.visualEvidence?.length >= 8 && !qaSlot && !single && !pinned && !compact && attempt===1 && !feedback &&
             selectionContext.selection.action==="generate_outfit" && Array.isArray(raw?.selectedItemIds) && raw.selectedItemIds.length) {
           try {
-            const observation=observeReuse({scope:observationScope,prefix:qaPrefixDigest(),full:qaInputDigest()});
+            const observation=observeReuse({scope:observationScope,prefix:qaPrefixDigest(model),full:qaInputDigest(model)});
             if(observation) logger?.info?.("STYLIST_V2_SELECTOR_CACHE_OPPORTUNITY",observation)?.catch?.(()=>{});
           } catch (_) {} // Optional telemetry may never affect the response.
         }
@@ -303,6 +304,7 @@ function createOpenAiOutfitSelectorV2({executeStructured, logger = console, env 
           model,
           reasoningEffort,
           attempt,
+          ...(allTerra ? {productionTerraRollout: true} : {}),
           ...(compact ? {compactInitialSelector: true} : {}),
           ...(["A", "B", "prefix_C"].includes(qaSlot) || qaPrefixCache ? {qaSlot, ...(qaSlot.startsWith("prefix_") ? {qaInputDigest: qaInputDigest(),qaPrefixDigest:qaPrefixDigest()} : {}), qaCandidateFingerprint: createHash("sha256").update(JSON.stringify([selectionContext.selection.candidateItems, selectionContext.visualEvidence])).digest("hex")} : {}),
           ...(productionPrefixCache ? {selectorCacheLayout: "prefix_30m", selectorCacheScope: "style_only"} : {}),

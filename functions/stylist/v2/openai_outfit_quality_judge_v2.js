@@ -18,7 +18,7 @@ const JUDGE_VISUAL_EVIDENCE_LIMIT = 16;
 // Full review uses the same provider. Match the executor's two permanent
 // quota signals; a temporary rate limit or uncertain verdict is different.
 function stopEscalationV2(error, signal) {
-  return isStylistModelDeadlineV2(error) || signal?.aborted ||
+  return isStylistModelDeadlineV2(error) || signal?.aborted || error?.code === "stylist_provider_refused" ||
     (error?.code === "simple_agent_provider_failed" && error.providerStatus === 429 &&
       (error.providerErrorType === "insufficient_quota" || error.providerErrorCode === "credit_balance_exhausted"));
 }
@@ -210,7 +210,7 @@ function validTerminalJudgmentV2(result) {
     typeof result.retryGuidance === "string" && Boolean(result.retryGuidance.trim());
 }
 
-function createOpenAiOutfitQualityJudgeV2({executeStructured, logger = console, env = process.env, takeJudgeQa = null} = {}) {
+function createOpenAiOutfitQualityJudgeV2({executeStructured, logger = console, env = process.env, takeJudgeQa = null, newTerraEnabled = false} = {}) {
   if (typeof executeStructured !== "function") throw new TypeError("judge_executor_required");
   return Object.freeze({
     async judge(selectionContext, selection, {forceFull = false, skipJudgeQa = false, signal} = {}) {
@@ -245,7 +245,8 @@ function createOpenAiOutfitQualityJudgeV2({executeStructured, logger = console, 
         }
         const evidenceDigest = evidenceInput ? qaDigest([JUDGE_SCHEMA, effort, 1200, env.STYLIST_V2_JUDGE_DISABLE_PROMPT_CACHE !== "false", evidenceInput]) : null;
         const slot = qaEligible ? await Promise.resolve().then(() => takeJudgeQa(evidenceDigest)).catch(() => false) : false;
-        const model = slot === "B" ? "gpt-6.1-terra" : JUDGE_MODEL;
+        const allTerra = (typeof newTerraEnabled === "function" ? newTerraEnabled() : newTerraEnabled === true) && !takeJudgeQa;
+        const model = slot === "B" || allTerra ? "gpt-6.1-terra" : JUDGE_MODEL;
         try {
           const result = await executeStructured({
             model, reasoningEffort: effort,
@@ -260,7 +261,7 @@ function createOpenAiOutfitQualityJudgeV2({executeStructured, logger = console, 
             // the entire request unchanged and avoids implicit writes.
             ...(env.STYLIST_V2_JUDGE_DISABLE_PROMPT_CACHE !== "false" ?
               {disableJudgePromptCache: true} : {}),
-          }, {modelAttempt: attempt, ...(forceFull ? {repairReview: true} : {}), ...(slot === "B" ? {directJudgeQaFallback: true,maxProviderAttempts:1} : slot === "A" ? {maxProviderAttempts:1} : {}), ...(signal ? {signal} : {})});
+          }, {modelAttempt: attempt, ...(forceFull ? {repairReview: true} : {}), ...(allTerra ? {productionTerraFallback: true,maxProviderAttempts:1} : slot === "B" ? {directJudgeQaFallback: true,maxProviderAttempts:1} : slot === "A" ? {maxProviderAttempts:1} : {}), ...(signal ? {signal} : {})});
           // Incomplete provider results may be returned as a transport sentinel.
           // A full review must never approve anything without a valid verdict.
           if (!focused && !formalEvidence && !validTerminalJudgmentV2(result)) {
@@ -269,7 +270,7 @@ function createOpenAiOutfitQualityJudgeV2({executeStructured, logger = console, 
           return result;
         } finally {
           logger?.info?.("STYLIST_V2_JUDGE_LATENCY", {
-            model, ...(slot === "A" || slot === "B" ? {qaSlot:slot,evidenceDigest,qaInputDigest:qaDigest(input)} : {}), reasoningEffort: effort, stage: formalEvidence ? "formal_footwear" : focused ? "focused" : "full",
+            model, ...(allTerra ? {productionTerraRollout:true} : {}), ...(slot === "A" || slot === "B" ? {qaSlot:slot,evidenceDigest,qaInputDigest:qaDigest(input)} : {}), reasoningEffort: effort, stage: formalEvidence ? "formal_footwear" : focused ? "focused" : "full",
             selectedItemCount: selection?.selectedItemIds?.length || 0,
             visualEvidenceCount: input[1].content.filter((entry) => entry.type === "input_image").length,
             durationMs: Date.now() - startedAt,

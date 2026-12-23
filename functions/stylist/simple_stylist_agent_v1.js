@@ -876,9 +876,9 @@ function createOpenAiSimpleAgentExecutorV1({
     throw new Error("simple_agent_transport_dependencies_missing");
   }
   const traceV2 = feature.startsWith("stylist_v2_");
-  return async function executeModel(input, {modelAttempt = 1, signal, maxProviderAttempts = 2} = {}) {
+  return async function executeModel(input, {modelAttempt = 1, signal, maxProviderAttempts = 2, productionTerraFallback = false, respectProviderRefusal = false} = {}) {
     const trial = feature === "stylist_v2_selector" && input.schemaName === "stylist_v2_outfit_selection" &&
-      input.model === "gpt-5.6-terra" && modelAttempt === 1 && typeof input.takeSelectorPrefix === "function" &&
+      ["gpt-5.6-terra", "gpt-6.1-terra"].includes(input.model) && modelAttempt === 1 && typeof input.takeSelectorPrefix === "function" &&
       input.takeSelectorPrefix();
     const encode = (prefix) => JSON.stringify({
       model: input.model,
@@ -1014,7 +1014,14 @@ function createOpenAiSimpleAgentExecutorV1({
         const error = new Error(`simple_agent_openai_http_${details.providerStatus || "unknown"}`);
         error.code = "simple_agent_provider_failed";
         Object.assign(error, details);
+        if (cacheLayoutRejected) error.cacheLayoutRejected = true;
         throw error;
+      }
+      // A provider safety refusal is not a malformed output to retry on another model.
+      if ((productionTerraFallback || respectProviderRefusal) && (json?.incomplete_details?.reason === "content_filter" ||
+          (Array.isArray(json?.output) && json.output.some(item => item?.type === "message" &&
+            Array.isArray(item.content) && item.content.some(part => part?.type === "refusal"))))) {
+        throw Object.assign(new Error("stylist_provider_refused"), {code:"stylist_provider_refused"});
       }
       const text = extractResponsesTextV1(json);
       const invalidOutput = () => {

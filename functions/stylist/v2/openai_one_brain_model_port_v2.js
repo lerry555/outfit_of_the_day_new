@@ -226,7 +226,7 @@ async function answerQuickStyleAdviceV2(input, executeStructured) {
         {role: "system", content: "You are a Slovak fashion stylist in a chat. Answer ordinary clothing, color and styling questions in natural Slovak, addressing the user informally. Give a clear answer and a concrete suggestion that follows their stated constraints and the prior messages, usually in two or three short sentences. Do not select or claim to see any personal wardrobe, change an outfit, fetch weather, recommend purchases, or make up facts. If the question needs specific wardrobe data, new outfit selection, shopping, location, weather, a safety decision, or cannot be answered based on the provided messages, defer. Do not use semicolons or em dashes."},
         {role: "user", content: JSON.stringify({message: request.latestUserInput, recentHistory: history})},
       ],
-    }, {modelAttempt: 1});
+    }, {modelAttempt: 1,respectProviderRefusal:true});
     const text = typeof raw?.assistantText === "string" ? raw.assistantText.trim().slice(0, 900) : "";
     if (raw?.outcome !== "answer" || text.length < 20) return null;
     return {
@@ -236,7 +236,7 @@ async function answerQuickStyleAdviceV2(input, executeStructured) {
     };
   } catch (error) {
     // Switching models does not replenish the same provider's quota.
-    if (error?.code === "simple_agent_provider_failed" && error.providerStatus === 429) throw error;
+    if (error?.code === "stylist_provider_refused" || error?.code === "simple_agent_provider_failed" && error.providerStatus === 429) throw error;
     return null;
   } finally {
     console.info("STYLIST_V2_ONE_BRAIN_MODEL_LATENCY", {
@@ -246,7 +246,7 @@ async function answerQuickStyleAdviceV2(input, executeStructured) {
 }
 
 function createOpenAiOneBrainModelPortV2({executeStructured, userStylePreferences = null, takePlannerQa = null,
-  newDirectPlannerEnabled = false, newScheduledPlannerEnabled = false} = {}) {
+  newTerraEnabled = false, newDirectPlannerEnabled = false, newScheduledPlannerEnabled = false} = {}) {
   if (typeof executeStructured !== "function") throw new TypeError("one_brain_structured_model_executor_required");
   let firstToolsDecision = true;
   return Object.freeze({
@@ -282,10 +282,11 @@ function createOpenAiOneBrainModelPortV2({executeStructured, userStylePreference
         await takePlannerQa() === true;
       // Server-only, tested first direct planner scope. All other calls, including
       // structural repairs, ordinary advice, edits and final answers, stay on the old model.
-      const rolloutNewModel = !takePlannerQa && firstTools &&
+      const rolloutNewModel = !takePlannerQa && !newTerraEnabled && firstTools &&
         (newDirectPlannerEnabled === true && personalOutfit || newScheduledPlannerEnabled === true && implicitVisit) &&
         !quickAdvice && !input.runtimeConstraints?.structuralRepair;
-      const model = qaNewModel || rolloutNewModel ? "gpt-6.1-terra" : "gpt-5.6-terra";
+      const allTerra = (typeof newTerraEnabled === "function" ? newTerraEnabled() : newTerraEnabled === true) && !takePlannerQa;
+      const model = qaNewModel || rolloutNewModel || allTerra ? "gpt-6.1-terra" : "gpt-5.6-terra";
       const reasoningEffort = "medium";
       const schema = schemaForStageV2(
         stage,
@@ -317,10 +318,10 @@ function createOpenAiOneBrainModelPortV2({executeStructured, userStylePreference
             {role: "system", content: oneBrainPromptV2(stage)},
             {role: "user", content: JSON.stringify(payload)},
           ]}),
-        }, {modelAttempt: quickAdvice ? 2 : 1, ...(rolloutNewModel ? {directPlannerFallback: true} : {})});
+        }, {modelAttempt: quickAdvice ? 2 : 1, ...(allTerra ? {productionTerraFallback: true,maxProviderAttempts:1} : rolloutNewModel ? {directPlannerFallback: true} : {})});
       } finally {
         console.info("STYLIST_V2_ONE_BRAIN_MODEL_LATENCY", {
-          stage, model, reasoningEffort, mode: "standard",
+          stage, model, reasoningEffort, mode: allTerra ? "terra_6_1_rollout" : "standard",
           durationMs: Date.now() - startedAt, wardrobeItemCount: wardrobeV2.length, allowClarification,
         });
       }

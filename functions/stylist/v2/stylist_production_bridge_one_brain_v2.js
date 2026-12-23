@@ -227,7 +227,7 @@ function createStylistChatV2Handler({
   selectorQaGrant = null,
   selectorPrefixQaGrant = null,
   judgeQaGrant = null,
-  newDirectPlannerEnabled = false, newScheduledPlannerEnabled = false, explicitEventQuestionFastPathEnabled = false,
+  newTerraEnabled = false, newDirectPlannerEnabled = false, newScheduledPlannerEnabled = false, explicitEventQuestionFastPathEnabled = false,
   wardrobeToolFactory = null,
   shoppingToolFactory = null,
   // This is a server-side rollout decision. A client flag only enables the dry run.
@@ -358,7 +358,9 @@ function createStylistChatV2Handler({
       }
 
       const modelFetch = guardedStylistModelFetchV2(fetchImpl);
-      const wrapStage = createStylistModelRecoveryV2({...modelDeadlineOptions, logger, turnStartedAt});
+      let terraDowngraded = false;
+      const wrapStage = createStylistModelRecoveryV2({...modelDeadlineOptions, logger, turnStartedAt,
+        onProductionTerraDowngrade: () => {terraDowngraded = true;}});
       const executeForStage = (feature) => wrapStage(createOpenAiSimpleAgentExecutorV1({
         fetchImpl: modelFetch,
         resolveOpenAISecret,
@@ -387,6 +389,9 @@ function createStylistChatV2Handler({
       // their real production model/cache. Malformed grants remain fail-closed.
       const plannerQaBlocksRollout = Boolean(plannerQaGrant && (!plannerQa || plannerQaInScope));
       const selectorQaBlocksRollout = Boolean((selectorQaGrant || selectorPrefixQaGrant) && (!selectorQa || selectorQaInScope));
+      const judgeQaBlocksRollout = Boolean(judgeQaGrant && (!judgeQa || judgeQaInScope));
+      const allTerra = newTerraEnabled === true && !plannerQaBlocksRollout && !selectorQaBlocksRollout && !judgeQaBlocksRollout ?
+        () => !terraDowngraded : false;
       const checkSelectorQa = selectorQaInScope && !existing && !previousSessionId && !selectorFactory && !brainFactory;
       const checkQa = plannerQaInScope && !existing && !previousSessionId && !brainFactory;
       const rawStylistBrain = brainFactory ? brainFactory({uid, turnId, data}) :
@@ -394,6 +399,7 @@ function createStylistChatV2Handler({
           userStylePreferences: safeMap(data?.userStylePreferences),
           executeStructured,
           // Any configured experiment takes precedence, including malformed grants.
+          newTerraEnabled: allTerra,
           newDirectPlannerEnabled: newDirectPlannerEnabled === true && !plannerQaBlocksRollout,
           newScheduledPlannerEnabled: newScheduledPlannerEnabled === true && !plannerQaBlocksRollout,
           takePlannerQa: checkQa ? () => {
@@ -407,7 +413,7 @@ function createStylistChatV2Handler({
         Boolean(selectorFactory && judgeFactory && languageFactory);
       const selector = useSelectionArchitecture ? (selectorFactory ?
         selectorFactory({uid, turnId, data}) : createOpenAiOutfitSelectorV2({
-          executeStructured: executeForStage("stylist_v2_selector"), logger, observationScope:hashValue(uid),
+          executeStructured: executeForStage("stylist_v2_selector"), logger, observationScope:hashValue(uid), newTerraEnabled: allTerra,
           productionPrefixEnabled: process.env.STYLIST_V2_SELECTOR_PREFIX_CACHE_V1 === "true" &&
             !selectorQaBlocksRollout && !checkJudgeQa,
           takeSelectorQa: checkSelectorQa ? (getInputDigest, getPrefixDigest) => {
@@ -420,7 +426,7 @@ function createStylistChatV2Handler({
         })) : null;
       const judge = useSelectionArchitecture ? (judgeFactory ?
         judgeFactory({uid, turnId, data}) : createOpenAiOutfitQualityJudgeV2({
-          executeStructured: executeForStage("stylist_v2_quality_judge"), logger,
+          executeStructured: executeForStage("stylist_v2_quality_judge"), logger, newTerraEnabled: allTerra,
           takeJudgeQa: checkJudgeQa ? (evidenceDigest) => {
             if (!judgeCreatedHere) return false;
             judgeCreatedHere = false;

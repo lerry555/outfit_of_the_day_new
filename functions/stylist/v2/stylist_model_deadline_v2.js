@@ -84,7 +84,7 @@ function withStylistModelDeadlineV2(execute, {
 function createStylistModelRecoveryV2({
   turnStartedAt, turnBudgetMs = MODEL_TURN_BUDGET_MS_V2, now = Date.now,
   maxRecoveryMs = 20_000, minRecoveryMs = 12_000, repairSelectionBudgetMs = 28_000,
-  firstSelectorBudgetMs = 26_000, firstJudgeBudgetMs = 22_000, logger = console,
+  firstSelectorBudgetMs = 26_000, firstJudgeBudgetMs = 22_000, logger = console, onProductionTerraDowngrade = () => {},
 } = {}) {
   let used = false;
   return (execute, options) => {
@@ -107,7 +107,19 @@ function createStylistModelRecoveryV2({
       const attempt = cap < configuredStageMs ?
         withStylistModelDeadlineV2(execute, {...options, stageBudgetsMs: {[feature]: cap}}) : run;
       try {
-        return await attempt(input, callOptions);
+        const result = await attempt(input, callOptions);
+        if (callOptions.productionTerraFallback === true && input.model === "gpt-6.1-terra" &&
+          result?.stylistComment === "" && result?.resultingOutfitItemIds === null && result?.displayItemIds === null) {
+          throw Object.assign(new Error("stylist_terra_invalid_output"), {code:"stylist_terra_invalid_output"});
+        }
+        if (callOptions.productionTerraFallback === true && input.model === "gpt-6.1-terra" &&
+            feature === "stylist_v2_quality_judge" && input.schemaName === "stylist_v2_outfit_quality_judgment" &&
+            (!result || typeof result !== "object" || Array.isArray(result) || Object.keys(result).length !== 3 ||
+              !Array.isArray(result.problems) || result.problems.length > 10 || !result.problems.every(p => typeof p === "string" && p.trim()) || !(result.verdict === "pass" ? result.problems.length === 0 && result.retryGuidance === null :
+              result.verdict === "retry" && result.problems.length > 0 && typeof result.retryGuidance === "string" && result.retryGuidance.trim()))) {
+          throw Object.assign(new Error("stylist_quality_review_invalid"), {code:"stylist_quality_review_invalid"});
+        }
+        return result;
       } catch (error) {
         const routedDirectPlanner = feature === "stylist_v2_one_brain" &&
           callOptions.directPlannerFallback === true && input.model === "gpt-6.1-terra";
@@ -115,7 +127,8 @@ function createStylistModelRecoveryV2({
           callOptions.directSelectorQaFallback === true && input.model === "gpt-6.1-terra";
         const routedNewJudge = feature === "stylist_v2_quality_judge" &&
           callOptions.directJudgeQaFallback === true && input.model === "gpt-6.1-terra";
-        const routedNewModel = routedDirectPlanner || routedNewSelector || routedNewJudge;
+        const routedProductionTerra = callOptions.productionTerraFallback === true && input.model === "gpt-6.1-terra";
+        const routedNewModel = routedDirectPlanner || routedNewSelector || routedNewJudge || routedProductionTerra;
         const modelNotFound = routedNewModel && error?.code === "simple_agent_provider_failed" &&
           error.providerStatus === 404 && error.providerErrorCode === "model_not_found";
         const stageExpired = error?.code === STYLIST_MODEL_DEADLINE_CODE_V2 && error.deadlineLimit === "stage";
@@ -123,7 +136,11 @@ function createStylistModelRecoveryV2({
           input.schemaName === "stylist_v2_outfit_quality_judgment" &&
           error?.code === "stylist_quality_review_invalid" && error.providerIncompleteReason === "max_output_tokens" &&
           Number.isSafeInteger(input.maxOutputTokens) && input.maxOutputTokens < 1800;
-        if ((!stageExpired && !modelNotFound && !fullJudgeTokenLimit) || used || callOptions.signal?.aborted) throw error;
+        const providerUnavailable = routedProductionTerra && error?.code === "simple_agent_provider_failed" &&
+          ([408,409].includes(error.providerStatus) || (Number.isInteger(error.providerStatus) && error.providerStatus >= 500));
+        const cacheRejected = routedProductionTerra && error?.cacheLayoutRejected === true;
+        const invalidOutput = routedProductionTerra && ["stylist_terra_invalid_output","simple_agent_provider_empty_result","stylist_quality_review_invalid"].includes(error?.code);
+        if ((!stageExpired && !modelNotFound && !fullJudgeTokenLimit && !providerUnavailable && !cacheRejected && !invalidOutput) || used || callOptions.signal?.aborted) throw error;
         // A recovered selection still needs a meaningful window for review.
         const reserveMs = feature === "stylist_v2_one_brain" ? 30_000 :
           feature === "stylist_v2_selector" ? 18_000 : 0;
@@ -131,19 +148,20 @@ function createStylistModelRecoveryV2({
         const budgetMs = Math.min(maxRecoveryMs, remaining - reserveMs);
         if (budgetMs < minRecoveryMs) throw error;
         used = true;
+        if (routedProductionTerra) onProductionTerraDowngrade();
         logger?.info?.("STYLIST_V2_MODEL_RECOVERY", {feature, budgetMs, outcome: "started"});
         const recover = withStylistModelDeadlineV2(execute, {...options,
           stageBudgetsMs: {[feature]: budgetMs}});
         try {
           // Reuse the same single recovery slot and contract. Never retry quota
           // errors or remove the independent reviewer. QA comparisons stay on their assigned model.
-          const recoveryInput = fullJudgeTokenLimit ? {...input, maxOutputTokens: 1800, ...(routedNewJudge ? {model: "gpt-5.6-terra"} : {})} :
+          const recoveryInput = fullJudgeTokenLimit ? {...input, maxOutputTokens: 1800, ...(routedNewJudge || routedProductionTerra ? {model: "gpt-5.6-terra"} : {})} :
             routedNewModel ? {...input, model: "gpt-5.6-terra"} : input;
           const recoveryOptions = routedNewModel || fullJudgeTokenLimit ? {...callOptions, maxProviderAttempts: 1,
             modelAttempt: (callOptions.modelAttempt || 1) + 1} : callOptions;
           if (fullJudgeTokenLimit) logger?.info?.("STYLIST_V2_JUDGE_TOKEN_RECOVERY", {maxOutputTokens: 1800});
-          if (routedNewModel) logger?.info?.(routedDirectPlanner ? "STYLIST_V2_DIRECT_PLANNER_FALLBACK" : routedNewJudge ? "STYLIST_V2_JUDGE_QA_FALLBACK" : "STYLIST_V2_SELECTOR_QA_FALLBACK",
-            {reason: modelNotFound ? "model_not_found" : fullJudgeTokenLimit ? "max_output_tokens" : "stage_deadline", model: recoveryInput.model});
+          if (routedNewModel) logger?.info?.(routedProductionTerra ? "STYLIST_V2_TERRA_ROLLOUT_FALLBACK" : routedDirectPlanner ? "STYLIST_V2_DIRECT_PLANNER_FALLBACK" : routedNewJudge ? "STYLIST_V2_JUDGE_QA_FALLBACK" : "STYLIST_V2_SELECTOR_QA_FALLBACK",
+            {reason: modelNotFound ? "model_not_found" : fullJudgeTokenLimit ? "max_output_tokens" : cacheRejected ? "cache_layout_rejected" : providerUnavailable ? "provider_unavailable" : invalidOutput ? "invalid_output" : "stage_deadline", model: recoveryInput.model, ...(routedProductionTerra ? {feature} : {})});
           const result = await recover(recoveryInput, recoveryOptions);
           logger?.info?.("STYLIST_V2_MODEL_RECOVERY", {feature, outcome: "responded"});
           return result;

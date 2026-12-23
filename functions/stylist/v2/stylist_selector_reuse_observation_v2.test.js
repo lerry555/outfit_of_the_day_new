@@ -109,3 +109,17 @@ test("production cache-specific 400 falls back to one exact ordinary request; un
    assert.deepEqual(calls[0].prompt_cache_options,{mode:"explicit",ttl:"30m"});
  }
 });
+
+test('all Terra switch preserves production prefix and cache-specific rejection falls back once to regular 5.6',async()=>{
+ const {createOpenAiSimpleAgentExecutorV1}=require('../simple_stylist_agent_v1');
+ const {createStylistModelRecoveryV2}=require('./stylist_model_deadline_v2');
+ const raw={selectedItemIds:['i0','i1','i2'],selectionReasons:[],compromises:[],missingWardrobeNeeds:[]};
+ for(const reject of [false,true]){
+  const requests=[];let downgraded=false;
+  const exec=createOpenAiSimpleAgentExecutorV1({feature:'stylist_v2_selector',logger:{},resolveOpenAISecret:()=>"fake",fetchImpl:async(_,req)=>{requests.push(JSON.parse(req.body));return reject&&requests.length===1?{ok:false,status:400,json:async()=>({error:{param:'prompt_cache_options.ttl',code:'invalid_request_error',type:'invalid_request_error'}})}:{ok:true,status:200,json:async()=>({status:'completed',output_text:JSON.stringify(raw)})};}});
+  const wrapped=createStylistModelRecoveryV2({turnStartedAt:Date.now(),logger:{},onProductionTerraDowngrade:()=>{downgraded=true;}})(exec,{feature:'stylist_v2_selector',turnStartedAt:Date.now(),logger:{}});
+  const selector=createOpenAiOutfitSelectorV2({newTerraEnabled:()=>!downgraded,productionPrefixEnabled:true,observationScope:hash('a'),logger:{},executeStructured:wrapped});
+  assert.deepEqual(await selector.select(styleContext()),raw);assert.equal(requests[0].model,'gpt-6.1-terra');assert.deepEqual(requests[0].prompt_cache_options,{mode:'explicit',ttl:'30m'});
+  if(reject){assert.equal(requests.length,2);assert.equal(requests[1].model,'gpt-5.6-terra');assert.equal(requests[1].prompt_cache_options,undefined);assert.equal(downgraded,true);}else{assert.equal(requests.length,1);assert.equal(downgraded,false);}
+ }
+});
