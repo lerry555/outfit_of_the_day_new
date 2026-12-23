@@ -153,7 +153,7 @@ function userClockWindowV2(value) {
     // Common Slovak shorthand ("v sobotu o 14.", "okolo 17, v meste").
     // Require a time cue and a safe end boundary; never turn a price, age,
     // duration or date into a clock just because it contains a number.
-    text.match(/\b(?:o|okolo|cca)\s+([01]?\d|2[0-3])(?=\s*(?:[.!?,;](?!\d)|$|(?:hodine|hod\.|ráno|večer|poobede|popoludní)\b))/iu);
+    text.match(/\b(?:o|okolo|cca)\s+([01]?\d|2[0-3])(?=\s*(?:[.!?,;](?!\d)|$|(?:hodine|hod\.|ráno|večer|poobede|popoludní|idem|ideme|p[ôo]jdem|p[ôo]jdeme|za[čc][íi]na|m[áa]m|budem|budeme|bude|sa|pr[íi]dem|pr[íi]deme|doraz[íi]m|na|v|vo|do)\b))/iu);
   if (!match) return null;
   let hour = Number(match[1]);
   const suffix = text.slice(match.index+match[0].length);
