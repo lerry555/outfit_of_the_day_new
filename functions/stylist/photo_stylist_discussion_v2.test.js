@@ -260,13 +260,31 @@ test("photo styling brief distinguishes a same-role replacement from incompatibl
 });
 
 
-test("purchase advice wants a specific accessory without reading wardrobe and asks before preview",async()=>{
+test("purchase advice clarifies bag purpose, then recommends and offers consent without wardrobe access",async()=>{
  const message="Aku muzsku kabelku by som si mal kupit ku tomuto outfitu?";
  assert.equal(classifyPhotoTurnV2({message,askOccasion:true,shoppingEnabled:true}).kind,"purchase_advice");
  const f=fixture({modelReply:{reply:"Hodila by sa cierna crossbody taska v mensom formate.",suggestedItemIds:[]}});
- const result=await f.run(message,{askOccasion:true});assert.match(result.reply,/cierna crossbody/);assert.match(result.reply,/partnerských obchodoch\?/);assert.equal(result.quickReplyMode,"photo_yes_no");assert.equal(f.calls.wardrobe.length,0);
- const history=[{role:"user",content:message},{role:"assistant",content:result.reply}];
+ const question=await f.run(message,{askOccasion:true});assert.match(question.reply,/mobil.*notebook/);assert.equal(question.quickReplyMode,undefined);assert.equal(f.calls.vision.length,0);
+ const use="Malu, len mobil a penazenku.";
+ const baseHistory=[{role:"user",content:message},{role:"assistant",content:question.reply}];
+ const result=await f.run(use,{history:baseHistory});assert.match(result.reply,/cierna crossbody/);assert.match(result.reply,/partnerských obchodoch\?/);assert.equal(result.quickReplyMode,"photo_yes_no");assert.equal(f.calls.wardrobe.length,0);
+ const history=[...baseHistory,{role:"user",content:use},{role:"assistant",content:result.reply}];
  const yes=await f.run("Ano, ale iba v obchode Nike.",{history});assert.match(yes.reply,/iba v obchode Nike/);assert.match(yes.reply,/neprehľadal/);assert.equal(f.calls.vision.length,1);
  const no=await f.run("Nie dakujem.",{history});assert.match(no.reply,/nič.*nehľadám/);assert.equal(f.calls.vision.length,1);
  assert.equal(classifyPhotoTurnV2({message:"Ktore gate z mojho satnika?",shoppingEnabled:true}).kind,"owned");
+ const known=await f.run("Aku tasku na notebook by som si mal kupit ku tomuto outfitu?",{askOccasion:true});assert.equal(known.quickReplyMode,"photo_yes_no");
+});
+test("other purchase advice can ask a material question once before offering shopping",async()=>{
+ const message="Ake topanky by som si mal kupit k tomuto outfitu?";const f=fixture({modelReply:{reply:"Budete ich nosit skor na prechadzky alebo do prace?",suggestedItemIds:[],purchaseNeedsClarification:true}});
+ const question=await f.run(message,{askOccasion:true});assert.equal(question.quickReplyMode,undefined);assert.match(question.reply,/prace\?/);assert.equal(f.calls.wardrobe.length,0);
+});
+
+
+test("work alone does not establish a bag's use or capacity; ask specifically before recommending",async()=>{
+ const message="Aku muzsku kabelku by som si mal kupit ku tomuto outfitu?";const f=fixture({modelReply:{reply:"Volil by som tmavohnedu tasku na notebook.",suggestedItemIds:[]}});
+ const q1=await f.run(message,{askOccasion:true});assert.match(q1.reply,/univerzálnu/);
+ const h1=[{role:"user",content:message},{role:"assistant",content:q1.reply}];
+ const q2=await f.run("Do prace.",{history:h1});assert.match(q2.reply,/notebook.*dokumenty/);assert.notEqual(q2.reply,q1.reply);assert.equal(f.calls.vision.length,0);
+ const h2=[...h1,{role:"user",content:"Do prace."},{role:"assistant",content:q2.reply}];
+ const done=await f.run("Na notebook a knihy, chcem univerzalnu.",{history:h2});assert.match(done.reply,/tmavohnedu tasku/);assert.equal(done.quickReplyMode,"photo_yes_no");assert.equal(f.calls.wardrobe.length,0);assert.equal(f.calls.vision.length,1);
 });
