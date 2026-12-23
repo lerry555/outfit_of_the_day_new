@@ -234,3 +234,11 @@ test("photo selected item reference never reaches visible reply, and model never
  assert.equal(result.suggestedItems[0].id,wardrobe[0].id);assert.doesNotMatch(result.reply,/wardrobe_ref|FakeTestItemA2B3C4D5E/);assert.match(result.reply,/Ladia farbou/);
  const payload=JSON.parse(f.calls.vision[0][1].content[0].text);assert.equal(payload.wardrobe[0].id,"wardrobe_ref_1");assert.doesNotMatch(JSON.stringify(payload),/FakeTestItemA2B3C4D5E/);
 });
+
+
+test("natural conjugated shopping question preserves the store-only constraint with no false search",async()=>{
+ const message="Ak by som chcel k tomu bundu na vecer, najdes mi nieco iba v obchode Nike?";
+ assert.equal(classifyPhotoTurnV2({message,shoppingEnabled:true}).kind,"shop_preview");
+ const f=fixture({modelReply:{reply:"Hodila by sa cierna vetrovka.",suggestedItemIds:[]}});
+ const result=await f.run(message);assert.match(result.reply,/Nike/);assert.match(result.reply,/neprehľadal/);assert.equal(f.calls.wardrobe.length,0);
+});

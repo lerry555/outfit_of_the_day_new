@@ -27,7 +27,7 @@ function ownedPhotoUrlV2(value, uid, bucket) {
 }
 
 function targetCategoryV2(text) {
-  const relevant = folded(text).split(/\s+(?:k|ku|aby)\s+/u)[0];
+  const relevant = folded(text).replace(/\b(?:k|ku)\s+(?:tomu|tomuto|nemu|nej|nim|tymto)\b/gu, " ").split(/\s+(?:k|ku|aby)\s+/u)[0];
   if (/\b(?:gate|gaty|gat[eia]\w*|nohavic\w*|rifl\w*|teplak\w*|kratasy|sukn\w*)\b/u.test(relevant)) return "bottom";
   if (/\b(?:topank\w*|tenisk\w*|obuv\w*|cizm\w*|boty)\b/u.test(relevant)) return "footwear";
   if (/\b(?:bund\w*|kabat\w*|sak[oa]\w*|plast\w*)\b/u.test(relevant)) return "outerwear";
@@ -46,7 +46,7 @@ function classifyPhotoTurnV2({message, askOccasion = false, wardrobeAccess = fal
   const target = targetCategoryV2(text);
   const negative = /\b(?:nepozeraj|nehladaj|neprehladavaj|nechcem|bez nakupu|nie v obchode|nic nekupuj)\b/u.test(text);
   const merchant = /\b(?:obchod\w*|eshop\w*|e-shop\w*|predajn\w*)\b/u.test(text);
-  const search = /\b(?:najst|najdi|hladaj|hladat|pozri|pozriet|prehladaj|zohnat|kupit|kupim|vyhladat|odporuc|odporucit|ukaz)\b/u.test(text);
+  const search = /\b(?:najst|najdi|najdes|hladaj|hladat|hladas|pozri|pozriet|pozries|prehladaj|prehladas|zohnat|zohnas|kupit|kupim|vyhladat|vyhladas|odporuc|odporucit|odporucis|ukaz|ukazes)\b/u.test(text);
   const shop = !negative && (merchant && search ||
     /\b(?:kde|chcem|potrebujem|chcel by som|chcela by som)\s+(?:si\s+)?kupit\b/u.test(text));
   if (shop) return {kind: shoppingEnabled ? "shop_preview" : "shop_off", target};
@@ -80,7 +80,12 @@ function photoCategoryMatchesV2(item, target) {
 function offerMessageV2(plan, message) {
   if (plan.kind === "shop_off") return "Nákupný náhľad tu nie je zapnutý. Môžem ti však podľa fotky poradiť, aký kúsok hľadať.";
   if (plan.kind !== "shop_preview") return "";
-  const intake = directPartnerIntakeV2(/^\s*(?:najdi|hladaj)\b/iu.test(folded(message)) ? message : "Nájdi " + message);
+  const targets = {bottom: "nohavice", footwear: "topanky", outerwear: "bundu", layer: "mikinu", top: "tricko", accessory: "doplnok"};
+  // Preserve the actual merchant/brand clause, while making an explicitly
+  // identified target available even when the reference comes first.
+  const target = targets[plan.target];
+  const intake = directPartnerIntakeV2(target ? "Najdi " + target + ". " + message :
+    /^\s*(?:najdi|hladaj)\b/iu.test(folded(message)) ? message : "Najdi " + message);
   if (intake?.query) return intake.reply;
   return "Reálne obchody som neprehľadal. Zatiaľ je to iba nákupný náhľad.";
 }
