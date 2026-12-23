@@ -427,6 +427,23 @@ test("selector QA uses a separate immutable ledger and only assigned owner gets 
   const second = await Promise.all([prefix(other)(sample(2)), prefix(other)(sample(3))]);
   assert.equal(second.filter(x => x === "prefix_B").length, 1);
   assert.equal(await prefix(other)(sample(4)), false);
+  const nextMessage="Co si mam obliect do divadla bez potlace?";
+  const crossGrant=JSON.stringify({...JSON.parse(trial),runId:"a".repeat(32),layout:"prefix_30m_v4_cross",
+    secondMessageSha256:createHash("sha256").update(nextMessage).digest("hex")});
+  const cross=(n,{second=false,full="a",stable="c"}={}) => ({...request(n,uid,second?nextMessage:message),
+    selectorInputDigest:full.repeat(64),selectorPrefixDigest:stable.repeat(64)});
+  const take=prefix(crossGrant);
+  assert.equal(await take(cross(1,{second:true,full:"b"})),false);
+  assert.equal(await take(cross(2)),"prefix_C");
+  assert.equal(await take(cross(3,{full:"b"})),false);
+  assert.equal(await take(cross(4,{second:true,full:"b"})),false);
+  assert.equal(await take(cross(5)),"prefix_A");
+  assert.equal(await take(cross(6,{second:true,full:"b",stable:"d"})),false);
+  assert.equal(await take(cross(7,{second:true})),false);
+  assert.equal(await take(cross(8)),false);
+  const warm=await Promise.all([take(cross(9,{second:true,full:"b"})),prefix(crossGrant)(cross(10,{second:true,full:"b"}))]);
+  assert.equal(warm.filter(slot=>slot==="prefix_B").length,1);
+  assert.equal(await take(cross(11,{second:true,full:"b"})),false);
   await assertFails(getDoc(doc(user, path + "A")));
   const next = await Promise.all([a(request(2)), b(request(3))]);
   assert.equal(next.filter(x => x === "B").length, 1);

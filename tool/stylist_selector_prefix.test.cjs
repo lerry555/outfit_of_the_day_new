@@ -22,7 +22,7 @@ const grant = (name, extra = {}) => JSON.stringify({uid: "demo", runId: "e".repe
 function fixture() {
   let db, handle;
   return async (name, data, overrides = {}) => {
-    const bodies = [], slots = [], usage = [], fingerprints = [], inputDigests = [];
+    const bodies = [], slots = [], usage = [], fingerprints = [], inputDigests = [], prefixDigests = [];
     const result = await simulate(name, data, {
       newDirectPlannerEnabled: true, expectedPlannerModel: "gpt-6.1-terra",
       token, selectorPrefixQaGrant: grant(name), ...overrides,
@@ -34,13 +34,13 @@ function fixture() {
       onRequest(body) {bodies.push(body);},
       onEvent(key, value) {
         if (key === "STYLIST_V2_SELECTOR_PREFIX_QA") slots.push(value.slot);
-        if (key === "STYLIST_V2_SELECTOR_LATENCY" && value.qaSlot) {fingerprints.push(value.qaCandidateFingerprint); inputDigests.push(value.qaInputDigest);}
+        if (key === "STYLIST_V2_SELECTOR_LATENCY" && value.qaSlot) {fingerprints.push(value.qaCandidateFingerprint); inputDigests.push(value.qaInputDigest); prefixDigests.push(value.qaPrefixDigest);}
         if (key === "AI_USAGE_V1" && value.feature === "stylist_v2_selector") usage.push(value);
       },
       syntheticUsage: {input_tokens: 10000, output_tokens: 2000,
         input_tokens_details: {cached_tokens: 6000, cache_write_tokens: 3000}},
     });
-    return {result, bodies, slots, usage, fingerprints, inputDigests};
+    return {result, bodies, slots, usage, fingerprints, inputDigests, prefixDigests};
   };
 }
 
@@ -241,4 +241,31 @@ test("other HTTP 400 and permanent quota never retry the prefix experiment", asy
     assert.equal(bodies.length,1);
     assert.equal(bodies[0].prompt_cache_options.mode,"explicit");
   }
+});
+
+
+test("cross-intent warm slot needs a different approved suffix and an identical full prefix", async () => {
+  const run=fixture(), config={selectorPrefixQaGrant:grant("city",{layout:"prefix_30m_v4_cross",secondMessageSha256:sha(sample("matched").message)})};
+  const early=await run("matched",payload("matched",0),config);
+  assert.deepEqual(early.slots,[]);
+  const c=await run("city",payload("city",1),config);
+  assert.deepEqual(c.slots,["C"]);
+  const beforeA=await run("matched",payload("matched",2),config);
+  assert.deepEqual(beforeA.slots,[]);
+  const changed=await run("city",{...payload("city",3),userStylePreferences:{favoriteColors:["navy"]}},config);
+  assert.deepEqual(changed.slots,[]);
+  const a=await run("city",payload("city",4),config);
+  assert.deepEqual(a.slots,["A"]);
+  const wrong=await run("city",payload("city",5),config);
+  assert.deepEqual(wrong.slots,[]);
+  const b=await run("matched",payload("matched",6),config);
+  assert.deepEqual(b.slots,["B"]);
+  assert.deepEqual(c.inputDigests,a.inputDigests);
+  assert.notDeepEqual(a.inputDigests,b.inputDigests);
+  assert.deepEqual(c.prefixDigests,a.prefixDigests);
+  assert.deepEqual(a.prefixDigests,b.prefixDigests);
+  assert.deepEqual(prefix(a.bodies[1]),prefix(b.bodies[1]));
+  assert.notDeepEqual(a.bodies[1].input[1].content.at(-1),b.bodies[1].input[1].content.at(-1));
+  const denied=await run("matched",payload("matched",7),config);
+  assert.deepEqual(denied.slots,[]);
 });

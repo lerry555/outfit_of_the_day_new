@@ -207,9 +207,14 @@ function createOpenAiOutfitSelectorV2({executeStructured, logger = console, env 
       const fullSample = selectionContext.visualEvidence?.length === 24 &&
         selectionContext.selection.candidateItems?.length === 48;
       const qaInputDigest = () => createHash("sha256").update(JSON.stringify([SELECTOR_MODEL, reasoningEffort, SELECTOR_SCHEMA, input])).digest("hex");
+      const qaPrefixDigest = () => {
+        const [system,user] = prefixInputV2(input);
+        return createHash("sha256").update(JSON.stringify([SELECTOR_MODEL,reasoningEffort,SELECTOR_SCHEMA,
+          {mode:"explicit",ttl:"30m"},[system,{...user,content:user.content.slice(0,-1)}]])).digest("hex");
+      };
       const qaSlot = !single && !pinned && !compact && attempt === 1 && !feedback &&
         selectionContext.selection.action === "generate_outfit" && typeof takeSelectorQa === "function" &&
-        await Promise.resolve().then(() => takeSelectorQa(() => fullSample ? qaInputDigest() : null)).catch(() => false);
+        await Promise.resolve().then(() => takeSelectorQa(() => fullSample ? qaInputDigest() : null, () => fullSample ? qaPrefixDigest() : null)).catch(() => false);
       const model = qaSlot === "B" ? "gpt-6.1-terra" : SELECTOR_MODEL;
       const prefixCache = fullSample && ["prefix_A", "prefix_B"].includes(qaSlot);
       // The stage deadline wrapper may call the executor twice with this same
@@ -250,7 +255,7 @@ function createOpenAiOutfitSelectorV2({executeStructured, logger = console, env 
           reasoningEffort,
           attempt,
           ...(compact ? {compactInitialSelector: true} : {}),
-          ...(["A", "B", "prefix_C"].includes(qaSlot) || prefixCache ? {qaSlot, ...(qaSlot.startsWith("prefix_") ? {qaInputDigest: qaInputDigest()} : {}), qaCandidateFingerprint: createHash("sha256").update(JSON.stringify([selectionContext.selection.candidateItems, selectionContext.visualEvidence])).digest("hex")} : {}),
+          ...(["A", "B", "prefix_C"].includes(qaSlot) || prefixCache ? {qaSlot, ...(qaSlot.startsWith("prefix_") ? {qaInputDigest: qaInputDigest(),qaPrefixDigest:qaPrefixDigest()} : {}), qaCandidateFingerprint: createHash("sha256").update(JSON.stringify([selectionContext.selection.candidateItems, selectionContext.visualEvidence])).digest("hex")} : {}),
           candidateCount: selectionContext.selection?.candidateItems?.length || 0,
           verifiedWardrobeGap: Boolean(selectionContext.selection?.verifiedWardrobeGap),
           visualEvidenceCount: selectionContext.visualEvidence?.length || 0,

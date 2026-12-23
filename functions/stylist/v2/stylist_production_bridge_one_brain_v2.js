@@ -397,11 +397,12 @@ function createStylistChatV2Handler({
       const selector = useSelectionArchitecture ? (selectorFactory ?
         selectorFactory({uid, turnId, data}) : createOpenAiOutfitSelectorV2({
           executeStructured: executeForStage("stylist_v2_selector"), logger,
-          takeSelectorQa: checkSelectorQa ? (getInputDigest) => {
+          takeSelectorQa: checkSelectorQa ? (getInputDigest, getPrefixDigest) => {
             if (!selectorCreatedHere) return false;
             selectorCreatedHere = false;
             return selectorQa({auth: context.auth, data, sessionId, turnId, message,
-              selectorInputDigest: selectorPrefixQaGrant ? getInputDigest() : null});
+              selectorInputDigest: selectorPrefixQaGrant ? getInputDigest() : null,
+              selectorPrefixDigest: selectorPrefixQaGrant ? getPrefixDigest() : null});
           } : null,
         })) : null;
       const judge = useSelectionArchitecture ? (judgeFactory ?

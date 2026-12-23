@@ -19,20 +19,23 @@ function createPlannerQaV2(raw, {db, clock = Date.now, logger, kind = "planner"}
   if (typeof raw !== "string" || !raw || raw.length > 1024) return null;
   let grant;
   try { grant = JSON.parse(raw); } catch (_) { return null; }
-  const keys = prefix ? "expiresAtMs,layout,messageSha256,runId,startsAtMs,uid" :
+  const cross = prefix && grant?.layout === "prefix_30m_v4_cross";
+  const keys = cross ? "expiresAtMs,layout,messageSha256,runId,secondMessageSha256,startsAtMs,uid" :
+    prefix ? "expiresAtMs,layout,messageSha256,runId,startsAtMs,uid" :
     "expiresAtMs,messageSha256,runId,startsAtMs,uid";
   if (!grant || Object.keys(grant).sort().join() !== keys ||
-      (prefix && grant.layout !== "prefix_30m_v3_control")) return null;
+      (prefix && !cross && grant.layout !== "prefix_30m_v3_control") ||
+      (cross && (!digest(grant.secondMessageSha256) || grant.secondMessageSha256 === grant.messageSha256))) return null;
   const {uid, runId, startsAtMs, expiresAtMs, messageSha256} = grant;
   if (typeof uid !== "string" || !/^[a-zA-Z0-9_-]{1,128}$/.test(uid) ||
       typeof runId !== "string" || !/^[a-f0-9]{32}$/.test(runId) || !digest(messageSha256) ||
       !Number.isSafeInteger(startsAtMs) || startsAtMs <= 0 || !Number.isSafeInteger(expiresAtMs) ||
       expiresAtMs - startsAtMs > WINDOW_MS || expiresAtMs - startsAtMs <= CALLABLE_MS) return null;
 
-  const grantBinding = sha(JSON.stringify([uid, runId, startsAtMs, expiresAtMs, messageSha256]));
+  const grantBinding = sha(JSON.stringify([uid, runId, startsAtMs, expiresAtMs, messageSha256, ...(cross ? [grant.secondMessageSha256] : [])]));
   const open = (now) => Number.isSafeInteger(now) && now >= startsAtMs && now + CALLABLE_MS < expiresAtMs;
   let exhausted = false; // Deny-only warm cache. A cold instance must still check the ledger.
-  return async ({auth, data, sessionId, turnId, message, selectorInputDigest}) => {
+  return async ({auth, data, sessionId, turnId, message, selectorInputDigest, selectorPrefixDigest}) => {
     const token = auth?.token;
     const provider = token?.firebase?.sign_in_provider;
     if (exhausted || auth?.uid !== uid || token?.sub !== uid ||
@@ -44,12 +47,16 @@ function createPlannerQaV2(raw, {db, clock = Date.now, logger, kind = "planner"}
         data.explicitUiActionId != null || !Array.isArray(data.history) || data.history.length ||
         !Array.isArray(data.currentOutfitItemIds) || data.currentOutfitItemIds.length ||
         data.referencedWardrobeItemIds != null || data.currentSelectionReasons != null ||
-        message !== data.message || typeof message !== "string" || sha(message) !== messageSha256) return false;
+        message !== data.message || typeof message !== "string") return false;
+    const messageHash = sha(message);
+    const secondMessage = cross && messageHash === grant.secondMessageSha256;
+    if (messageHash !== messageSha256 && !secondMessage) return false;
 
-    // For this pilot every turn must carry exactly the same independent
-    // server-built selector input. No client fields or raw inputs in the ledger.
-    if (prefix && !digest(selectorInputDigest)) return false;
-    const binding = prefix ? sha(JSON.stringify([grantBinding, grant.layout, selectorInputDigest])) : grantBinding;
+    // C/A always share exact full input. In the cross-intent experiment only
+    // B may have a different full input, with exactly the same stable prefix.
+    if (prefix && !digest(selectorInputDigest) || cross && !digest(selectorPrefixDigest)) return false;
+    const binding = prefix ? sha(JSON.stringify([grantBinding, grant.layout,
+      cross ? selectorPrefixDigest : selectorInputDigest])) : grantBinding;
     const chat = sha(sessionId), turn = sha(turnId);
     const start = clock();
     const timely = (now) => open(now) && now >= start && now - start < ALLOCATION_MS;
@@ -65,26 +72,28 @@ function createPlannerQaV2(raw, {db, clock = Date.now, logger, kind = "planner"}
         const [first, second, control] = await db.getAll(a, b, ...(controlSlot ? [controlSlot] : []));
         if (second.exists === true) exhausted = true;
         if (closed || !timely(clock()) || second.exists !== false) return null;
-        const record = {binding, chat, turn};
+        const record = {binding, chat, turn, ...(cross ? {fullDigest: selectorInputDigest} : {})};
         const sameBindingNewTurn = (snapshot) => {
           const prev = snapshot?.data();
           return snapshot?.exists === true && prev?.binding === binding && digest(prev.chat) && digest(prev.turn) &&
-            Object.keys(prev).length === 3 && prev.chat !== chat && prev.turn !== turn;
+            Object.keys(prev).length === (cross ? 4 : 3) && (!cross || digest(prev.fullDigest)) && prev.chat !== chat && prev.turn !== turn;
         };
         if (prefix) {
           // C is the ordinary production request; A and B are explicit-cache
           // attempts. All three are bound to the exact same server-built input.
-          if (control?.exists === false && first.exists === false) {
+          if (control?.exists === false && first.exists === false && !secondMessage) {
             await controlSlot.create(record);
             return "C";
           }
           if (!sameBindingNewTurn(control)) return null;
+          if (cross && (first.exists === false ? secondMessage || control.data().fullDigest !== selectorInputDigest :
+              !secondMessage || control.data().fullDigest === selectorInputDigest)) return null;
         }
         if (first.exists === false) {
           await a.create(record);
           return "A";
         }
-        if (!sameBindingNewTurn(first)) return null;
+        if (!sameBindingNewTurn(first) || cross && first.data().fullDigest !== control.data().fullDigest) return null;
         await b.create(record);
         exhausted = true;
         return "B";
