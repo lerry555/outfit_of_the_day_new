@@ -149,14 +149,20 @@ function pendingLocationQueryV2(value) {
 function userClockWindowV2(value) {
   const text = String(value || "");
   const match = text.match(/\b([01]?\d|2[0-3]):([0-5]\d)\b/u) ||
-    text.match(/\b(?:o|okolo|cca)\s+([01]?\d|2[0-3])\.([0-5]\d)\b/iu);
+    text.match(/\b(?:o|okolo|cca)\s+([01]?\d|2[0-3])\.([0-5]\d)\b/iu) ||
+    // Common Slovak shorthand ("v sobotu o 14.", "okolo 17, v meste").
+    // Require a time cue and a safe end boundary; never turn a price, age,
+    // duration or date into a clock just because it contains a number.
+    text.match(/\b(?:o|okolo|cca)\s+([01]?\d|2[0-3])(?=\s*(?:[.!?,;](?!\d)|$|(?:hodine|hod\.|ráno|večer|poobede|popoludní)\b))/iu);
   if (!match) return null;
-  const hour = Number(match[1]);
+  let hour = Number(match[1]);
+  const suffix = text.slice(match.index+match[0].length);
+  if(!match[2] && hour >= 1 && hour <= 11 && /^\s*(?:večer|poobede|popoludní)\b/iu.test(suffix))hour+=12;
   const key = hour < 6 || hour >= 23 ? "night" : hour < 12 ? "morning" :
     hour < 17 ? "afternoon" : "evening";
   const following = text.slice(match.index + match[0].length)
     .match(/^\s*(?:do\b|a\b|[-\u2013\u2014])\s*([01]?\d|2[0-3]):([0-5]\d)\b/iu);
-  const startMinute = hour * 60 + Number(match[2]);
+  const startMinute = hour * 60 + Number(match[2] || 0);
   const endMinute = following ? Number(following[1]) * 60 + Number(following[2]) : startMinute;
   const t = (m) => String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
   const label = following ? t(startMinute) + " až " + t(endMinute) : t(startMinute);
@@ -175,7 +181,7 @@ function weatherSensitiveTerrainActivityV2(value) {
 function shortTimeAnswerV2(value) {
   const raw = String(value || "").trim();
   const clockWindow = userClockWindowV2(raw);
-  if (clockWindow && /^(?:(?:o|okolo|cca|od|asi o)\s+)?\d{1,2}[:.]\d{2}(?:\s*(?:do|a|[-\u2013\u2014])\s*\d{1,2}:\d{2})?[.!?]*$/iu.test(raw)) {
+  if (clockWindow && (/^(?:(?:o|okolo|cca|asi o)\s+)\d{1,2}[.!?]*$/iu.test(raw) || /^(?:(?:o|okolo|cca|od|asi o)\s+)?\d{1,2}[:.]\d{2}(?:\s*(?:do|a|[-\u2013\u2014])\s*\d{1,2}:\d{2})?[.!?]*$/iu.test(raw))) {
     return clockWindow;
   }
   const normalized = normalizeConversationTextV2(raw);

@@ -70,3 +70,12 @@ test("an explicit overnight range includes the next calendar date and not the wr
   assert.deepEqual(result.snapshot.localHours, [23, 0, 1]);
   assert.equal(seen[0].searchParams.get("end_date"), "2026-07-15");
 });
+
+test("Slovak bare-hour answers keep exact time, not price, date or duration",()=>{
+  for(const [text,hour] of [["V sobotu o 14.",14],["okolo 17, v meste",17],["cca 8",8],["o 8 večer",20],["o 14:30",14]]){
+    assert.equal(userClockWindowV2(text)?.startMinute, hour*60+(text.includes(":30")?30:0),text);
+  }
+  for(const text of ["o 14 eur","o 14 dní","o 14 hodín","o 14.5","o 25","14 rokov"]){
+    assert.equal(userClockWindowV2(text),null,text);
+  }
+});

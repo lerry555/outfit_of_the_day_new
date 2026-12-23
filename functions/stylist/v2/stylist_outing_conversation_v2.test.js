@@ -41,6 +41,7 @@ function conversation({device = gps, activity = "casual", ask = true, advice = f
           granularity: "locality", timezone: "Europe/London", countryCode: "GB"} : null;
     }, async resolve(query, options) {
       calls.geo.push(query);
+      if(/\bMalibu\b/i.test(query))return {label:"Malibu, California, United States",providerId:"malibu-us",lat:34.025,lng:-118.78,granularity:"locality",timezone:"America/Los_Angeles",countryCode:"US"};
       if(rangeFixture && /jasn/i.test(query)) { calls.rangeScopes.push(options?.parentRange); return rangeFixture==="correct" ? {label:"Jasná, Demänovská Dolina, Slovensko",providerId:"right-j",lat:48.968,lng:19.582,countryCode:"SK",granularity:"locality",timezone:"Europe/Bratislava"} : {label:"Jasna, Poľsko",providerId:"wrong-j",lat:54.01,lng:19.31,countryCode:"PL",granularity:"locality"};}
       if (ambiguousMartin && /^(?:Martine|Martin)$/iu.test(query)) {
         return options?.nearbyObservation ? {label: "Martin", providerId:"martin-sk", lat:49.06,lng:18.92,
@@ -741,4 +742,23 @@ test("verified in-range resort finishes wellness conversation and uses correct e
  assert.match(after.context.destination?.label,/Demänovská Dolina/u);
  assert.equal(calls.weather.length,1);
  assert.match(calls.weather[0][0],/Demänovská Dolina/u);
+});
+
+test("funeral in USA: Malibu and date with bare hour finish without asking again",async()=>{
+ const {send,calls,state}=conversation({device:{},activity:"funeral"});
+ const initial=await send("Idem na pohreb, čo si mám obliecť?");
+ assert.equal(initial.action,"clarify");
+ const country=await send("V USA.");
+ assert.equal(country.action,"clarify");
+ assert.equal(calls.weather.length,0);
+ const city=await send("V Malibu.");
+ assert.equal(city.action,"clarify");
+ const final=await send("V sobotu o 14.");
+ assert.equal(final.action,"generate_outfit",JSON.stringify({final,city,country,calls}));
+ const after=await state();
+ assert.equal(after.context.timeWindow.startMinute,840);
+ assert.equal(after.context.timeWindow.endMinute,840);
+ assert.match(after.context.eventLocation?.label||after.context.destination?.label,/Malibu/u);
+ assert.equal(calls.weather.length,1);
+ assert.match(calls.weather[0][0],/Malibu/u);
 });
