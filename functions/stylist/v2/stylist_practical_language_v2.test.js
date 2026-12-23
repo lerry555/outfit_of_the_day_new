@@ -61,3 +61,11 @@ test("compound uncertainty embedded in ordinary rain advice is natural and prese
   assert.match(severe,/nie je isté, či bunda a čižmy nepremoknú/u);
   assert.doesNotMatch(severe,/vyhni sa kalužiam/u);
 });
+
+test("umbrella tip does not imply it protects shoes and clothing uses its own verb",()=>{
+ const c={weather:{snapshot:{willRain:true}}};
+ const msg="Cestou by som si obul čierne členkové čižmy a čiernu zimnú bundu, keďže prší. Ak bunda alebo čižmy nie sú nepremokavé, zober si dáždnik a pred cestou si over aj priľnavosť podrážky.";
+ const text=naturalize(msg,c);
+ assert.match(text,/obul čierne členkové čižmy a obliekol si čiernu zimnú bundu/u);
+ assert.match(text,/Ak bunda nie je nepremokavá, zober si dáždnik\. Ak čižmy prepúšťajú vodu, vyhni sa kalužiam\. Pred cestou si over aj priľnavosť podrážky\./u);
+});

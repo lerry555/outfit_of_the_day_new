@@ -33,6 +33,17 @@ function naturalizePracticalLanguageV2(text, context = {}) {
     "nie je isté, či " + (outer.toLowerCase() === "kabátu" ? "kabát" : "bunda") + " a " +
     ({čižiem:"čižmy", topánok:"topánky", obuvi:"obuv", tenisiek:"tenisky"}[shoes.toLowerCase()]) + " nepremoknú");
   if (!ordinaryRain) return result;
+  // Pair advice about outerwear and footwear with the right action.
+  result = result.replace(/Ak\s+(?:tvoja\s+)?(bunda|kabát)\s+(?:alebo|a|aj)\s+(čižmy|topánky|tenisky)\s+nie\s+sú\s+nepremokavé,\s*(zober\s+si|vezmi\s+si|pribaľ\s+si)\s+dáždnik(?:\s+a\s+([^.!?]+))?\./giu,
+    (_, outer, shoes, verb, extra) => {
+      const adj = outer.toLowerCase() === "kabát" ? "nepremokavý" : "nepremokavá";
+      return "Ak " + outer.toLowerCase() + " nie je " + adj + ", " + verb.toLowerCase() +
+        " dáždnik. Ak " + shoes.toLowerCase() + " prepúšťajú vodu, vyhni sa kalužiam." +
+        (extra ? " " + extra[0].toUpperCase() + extra.slice(1) + "." : "");
+    });
+  // Ordinary Slovak uses different verbs for shoes and clothing.
+  result = result.replace(/(\bobul(?:a)?\s+[^.!?;]{2,100}?(?:čižmy|topánky|tenisky|poltopánky))\s+a\s+((?:(?:[\p{L}-]+)\s+){0,4}(?:bundu|kabát|mikinu|košeľu|sveter))(?=[\s,.!?]|$)/giu,
+    (_, feet, layer) => feet + " a obliekol" + (/^obula\b/iu.test(feet) ? "a" : "") + " si " + layer);
   // Only standalone uncertainty about the outer garment, not confirmed lack
   // of protection or a safety warning. Do not duplicate an existing tip.
   const jacket = /(^|(?<=[.!?])\s+)(?:(?:nepremokavosť|vodoodolnosť)\s+(?:(?:tvojej|tejto|vybranej|zobrazenej)\s+)?(?:bundy|kabátu)\s+nie\s+je\s+(?:doložená|overená|potvrdená)|(?:nie\s+je\s+(?:doložená|overená|potvrdená))\s+(?:jej\s+)?(?:nepremokavosť|vodoodolnosť)\s+(?:(?:tvojej|tejto|vybranej|zobrazenej)\s+)?(?:bundy|kabátu))\s*\./giu;
