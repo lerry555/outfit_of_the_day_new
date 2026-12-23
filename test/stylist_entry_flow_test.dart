@@ -214,7 +214,9 @@ void main() {
     final doc={'version':1,'chatId':request['chatId'],'turnId':request['turnId'],'status':'streaming','prefix':prefix,'text':prefix};
     entry.semantic!.add(doc);await tester.pump();
     expect(find.text(prefix),findsOneWidget);
-    await tester.tap(find.byTooltip('Nový chat'));await tester.pumpAndSettle();
+    entry.store.chats['other-chat']={'title':'Iny chat','messages':[],'userMessageCount':0};
+    notifications.replace(const StylistNotificationIntent(chatId:'other-chat'));
+    await tester.pump(); await tester.pump(const Duration(milliseconds:300));
     expect(find.text(prefix),findsNothing);
     entry.semantic!.add(doc);entry.responses.first.complete(answer('$prefix Finalna odpoved.'));
     await tester.pumpAndSettle();
