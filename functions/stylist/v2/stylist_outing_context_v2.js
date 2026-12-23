@@ -200,7 +200,8 @@ function prepareOutingV2({request, state, original, envelope, pending, dispositi
   }
   if (trustedLocation) context[target] = trustedLocation.location;
   if (place || rejected) context[target] = null;
-  const defaultCity = kind.startsWith("local") && context.currentLocationObservation && !place &&
+  // An explicit scheduled destination that could not be parsed cannot become GPS.
+  const defaultCity = !scheduledVisit && kind.startsWith("local") && context.currentLocationObservation && !place &&
     !context[target] && !rejected && !travel && !(followup && pending.field === target);
   const field = defaultCity ? "currentLocationObservation" : target;
   const period = outingTimeV2(input, providedClock, now, request.clientCapabilities.timezoneOffsetMinutes);
@@ -219,7 +220,7 @@ function prepareOutingV2({request, state, original, envelope, pending, dispositi
   // A real outing to an indoor venue still has an outdoor journey. The
   // forecast is for the destination vicinity, never an indoor temperature.
   const skipWeather = indoor && (explicitIndoorTravelOptOutV2([priorRequest, input].filter(Boolean).join(" ")) ||
-    (!isEvent && !context[field] && !place));
+    (!isEvent && !scheduledVisit && !context[field] && !place));
   context.groundingRequirements = {weatherRequired: !skipWeather, weatherLocationField: skipWeather ? null : field, terrainRequiredFields: []};
   if (skipWeather || !context[field] || indoor && previous.environment !== "indoor") context.weather = null;
   const venueUnknown = isEvent && !sportsEvent && !context.environment;

@@ -555,3 +555,12 @@ test("scheduled visit guard respects explicit no-transit instruction and general
     assert.equal(calls.weather.length, 0, message);
   }
 });
+
+
+test("an unresolved named scheduled destination never becomes the phone GPS city", async () => {
+  const {send, calls} = conversation({activity: "family_celebration", ask: false, plannedWeather: false, plannedEnvironment: "indoor"});
+  const result = await send("Dnes o 18:00 idem na rodinnu oslavu v Rakusku.");
+  assert.equal(calls.weather.length, 0);
+  assert.equal(result.action, "clarify");
+  assert.equal(calls.selections.length, 0);
+});
