@@ -695,3 +695,21 @@ test("ordinary indoor venue answer resolves environment, not the same question a
  const done=await send("O 18:00.");assert.equal(done.action,"generate_outfit",JSON.stringify(done));assert.deepEqual(calls.weather.at(-1),["Bratislava","2026-07-14","evening",false]);
  const {venueFactsV2}=require("./stylist_outing_context_v2");assert.equal(venueFactsV2("V restauracii na terase.").environment,"outdoor");assert.equal(venueFactsV2("V muzeu.").environment,"indoor");assert.equal(venueFactsV2("Neviem ci v restauracii."),null);
 });
+
+test("wardrobe inventory follow-up is read-only after outfit, never reopens destination or reruns AI", async () => {
+  const {send,calls,state}=conversation({activity:"walk"});
+  await send("Idem na prechádzku po meste, čo na seba?");
+  const initial=await send("zajtra poobede");
+  assert.equal(initial.action,"generate_outfit");
+  const before=await state();
+  const counted={plans:calls.plans,weather:calls.weather.length,selection:calls.selections.length,geo:calls.geo.length,judges:calls.judges};
+  const negative=await send("Mám vlastne v šatníku aj nejaké plavky?");
+  assert.equal(negative.action,"chat");
+  assert.match(negative.reply,/nenašiel žiadny kúsok/u);
+  const positive=await send("Mám v šatníku nejaké tričká?");
+  assert.equal(positive.action,"show_items");
+  assert.deepEqual(positive.displayItems.map(i=>i.id),["tee"]);
+  assert.deepEqual((await state()).currentOutfit,before.currentOutfit);
+  assert.deepEqual((await state()).context,before.context);
+  assert.deepEqual({plans:calls.plans,weather:calls.weather.length,selection:calls.selections.length,geo:calls.geo.length,judges:calls.judges},counted);
+});

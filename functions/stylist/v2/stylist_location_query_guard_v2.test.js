@@ -57,7 +57,7 @@ test("real geographic targets still delegate to Open-Meteo", async () => {
   assert.equal(calls.length, 1);
 });
 
-test("generic Tatry follow-up prefers the Slovak High Tatras over an unrelated Czech namesake", async () => {
+test("generic Tatry stays broad rather than assuming a mountain region or a Czech namesake", async () => {
   const calls = [];
   const fetchImpl = async (url) => {
     const parsed = new URL(String(url));
@@ -88,12 +88,14 @@ test("generic Tatry follow-up prefers the Slovak High Tatras over an unrelated C
   const resolver = createGuardedOpenMeteoLocationResolverV2({fetchImpl});
   const location = await resolver.resolve("do Tatier");
 
-  assert.equal(semanticLocationQueryCandidatesV2("do Tatier")[0], "Vysoké Tatry");
-  assert.equal(location.providerId, "openmeteo:222");
-  assert.equal(location.countryCode, "SK");
-  assert.match(location.label, /Vysoké Tatry/);
-  assert.match(location.label, /Slovensko/);
-  assert.deepEqual(calls, ["Vysoké Tatry"]);
+  assert.equal(semanticLocationQueryCandidatesV2("do Tatier")[0], "Tatry");
+  assert.equal(location.providerId, "local-range:tatras");
+  assert.equal(location.granularity,"range");
+  assert.equal(location.countryCode,null);
+  assert.equal(location.label,"Tatry");
+  assert.deepEqual(calls, []);
+  assert.equal((await resolver.resolve("v Nízkych Tatrách")).granularity,"range");
+  assert.equal((await resolver.resolve("Vysoké Tatry")).providerId,"openmeteo:222");
 });
 
 test("explicit Low Tatras are not rewritten to High Tatras", () => {

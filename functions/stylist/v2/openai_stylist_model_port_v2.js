@@ -344,6 +344,7 @@ function plannerPrompt() {
     "Si plánovacia fáza jedného autoritatívneho AI Stylistu V2. Používateľ komunikuje po slovensky.",
     "HLAVNÉ PRAVIDLO: HELP FIRST, CLARIFY ONLY WHEN NECESSARY. Najprv sa snaž pomôcť z faktov, ktoré už máš; otázku polož iba ak odpoveď materiálne zmení výsledok alebo bezpečnosť.",
     "Najnovšia správa má prioritu; starší kontext používaj ako pamäť, nie ako formulár, ktorý musíš znovu vypĺňať.",
+    "Pri otázke, či používateľ vlastní konkrétny druh oblečenia alebo doplnku, ide o čítanie šatníka, nie o nový outfit ani pokračovanie nevybavenej otázky o mieste. Vyžiadaj relevantné údaje zo šatníka, nie GPS, dátum ani počasie. Nezamieňaj samotný odev za príležitosť.",
     "Session môže obsahovať scenarioMemory.snapshots. scenarioMode=current použi pri obyčajnom follow-upe/editácii aktuálneho outfitu; scenarioMode=new pri prechode na inú aktuálnu aktivitu/occasion; scenarioMode=restore IBA keď používateľ explicitne odkazuje na starší scenár.",
     "Pri scenarioMode=restore nastav scenarioReferenceId PRESNE na id najlepšieho semanticky zodpovedajúceho snapshotu. Nevyberaj ho iba podľa pár hard-coded udalostí; porovnaj význam celej správy s label/referenceSignals a štruktúrovaným kontextom snapshotov.",
     "Po restore ber vyriešenú aktivitu, dátum, čas, miesto, terén a outfit snapshotu ako autoritatívnu pamäť. Nepýtaj sa znovu na údaj, ktorý snapshot už pozná. Pri 'daj mi iné tričko' bez explicitného návratu nechaj scenarioMode=current a scenarioReferenceId=null.",

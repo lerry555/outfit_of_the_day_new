@@ -12,6 +12,8 @@ const {
 
 const COUNTRY_SCOPE_PREFIX_V2 = "__ootd_country__:";
 const BROAD_RANGES_V2 = [
+  ["tatras", "Tatry", /^(?:tatry|tatier|tatrach|tatras|tatra mountains)$/, ["SK", "PL"]],
+  ["low-tatras", "Nízke Tatry", /^(?:nizke tatry|nizkych tatier|nizkych tatrach|low tatras)$/, ["SK"]],
   ["alps", "Alpy", /^(?:alp|alpy|alpach|alps|alpen|austrian alps|rakuske alpy)$/, ["AT", "CH", "DE", "FR", "IT", "LI", "MC", "SI"]],
   ["pyrenees", "Pyreneje", /^(?:pyreneje|pyrenejach|pyrenej|pyrenees|pirineos)$/, ["AD", "ES", "FR"]],
   ["dolomites", "Dolomity", /^(?:dolomity|dolomitov|dolomitoch|dolomites|dolomiti)$/, ["IT"]],
@@ -128,13 +130,8 @@ function countryScopedLocativeFallbackQueriesV2(query, countryCode) {
 }
 
 function semanticLocationQueryCandidatesV2(query) {
-  const base = locationQueryCandidatesV2(query);
-  const normalized = normalizeLocationIntentTextV2(query)
-    .replace(/^(?:(?:ja\s+)?(?:idem|ideme|pojdem|pojdeme|chystam\s+sa)\s+)?(?:do|na|v|vo|k|ku|to|in|at)\s+/, "")
-    .trim();
-  const semantic = [];
-  if (/^(?:tatry|tatier)$/.test(normalized)) semantic.push("Vysoké Tatry");
-  return [...new Set([...semantic, ...base].filter(Boolean))];
+  // A broad region is handled separately by broadGeographicRangeHintV2.
+  return [...new Set(locationQueryCandidatesV2(query).filter(Boolean))];
 }
 
 function locationResultLabelV2(result) {

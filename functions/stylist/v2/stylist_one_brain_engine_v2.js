@@ -1,5 +1,6 @@
 "use strict";
 
+const {wardrobeInventoryIntentV2,wardrobeInventoryDecisionV2}=require("./stylist_wardrobe_inventory_v2");
 const {naturalizePracticalLanguageV2} = require("./stylist_practical_language_v2");
 const {clickedSwapIdV2, clickedSwapCategoryV2, planClickedSwapV2} = require("./stylist_clicked_swap_v2");
 
@@ -1591,6 +1592,16 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
             display: {kind: complete ? "outfit" : "none", itemIds: complete ? [...ids] : []},
             preserveActiveOutfit: true, suppressAutomaticShopping: true},
           wardrobeItems, authorizedEditScope: null, preserveOutfitContext: true, preservePendingQuestion: true});
+      }
+      // A question about owned pieces is a read, not a resumption of trip planning.
+      const inventoryIntent = !request.explicitUiActionId && !(request.referencedWardrobeItemIds || []).length &&
+        wardrobeInventoryIntentV2(request.latestUserInput);
+      if (inventoryIntent) {
+        const wardrobeItems = Array.isArray(knownWardrobeItems) && knownWardrobeScope === "full_relevant" ?
+          knownWardrobeItems : await wardrobeTool.retrieve({scope:"full_relevant",itemIds:[]});
+        return commitResultV2({durableRepository,uid,request,originalState,workingState,
+          decision:wardrobeInventoryDecisionV2(inventoryIntent,wardrobeItems),wardrobeItems,
+          authorizedEditScope:null,preserveOutfitContext:true,preservePendingQuestion:true});
       }
       const attached = request.referencedWardrobeItemIds || [];
       const referenceIds = attached.length ? attached : (workingState.conversationMemory.referenceWardrobeIds || []);
