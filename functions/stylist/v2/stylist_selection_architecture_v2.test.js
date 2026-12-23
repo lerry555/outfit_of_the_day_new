@@ -927,6 +927,8 @@ test("focused uncertainty, provider failure or malformed pass escalates and comp
     ["explicit uncertainty", {}, {}, "uncertain", ["focused", "full"]],
     ["failed quick call", {}, {}, "provider", ["focused", "full"]],
     ["inconsistent pass", {}, {}, "inconsistent", ["focused", "full"]],
+    ["extra fields on pass", {}, {}, "extra", ["focused", "full"]],
+    ["malformed retry problems", {}, {}, "bad_retry", ["focused", "full"]],
     ["definite issue", {}, {}, "retry", ["focused"]],
     ["hike", {activity: {id: "hiking"}}, {}, null, ["full"]],
     ["wedding", {activity: {id: "wedding"}}, {}, null, ["full"]],
@@ -955,6 +957,8 @@ test("focused uncertainty, provider failure or malformed pass escalates and comp
           if (first === "uncertain") return {verdict: "review_full", problems: ["unclear"], retryGuidance: null};
           if (first === "provider") throw new Error("temporary provider error");
           if (first === "inconsistent") return {verdict: "pass", problems: ["material issue"], retryGuidance: null};
+          if (first === "extra") return {verdict:"pass",problems:[],retryGuidance:null,unknown:true};
+          if (first === "bad_retry") return {verdict:"retry",problems:[""],retryGuidance:"repair"};
           if (first === "retry") return {verdict: "retry", problems: ["bad fit"], retryGuidance: "check fit"};
         }
         return {verdict: "pass", problems: [], retryGuidance: null};

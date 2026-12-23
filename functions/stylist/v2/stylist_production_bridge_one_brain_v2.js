@@ -396,7 +396,7 @@ function createStylistChatV2Handler({
         Boolean(selectorFactory && judgeFactory && languageFactory);
       const selector = useSelectionArchitecture ? (selectorFactory ?
         selectorFactory({uid, turnId, data}) : createOpenAiOutfitSelectorV2({
-          executeStructured: executeForStage("stylist_v2_selector"), logger,
+          executeStructured: executeForStage("stylist_v2_selector"), logger, observationScope:hashValue(uid),
           takeSelectorQa: checkSelectorQa ? (getInputDigest, getPrefixDigest) => {
             if (!selectorCreatedHere) return false;
             selectorCreatedHere = false;

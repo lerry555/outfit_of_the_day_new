@@ -1,5 +1,7 @@
 "use strict";
 
+const {observeSelectorReuseV2} = require("./stylist_selector_reuse_observation_v2");
+
 const {createHash} = require("node:crypto");
 
 const {GROUND_GUIDANCE_V2} = require("./stylist_ground_evidence_v2");
@@ -190,7 +192,7 @@ function routineNewOutfitV2(selectionContext) {
     w.willRain === false && w.willSnow === false && w.isWindy === false);
 }
 
-function createOpenAiOutfitSelectorV2({executeStructured, logger = console, env = process.env, takeSelectorQa = null} = {}) {
+function createOpenAiOutfitSelectorV2({executeStructured, logger = console, env = process.env, takeSelectorQa = null, observationScope = null, observeReuse = observeSelectorReuseV2} = {}) {
   if (typeof executeStructured !== "function") throw new TypeError("selector_executor_required");
   return Object.freeze({
     async select(selectionContext, {feedback = null, attempt = 1, signal} = {}) {
@@ -240,6 +242,16 @@ function createOpenAiOutfitSelectorV2({executeStructured, logger = console, env 
             return once;
           }} : {}),
         }, {modelAttempt: attempt, ...(qaSlot === "B" ? {directSelectorQaFallback: true} : {}), ...(signal ? {signal} : {})});
+        // A successful ordinary first full selection lets us measure whether a
+        // stable prefix would be reusable for distinct requests, without an extra
+        // provider call, cache layout, raw digest logging or changed output.
+        if (observationScope && selectionContext.visualEvidence?.length >= 8 && !qaSlot && !single && !pinned && !compact && attempt===1 && !feedback &&
+            selectionContext.selection.action==="generate_outfit" && Array.isArray(raw?.selectedItemIds) && raw.selectedItemIds.length) {
+          try {
+            const observation=observeReuse({scope:observationScope,prefix:qaPrefixDigest(),full:qaInputDigest()});
+            if(observation) logger?.info?.("STYLIST_V2_SELECTOR_CACHE_OPPORTUNITY",observation)?.catch?.(()=>{});
+          } catch (_) {} // Optional telemetry may never affect the response.
+        }
         if (pinned) return resolvePinnedChoicesV2(selectionContext.selection, raw);
         if (!single) return compact ? fromCompactSelectorV2(raw) : raw;
         if (!single.candidateIds.includes(raw?.replacementItemId)) return {selectedItemIds: []};

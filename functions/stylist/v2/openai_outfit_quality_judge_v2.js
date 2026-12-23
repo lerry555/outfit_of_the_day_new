@@ -283,9 +283,9 @@ function createOpenAiOutfitQualityJudgeV2({executeStructured, logger = console, 
       if (forceFull || !focusedJudgeAllowedV2(selectionContext, selection)) return run(false, 1);
       try {
         const result = await run(true, 1);
-        if (result?.verdict === "pass" && Array.isArray(result.problems) && !result.problems.length &&
-            result.retryGuidance === null) return result;
-        if (result?.verdict === "retry" && result.problems?.length && result.retryGuidance?.trim()) return result;
+        // Same exact terminal contract as the full reviewer. Uncertain or
+        // malformed quick decisions escalate; they never become an approval.
+        if (validTerminalJudgmentV2(result)) return result;
       } catch (error) {
         if (stopEscalationV2(error, signal)) throw error;
         // A temporary quick-review failure does not remove independent review.
