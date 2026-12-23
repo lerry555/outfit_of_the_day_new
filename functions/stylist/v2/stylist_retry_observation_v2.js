@@ -31,11 +31,37 @@ function retryCategories({source, problems, guidance}) {
   return ["other"];
 }
 
+// Only classify the difference between two server-owned proposals. Keep
+// raw IDs, reason text and claims in memory for comparison; never log them.
+// A text-only delta is NOT proof the first judgment was wrong, and may not
+// authorize a reason-only repair or turn a rejection into a pass.
+function proposalDeltaV2(before, next, sameGarmentIds) {
+  if (!sameGarmentIds) return {proposalDelta: "item_changes", changedReasonCount: null};
+  const ids = before.selectedItemIds;
+  if (new Set(ids).size !== ids.length || new Set(next.selectedItemIds).size !== next.selectedItemIds.length || ids.length > 12) {
+    return {proposalDelta: "unknown", changedReasonCount: null};
+  }
+  const clean = value => String(value ?? "").normalize("NFC").replace(/\s+/gu, " ").trim();
+  const reasons = proposal => new Map((Array.isArray(proposal.selectionReasons) ? proposal.selectionReasons : [])
+    .filter(row => typeof row?.itemId === "string" && typeof row.reason === "string")
+    .map(row => [row.itemId, clean(row.reason)]));
+  const a = reasons(before), b = reasons(next);
+  const changedReasonCount = ids.filter(id => a.get(id) !== b.get(id)).length;
+  const normalizedClaims = value => Array.isArray(value) ? JSON.stringify(value.map(clean).sort()) : "[]";
+  const changedClaims = normalizedClaims(before.compromises) !== normalizedClaims(next.compromises) ||
+    normalizedClaims(before.missingWardrobeNeeds) !== normalizedClaims(next.missingWardrobeNeeds);
+  const changedOrder = ids.some((id, i) => id !== next.selectedItemIds[i]);
+  const proposalDelta = changedClaims ? "claims_changed" : changedOrder ? "order_changed" :
+    changedReasonCount > 0 ? "reasons_only" : "unchanged";
+  return {proposalDelta, changedReasonCount};
+}
+
 function observeRetryV2(logger, before, feedback) {
   const source = feedback.source === "quality_judge" ? "quality_judge" : "deterministic_contract";
   const started = Date.now();
   let selectedAt = null;
   let sameGarmentIds = null;
+  let delta = {proposalDelta: "not_available", changedReasonCount: null};
   function finish(outcome) {
     try {
       const now = Date.now();
@@ -44,7 +70,7 @@ function observeRetryV2(logger, before, feedback) {
       const reasonCategories = retryCategories(feedback);
       logger?.info?.("STYLIST_V2_SELECTION_RETRY", {
         source, reasonCategory: reasonCategories.length === 1 ? reasonCategories[0] : "mixed",
-        reasonCategories, sameGarmentIds, outcome,
+        reasonCategories, sameGarmentIds, ...delta, outcome,
         selectorMs: ms((selectedAt ?? now) - started), reviewMs: reviewed ? ms(now - selectedAt) : null,
       })?.catch?.(() => {});
     } catch (_) {
@@ -56,6 +82,9 @@ function observeRetryV2(logger, before, feedback) {
       selectedAt = Date.now();
       sameGarmentIds = before.selectedItemIds.length === next.selectedItemIds.length &&
         before.selectedItemIds.every((id) => next.selectedItemIds.includes(id));
+      try {delta = proposalDeltaV2(before, next, sameGarmentIds);} catch (_) {
+        delta = {proposalDelta: "unknown", changedReasonCount: null};
+      }
     },
     reviewed(result) {
       finish(result?.verdict === "pass" ? "approved" : result?.verdict === "retry" ? "rejected" : "unknown_review");
