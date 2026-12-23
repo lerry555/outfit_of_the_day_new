@@ -1,6 +1,7 @@
 "use strict";
 
 const {naturalizePracticalLanguageV2} = require("./stylist_practical_language_v2");
+const {clickedSwapIdV2, clickedSwapCategoryV2, planClickedSwapV2} = require("./stylist_clicked_swap_v2");
 
 const {
   MAX_HISTORY,
@@ -1524,6 +1525,42 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
             if (validated.assistantText !== candidate.assistantText) return false;
             return reserveSemanticPrefix({uid, chatId: request.chatId, turnId: request.turnId, expectedRevision: originalState.revision, result: validated});
           } : null;
+      // A click is an explicit single-item edit, not an ambiguous text name.
+      // Resolve the target against the authenticated current outfit, not the
+      // client-provided list or any historical message. No shopping consent,
+      // planner, or unrelated reference may intercept this action.
+      if (typeof request.explicitUiActionId === "string" && request.explicitUiActionId.startsWith("swap_item:")) {
+        const id = clickedSwapIdV2(request.explicitUiActionId);
+        const ids = workingState.currentOutfit.itemIds;
+        const unchanged = (assistantText) => commitResultV2({
+          durableRepository, uid, request, originalState, workingState,
+          decision: {action: "chat", assistantText, display: {kind: "none", itemIds: []},
+            preserveActiveOutfit: true, suppressAutomaticShopping: true},
+          wardrobeItems: [], authorizedEditScope: null, preserveOutfitContext: true, preservePendingQuestion: true,
+        });
+        if (!id || !ids.includes(id)) return unchanged("Tento kúsok už nie je v aktuálnom outfite. Vyber kúsok z posledného outfitu.");
+        const current = Array.isArray(knownWardrobeItems) ? knownWardrobeItems.filter(item => ids.includes(item.id)) :
+          await wardrobeTool.retrieve({scope: "current_outfit", itemIds: ids});
+        const target = current.find(item => item.id === id);
+        const category = clickedSwapCategoryV2(target);
+        if (!category || !target || current.length !== ids.length) return unchanged("Tento kúsok už neviem nájsť v aktuálnom outfite. Outfit nemením.");
+        const wardrobe = await wardrobeTool.retrieve({scope: "current_outfit_plus_category", itemIds: ids, category});
+        const owned = [...new Map([...current, ...wardrobe].map(item => [item.id, item])).values()];
+        const plan = planClickedSwapV2({id, currentIds: ids, wardrobeItems: owned});
+        if (!plan || !plan.replacementItemIds.length) return unchanged("V šatníku som nenašiel vhodnú náhradu za tento kúsok. Outfit nechávam tak.");
+        if (!selectionPipeline) return unchanged("Teraz sa mi výmenu nepodarilo pripraviť. Outfit nechávam tak.");
+        const editorState = clearPendingQuestionV2(workingState);
+        editorState.conversationMemory.pendingAction = null;
+        delete editorState.conversationMemory.occasionStyleV2;
+        const authorizedEditScope = plan.editScope;
+        const decision = await selectionDecisionV2({
+          selectionPipeline, languageGenerator, action: "edit_outfit", intentSummary: request.latestUserInput,
+          requestedConstraints: [], request, workingState: editorState, toolResults: {authorizedEditScope},
+          wardrobeItems: plan.items, userStylePreferences, singleReplacementOnly: true,
+        });
+        return commitResultV2({durableRepository, uid, request, originalState, workingState: editorState,
+          decision, wardrobeItems: plan.items, authorizedEditScope, preserveOutfitContext: true});
+      }
       const attached = request.referencedWardrobeItemIds || [];
       const referenceIds = attached.length ? attached : (workingState.conversationMemory.referenceWardrobeIds || []);
       if (referenceIds.length) {

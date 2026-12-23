@@ -17,11 +17,13 @@ class StylistSuggestedOutfitList extends StatelessWidget {
     required this.items,
     this.watchWardrobeItem,
     this.showItemReasons = false,
+    this.onItemTap,
   });
 
   final List<Map<String, dynamic>> items;
   final bool showItemReasons;
   final StylistWardrobeItemWatch? watchWardrobeItem;
+  final ValueChanged<Map<String, dynamic>>? onItemTap;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -38,6 +40,7 @@ class StylistSuggestedOutfitList extends StatelessWidget {
           item: item,
           showReason: showItemReasons,
           watchWardrobeItem: watchWardrobeItem,
+          onTap: onItemTap == null ? null : () => onItemTap!(item),
         ),
       ],
     ],
@@ -50,11 +53,13 @@ class StylistSuggestedItemCard extends StatefulWidget {
     required this.item,
     this.watchWardrobeItem,
     this.showReason = false,
+    this.onTap,
   });
 
   final Map<String, dynamic> item;
   final bool showReason;
   final StylistWardrobeItemWatch? watchWardrobeItem;
+  final VoidCallback? onTap;
 
   @override
   State<StylistSuggestedItemCard> createState() =>
@@ -122,7 +127,7 @@ class _StylistSuggestedItemCardState extends State<StylistSuggestedItemCard> {
         .toString()
         .trim();
     final id = _wardrobeId(widget.item);
-    return Padding(
+    final content = Padding(
       padding: const EdgeInsets.symmetric(vertical: 10),
       child: LayoutBuilder(
         builder: (context, constraints) => Row(
@@ -184,6 +189,13 @@ class _StylistSuggestedItemCardState extends State<StylistSuggestedItemCard> {
           ],
         ),
       ),
+    );
+    if (widget.onTap == null || id.isEmpty || id.contains('/')) return content;
+    return InkWell(
+      key: ValueKey('stylist-item-action-$id'),
+      onTap: widget.onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: content,
     );
   }
 }

@@ -1428,3 +1428,48 @@ test("semantic prefix follows independent review and precedes language continuat
   assert.deepEqual(snapshots[0].outfit.selectionReasonsByItemId,first.resultingOutfit.selectionReasonsByItemId);
   assert.deepEqual(snapshots[1].outfit.selectionReasonsByItemId,second.resultingOutfit.selectionReasonsByItemId);
 });
+
+test("clicked outfit swap binds exact active ID and independently reviews a same-role replacement", async () => {
+  const {planClickedSwapV2} = require("./stylist_clicked_swap_v2");
+  const wardrobe = [item("top","t_shirt"),item("pants","jeans"),item("shoe","sneakers"),
+    item("old","hoodie",{name:"Mikina"}), item("new","zip_hoodie",{name:"Mikina"}),
+    item("wrong","bomber_jacket",{name:"Mikina"}),item("other","t_shirt")];
+  const ids = ["top","pants","shoe","old"];
+  const plan = planClickedSwapV2({id:"old",currentIds:ids,wardrobeItems:wardrobe});
+  assert.deepEqual(plan.editScope.replaceItemIds,["old"]);
+  assert.deepEqual(plan.replacementItemIds,["new"]);
+  assert.equal(planClickedSwapV2({id:"wrong",currentIds:ids,wardrobeItems:wardrobe}),null);
+  const repo=createMemoryStylistSessionRepositoryV2({now:()=>1789000000000});
+  const state=structuredClone(createEmptySessionStateV2("click"));
+  state.currentOutfit.itemIds=ids;
+  state.currentOutfit.revision=1;
+  state.currentOutfit.selectionReasonsByItemId=Object.fromEntries(ids.map(id=>[id,"Original reason"]));
+  await repo.ensure({uid:"user",chatId:"click",bootstrapState:state});
+  let selections=0, reviews=0;
+  let scopes=[];
+  const pipeline=createStylistSelectionPipelineV2({
+    selector:{async select(ctx){selections++;assert.deepEqual(ctx.selection.candidateItems.map(x=>x.id).sort(),[...ids,"new"].sort());
+      return output(["top","pants","shoe","new"]);}},
+    judge:{async judge(){reviews++;return {verdict:"pass",problems:[],retryGuidance:null};}},
+    logger:{info(){},warn(){}}
+  });
+  const engine=createStylistOneBrainEngineV2({sessionRepository:repo,
+    wardrobeTool:{async retrieve(args){scopes.push(args.scope);return wardrobe;}},
+    locationResolver:{async resolve(){assert.fail("no location lookup");}},weatherTool:{async getForecast(){assert.fail("no weather lookup");}},
+    shoppingTool:{async search(){assert.fail("no shopping");}},stylistBrain:{async brainTurn(){assert.fail("no planner");}},
+    selectionPipeline:pipeline,languageGenerator:{async render(){return "Mením len mikinu.";}},
+    logger:{info(){},warn(){}}
+  });
+  const req=(turn,revision,target)=>({chatId:"click",turnId:turn,expectedSessionRevision:revision,
+    latestUserInput:"Chcem vymeniť tento kúsok: Mikina.",explicitUiActionId:"swap_item:"+target,
+    freshClientObservations:{},clientCapabilities:{shoppingEnabled:false,supportsProgress:false,todayDateKey:"2026-12-23",tomorrowDateKey:"2026-12-24",timezoneOffsetMinutes:60,recentHistory:[]}});
+  const result=await engine.resolveTurn({uid:"user",request:req("one",0,"old"),knownWardrobeItems:wardrobe});
+  assert.equal(result.action,"edit_outfit");
+  assert.deepEqual(result.resultingOutfit.itemIds,["top","pants","shoe","new"]);
+  assert.deepEqual(result.display.itemIds,["top","pants","shoe","new"]);
+  assert.equal(selections,1);assert.equal(reviews,1);
+  assert.deepEqual(scopes,["current_outfit_plus_category"]);
+  const stale=await engine.resolveTurn({uid:"user",request:req("two",1,"old"),knownWardrobeItems:wardrobe});
+  assert.equal(stale.action,"chat"); assert.equal(selections,1);
+  assert.deepEqual((await repo.get({uid:"user",chatId:"click"})).state.currentOutfit.itemIds,["top","pants","shoe","new"]);
+});

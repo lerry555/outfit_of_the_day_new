@@ -9,6 +9,7 @@ import 'package:outfitofTheDay/Services/stylist_simple_agent_service_v1.dart';
 import 'package:outfitofTheDay/models/stylist_chat_progress.dart';
 import 'package:outfitofTheDay/screens/stylist_chat_screen.dart';
 import 'package:outfitofTheDay/widgets/stylist_suggested_item_card.dart';
+import 'package:outfitofTheDay/domain/wardrobe_v2/wardrobe_ontology_v2.dart';
 
 typedef Json = Map<String, dynamic>;
 final waiting = find.byKey(const ValueKey('stylist-waiting'));
@@ -105,6 +106,7 @@ class Entry {
   StreamController<Json?>? semantic;
 
   Future<void> mount(WidgetTester tester) async {
+    await tester.runAsync(WardrobeOntologyV2.load);
     final service = StylistSimpleAgentServiceV1(
       callable: (payload) {
         requests.add(payload);
@@ -181,6 +183,40 @@ class Entry {
 }
 
 void main() {
+  testWidgets('outfit card opens actions and sends exact clicked ID as a natural message', (tester) async {
+    tester.view.physicalSize = const Size(700, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final entry = Entry();
+    await entry.mount(tester);
+    await entry.send(tester, 'Navrhni outfit do restauracie.');
+    await entry.resolve(tester, answer('Tu je outfit.', ids: ['dark-jeans','grey-sweater','white-tee']));
+    final card = find.byKey(const ValueKey('stylist-item-action-grey-sweater'));
+    await tester.ensureVisible(card);
+    await tester.tap(card);
+    await tester.pumpAndSettle();
+    expect(find.text('Info'), findsOneWidget);
+    expect(find.byKey(const ValueKey('stylist-item-swap')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('stylist-item-swap')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(entry.requests.length, 2);
+    expect(entry.requests.last['explicitUiActionId'], 'swap_item:grey-sweater');
+    expect(entry.requests.last['message'], contains('Chcem vymeniť'));
+    expect(entry.requests.last['message'], contains('grey-sweater'));
+    expect(entry.requests.last['currentOutfitItemIds'], containsAll(['dark-jeans','grey-sweater','white-tee']));
+    expect(entry.store.chats.values.single['messages'].last['explicitUiActionId'], 'swap_item:grey-sweater');
+    await entry.resolve(tester, answer('Mením len sveter.', ids: ['dark-jeans','other-sweater','white-tee']));
+    await tester.ensureVisible(card);
+    await tester.pumpAndSettle();
+    await tester.tap(card);
+    await tester.pumpAndSettle();
+    expect(tester.widget<ListTile>(find.byKey(const ValueKey('stylist-item-swap'))).enabled, isFalse);
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('semantic preview is one immutable bubble; final extends it only once', (tester) async {
     final entry = Entry()..semantic = StreamController<Json?>.broadcast();
     await entry.mount(tester);

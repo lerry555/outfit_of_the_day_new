@@ -3,6 +3,9 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'stylist_suggested_item_card.dart';
 import '../utils/stylist_card_image_priority.dart';
+import '../constants/app_constants.dart';
+import '../data/clothing_knowledge_base.dart';
+import '../domain/wardrobe_v2/wardrobe_ontology_v2.dart';
 import 'home/home_luxury_palette.dart';
 
 const stylistWardrobeReferenceLimit = 6;
@@ -13,6 +16,157 @@ String stylistReferenceLabel(Map<String, dynamic> item) {
     if (s.isNotEmpty) return s;
   }
   return 'Kúsok zo šatníka';
+}
+
+// Keep the picker in the same display taxonomy as the actual wardrobe. V2
+// canonical identity is authoritative, even if a legacy category is stale.
+// This is read-only grouping: never mutate the item's stored metadata or ID.
+typedef _ReferenceGroup = ({String category, String subcategory});
+const _otherCategory = '__other__';
+final _referenceCategories = categoryTree.values
+    .expand((keys) => keys)
+    .toList();
+
+String _referenceText(dynamic value) => value is String ? value.trim() : '';
+
+String _referenceKnownKey(dynamic value, Map<String, String> labels) {
+  final raw = _referenceText(value);
+  if (labels.containsKey(raw)) return raw;
+  for (final entry in labels.entries) {
+    if (entry.value.toLowerCase() == raw.toLowerCase()) return entry.key;
+  }
+  return '';
+}
+
+_ReferenceGroup _referenceGrouping(
+  Map<String, dynamic> item,
+  WardrobeOntologyV2? ontology,
+) {
+  final canonical = ClothingKnowledgeBase.itemCanonicalType(item);
+  final definition = canonical == null ? null : ontology?.definition(canonical);
+  final kb = ClothingKnowledgeBase.resolveClothingType(
+    canonicalType: canonical,
+    primaryType: _referenceText(item['primary_type']),
+    typePretty: _referenceText(item['typePretty'] ?? item['type_pretty']),
+    type: _referenceText(item['type']),
+  );
+  final projection =
+      definition?.uiProjection ??
+      (item['uiProjection'] is Map ? item['uiProjection'] as Map : null);
+  final category = _referenceKnownKey(
+    definition?.uiProjection['category'] ??
+        kb?.category ??
+        projection?['category'] ??
+        item['categoryKey'] ??
+        item['category'],
+    categoryLabels,
+  );
+  final sub = _referenceKnownKey(
+    definition?.uiProjection['subcategory'] ??
+        kb?.subcategory ??
+        projection?['subcategory'] ??
+        item['subCategoryKey'] ??
+        item['subCategory'],
+    subCategoryLabels,
+  );
+  // Unknown metadata does not hide a selectable item or create a misleading
+  // category. Recognize a valid subcategory only in its owning category.
+  final categoryKey = category.isNotEmpty ? category : _otherCategory;
+  final subKey =
+      (subCategoryTree[categoryKey] ?? const <String>[]).contains(sub)
+      ? sub
+      : '';
+  return (category: categoryKey, subcategory: subKey);
+}
+
+String _referenceCategoryLabel(_ReferenceGroup group) =>
+    categoryLabels[group.category] ?? 'Ostatné kúsky';
+String _referenceSubcategoryLabel(_ReferenceGroup group) =>
+    subCategoryLabels[group.subcategory] ?? '';
+
+int _referenceRank(String value, List<String> order) {
+  final index = order.indexOf(value);
+  return index < 0 ? order.length : index;
+}
+
+int _compareReferenceGroups(_ReferenceGroup a, _ReferenceGroup b) {
+  final categories = _referenceRank(
+    a.category,
+    _referenceCategories,
+  ).compareTo(_referenceRank(b.category, _referenceCategories));
+  if (categories != 0) return categories;
+  final order = subCategoryTree[a.category] ?? const <String>[];
+  return _referenceRank(
+    a.subcategory,
+    order,
+  ).compareTo(_referenceRank(b.subcategory, order));
+}
+
+// A flat, lazy list retains one scrollable and stable item IDs even for a
+// wardrobe with many categories; no nested scroll or eager grid construction.
+typedef _ReferenceRow = ({
+  String? heading,
+  bool categoryHeading,
+  Map<String, dynamic>? item,
+  String key,
+});
+List<_ReferenceRow> _groupedReferenceRows(
+  List<Map<String, dynamic>> items,
+  WardrobeOntologyV2? ontology,
+  String query,
+) {
+  final grouped = <_ReferenceGroup, List<Map<String, dynamic>>>{};
+  final seen = <String>{};
+  for (final item in items) {
+    final id = item['id'];
+    if (id is! String || id.trim().isEmpty || !seen.add(id)) continue;
+    final group = _referenceGrouping(item, ontology);
+    if (query.isNotEmpty &&
+        ![
+          stylistReferenceLabel(item),
+          item['typePretty'],
+          item['category'],
+          item['brand'],
+          item['colors'],
+          item['color'],
+          _referenceCategoryLabel(group),
+          _referenceSubcategoryLabel(group),
+        ].join(' ').toLowerCase().contains(query))
+      continue;
+    grouped.putIfAbsent(group, () => []).add(item);
+  }
+  final sorted = grouped.keys.toList()..sort(_compareReferenceGroups);
+  final rows = <_ReferenceRow>[];
+  String? previousCategory;
+  for (final group in sorted) {
+    if (previousCategory != group.category) {
+      rows.add((
+        heading: _referenceCategoryLabel(group),
+        categoryHeading: true,
+        item: null,
+        key: 'category-${group.category}',
+      ));
+      previousCategory = group.category;
+    }
+    final subgroup = _referenceSubcategoryLabel(group);
+    if (subgroup.isNotEmpty && subgroup != _referenceCategoryLabel(group)) {
+      rows.add((
+        heading: subgroup,
+        categoryHeading: false,
+        item: null,
+        key: 'subcategory-${group.category}-${group.subcategory}',
+      ));
+    }
+    for (final item in grouped[group]!) {
+      rows.add((
+        heading: null,
+        categoryHeading: false,
+        item: item,
+        key: 'wardrobe-reference-${item['id']}',
+      ));
+    }
+  }
+  return rows;
 }
 
 class StylistReferenceThumbnail extends StatelessWidget {
@@ -51,7 +205,21 @@ class StylistWardrobeReferencePicker extends StatefulWidget {
 
 class _StylistWardrobeReferencePickerState
     extends State<StylistWardrobeReferencePicker> {
-  late Future<List<Map<String, dynamic>>> _items;
+  late Future<
+    ({List<Map<String, dynamic>> items, WardrobeOntologyV2? ontology})
+  >
+  _items;
+
+  Future<({List<Map<String, dynamic>> items, WardrobeOntologyV2? ontology})>
+  _load() async {
+    final ontology = WardrobeOntologyV2.load().then<WardrobeOntologyV2?>(
+      (value) => value,
+      onError: (Object _) => null,
+    );
+    final items = await widget.loadItems();
+    return (items: items, ontology: await ontology);
+  }
+
   final _query = TextEditingController();
   late final _selected = <String, Map<String, dynamic>>{
     for (final item in widget.selected)
@@ -61,7 +229,7 @@ class _StylistWardrobeReferencePickerState
   @override
   void initState() {
     super.initState();
-    _items = widget.loadItems();
+    _items = _load();
   }
 
   @override
@@ -115,88 +283,108 @@ class _StylistWardrobeReferencePickerState
               ),
               const SizedBox(height: 8),
               Expanded(
-                child: FutureBuilder<List<Map<String, dynamic>>>(
-                  future: _items,
-                  builder: (context, snapshot) {
-                    if (snapshot.connectionState != ConnectionState.done) {
-                      return const Center(child: CircularProgressIndicator());
-                    }
-                    if (snapshot.hasError) {
-                      return Center(
-                        child: TextButton(
-                          onPressed: () =>
-                              setState(() => _items = widget.loadItems()),
-                          child: const Text(
-                            'Šatník sa nenačítal. Skúsiť znova.',
-                          ),
-                        ),
-                      );
-                    }
-                    final q = _query.text.trim().toLowerCase();
-                    final rows =
-                        (snapshot.data ?? const <Map<String, dynamic>>[])
-                            .where(
-                              (item) =>
-                                  item['id'] is String &&
-                                  item['id'].toString().isNotEmpty,
-                            )
-                            .where(
-                              (item) =>
-                                  q.isEmpty ||
-                                  [
-                                    stylistReferenceLabel(item),
-                                    item['typePretty'],
-                                    item['category'],
-                                    item['brand'],
-                                    item['colors'],
-                                  ].join(' ').toLowerCase().contains(q),
-                            )
-                            .toList(growable: false);
-                    if (rows.isEmpty)
-                      return Center(
-                        child: Text(
-                          q.isEmpty
-                              ? 'V šatníku zatiaľ nič nie je.'
-                              : 'Nenašiel som žiadny kúsok.',
-                          style: TextStyle(color: palette.textPrimary),
-                        ),
-                      );
-                    return ListView.builder(
-                      keyboardDismissBehavior:
-                          ScrollViewKeyboardDismissBehavior.onDrag,
-                      itemCount: rows.length,
-                      itemBuilder: (context, index) {
-                        final item = rows[index];
-                        final id = item['id'] as String;
-                        final isSelected = _selected.containsKey(id);
-                        return CheckboxListTile(
-                          key: ValueKey('wardrobe-reference-$id'),
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                          ),
-                          secondary: StylistReferenceThumbnail(item: item),
-                          title: Text(
-                            stylistReferenceLabel(item),
-                            style: TextStyle(color: palette.textPrimary),
-                          ),
-                          value: isSelected,
-                          onChanged:
-                              !isSelected &&
-                                  _selected.length >=
-                                      stylistWardrobeReferenceLimit
-                              ? null
-                              : (_) => setState(() {
-                                  if (isSelected) {
-                                    _selected.remove(id);
-                                  } else {
-                                    _selected[id] = item;
-                                  }
-                                }),
+                child:
+                    FutureBuilder<
+                      ({
+                        List<Map<String, dynamic>> items,
+                        WardrobeOntologyV2? ontology,
+                      })
+                    >(
+                      future: _items,
+                      builder: (context, snapshot) {
+                        if (snapshot.connectionState != ConnectionState.done) {
+                          return const Center(
+                            child: CircularProgressIndicator(),
+                          );
+                        }
+                        if (snapshot.hasError) {
+                          return Center(
+                            child: TextButton(
+                              onPressed: () => setState(() => _items = _load()),
+                              child: const Text(
+                                'Šatník sa nenačítal. Skúsiť znova.',
+                              ),
+                            ),
+                          );
+                        }
+                        final q = _query.text.trim().toLowerCase();
+                        final rows = _groupedReferenceRows(
+                          snapshot.data?.items ?? const [],
+                          snapshot.data?.ontology,
+                          q,
+                        );
+                        if (rows.isEmpty)
+                          return Center(
+                            child: Text(
+                              q.isEmpty
+                                  ? 'V šatníku zatiaľ nič nie je.'
+                                  : 'Nenašiel som žiadny kúsok.',
+                              style: TextStyle(color: palette.textPrimary),
+                            ),
+                          );
+                        return ListView.builder(
+                          keyboardDismissBehavior:
+                              ScrollViewKeyboardDismissBehavior.onDrag,
+                          itemCount: rows.length,
+                          itemBuilder: (context, index) {
+                            final row = rows[index];
+                            final item = row.item;
+                            if (item == null) {
+                              return Semantics(
+                                header: true,
+                                child: Padding(
+                                  key: ValueKey(row.key),
+                                  padding: EdgeInsets.fromLTRB(
+                                    6,
+                                    row.categoryHeading ? 16 : 6,
+                                    6,
+                                    3,
+                                  ),
+                                  child: Text(
+                                    row.heading!,
+                                    style: TextStyle(
+                                      color: row.categoryHeading
+                                          ? palette.textPrimary
+                                          : palette.textSecondary,
+                                      fontSize: row.categoryHeading ? 15 : 12,
+                                      fontWeight: row.categoryHeading
+                                          ? FontWeight.w700
+                                          : FontWeight.w500,
+                                    ),
+                                  ),
+                                ),
+                              );
+                            }
+                            final id = item['id'] as String;
+                            final isSelected = _selected.containsKey(id);
+                            return CheckboxListTile(
+                              key: ValueKey('wardrobe-reference-$id'),
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                              ),
+                              secondary: StylistReferenceThumbnail(item: item),
+                              title: Text(
+                                stylistReferenceLabel(item),
+                                style: TextStyle(color: palette.textPrimary),
+                              ),
+                              value: isSelected,
+                              onChanged:
+                                  !isSelected &&
+                                      _selected.length >=
+                                          stylistWardrobeReferenceLimit
+                                  ? null
+                                  : (_) => setState(() {
+                                      if (isSelected) {
+                                        _selected.remove(id);
+                                      } else {
+                                        _selected[id] = item;
+                                      }
+                                    }),
+                            );
+                          },
                         );
                       },
-                    );
-                  },
-                ),
+                    ),
               ),
               FilledButton(
                 key: const ValueKey('stylist-confirm-wardrobe-references'),

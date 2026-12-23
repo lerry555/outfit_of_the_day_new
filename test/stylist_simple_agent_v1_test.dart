@@ -348,7 +348,7 @@ void main() {
       final source = File(
         'lib/screens/stylist_chat_screen.dart',
       ).readAsStringSync();
-      final start = source.indexOf('Future<void> _sendMessage() async');
+      final start = source.indexOf('Future<void> _sendMessage(');
       final end = source.indexOf('Future<void> _showImageSourceSheet()', start);
       expect(start, greaterThanOrEqualTo(0));
       expect(end, greaterThan(start));

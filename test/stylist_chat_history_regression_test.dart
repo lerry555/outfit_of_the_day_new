@@ -74,7 +74,7 @@ void main() {
       expect(source, contains('if (intent == null) return;'));
       expect(source, isNot(contains('_openMostRecentChat')));
       final textTurn = source
-          .split('Future<void> _sendMessage()')[1]
+          .split('Future<void> _sendMessage(')[1]
           .split('Future<void> _sendQuickReply(')
           .first;
       expect(

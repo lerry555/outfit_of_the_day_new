@@ -276,6 +276,7 @@ class StylistSimpleAgentServiceV1 {
     required List<String> currentOutfitItemIds,
     List<Map<String, String>> currentSelectionReasons = const [],
     List<String> referencedWardrobeItemIds = const [],
+    String? explicitUiActionId,
     required Map<String, dynamic> weatherContext,
     required Map<String, dynamic> clientContext,
     Map<String, dynamic>? eventContext,
@@ -288,7 +289,7 @@ class StylistSimpleAgentServiceV1 {
     // A first-turn greeting is conversation-only even if stale shopping context
     // was hydrated while the new chat UI was being created. Never spend a
     // callable/model round trip on a friendly hello.
-    if (history.length <= 1 && currentOutfitItemIds.isEmpty && referencedWardrobeItemIds.isEmpty) {
+    if (explicitUiActionId == null && history.length <= 1 && currentOutfitItemIds.isEmpty && referencedWardrobeItemIds.isEmpty) {
       final localFast = localFastReplyForMessage(message);
       if (localFast != null) {
         debugPrint('SIMPLE_AGENT_LOCAL_FAST history=${history.length}');
@@ -317,6 +318,7 @@ class StylistSimpleAgentServiceV1 {
           : 'turn_${DateTime.now().microsecondsSinceEpoch}_${_turnCounter++}';
       final payload = <String, dynamic>{
         'message': message,
+        if (explicitUiActionId != null) 'explicitUiActionId': explicitUiActionId,
         'supportsIndependentDisplayItems': true,
         if (supportsSemanticStreamV1) 'supportsSemanticStreamV1': true,
         if (supportsSemanticStreamV1) 'supportsPlainAdviceStreamV1': true,

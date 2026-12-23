@@ -518,7 +518,8 @@ function createStylistChatV2Handler({
       const canonicalCurrentIds = uniqueIds(existing?.state?.currentOutfit?.itemIds, 12);
       let knownWardrobeItems = null;
       const activeIds = existing ? canonicalCurrentIds : currentIds;
-      const readPlan = wardrobeReadPlanV2(message, existing?.state?.conversationMemory?.pendingQuestion);
+      const readPlan = typeof data?.explicitUiActionId === "string" && data.explicitUiActionId.startsWith("swap_item:") ?
+        {scope: "current_outfit", category: null} : wardrobeReadPlanV2(message, existing?.state?.conversationMemory?.pendingQuestion);
       if (!alreadyCommitted && activeIds.length) {
         knownWardrobeItems = await wardrobeTool.retrieve({...readPlan, itemIds: activeIds});
       }

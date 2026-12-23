@@ -33,6 +33,7 @@ import '../models/stylist_trip_window.dart';
 import '../models/stylist_chat_progress.dart';
 import '../widgets/stylist_quick_reply_buttons.dart';
 import '../widgets/stylist_suggested_item_card.dart';
+import 'clothing_detail_screen.dart';
 import '../utils/bottom_family_guidance.dart';
 import '../utils/footwear_family_guidance.dart';
 import '../utils/event_clarification.dart';
@@ -80,6 +81,7 @@ class StylistChatMessage {
   final List<Map<String, dynamic>> suggestedItems;
   final List<StylistShoppingAttachment> attachments;
   final List<Map<String, dynamic>> wardrobeReferences;
+  final String? explicitUiActionId;
 
   /// Lokálny súbor fotky (kým prebieha upload) — zobrazí sa hneď v bubline.
   final File? localImage;
@@ -116,6 +118,7 @@ class StylistChatMessage {
     this.suggestedItems = const <Map<String, dynamic>>[],
     this.attachments = const <StylistShoppingAttachment>[],
     this.wardrobeReferences = const [],
+    this.explicitUiActionId,
     this.localImage,
     this.imageUrl,
     this.ephemeral = false,
@@ -148,6 +151,7 @@ class StylistChatMessage {
       suggestedItems: suggestedItems,
       attachments: attachments,
       wardrobeReferences: wardrobeReferences,
+      explicitUiActionId: explicitUiActionId,
       localImage: localImage,
       imageUrl: uploadedImageUrl ?? imageUrl,
       ephemeral: ephemeral,
@@ -167,6 +171,7 @@ class StylistChatMessage {
     return <String, dynamic>{
       'text': text,
       'isUser': isUser,
+      if (isUser && explicitUiActionId != null) 'explicitUiActionId': explicitUiActionId,
       if (suggestedItems.isNotEmpty) 'suggestedItems': suggestedItems,
       if (wardrobeReferences.isNotEmpty)
         'wardrobeReferences': [
@@ -202,6 +207,7 @@ class StylistChatMessage {
     return StylistChatMessage(
       text: text,
       isUser: isUser,
+      explicitUiActionId: isUser && (map['explicitUiActionId']?.toString().startsWith('swap_item:') ?? false) ? map['explicitUiActionId'].toString() : null,
       suggestedItems: rawItems is List
           ? rawItems
                 .whereType<Map>()
@@ -315,7 +321,7 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
   final _hourlyWeatherService = HourlyWeatherService();
   final _controller = TextEditingController();
   Timer? _outfitRetryTimer;
-  ({String? chatId, String text, List<Map<String, dynamic>> references, int messageCount, int expiresAtMs})? _outfitRetry;
+  ({String? chatId, String text, List<Map<String, dynamic>> references, String? explicitUiActionId, int messageCount, int expiresAtMs})? _outfitRetry;
   List<Map<String, dynamic>> _pendingWardrobeReferences = const [];
   final _scrollController = ScrollController();
 
@@ -1107,7 +1113,7 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
   }
 
   void _offerOutfitRetry(String text, List<Map<String, dynamic>> references,
-      Map<String, dynamic> response) {
+      Map<String, dynamic> response, {String? explicitUiActionId}) {
     final expiry = response['outfitRetryExpiresAtMs'];
     if (response['retryableOutfitTimeout'] != true ||
         response['failClosed'] != true || response['offline'] == true ||
@@ -1120,6 +1126,7 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
       _outfitRetry = (
         chatId: _activeChatId,
         text: text,
+        explicitUiActionId: explicitUiActionId,
         references: List.unmodifiable(references.map((r) => Map<String, dynamic>.from(r))),
         messageCount: _messages.length,
         expiresAtMs: expiry,
@@ -1147,7 +1154,7 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
         _inFlightJobId != null || _isSending || user == null ||
         _messages.length < 2 || !identical(_messages[_messages.length - 2], user) ||
         _messages.last.sourceJobId != jobId || _messages.last.isUser) return;
-    _offerOutfitRetry(user.text, user.wardrobeReferences, response);
+    _offerOutfitRetry(user.text, user.wardrobeReferences, response, explicitUiActionId: user.explicitUiActionId);
   }
 
   Future<void> _retryOutfit() async {
@@ -1164,12 +1171,12 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
       _pendingWardrobeReferences = offer.references;
       _controller.text = offer.text;
     });
-    await _sendMessage();
+    await _sendMessage(explicitUiActionId: offer.explicitUiActionId);
   }
 
-  Future<void> _sendMessage() async {
+  Future<void> _sendMessage({String? explicitUiActionId, String? actionText}) async {
     if (_isSending || _isLoadingChat) return;
-    final input = _controller.text.trim();
+    final input = actionText ?? _controller.text.trim();
     final references = List<Map<String, dynamic>>.of(
       _pendingWardrobeReferences,
     );
@@ -1209,10 +1216,11 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
           text: text,
           isUser: true,
           wardrobeReferences: references,
+          explicitUiActionId: explicitUiActionId,
         ),
       );
       _pendingWardrobeReferences = const [];
-      _controller.clear();
+      if (actionText == null) _controller.clear();
       _userMessageCount += 1;
       _isSending = true;
       _sendingStatusLabel = stylistTextWaitingLabelSk(
@@ -1267,6 +1275,7 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
         message: text,
         history: history,
         currentOutfitItemIds: currentIds,
+        explicitUiActionId: explicitUiActionId,
         referencedWardrobeItemIds: [
           for (final item in references) item['id'] as String,
         ],
@@ -1317,7 +1326,7 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
         if (response['retryableOutfitTimeout'] == true &&
             response['failClosed'] == true && response['offline'] != true &&
             mounted && _activeChatId == sendingChatId) {
-          _offerOutfitRetry(text, references, response);
+          _offerOutfitRetry(text, references, response, explicitUiActionId: explicitUiActionId);
         }
       }
     } catch (_) {
@@ -1339,6 +1348,60 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
         _isSending = false;
       });
       _scrollToBottom();
+    }
+  }
+
+  bool _canSwapChatItem(String id) =>
+      !_isSending && !_isLoadingChat && _pendingImage == null &&
+      _inFlightJobId == null && _pendingTextJobId == null &&
+      _pendingWardrobeReferences.isEmpty && _photoStage == _PhotoStage.none &&
+      _resolvedCurrentOutfitItems().any((item) => item['id']?.toString() == id);
+
+  Future<void> _showChatItemActions(Map<String, dynamic> item) async {
+    final id = (item['id'] ?? item['wardrobeItemId'] ?? item['itemId'] ?? '').toString().trim();
+    if (id.isEmpty || id.contains('/')) return;
+    final label = (item['name'] ?? item['label'] ?? 'Tento kúsok').toString().trim();
+    final selectedChat = _activeChatId;
+    final canSwap = _canSwapChatItem(id);
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
+              child: Text(label, style: Theme.of(context).textTheme.titleMedium),
+            ),
+            ListTile(
+              key: const ValueKey('stylist-item-info'),
+              leading: const Icon(Icons.info_outline),
+              title: const Text('Info'),
+              onTap: () => Navigator.pop(context, 'info'),
+            ),
+            ListTile(
+              key: const ValueKey('stylist-item-swap'),
+              leading: const Icon(Icons.swap_horiz_rounded),
+              title: const Text('Vymeniť'),
+              enabled: canSwap,
+              subtitle: canSwap ? null : const Text('Dostupné pre aktuálny outfit po dokončení odpovede.'),
+              onTap: canSwap ? () => Navigator.pop(context, 'swap') : null,
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || selectedChat != _activeChatId) return;
+    if (action == 'info') {
+      await Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => ClothingDetailScreen(clothingItemId: id, clothingItemData: {...item, '__id': id}),
+      ));
+    } else if (action == 'swap' && _canSwapChatItem(id)) {
+      // The visible message is natural text. The server independently checks
+      // the clicked ID against the active outfit, even for duplicate names.
+      final text = 'Chcem vymeniť tento kúsok: $label.';
+      await _sendMessage(explicitUiActionId: 'swap_item:$id', actionText: text);
     }
   }
 
@@ -5633,6 +5696,7 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
                         return _MessageBubble(
                           message: message,
                           watchItem: widget._offline?.watchItem,
+                          onItemTap: _showChatItemActions,
                           onQuickReply:
                               shouldShowStylistQuickReplies(
                                 quickReplyMode: message.quickReplyMode,
@@ -5856,6 +5920,7 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
 class _MessageBubble extends StatelessWidget {
   final StylistChatMessage message;
   final StylistWardrobeItemWatch? watchItem;
+  final ValueChanged<Map<String, dynamic>>? onItemTap;
   final ValueChanged<String>? onShoppingText;
   final ValueChanged<String>? onQuickReply;
   final void Function({bool isComplete, int? exactResultCount})? onShowAll;
@@ -5865,6 +5930,7 @@ class _MessageBubble extends StatelessWidget {
   const _MessageBubble({
     required this.message,
     this.watchItem,
+    this.onItemTap,
     this.onQuickReply,
     this.onShoppingText,
     this.onShowAll,
@@ -6014,6 +6080,7 @@ class _MessageBubble extends StatelessWidget {
                       StylistSuggestedOutfitList(
                         items: message.suggestedItems,
                         watchWardrobeItem: watchItem,
+                        onItemTap: onItemTap,
                         showItemReasons: !hasText,
                       ),
                     ],
