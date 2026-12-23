@@ -109,7 +109,9 @@ function validateAuthoritativeTurnV2({rawResult, previousState, proposedState, w
     }
     validateWeatherAuthority(proposedState);
     validateSafetyCriticalFootwear(proposedState, resultingIds, wardrobeItems);
-    for (const itemId of previousState.currentOutfit.itemIds.filter((id) => resultingIds.includes(id))) {
+    // A new outfit is reviewed against its new scenario, even when items overlap.
+    // Only an edit must preserve the rationale of untouched pieces.
+    if (result.action === "edit_outfit") for (const itemId of previousState.currentOutfit.itemIds.filter((id) => resultingIds.includes(id))) {
       const oldReason = previousState.currentOutfit.selectionReasonsByItemId[itemId];
       const newReason = result.resultingOutfit.selectionReasonsByItemId[itemId];
       if (oldReason !== newReason) {

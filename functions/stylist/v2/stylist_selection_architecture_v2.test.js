@@ -1350,3 +1350,30 @@ test("localized event wording preserves the wardrobe and weather facts", () => {
   assert.equal(naturalizeVenueWordingV2("Model Indoor Court je z tvojho šatníka."), "Model Indoor Court je z tvojho šatníka.");
   assert.match(languagePromptV2(), /(?:indoor|outdoor)/);
 });
+
+test("new occasion in the same chat can reuse garments with fresh independently reviewed reasons", async () => {
+  const wardrobe = [item('top','t_shirt'),item('pants','jeans'),item('shoe','sneakers'),item('hood','hoodie'),item('coat','bomber_jacket')];
+  const repo = createMemoryStylistSessionRepositoryV2({now:()=>1789000000000});
+  let phase=0, judgeCalls=0, renders=0;
+  const pipeline=createStylistSelectionPipelineV2({selector:{async select(ctx){
+    assert.deepEqual(ctx.selection.currentOutfit.itemIds,[]);
+    const ids=phase?['top','pants','shoe']:['top','pants','shoe','hood','coat'];
+    return {selectedItemIds:ids,selectionReasons:ids.map(itemId=>({itemId,reason:(phase?'dinner':'gallery')+' '+itemId})),compromises:[],missingWardrobeNeeds:[]};
+  }},judge:{async judge(){judgeCalls++;return {verdict:'pass',problems:[],retryGuidance:null};}},logger:{info(){},warn(){}}});
+  const engine=createStylistOneBrainEngineV2({sessionRepository:repo,wardrobeTool:{async retrieve(){return wardrobe;}},locationResolver:{async resolve(){return null;}},weatherTool:{async getForecast(){return null;}},shoppingTool:{async search(){return {candidateIds:[],appliedHardConstraints:[]};}},stylistBrain:{async brainTurn(){return {kind:'tool_request',pendingReplyDisposition:'none',statePatch:{scenarioMode:'new',context:{activity:{id:phase?'restaurant':'museum'},environment:'indoor',groundingRequirements:{weatherRequired:false,weatherLocationField:null,terrainRequiredFields:[]}}},requests:[{tool:'wardrobe',scope:'full_relevant',category:null,editScope:null}],selectionHandoffIntent:'generate_outfit',selectionAction:'generate_outfit',selectionIntentSummary:phase?'dinner':'gallery',selectionConstraints:[]};}},selectionPipeline:pipeline,languageGenerator:{async render(){renders++;return 'Outfit ready.';}},logger:{info(){},warn(){}}});
+  const req=(turn,revision,text)=>({chatId:'chat',turnId:turn,expectedSessionRevision:revision,latestUserInput:text,explicitUiActionId:null,freshClientObservations:{},clientCapabilities:{shoppingEnabled:false,supportsProgress:false,todayDateKey:'2026-12-23',tomorrowDateKey:'2026-12-24',timezoneOffsetMinutes:60,recentHistory:[]}});
+  const first=await engine.resolveTurn({uid:'user',request:req('gallery',0,'Prosim outfit do galerie. Cestu neries.'),bootstrapInput:{currentOutfitItemIds:[],persistedSelectionReasonsByItemId:{},knownExplicitDurableChoices:{}}});
+  assert.equal(first.action,'generate_outfit');
+  phase=1;
+  const second=await engine.resolveTurn({uid:'user',request:req('dinner',1,'Co si mam obliect na veceru v restauracii? Smart casual. Cestu neries.')});
+  assert.equal(second.action,'generate_outfit');
+  assert.deepEqual(second.resultingOutfit.selectionReasonsByItemId,{top:'dinner top',pants:'dinner pants',shoe:'dinner shoe'});
+  assert.equal(judgeCalls,2); assert.equal(renders,2);
+  const persisted=await repo.get({uid:'user',chatId:'chat'});
+  assert.deepEqual(persisted.state.currentOutfit.selectionReasonsByItemId,second.resultingOutfit.selectionReasonsByItemId);
+  assert.equal(persisted.state.context.groundingRequirements.weatherRequired,false);
+  const snapshots=persisted.state.scenarioMemory.snapshots;
+  assert.equal(snapshots.length,2);
+  assert.deepEqual(snapshots[0].outfit.selectionReasonsByItemId,first.resultingOutfit.selectionReasonsByItemId);
+  assert.deepEqual(snapshots[1].outfit.selectionReasonsByItemId,second.resultingOutfit.selectionReasonsByItemId);
+});

@@ -1324,7 +1324,8 @@ async function selectionDecisionV2({selectionPipeline, languageGenerator, action
     }
   }
   const reasons = Object.fromEntries(selection.selectionReasons.map((entry) => [entry.itemId, entry.reason]));
-  for (const id of selection.selectedItemIds) {
+  // Do not replace fresh, independently reviewed reasons in a new outfit.
+  if (action === "edit_outfit") for (const id of selection.selectedItemIds) {
     if (workingState.currentOutfit.itemIds.includes(id) &&
         Object.hasOwn(workingState.currentOutfit.selectionReasonsByItemId, id)) {
       reasons[id] = workingState.currentOutfit.selectionReasonsByItemId[id];

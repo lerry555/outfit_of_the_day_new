@@ -130,7 +130,7 @@ function validateTurnResultContractV2(rawResult, previousState) {
     if (!result.resultingOutfit || resultingIds.length === 0) throw new TypeError("outfit mutation requires an exact outfit");
     for (const itemId of resultingIds) {
       const reason = result.resultingOutfit.selectionReasonsByItemId?.[itemId];
-      const preservedUnknown = previousState?.currentOutfit.itemIds.includes(itemId) &&
+      const preservedUnknown = result.action === "edit_outfit" && previousState?.currentOutfit.itemIds.includes(itemId) &&
         previousState.currentOutfit.selectionReasonsByItemId[itemId] === null && reason === null;
       if (!preservedUnknown && (typeof reason !== "string" || !reason.trim())) {
         throw new TypeError(`outfit result lacks selection reason for ${itemId}`);
