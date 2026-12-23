@@ -271,12 +271,31 @@ function itemMatchesEditKindV2(item, kind) {
 const PLAIN_ALTERNATIVE_SENTENCE_V2 = /^(?:(?:mozes|mohol by si|vedel by si)(?: mi)?(?: k tomu)? dat|daj(?: mi)?(?: k tomu)?|skus(?: mi)?(?: k tomu)?) (?:ine|iny|inu) (.+?)(?: prosim)?$/;
 const SWEATSHIRT_SWAP_TYPES_V2 = new Set(["hoodie", "zip_hoodie", "sweatshirt", "crewneck_sweatshirt"]);
 
+// A multi-piece cue with unfamiliar phrasing is never safe for the narrow
+// single-garment edit path. Let the semantic planner resolve it unless the
+// user explicitly keeps the rest or the exact same-role swap is known.
+function restMentionV2(message) {
+  const text = normalizeShellTextV2(message);
+  return /\b(?:ostatn\w*|zvys\w*|vsetko okrem|(?:vsetky|ine|dalsie) (?:kusky|veci))\b/u.test(text);
+}
+function explicitlyKeepRestV2(message) {
+  const text = normalizeShellTextV2(message);
+  return /\b(?:(?:ostatn\w*|zvys\w*) (?:mi |prosim )?(?:nechaj|ponechaj|nemen)|(?:nechaj|ponechaj|nemen) (?:mi |prosim )?(?:ostatn\w*|zvys\w*))\b/u.test(text);
+}
+
 function changesRestV2(message) {
   const text = normalizeShellTextV2(message).replace(/[.]+/g, " ");
   const rest = "(?:(?:vsetko )?(?:ostatn\\w*|zvys\\w*)(?: kusky| veci)?|vsetko okrem)";
-  const verb = "(?:zmen|vymen|nahrad|vyber|vyskladaj|poskladaj|zostav|navrhni|prehod)\\w*";
-  return new RegExp("\\b(?:" + rest + " (?:mi |prosim )?" + verb + "|" +
-    verb + " (?:mi |prosim )?" + rest + ")\\b").test(text);
+  const verb = "(?:zmen|vymen|vymien|nahrad|vyber|vyskladaj|poskladaj|zostav|navrhni|prehod|obmen|skombinuj|uprav)\\w*";
+  // Polite modal fillers must not turn a keep-one/change-rest instruction into
+  // a replacement request for the very garment the user asked to preserve.
+  const modifiers = "(?:(?:mi|prosim|skus|skuste|skusme|radsej|este|kludne|teraz|znova|znovu|trochu|nejak|by|si|mohol|mohla|vedel|vedela|dokazal|dokazala)\\s+){0,6}";
+  const normal = new RegExp("\\b(?:" + rest + "\\s+" + modifiers + verb + "|" +
+    verb + "\\s+" + modifiers + rest + "(?!\\s+(?:nechaj|ponechaj|nemen|nezmen|nevymen))" + ")\\b");
+  // Inverse word order: all except one named piece, then the edit verb.
+  const exceptionFirst = new RegExp("\\bvsetko okrem (?:[a-z]+ ){1,5}" + modifiers + verb + "\\b");
+  const negativeEdit = new RegExp("\\b(?:nechcem|nechceme|nechcel|nechcela|nemusis|netreba|nemas|nemate)\\s+" + modifiers + verb + "\\b");
+  return normal.test(text) || (exceptionFirst.test(text) && !negativeEdit.test(text));
 }
 
 // Explicit source and replacement nouns name one role, not two edits.
@@ -293,7 +312,7 @@ function explicitSameRoleSwapV2(normalized) {
 
 function wardrobeReadPlanV2(message, pendingQuestion) {
   const current = {scope: "current_outfit", category: null};
-  if (pendingQuestion || changesRestV2(message)) return current;
+  if (pendingQuestion || changesRestV2(message) || (restMentionV2(message) && !explicitlyKeepRestV2(message))) return current;
   const text = normalizeShellTextV2(message);
   if (!STRONG_EDIT_VERB_RE.test(text) && !REQUEST_ALTERNATIVE_RE.test(text)) return current;
   const explicit=explicitSameRoleSwapV2(text);
@@ -325,6 +344,7 @@ function detectDeterministicEditScopeV2(message, state, wardrobeItems) {
   if (!currentIds.length || !Array.isArray(wardrobeItems) || !wardrobeItems.length) return null;
   const currentItems = wardrobeItems.filter((item) => currentIds.includes(item.id));
   const explicit=explicitSameRoleSwapV2(normalized);
+  if (restMentionV2(normalized) && !explicit && !explicitlyKeepRestV2(normalized)) return null;
   const mentioned = EDIT_TERMS.filter((entry) => entry.re.test(normalized));
   if (mentioned.length > 1 && !explicit) return null;
   const term = explicit?.source || mentioned[0] || null;
@@ -439,7 +459,7 @@ function storedOutfitPieceExplanationV2(message, state, wardrobeItems) {
         !latestOutfitResult.editScope?.retainItemIds?.includes(matches[0].id) ||
         !latestOutfitResult.resultingOutfit?.itemIds?.includes(matches[0].id)) return null;
     const text = reason.trim().replace(/\s+/gu, " ");
-    return `Pri poslednej v\u00fdmene tento k\u00fasok zostal nezmenen\u00fd. D\u00f4vod p\u00f4vodn\u00e9ho v\u00fdberu st\u00e1le plat\u00ed: ${text}`;
+    return `Rad\u0161ej som tento k\u00fasok ponechal. ${text}`;
   }
   return reason.trim();
 }

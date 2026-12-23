@@ -6,6 +6,8 @@ const occasionTextV2 = (value) => String(value || "").normalize("NFD").replace(/
 const OUTFIT = /\b(?:outfit\w*|oblie\w*|co si (?:mam )?dat|co (?:mam )?na seba|vyber mi|co si mam vziat)\b/u;
 const SPORT = /\b(?:na (?:futbal\w*|hokej\w*|basketbal\w*|rugby)|zapas\w*|stadion\w*)\b/u;
 const NEUTRAL = /\b(?:nikomu|neutraln\w*|len divak|bez klubov\w*|nefandim|je mi to jedno|neviem)\b/u;
+const EXPLICIT_NEUTRAL_TEAM = /\b(?:nikomu|neutraln\w*|len divak|bez klubov\w*|nefandim|je mi to jedno)\b/u;
+const UNKNOWN_EVENT_LOGISTICS = /\bneviem\s+(?:o kolkej|kedy|presn\w* cas|kde presne|cas zaciatku)\b/u;
 const TEAM = /\b(?:fandim\w*|drzim palce|som fanusik\w*|chelsea|manchester united|man united|man utd|manutd|liverpool\w*|arsenal\w*|barcelon\w*|real madrid|bayern\w*|dortmund\w*|spart\w*|slovan\w*|inter milan|maju hrat|newcastle\w*)\b/u;
 const PAIR = /\b(?:proti|vs|versus)\b/u;
 const DRESS = /\b(?:dress (?:cod\w*|kod\w*)|dresscode|oblecenie ma byt|black tie|white tie|smart casual|business casual|business formal|formaln\w*|neformaln\w*|bez pravidiel|bez dress|elegantn\w*|na pozvank\w*|vsetci (?:mame|maju)|musime|musi byt)\b/u;
@@ -38,7 +40,7 @@ function explicitClubDirectionV2(input) {
   if (NEUTRAL.test(x)) return false;
   if (/\b(?:fandim\w*|drzim palce|som fanusik\w*)\b/u.test(x)) return true;
   if (PAIR.test(x)) return false;
-  return TEAM.test(x) || /\bmanchester\w*\b/u.test(x) && /\bna united\b/u.test(x) ||
+  return TEAM.test(x) || /\bmanchest(?:er|r)\w*\b/u.test(x) && /\bna united\b/u.test(x) ||
     /\b(?:na|zapas)\s+(?:manchester city|real|juventus|milan)\b/u.test(x);
 }
 
@@ -66,7 +68,28 @@ function occasionQuestionV2(kind, input) {
           /\b(?:na trave|travnat\w*|asfalt\w*|dlazb\w*|vydlazd\w*|spevnen\w*|beton\w*|v hale|vnutri|neviem aky je povrch)\b/u.test(x)) return null;
   return QUESTIONS[kind];
 }
-function occasionAnswerV2(kind, input) {
+// A team answer can contain a separate time/venue clause. Preserve the whole
+// reply so the follow-up does not lose logistical detail. Resolve abbreviated
+// Manchester names only when the prior user explicitly named that city.
+function mixedTeamAnswerV2(raw, priorInput) {
+  const match = /^([^,;\n]+?)(?:[,;\n]|[.!]\s+)\s*(.+)$/u.exec(raw);
+  const head = (match?.[1] || raw).trim().replace(/[.!]+$/u, "");
+  const tail = match?.[2]?.trim() || "";
+  const x = occasionTextV2(head), prior = occasionTextV2(priorInput);
+  if (!head || head.includes("?") || NEUTRAL.test(x) || /^(?:nie|ziadnemu|ani jednemu)$/u.test(x) || PAIR.test(x) || !/^[\p{L}\p{M}][\p{L}\p{M}0-9 .''-]{0,62}$/u.test(head) || x.split(" ").length > 6) return null;
+  if (tail && (!/\b(?:zapas\w*|zacina\w*|o \d{1,2}|dnes|zajtra|pozajtra|vecer|rano|v hale|vonku|stadion\w*|v meste|v krajine)\b/u.test(occasionTextV2(tail)) && !UNKNOWN_EVENT_LOGISTICS.test(occasionTextV2(tail)) ||
+      /\b(?:ale|vlastne|namiesto|mozno|nefandim|proti|vs|versus)\b/u.test(occasionTextV2(tail)) || /\bneviem\b/u.test(occasionTextV2(tail)) && !UNKNOWN_EVENT_LOGISTICS.test(occasionTextV2(tail)))) return null;
+  if (/^(?:united|city|man u|man utd|man city)$/u.test(x)) {
+    if (!/\bmanchest(?:er|r)\w*\b/u.test(prior + " " + occasionTextV2(tail))) {
+      return {ambiguous:true};
+    }
+    const name = /city/u.test(x) ? "Manchester City" : "Manchester United";
+    return {detail: `Fandím tímu ${name}. ${tail}`.trim()};
+  }
+  if (!tail || /\b(?:zajtra|dnes|vecer|rano|idem|hodinu|divak|zapas|stadion)\b/u.test(x)) return null;
+  return {detail: `Fandím tímu ${head}. ${tail}`};
+}
+function occasionAnswerV2(kind, input, priorInput = null) {
   const raw = String(input || "").replace(/\s+/g, " ").trim().slice(0, 360);
   const x = occasionTextV2(raw);
   if (!x || /^(?:dakujem|dik|ok|aha|rozumiem|super|jasne)$/u.test(x)) return {kind: "hold"};
@@ -76,12 +99,16 @@ function occasionAnswerV2(kind, input) {
     if (/^(?:ako divak|som divak|na futbal|na hokej|na basketbal|len pozeram|idem sa pozriet)\b/u.test(x)) {
       return {kind: "nonanswer", detail: raw, lead: "Rozumiem, ideš ako divák."};
     }
-    if (NEUTRAL.test(x) || /^(?:nie|ani jednemu|ziadnemu|len sa idem pozriet)$/u.test(x)) {
-      return {kind: "answer", detail: "Chcem neutrálny outfit bez klubových znakov, nefandím nikomu."};
-    }
+    const neutralDetail = () => ({kind:"answer", detail:"Chcem neutrálny outfit bez klubových znakov, nefandím nikomu." +
+      (/\b(?:zapas\w*|zacina\w*|o \d{1,2}|dnes|zajtra|pozajtra|vecer|rano|v hale|vonku)\b/u.test(x) ? " " + raw : "")});
+    if (EXPLICIT_NEUTRAL_TEAM.test(x) || /^(?:nie|ani jednemu|ziadnemu|len sa idem pozriet)$/u.test(x)) return neutralDetail();
     const boundedName = /^[\p{L}\p{M}][\p{L}\p{M}0-9 .'’-]{0,62}[.!]?$/u.test(raw) &&
       x.split(" ").length <= 6 && !/\b(?:zajtra|dnes|vecer|rano|idem|hodinu|v anglicku)\b/u.test(x);
-    if (explicitClubDirectionV2(x)) return {kind: "answer", detail: raw};
+    if (explicitClubDirectionV2(x) || UNKNOWN_EVENT_LOGISTICS.test(x) && TEAM.test(x) && !PAIR.test(x)) return {kind: "answer", detail: raw};
+    const mixed = mixedTeamAnswerV2(raw, priorInput);
+    if (mixed?.detail) return {kind: "answer", detail: mixed.detail};
+    if (mixed?.ambiguous) return {kind:"nonanswer", detail:raw, lead:"Takúto skratku používa viac klubov."};
+    if (NEUTRAL.test(x)) return neutralDetail();
     if (boundedName && !PAIR.test(x) && !raw.includes("?")) {
       return {kind: "answer", detail: "Fandím tímu " + raw.replace(/[.!]+$/u, "") + "."};
     }

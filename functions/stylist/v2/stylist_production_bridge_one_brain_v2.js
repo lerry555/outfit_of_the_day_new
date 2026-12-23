@@ -231,6 +231,7 @@ function createStylistChatV2Handler({
   judgeQaGrant = null,
   newTerraEnabled = false, newDirectPlannerEnabled = false, newScheduledPlannerEnabled = false, explicitEventQuestionFastPathEnabled = false,
   semanticStreamEnabled = false,
+  weatherFactStreamEnabled = false,
   plainAdviceStreamEnabled = false,
   wardrobeToolFactory = null,
   shoppingToolFactory = null,
@@ -548,6 +549,23 @@ function createStylistChatV2Handler({
           }} : {}),
           async commitTurn(input) {
             if (activeStream) {
+              // A weather fact has no proposed outcome or item IDs. Materialize
+              // only the final authoritative decision, after independent review,
+              // before the fenced commit. This does not mutate canonical state.
+              if (activeStream.kind === "weather_fact") {
+                const result=input.result;
+                if (!["generate_outfit","chat","show_items"].includes(result.action) ||
+                    !validStreamFinalV2(activeStream.prefix,result.assistantText)) {
+                  throw Object.assign(new Error("stream_authoritative_weather_mismatch"),{code:"SESSION_CONFLICT"});
+                }
+                const preview=await legacyCompatibleResponse({result,sessionId,wardrobeTool,
+                  supportsIndependentDisplayItems:data?.supportsIndependentDisplayItems===true});
+                const exactIds=(items,expected)=>items.length===expected.length&&
+                  JSON.stringify(items.map(x=>x.id).sort())===JSON.stringify([...expected].sort());
+                if(!exactIds(preview.resultingOutfitItems,result.resultingOutfit?.itemIds||[])||
+                   !exactIds(preview.displayItems,result.display?.itemIds||[]))throw Object.assign(new Error("stream_weather_materialization_mismatch"),{code:"SESSION_CONFLICT"});
+                activeStream.preview=preview;
+              }
               const equalIds = (left,right) => JSON.stringify([...left].sort()) === JSON.stringify([...right].sort());
               if (input.result.action !== activeStream.preview.action ||
                   !validStreamFinalV2(activeStream.prefix,input.result.assistantText) ||
@@ -581,6 +599,14 @@ function createStylistChatV2Handler({
             return outcome;
           },
         },
+        reserveWeatherFact: mayStage && weatherFactStreamEnabled === true ? async ({prefix}) => {
+          if (activeStream) return false;
+          const claimed=await repository.reserveStreamPrefix({uid,chatId:sessionId,turnId,expectedRevision,prefix,kind:"weather_fact"});
+          if(!claimed)return false;
+          activeStream={...claimed,preview:null,itemIds:[],committed:false};
+          logger?.info?.("STYLIST_V2_SEMANTIC_PREFIX_COMMITTED",{latencyMs:Date.now()-turnStartedAt,mode:"weather_fact"});
+          return true;
+        } : null,
         reserveSemanticPrefix: mayStage ? async ({result}) => {
           if (activeStream) return false;
           // Materialize the exact approved IDs before publishing their text.

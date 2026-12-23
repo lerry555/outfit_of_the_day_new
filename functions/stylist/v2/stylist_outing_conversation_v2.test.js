@@ -626,3 +626,32 @@ test("event clarification shortcut declines ambiguous, constrained and contextua
   }
   assert.equal(simpleEventMissingDetailsPlanV2({request:{latestUserInput:"Zajtra idem na koncert, co si mam obliect?"},pristine:false}),null);
 });
+test("team plus time answer resolves a Manchester abbreviation without asking the team again", async () => {
+  const {occasionAnswerV2}=require("./stylist_occasion_intent_v2");
+  const prior="Zajtra idem na futbal do Manchestru, co si mam obliect?";
+  assert.deepEqual(occasionAnswerV2("team","United, zapas zacina o 18:00.",prior),{kind:"answer",detail:"Fandím tímu Manchester United. zapas zacina o 18:00."});
+  assert.match(occasionAnswerV2("team","City, o 14:30.",prior).detail,/Manchester City.*14:30/iu);
+  assert.match(occasionAnswerV2("team","Slavia, zapas zacina o 17:00.","Idem na futbal do Prahy.").detail,/Slavia.*17:00/iu);
+  assert.equal(occasionAnswerV2("team","United vs City",prior).kind,"nonanswer");
+  assert.equal(occasionAnswerV2("team","United, o 18:00.","Idem na futbal do Londyna.").kind,"nonanswer");
+});
+test("mixed club/time answer preserves event city, date, and typed team through the complete outfit flow", async () => {
+  const {send,calls,state}=conversation({activity:"sports_match"});
+  const opening=await send("Zajtra idem na futbal do Manchesteru v Anglicku. Co si mam obliect?");
+  assert.match(opening.reply,/fandíš/iu);
+  const answer=await send("United, zapas zacina o 18:00.");
+  assert.equal(answer.action,"generate_outfit",JSON.stringify(answer));
+  assert.equal(calls.weather.at(-1)[0],"Manchester");
+  assert.equal((await state()).context.date.dateKey,"2026-07-14");
+  assert.equal((await state()).context.timeWindow.startMinute,1080);
+  assert.match(calls.selections.at(-1).intentSummary,/Manchester United/u);
+  assert.equal(calls.judges,1);
+});
+test("uncertainty about event logistics does not answer or erase the club preference",()=>{
+ const {occasionAnswerV2}=require("./stylist_occasion_intent_v2");
+ const prior="Idem na futbal do Manchestru.";
+ assert.match(occasionAnswerV2("team","United, neviem o kolkej.",prior).detail,/Manchester United.*neviem o kolkej/iu);
+ assert.match(occasionAnswerV2("team","Neviem o kolkej, fandim Chelsea.",prior).detail,/fandim Chelsea/iu);
+ const neutral=occasionAnswerV2("team","Neviem, zapas zacina o 18:00.",prior);
+ assert.match(neutral.detail,/neutrálny.*18:00/iu);
+});

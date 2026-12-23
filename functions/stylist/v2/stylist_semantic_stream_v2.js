@@ -8,7 +8,8 @@ const MAX_STREAM_ABORTS = 8;
 const STREAM_FAILURE_SUFFIX = " Odporúčanie sa nepodarilo dokončiť. Pôvodný outfit nechávam nezmenený.";
 
 function streamFailureTextV2(lock) {
-  return lock.prefix + (lock.kind === "plain_advice" ? " Odpove\u010f sa nepodarilo dokon\u010di\u0165." : STREAM_FAILURE_SUFFIX);
+  return lock.prefix + (lock.kind === "plain_advice" ? " Odpove\u010f sa nepodarilo dokon\u010di\u0165." :
+    lock.kind === "weather_fact" ? " V\u00fdber outfitu sa mi nepodarilo spo\u013eahlivo dokon\u010di\u0165. Zatia\u013e ti neposielam neoveren\u00e9 k\u00fasky." : STREAM_FAILURE_SUFFIX);
 }
 
 function safePrefixV2(prefix) {

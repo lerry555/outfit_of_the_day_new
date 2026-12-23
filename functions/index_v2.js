@@ -106,6 +106,7 @@ module.exports.stylistChatV2 = functions
     selectorPrefixQaGrant: process.env.STYLIST_V2_SELECTOR_PREFIX_QA_GRANT,
     newTerraEnabled: process.env.STYLIST_V2_NEW_TERRA_ALL === "true",
     semanticStreamEnabled: process.env.STYLIST_V2_SEMANTIC_STREAM === "true",
+    weatherFactStreamEnabled: process.env.STYLIST_V2_WEATHER_FACT_STREAM === "true",
     plainAdviceStreamEnabled: process.env.STYLIST_V2_PLAIN_ADVICE_STREAM === "true",
     newDirectPlannerEnabled: process.env.STYLIST_V2_NEW_DIRECT_PLANNER === "true",
     newScheduledPlannerEnabled: process.env.STYLIST_V2_NEW_SCHEDULED_PLANNER === "true",

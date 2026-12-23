@@ -673,3 +673,35 @@ test('native advice followup uses only server-committed conversation and exactly
  const replay=await handler({...payload,turnId:'two',notifyJobId:'two',message:messages[1]},{auth:{uid}});assert.equal(replay.reply,replies[1]);assert.equal(calls.length,2);
  const legacy=await handler({...payload,turnId:'three',notifyJobId:'three',message:'Hodia sa sive tenisky?',supportsPlainAdviceStreamV1:false},{auth:{uid}});assert.equal(legacy.reply,replies[2]);assert.equal(calls.length,3);assert.notEqual(calls[2].stream,true);assert.equal((await owner.collection('stylistTurnStreamsV2').doc('three').get()).exists,false);assert.equal((await repository.get({uid,chatId})).state.conversationMemory.plainAdviceHistoryV2,undefined);
 });
+
+for (const variant of ['success','failure','legacy','stale','judge_failure']) test(`verified weather fact ${variant}: selector block, review and delivery`, async t => {
+ const failing=variant==='failure',legacy=variant==='legacy',stale=variant==='stale',judgeFailure=variant==='judge_failure';
+ const {app,repository}=adminRepository();t.after(()=>deleteApp(app));const db=getFirestore(app);
+ const uid='owner',chatId='weather-first',turnId='weather-turn';const owner=db.doc('users/owner');
+ const items=[['top','t_shirt'],['pants','jeans'],['shoe','sneakers'],['coat','bomber_jacket']].map(([id,type])=>({id,name:id,ontologyVersion:'2.0.0',...enrichIdentity(type),colors:['black'],warmth:4,formality:4,styles:['casual'],imageUrl:'data:image/png;base64,AA=='}));
+ let started,release;const selectorEntered=new Promise(r=>started=r);const waitSelector=new Promise(r=>release=r);let judges=0,selections=0;
+ const clock=()=>Date.parse('2026-12-23T12:00:00Z');
+ const handler=createGroundedStylistChatV2Handler({sessionRepository:repository,db,logger:{},clock,semanticStreamEnabled:true,weatherFactStreamEnabled:true,
+   admin:{},resolveOpenAISecret:assert.fail,
+   locationResolver:{resolve:async()=>({providerId:'brat',label:'Bratislava, Slovakia',lat:48.15,lng:17.1,granularity:'locality',countryCode:'SK',timezone:'Europe/Bratislava'})},
+   weatherTool:{getForecast:async({date,timeWindow,location})=>({source:'open-meteo',locationProviderId:location.providerId,dateKey:date.dateKey,timeWindowKey:timeWindow.key,clockRangeKey:`${timeWindow.startMinute}:${timeWindow.endMinute??timeWindow.startMinute}`,fetchedAt:new Date(clock()-(stale?3600000:0)).toISOString(),snapshot:{temperatureC:[7],localHours:[16],weatherCode:[0],representativeTempC:7,willRain:false,willSnow:false,maxWindKph:10}})},
+   wardrobeToolFactory:()=>({retrieve:async()=>items,materialize:async ids=>ids.map(id=>items.find(x=>x.id===id))}),shoppingToolFactory:()=>({}),
+   brainFactory:()=>({async brainTurn(){return {kind:'tool_request',pendingReplyDisposition:'none',statePatch:{scenarioMode:'new',context:{activity:{id:'concert'},environment:'indoor',groundingRequirements:{weatherRequired:true,weatherLocationField:'eventLocation',terrainRequiredFields:[]}}},requests:[{tool:'location',query:'Bratislava',targetField:'eventLocation'},{tool:'wardrobe',scope:'full_relevant',category:null,editScope:null}],selectionHandoffIntent:'generate_outfit',selectionAction:'generate_outfit',selectionIntentSummary:'ordinary indoor concert',selectionConstraints:[]};}}),
+   selectorFactory:()=>({async select(){selections++;started();await waitSelector;if(failing)throw new Error("offline selector failure");const ids=items.map(x=>x.id);return {selectedItemIds:ids,selectionReasons:ids.map(itemId=>({itemId,reason:'cohesive colors'})),compromises:[],missingWardrobeNeeds:[]};}}),
+   judgeFactory:()=>({async judge(){judges++;if(judgeFailure)throw Object.assign(new Error('judge deadline'),{code:STYLIST_MODEL_DEADLINE_CODE_V2,feature:'stylist_v2_quality_judge'});return {verdict:'pass'};}}),languageFactory:()=>({async render(_c,_s,{committedPrefix}){if(legacy)assert.equal(committedPrefix,null);else if(stale)assert.doesNotMatch(committedPrefix||'',/Predpoveď|°C/u);else assert.match(committedPrefix,/Predpoveď/u);return 'Kúsky spolu ladia.';}}),
+ });
+ const payload={chatId,v2SessionId:chatId,turnId,notifyJobId:turnId,message:'Zajtra o 16:00 idem na koncert v Bratislave v hale, navrhni outfit.',supportsSemanticStreamV1:!legacy,supportsIndependentDisplayItems:true,clientContext:{todayDateKey:'2026-12-23',tomorrowDateKey:'2026-12-24',timezoneOffsetMinutes:60}};
+ const pending=handler(payload,{auth:{uid}});
+ try {
+  await Promise.race([selectorEntered,new Promise((_,reject)=>setTimeout(()=>reject(new Error('selector not entered')),10000))]);
+  const stream=(await owner.collection('stylistTurnStreamsV2').doc(turnId).get()).data();if(legacy||stale)assert.equal(stream,undefined);else {assert.equal(stream?.kind,'weather_fact');assert.match(stream.text,/7 °C/u);}assert.equal(judges,0);
+  assert.equal((await owner.collection('stylistJobs').doc(turnId).get()).exists,false);assert.equal((await repository.get({uid,chatId})).state.revision,0);
+  release();const response=await pending;if(!legacy&&!stale)assert.ok(response.reply.startsWith(stream.text+' '));assert.equal(selections,1);
+  if(failing){assert.equal(response.failClosed,true);assert.equal(judges,0);assert.equal(response.retryableOutfitTimeout,undefined);assert.equal((await repository.get({uid,chatId})).state.revision,0);assert.equal((await owner.collection('stylistTurnStreamsV2').doc(turnId).get()).data().status,'failed');}
+  else if(judgeFailure){assert.ok(['chat','simple_agent_fail_closed'].includes(response.action));assert.deepEqual(response.displayItemIds,[]);assert.deepEqual(response.resultingOutfitItemIds,[]);assert.equal(judges,1);assert.match(response.reply,/nepodarilo.*(?:overiť|dokončiť)/u);assert.deepEqual((await repository.get({uid,chatId})).state.currentOutfit.itemIds,[]);}
+  else {assert.equal(response.ok,true);assert.equal(judges,1);assert.equal(response.resultingOutfitItemIds.length,4);}
+
+  const finalStream=(await owner.collection('stylistTurnStreamsV2').doc(turnId).get()).data();if(legacy)assert.equal(finalStream,undefined);else if(stale)assert.notEqual(finalStream?.kind,'weather_fact');else assert.equal(finalStream.text,response.reply);
+  const replay=await handler(payload,{auth:{uid}});assert.equal(replay.reply,response.reply);assert.equal(selections,1);
+ } finally {release();await pending.catch(()=>{});}
+});

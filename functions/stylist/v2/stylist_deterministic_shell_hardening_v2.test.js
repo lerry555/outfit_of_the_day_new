@@ -365,3 +365,18 @@ test('explicit source-for-other-kind single swaps retrieve one role and preserve
  for(const [text,category,target,alternatives] of cases){assert.equal(wardrobeReadPlanV2(text).category,category);const edit=detectDeterministicEditScopeV2(text,current,added);assert.deepEqual(edit.editScope.replaceItemIds,[target]);assert.deepEqual(edit.replacementItemIds.toSorted(),alternatives.toSorted());}
  for(const text of ['Vymen mikinu za inu bundu.','Vymen rifle a tenisky.','Vymen rifle za ine cervene nohavice, ostatne nechaj.']){assert.equal(wardrobeReadPlanV2(text).scope,'current_outfit');assert.equal(detectDeterministicEditScopeV2(text,current,added),null);}
 });
+
+test("polite modifiers and inverse exception order preserve the requested garment, not its complement", () => {
+  const {changesRestV2}=require("./stylist_deterministic_shell_v2");
+  for(const prompt of ["Ta bunda sa mi stale paci, ostatne skus zmenit.","Bundu nechaj, ostatne by si mohla zmenit.","Vsetko okrem nohavic prosim vymen.","Nechaj bundu a zmen zvysok."]){assert.equal(changesRestV2(prompt),true,prompt);}
+  for(const prompt of ["Bundu zmen a ostatne nechaj.","Vsetko okrem bundy nechcem zmenit.","Ostatne ponechaj, bundu vymen.","Bundu nemen, ostatne skus nezmenit.","Vymen iba bundu a nechaj ostatne."]){assert.equal(changesRestV2(prompt),false,prompt);}
+});
+test("unfamiliar multiple-piece phrasing abstains from single-item fast replacement", () => {
+  const {detectDeterministicEditScopeV2,wardrobeReadPlanV2}=require("./stylist_deterministic_shell_v2");
+  const state={currentOutfit:{itemIds:["jacket"]},conversationMemory:{}};
+  const wardrobe=[{id:"jacket",name:"Bunda",canonicalType:"jacket",category:"outerwear",layerPosition:"outer",bodySlots:["upper_body"]},{id:"other",name:"Ina bunda",canonicalType:"jacket",category:"outerwear",layerPosition:"outer",bodySlots:["upper_body"]}];
+  for(const prompt of ["Bunda je super, ine veci zmen.","Bundu mam rad, zvysok by bolo dobre vymenit."]){
+    assert.equal(detectDeterministicEditScopeV2(prompt,state,wardrobe),null,prompt);
+    assert.equal(wardrobeReadPlanV2(prompt,null).scope,"current_outfit",prompt);
+  }
+});

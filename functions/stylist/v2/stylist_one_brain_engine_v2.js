@@ -36,7 +36,8 @@ const {applyDestinationDateV2, explicitPeriodV2, explicitTerrainHazardsV2,
 const {prepareOutingV2, outingQuestionV2, venueFactsV2, outingPlaceV2, directOutingTimeV2, completePavedFestivalPlanV2, explicitIndoorTravelOptOutV2, recommendationMentionsCityV2, explicitEventVenueQuestionPlanV2, simpleEventMissingDetailsPlanV2} = require("./stylist_outing_context_v2");
 const {categoryMatches} = require("./firestore_wardrobe_tool_v2");
 const {routineHomeOutfitV2,itemMatchesEditScopeV2} = require("./stylist_selection_context_v2");
-const {safePrefixV2, streamTextV2} = require("./stylist_semantic_stream_v2");
+const {safePrefixV2, streamTextV2, validStreamFinalV2} = require("./stylist_semantic_stream_v2");
+const {weatherFactPrefixV2}=require("./stylist_weather_fact_stream_v2");
 const {groundCasualWorkSneakerV2} = require("./stylist_indoor_compromise_v2");
 const {KIND: PARTNER_PREVIEW, partnerNeedV2, automaticPartnerOutfitV2, outfitPartnerOfferV2, dressCodePartnerOfferV2, partnerPreviewTurnV2, directPartnerIntakeV2} =
   require("./stylist_partner_preview_v2");
@@ -1094,7 +1095,7 @@ async function executeRequestedToolsV2({envelope, state, wardrobeTool, locationR
 }
 
 async function commitResultV2({durableRepository, uid, request, originalState, workingState, decision,
-  wardrobeItems, authorizedEditScope, preservePendingQuestion = false, preserveOutfitContext = false, pinnedEdit = null}) {
+  wardrobeItems, authorizedEditScope, preservePendingQuestion = false, preserveOutfitContext = false, pinnedEdit = null, earlyWeatherPrefix = null}) {
   // Failed proposals cannot rebind the active outfit to a different event or
   // forecast. Preserve the live observation and any cancellation of a preview.
   if ((decision.qualityReviewUnavailable === true || decision.preserveActiveOutfit === true) && ["chat", "show_items"].includes(decision.action) &&
@@ -1137,6 +1138,9 @@ async function commitResultV2({durableRepository, uid, request, originalState, w
       workingState.conversationMemory.pendingAction = offer.pending;
     }
   }
+  if (earlyWeatherPrefix && !validStreamFinalV2(earlyWeatherPrefix,validatedResult.assistantText)) {
+    validatedResult=validate({...validatedResult,assistantText:streamTextV2(earlyWeatherPrefix,validatedResult.assistantText)});
+  }
   const nextState = applyAcceptedResultV2(workingState, validatedResult, {preservePendingQuestion});
   try {
     const outcome = await durableRepository.commitTurn({
@@ -1162,7 +1166,7 @@ async function commitResultV2({durableRepository, uid, request, originalState, w
 
 async function selectionDecisionV2({selectionPipeline, languageGenerator, action, intentSummary,
   requestedConstraints, request, workingState, toolResults, wardrobeItems, userStylePreferences, singleReplacementOnly = false,
-  stageSemanticPrefix = null}) {
+  stageSemanticPrefix = null, stageWeatherFact = null, weatherClock = Date.now}) {
   const occasion = action === "generate_outfit" ? workingState.conversationMemory.occasionStyleV2 : null;
   const eventIntent = occasion ? [occasion.input, intentSummary].filter(Boolean).join(" ").slice(0, 1400) : intentSummary;
   const club = clubWardrobeContextV2({action, intentSummary: eventIntent, context: workingState.context, wardrobeItems});
@@ -1214,6 +1218,15 @@ async function selectionDecisionV2({selectionPipeline, languageGenerator, action
   });
   if (requiresDressShoes && verifiedCasualOnlyFootwearV2(wardrobeItems, candidates)) {
     return dressShoesUnavailable("Spoločenské topánky sú podľa dress code povinné. V šatníku som našiel len obuv, ktorá túto podmienku nespĺňa. Ak si vieš spoločenské topánky požičať, môžem ti k nim zladiť zvyšok zo šatníka.");
+  }
+  // This factual weather sentence is independent of the outfit. It can be
+  // published before selection only after the actual forecast is verified,
+  // and after strict/technical constraints have been ruled out.
+  let weatherPrefix=null;
+  if (typeof stageWeatherFact === "function" && action === "generate_outfit" && !strictDress && !requiredColor && !requiresDressShoes &&
+      !requiresHikingTechnicalFootwearV2(workingState) && !weatherSensitiveTerrainActivityV2(workingState.context.activity?.id) &&
+      !/\b(?:black tie|white tie|business formal|povinn\w*|predpisan\w*|formalny|formalna)\b/u.test(normalizeConversationTextV2([request.latestUserInput,workingState.conversationMemory.outfitBrief?.summary,occasion?.input].filter(Boolean).join(" ")))) {
+    weatherPrefix=await stageWeatherFact(workingState,toolResults);
   }
   let resolved;
   try {
@@ -1389,19 +1402,14 @@ async function selectionDecisionV2({selectionPipeline, languageGenerator, action
     ...(action === "edit_outfit" ? {editScope: clone(narrowed?.authorizedEditScope || toolResults.authorizedEditScope)} : {}),
   };
 
-  let committedPrefix = null;
+  let committedPrefix = weatherPrefix;
   // Only fully reviewed, ordinary new combinations are staged. No prior edit,
   // caveat, shopping need, high-risk terrain, or strict dress code is streamed.
-  if (typeof stageSemanticPrefix === "function" && !editing && !selection.localCompromise &&
+  if (!weatherPrefix && typeof stageSemanticPrefix === "function" && !editing && !selection.localCompromise &&
       !selection.qualityReviewUnavailable && !selection.qualityReviewUnresolved && !strictDress && !requiredColor &&
       !requiresDressShoes && !decision.resultingOutfit.compromises.length && !decision.resultingOutfit.missingWardrobeNeeds.length &&
       !weatherSensitiveTerrainActivityV2(workingState.context.activity?.id) && !requiresHikingTechnicalFootwearV2(workingState) &&
       !Object.values(workingState.context.terrain || {}).some(Boolean)) {
-    const snapshot = workingState.context.weather?.snapshot;
-    const temp = snapshot?.representativeTempC;
-    const weatherPlace = workingState.context[workingState.context.groundingRequirements?.weatherLocationField];
-    const weatherCity = typeof weatherPlace?.label === "string" ? weatherPlace.label.split(",")[0].trim() : "";
-    const safeWeatherCity = weatherCity.length <= 80 && !/[\r\n.!?]/u.test(weatherCity) ? weatherCity : "";
     const labels = {black:"\u010dierna",white:"biela",grey:"siv\u00e1",gray:"siv\u00e1",blue:"modr\u00e1",navy:"tmavomodr\u00e1",
       green:"zelen\u00e1",red:"\u010derven\u00e1",burgundy:"bordov\u00e1",brown:"hned\u00e1",beige:"b\u00e9\u017eov\u00e1",pink:"ru\u017eov\u00e1",
       purple:"fialov\u00e1",yellow:"\u017elt\u00e1",orange:"oran\u017eov\u00e1"};
@@ -1411,11 +1419,11 @@ async function selectionDecisionV2({selectionPipeline, languageGenerator, action
       return typeof family === "string" && Object.hasOwn(labels, family) ? labels[family] : null;
     });
     const palette = [...new Set(primaryColors.filter(Boolean))];
-    const prefix = workingState.context.groundingRequirements?.weatherRequired && Number.isFinite(temp) ?
-      `Na pl\u00e1novan\u00fd \u010das vych\u00e1dza teplota pribli\u017ene ${Math.round(temp)} \u00b0C${safeWeatherCity ? ` (${safeWeatherCity})` : ""}.` :
+    const verifiedWeatherPrefix=weatherFactPrefixV2({state:workingState,toolResults,now:weatherClock(),allowCached:true});
+    const prefix = verifiedWeatherPrefix || (
       primaryColors.every(Boolean) && palette.length > 0 && palette.length <= 4 ?
       palette.length === 1 ? `Farebn\u00fd z\u00e1klad tejto kombin\u00e1cie tvor\u00ed ${palette[0]}.` :
-      `Farebn\u00fd z\u00e1klad tejto kombin\u00e1cie tvoria ${palette.slice(0,-1).join(", ")} a ${palette.at(-1)}.` : "";
+      `Farebn\u00fd z\u00e1klad tejto kombin\u00e1cie tvoria ${palette.slice(0,-1).join(", ")} a ${palette.at(-1)}.` : "");
     if (safePrefixV2(prefix)) {
       committedPrefix = await stageSemanticPrefix({...decision, assistantText: prefix}, workingState, wardrobeItems) ? prefix : null;
     }
@@ -1448,12 +1456,12 @@ async function selectionDecisionV2({selectionPipeline, languageGenerator, action
       assistantText = "Rátam s počasím v okolí mesta " + city + ". " + assistantText;
     }
   }
-  return {...decision, assistantText: committedPrefix ? streamTextV2(committedPrefix, assistantText) : assistantText};
+  return {...decision, assistantText: committedPrefix && !weatherPrefix ? streamTextV2(committedPrefix, assistantText) : assistantText};
 }
 
 function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locationResolver,
   weatherTool, shoppingTool, stylistBrain, selectionPipeline = null, languageGenerator = null,
-  clarificationLanguage = null, explicitEventQuestionFastPathEnabled = false, reserveSemanticPrefix = null,
+  clarificationLanguage = null, explicitEventQuestionFastPathEnabled = false, reserveSemanticPrefix = null, reserveWeatherFact = null,
   userStylePreferences = null, clock = () => Date.now(), logger = console}) {
   const durableRepository = requirePort(sessionRepository, "sessionRepository");
   for (const method of ["ensure", "ensureFromLegacy", "get", "commitTurn"]) {
@@ -1558,7 +1566,7 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
       const activeOccasion = memory.pendingQuestion?.field === "occasionPreference" ? memory.occasionStyleV2 : null;
       let completedOccasion = null;
       if (activeOccasion) {
-        const answer = occasionAnswerV2(activeOccasion.kind, request.latestUserInput);
+        const answer = occasionAnswerV2(activeOccasion.kind, request.latestUserInput, activeOccasion.input);
         if (["hold", "explain"].includes(answer.kind)) {
           return commitResultV2({durableRepository, uid, request, originalState, workingState,
             decision: {action: "chat", assistantText: answer.reply || "Rozumiem. Môžeme sa k tomu vrátiť.",
@@ -2595,6 +2603,13 @@ Neskoršie doplnenie (pri rozpore má prednosť): ${originalMessage || request.l
         });
       }
       if (selectionPipeline && requestedSelectionAction) {
+        let earlyWeatherPrefix = null;
+        const stageWeatherFact = typeof reserveWeatherFact === "function" ? async (proposalState, toolResults) => {
+          const prefix = weatherFactPrefixV2({state:proposalState,toolResults,now:clock(),allowCached:true});
+          if (prefix && await reserveWeatherFact({uid,chatId:request.chatId,turnId:request.turnId,
+            expectedRevision:originalState.revision,prefix})) earlyWeatherPrefix=prefix;
+          return earlyWeatherPrefix;
+        } : null;
         const decision = await selectionDecisionV2({
           selectionPipeline,
           languageGenerator,
@@ -2610,7 +2625,7 @@ Neskoršie doplnenie (pri rozpore má prednosť): ${originalMessage || request.l
           toolResults: executed.toolResults,
           wardrobeItems: executed.wardrobeItems,
           userStylePreferences,
-          stageSemanticPrefix,
+          stageSemanticPrefix,stageWeatherFact,weatherClock:clock,
         });
         return commitResultV2({
           durableRepository,
@@ -2621,6 +2636,7 @@ Neskoršie doplnenie (pri rozpore má prednosť): ${originalMessage || request.l
           decision,
           wardrobeItems: executed.wardrobeItems,
           authorizedEditScope: executed.toolResults.authorizedEditScope,
+          earlyWeatherPrefix,
         });
       }
       const answerEnvelope = await callBrainV2(stylistBrain,

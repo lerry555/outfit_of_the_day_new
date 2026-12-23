@@ -134,6 +134,9 @@ function harness({absent = [], twoJackets = false, corrupt = null, reject = fals
 
 for (const [phrase, keep] of [
   ["Tá bunda sa mi páči, ostatné zmeň.", "jacket"],
+  ["Ta bunda sa mi stale paci, ostatne skus zmenit.", "jacket"],
+  ["Mikinu nechaj, ostatne by si mohla zmenit.", "hood"],
+  ["Vsetko okrem nohavic prosim vymen.", "pants"],
   ["Nechaj bundu a zmeň zvyšok.", "jacket"],
   ["Ponechaj mi mikinu, ostatné vymeň.", "hood"],
   ["Zmeň všetko okrem nohavíc.", "pants"],
@@ -408,7 +411,7 @@ test("retained pieces get a natural partial-edit explanation and a free contextu
   const callCount={planner:calls.planner, language:calls.language, selections:calls.selections.length, judges:calls.judges};
   const why=await send("A preco si mi nevymenila aj topanky?");
   assert.equal(why.action,"chat");
-  assert.match(why.reply,/pôvodného výberu stále platí/iu);
+  assert.match(why.reply,/Radšej som tento kúsok ponechal/iu);
   assert.match(why.reply,/Pôvodný dôvod shoes/iu);
   assert.deepEqual((await state()).currentOutfit,current);
   assert.deepEqual({planner:calls.planner, language:calls.language, selections:calls.selections.length, judges:calls.judges},callCount);

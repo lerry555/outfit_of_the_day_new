@@ -189,7 +189,7 @@ function createServerOnlyFirestoreStylistSessionRepositoryV2(
     async reserveStreamPrefix({uid, chatId, turnId, expectedRevision, prefix, kind="outfit"}) {
       ({uid, chatId} = validateIdentity(uid, chatId));
       turnId = requiredId(turnId, "turn_id");
-      if (!safePrefixV2(prefix) || !["outfit","plain_advice"].includes(kind)) throw new TypeError("invalid_stream_prefix");
+      if (!safePrefixV2(prefix) || !["outfit","plain_advice","weather_fact"].includes(kind)) throw new TypeError("invalid_stream_prefix");
       const {sessionRef, turnRef} = refs(uid, chatId, turnId);
       const streamRef = publicStreamRef(uid, turnId);
       const token = randomUUID();
