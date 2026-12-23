@@ -1,5 +1,7 @@
 "use strict";
 
+const {explicitKnownCityLexicalMatchV2}=require("./stylist_event_locality_v2");
+
 const occasionTextV2 = (value) => String(value || "").normalize("NFD").replace(/\p{M}/gu, "")
   .toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 
@@ -80,7 +82,7 @@ function mixedTeamAnswerV2(raw, priorInput) {
   if (tail && (!/\b(?:zapas\w*|zacina\w*|o \d{1,2}|dnes|zajtra|pozajtra|vecer|rano|v hale|vonku|stadion\w*|v meste|v krajine)\b/u.test(occasionTextV2(tail)) && !UNKNOWN_EVENT_LOGISTICS.test(occasionTextV2(tail)) ||
       /\b(?:ale|vlastne|namiesto|mozno|nefandim|proti|vs|versus)\b/u.test(occasionTextV2(tail)) || /\bneviem\b/u.test(occasionTextV2(tail)) && !UNKNOWN_EVENT_LOGISTICS.test(occasionTextV2(tail)))) return null;
   if (/^(?:united|city|man u|man utd|man city)$/u.test(x)) {
-    if (!/\bmanchest(?:er|r)\w*\b/u.test(prior + " " + occasionTextV2(tail))) {
+    if (!explicitKnownCityLexicalMatchV2(priorInput,"Manchester")) {
       return {ambiguous:true};
     }
     const name = /city/u.test(x) ? "Manchester City" : "Manchester United";

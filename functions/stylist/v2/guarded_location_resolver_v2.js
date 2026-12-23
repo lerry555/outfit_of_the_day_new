@@ -107,10 +107,22 @@ function matchesRegionV2(region, ...labels) {
 function countryScopedLocativeFallbackQueriesV2(query, countryCode) {
   const raw = String(query || "").trim().replace(/\s+/g, " ");
   const code = String(countryCode || "").trim().toUpperCase();
-  if (!/^[A-Z]{2}$/.test(code) || !raw || /\s/.test(raw)) return [];
-  if (!/^[\p{L}\p{M}'’.\-]{4,}$/u.test(raw) || !/e$/iu.test(raw)) return [];
-  const withoutLocativeE = raw.slice(0, -1).trim();
-  return withoutLocativeE.length >= 3 ? [withoutLocativeE] : [];
+  if (!/^[A-Z]{2}$/.test(code) || !raw) return [];
+  const words=raw.split(" ");
+  if(words.length>4 || words.some(word=>!/^\p{L}[\p{L}\p{M}''.\-]*$/u.test(word)))return [];
+  const last=words.at(-1), before=words.slice(0,-1).join(" ");
+  if(last.length<4)return [];
+  const variants = [];
+  // Productive foreign-place cases: Lyon-e, Liverpool-u, Frankfurt-u.
+  // Dropped unstressed e before r is another conservative search candidate.
+  // None of these candidates establishes an unverified geographic fact.
+  if (/e$/iu.test(last) || /u$/iu.test(last) || /i$/iu.test(last) && last.length>=6) {
+    const stem=last.slice(0,-1).trim();
+    if(stem.length>=3) variants.push(stem);
+    if(/[^aeiouy]r$/iu.test(stem)&&stem.length>=5) variants.unshift(stem.slice(0,-1)+"er");
+    if(/u$/iu.test(last)&&stem.length>=4)variants.push(stem+"o");
+  }
+  return [...new Set(variants.map(value=>[before,value].filter(Boolean).join(" ")))];
 }
 
 function semanticLocationQueryCandidatesV2(query) {
@@ -369,9 +381,10 @@ function createGuardedOpenMeteoLocationResolverV2({
       const candidates = semanticLocationQueryCandidatesV2(
         isDistrictAbbreviation ? "Washington DC" : scoped.query,
       );
+      const derived=new Set();
       for (const fallbackQuery of countryScopedLocativeFallbackQueriesV2(scoped.query, scoped.countryCode)) {
         for (const fallbackCandidate of semanticLocationQueryCandidatesV2(fallbackQuery)) {
-          if (!candidates.includes(fallbackCandidate)) candidates.push(fallbackCandidate);
+          if (!candidates.includes(fallbackCandidate)) {candidates.push(fallbackCandidate);derived.add(fallbackCandidate);}
         }
       }
       const deadlineAt = performance.now() + lookupBudgetMs;
@@ -389,7 +402,10 @@ function createGuardedOpenMeteoLocationResolverV2({
           try {
             const place = await withinProviderTimeV2(lookup, Math.min(remaining, providerTimeoutMs),
                 "stylist_geocode_timeout");
-            if (place) return place;
+            if (place && (!derived.has(candidate) ||
+                ["locality","ambiguous"].includes(place.granularity) &&
+                place.countryCode === scoped.countryCode &&
+                normalizeLocationIntentTextV2(place.label.split(",")[0]) === normalizeLocationIntentTextV2(candidate))) return place;
           } catch (_) {
             // Keep the original country/region restrictions on the alternate
             // provider. If neither answers, leave location unverified.

@@ -6,7 +6,7 @@ const {createGroundedStylistChatV2Handler} = require("./stylist_production_groun
 const {createMemoryStylistSessionRepositoryV2} = require("./stylist_session_repository_v2");
 const {compactSessionForModelV2} = require("./openai_stylist_model_port_v2");
 
-const {scopedLocationQueryV2} = require("./guarded_location_resolver_v2");
+const {scopedLocationQueryV2,createGuardedOpenMeteoLocationResolverV2} = require("./guarded_location_resolver_v2");
 
 const clock = () => Date.parse("2026-07-13T09:00:00Z");
 const gps = {latitude: 49.21, longitude: 18.74, userGpsLocation: "Žilina"};
@@ -17,11 +17,20 @@ const clothes = [
   {id: "trail", category: "footwear", bodySlots: ["feet"], canonicalType: "hiking_shoes"},
 ];
 
-function conversation({device = gps, activity = "casual", ask = true, advice = false, fuzzyFestivalPlace = false, shoppingEnabled = false, contextualCue = null, contextualProof = false, plannedWeather = true, plannedEnvironment = null, ambiguousMartin = false, fastEventQuestions = false} = {}) {
+function conversation({device = gps, activity = "casual", ask = true, advice = false, fuzzyFestivalPlace = false, shoppingEnabled = false, contextualCue = null, contextualProof = false, plannedWeather = true, plannedEnvironment = null, ambiguousMartin = false, fastEventQuestions = false, guardedTeamLocation = false} = {}) {
   const uid = "fixture";
   const chatId = "outing";
   const repo = createMemoryStylistSessionRepositoryV2({now: clock});
   const calls = {geo: [], weather: [], selections: [], wardrobes: 0, plans: 0, judges: 0, contextual: []};
+  const providerCalls=[];
+  const guardedTeamResolver=guardedTeamLocation?createGuardedOpenMeteoLocationResolverV2({fetchImpl:async url=>{
+    const parsed=new URL(url);providerCalls.push({name:parsed.searchParams.get('name'),country:parsed.searchParams.get('countryCode')});
+    if(parsed.hostname.includes('open-meteo')&&parsed.searchParams.get('name')==='Manchester')return {ok:true,json:async()=>({results:[
+      {id:1,name:'Manchester',admin1:'England',country:'United Kingdom',country_code:'GB',latitude:53.48,longitude:-2.24,feature_code:'PPL',population:500000,timezone:'Europe/London'},
+      {id:2,name:'Manchester',admin1:'New Hampshire',country:'United States',country_code:'US',latitude:42.99,longitude:-71.46,feature_code:'PPL',population:100000,timezone:'America/New_York'}]})};
+    return {ok:true,json:async()=>parsed.hostname.includes('open-meteo')?{results:[]}:[]};
+  }}):null;
+  calls.provider=providerCalls;
   const handler = createGroundedStylistChatV2Handler({
     sessionRepository: repo, db: {}, logger: {}, clock, explicitEventQuestionFastPathEnabled: fastEventQuestions,
     resolveOpenAISecret() {throw new Error("offline");}, shoppingToolFactory: () => ({}),
@@ -40,7 +49,9 @@ function conversation({device = gps, activity = "casual", ask = true, advice = f
       if (ambiguousMartin && query === scopedLocationQueryV2("Martin", "SK")) return {label:"Martin",providerId:"martin-sk",lat:49.06,lng:18.92,
         granularity:"locality",timezone:"Europe/Bratislava",countryCode:"SK"};
       if (/^(?:londyne|london)$/iu.test(query)) return {label: "London", providerId: "ambiguous:gb:ca", granularity: "ambiguous"};
+      if(guardedTeamResolver && query === "Manchester")return guardedTeamResolver.resolve(query);
       if (query === scopedLocationQueryV2("Manchesteru", "GB") || query === scopedLocationQueryV2("Manchester", "GB")) {
+        if(guardedTeamResolver)return guardedTeamResolver.resolve(query);
         return {label: "Manchester", providerId: "manchester-gb", lat: 53.48, lng: -2.24, granularity: "locality",
           timezone: "Europe/London", countryCode: "GB"};
       }
@@ -654,4 +665,23 @@ test("uncertainty about event logistics does not answer or erase the club prefer
  assert.match(occasionAnswerV2("team","Neviem o kolkej, fandim Chelsea.",prior).detail,/fandim Chelsea/iu);
  const neutral=occasionAnswerV2("team","Neviem, zapas zacina o 18:00.",prior);
  assert.match(neutral.detail,/neutrálny.*18:00/iu);
+});
+for(const city of ['Manchestru','mencestru','menčestru'])test('unqualified Slovak Manchester case/typo '+city+' and mixed United/time answer preserve the explicitly named match city',async()=>{
+ const {send,calls,state}=conversation({activity:'sports_match',guardedTeamLocation:true});
+ const opening=await send('Zajtra idem na futbal do '+city+', co si mam obliect?');assert.match(opening.reply,/fandíš/iu);
+ const answer=await send('United, zapas zacina o 18:00.');assert.equal(answer.action,'generate_outfit',JSON.stringify(answer));
+ assert.match(calls.weather.at(-1)[0],/^Manchester/u);assert.equal((await state()).context.timeWindow.startMinute,1080);
+ assert.deepEqual(calls.provider,[{name:'Manchester',country:'GB'}]);
+ assert.equal((await state()).context.eventLocation.countryCode,'GB');assert.equal(calls.judges,1);
+ assert.match(calls.selections.at(-1).intentSummary,/Manchester United/u);
+});
+
+test('near spelling without club evidence asks specific location and does not choose a namesake',async()=>{
+ const {send,calls,state}=conversation({activity:'sports_match',guardedTeamLocation:true});
+ const opening=await send('Zajtra idem na futbal do mencestru, co si mam obliect?');assert.equal(opening.action,'clarify');
+ const answer=await send('Neutrálne, zápas začína o 18:00.');assert.equal(answer.action,'clarify');assert.match(answer.reply,/Myslíš mesto Manchester.*Spojené kráľovstvo/iu);
+ assert.equal(calls.selections.length,0);assert.equal(calls.weather.length,0);
+ const pending=await state();assert.equal(pending.context.eventLocation.granularity,'ambiguous');
+ assert.equal(pending.context.timeWindow.startMinute,1080);assert.equal(pending.conversationMemory.pendingQuestion.field,'eventLocation');
+ assert.doesNotMatch(JSON.stringify(pending.conversationMemory.occasionStyleV2),/Manchester United|Manchester City/iu);
 });

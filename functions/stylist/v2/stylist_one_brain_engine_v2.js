@@ -43,6 +43,7 @@ const {KIND: PARTNER_PREVIEW, partnerNeedV2, automaticPartnerOutfitV2, outfitPar
   require("./stylist_partner_preview_v2");
 const {occasionKindV2, occasionQuestionV2, occasionAnswerV2, mandatoryEventColorV2, itemMatchesEventColorV2, strictFormalDressV2} =
   require("./stylist_occasion_intent_v2");
+const {explicitTeamCityContextV2,teamCityContextHintV2,verifiedTeamCityV2,unconfirmedTeamCitySpellingV2}=require("./stylist_event_locality_v2");
 const {collapseDuplicateTemperatureRangesSkV2} = require("./stylist_temperature_text_v2");
 const {exposedGroundV2} = require("./stylist_ground_evidence_v2");
 const {resolvePinnedItemV2, planPinnedEditV2, orderedPinnedIdsV2, narrowPinnedEditV2, itemLabel, formatPinnedPartialReplyV2} =
@@ -1565,6 +1566,8 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
       const memory = workingState.conversationMemory;
       const activeOccasion = memory.pendingQuestion?.field === "occasionPreference" ? memory.occasionStyleV2 : null;
       let completedOccasion = null;
+      let verifiedTeamEventLocation=null;
+      let unconfirmedTeamEventLocation=null;
       if (activeOccasion) {
         const answer = occasionAnswerV2(activeOccasion.kind, request.latestUserInput, activeOccasion.input);
         if (["hold", "explain"].includes(answer.kind)) {
@@ -1592,6 +1595,46 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
           const detail = answer.kind === "nonanswer" && activeOccasion.kind === "team" ?
             combined + " Chcem neutrálny outfit bez klubových znakov." : combined;
           completedOccasion = {...activeOccasion, input: detail};
+          if(activeOccasion.kind === "team" && answer.kind === "answer") {
+            const teamInput={priorInput:activeOccasion.input,latestInput:request.latestUserInput,acceptedDetail:answer.detail};
+            const hint=teamCityContextHintV2(teamInput);
+            if(hint) {
+              try {verifiedTeamEventLocation=verifiedTeamCityV2(await locationResolver.resolve(hint.query),hint);}
+              catch (_) {}
+            } else {
+              // For any other club/venue, let the existing guarded two-provider
+              // contextual resolver verify a literal place plus explicitly named team.
+              const explicit=explicitTeamCityContextV2(teamInput);
+              if(explicit && typeof locationResolver.resolveContextualLocality === "function") {
+                try {
+                  const place=await locationResolver.resolve(explicit.query);
+                  if(place?.granularity === "ambiguous") {
+                    const verified=await locationResolver.resolveContextualLocality(explicit.query,place,explicit.cue,detail);
+                    if(verified?.granularity === "locality")verifiedTeamEventLocation=verified;
+                  } else if(place?.granularity === "locality" && normalizeConversationTextV2(place.label.split(",")[0])===explicit.cityName) {
+                    verifiedTeamEventLocation=place;
+                  }
+                } catch (_) {}
+              }
+            }
+            if(!verifiedTeamEventLocation && !hint) {
+              const near=unconfirmedTeamCitySpellingV2(teamInput);
+              if(near) {
+                try {
+                  const candidate=await locationResolver.resolve(near.city);
+                  // An actual provider ambiguity is a trustworthy anchor for
+                  // the question, not consent to choose one of the namesakes.
+                  if(candidate?.granularity==='ambiguous' && normalizeConversationTextV2(candidate.label)===normalizeConversationTextV2(near.city)) {
+                    unconfirmedTeamEventLocation={near,candidate};
+                  }
+                } catch (_) {}
+              }
+            }
+            if(verifiedTeamEventLocation) {
+              workingState.context.eventLocation=clone(verifiedTeamEventLocation);
+              memory.answeredClarificationFields.eventLocation=clone(verifiedTeamEventLocation);
+            }
+          }
           request = {...request, latestUserInput: detail};
           memory.occasionStyleV2 = completedOccasion;
         }
@@ -2097,8 +2140,15 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
       // We therefore let the Brain parse explicit activity/date/environment into
       // statePatch, then deterministically commit the one useful location question.
       let forcedBroadClarification = null;
-      let trustedExplicitLocation = resolvedLocationFollowup || confirmedHikeCorrection;
-      if (!pendingQuestionAtBrain && !bestEffortDirective) {
+      let trustedExplicitLocation = resolvedLocationFollowup || confirmedHikeCorrection || (verifiedTeamEventLocation ? {field:"eventLocation",location:verifiedTeamEventLocation}:null);
+      if (!trustedExplicitLocation && !pendingQuestionAtBrain && !bestEffortDirective && unconfirmedTeamEventLocation) {
+        const {near,candidate}=unconfirmedTeamEventLocation;
+        const country=new Intl.DisplayNames(['sk'],{type:'region'}).of(near.countryCode);
+        const question=`Myslíš mesto ${near.city} (${country}), alebo iné mesto?`;
+        forcedBroadClarification={field:'eventLocation',query:near.city,location:candidate,spellingConfirmation:true,
+          decision:{action:'clarify',assistantText:question,display:{kind:'none',itemIds:[]},clarification:{field:'eventLocation',question,actionId:'clarify_eventLocation_narrow',acceptsYesNo:false,resumeAction:'generate_outfit'}}};
+      }
+      if (!trustedExplicitLocation && !forcedBroadClarification && !pendingQuestionAtBrain && !bestEffortDirective) {
         const explicitDestination = !requestedNewOutdoorOutfit && explicitStylingDestinationCandidateV2(request.latestUserInput);
         if (explicitDestination) {
           // Country-level destinations must be deterministic even when the
@@ -2270,7 +2320,7 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
 
     // A country preflight must preserve explicit scenario facts parsed from the
     // original message before runtime stops for the one useful location question.
-    if (forcedBroadClarification?.location?.granularity === "ambiguous" &&
+    if (!forcedBroadClarification?.spellingConfirmation && forcedBroadClarification?.location?.granularity === "ambiguous" &&
         toolEnvelope.contextualLocationCue && typeof locationResolver.resolveContextualLocality === "function") {
       const verified = await Promise.resolve().then(() => locationResolver.resolveContextualLocality(
         forcedBroadClarification.query, forcedBroadClarification.location,
@@ -2291,9 +2341,13 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
     if (forcedBroadClarification) {
       workingState = applyBrainStatePatchV2(workingState, toolEnvelope.statePatch);
       workingState = restoreTrustedBroadLocationV2(workingState, forcedBroadClarification);
+      if(forcedBroadClarification.spellingConfirmation) {
+        if(parsedDate)workingState.context.date=parsedDate;
+        if(providedClock&&!isDepartureClock)workingState.context.timeWindow=providedClock;
+      }
       return commitResultV2({
         durableRepository, uid, request, originalState, workingState,
-        decision: await phraseGroundedQuestion(forcedBroadClarification.decision,
+        decision: forcedBroadClarification.spellingConfirmation ? forcedBroadClarification.decision : await phraseGroundedQuestion(forcedBroadClarification.decision,
           forcedBroadClarification.field, runtimeConstraints.modelCallsRemaining),
         wardrobeItems: [], authorizedEditScope: null,
       });
