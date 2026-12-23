@@ -446,6 +446,25 @@ test("selector QA uses a separate immutable ledger and only assigned owner gets 
   const warm=await Promise.all([take(cross(9,{second:true,full:"b"})),prefix(crossGrant)(cross(10,{second:true,full:"b"}))]);
   assert.equal(warm.filter(slot=>slot==="prefix_B").length,1);
   assert.equal(await take(cross(11,{second:true,full:"b"})),false);
+  // Two-slot seed/warm proof does not buy a third ordinary control call when
+  // the weather/date facts make exact C/A dynamic bytes impractical.
+  const pairGrant=JSON.stringify({...JSON.parse(crossGrant),runId:"e".repeat(32),layout:"prefix_30m_v5_pair"});
+  const pair=prefix(pairGrant);
+  assert.equal(await pair(cross(21,{second:true,full:"b"})),false);
+  const seed=await Promise.all([pair(cross(22)),prefix(pairGrant)(cross(23))]);
+  assert.equal(seed.filter(slot=>slot==="prefix_A").length,1);
+  assert.equal(await pair(cross(24)),false);
+  assert.equal(await pair(cross(25,{second:true,full:"b",stable:"d"})),false);
+  assert.equal(await pair(cross(26,{second:true})),false);
+  const reuse=await Promise.all([pair(cross(27,{second:true,full:"b"})),prefix(pairGrant)(cross(28,{second:true,full:"b"}))]);
+  assert.equal(reuse.filter(slot=>slot==="prefix_B").length,1);
+  assert.equal(await pair(cross(29,{second:true,full:"b"})),false);
+  const pairSlots=await db.collection("stylistSelectorQaV2Server").doc("e".repeat(32)).collection("slots").get();
+  assert.deepEqual(pairSlots.docs.map(doc=>doc.id).sort(),["A","B"]);
+  const oldControlOnly=JSON.stringify({...JSON.parse(crossGrant),runId:"f".repeat(32)});
+  assert.equal(await prefix(oldControlOnly)(cross(30)),"prefix_C");
+  const recycled=JSON.stringify({...JSON.parse(oldControlOnly),layout:"prefix_30m_v5_pair"});
+  assert.equal(await prefix(recycled)(cross(31)),false,"previous control slot cannot become a new pair");
   await assertFails(getDoc(doc(user, path + "A")));
   const next = await Promise.all([a(request(2)), b(request(3))]);
   assert.equal(next.filter(x => x === "B").length, 1);

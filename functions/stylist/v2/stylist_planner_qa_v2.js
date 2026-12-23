@@ -19,7 +19,11 @@ function createPlannerQaV2(raw, {db, clock = Date.now, logger, kind = "planner"}
   if (typeof raw !== "string" || !raw || raw.length > 1024) return null;
   let grant;
   try { grant = JSON.parse(raw); } catch (_) { return null; }
-  const cross = prefix && grant?.layout === "prefix_30m_v4_cross";
+  // A weather-grounded request carries live date/forecast facts that can
+  // legitimately change between repeats. The seed/warm pair proves actual
+  // cross-intent cache reuse without claiming an identical-input A/B speed test.
+  const pairOnly = prefix && grant?.layout === "prefix_30m_v5_pair";
+  const cross = prefix && (grant?.layout === "prefix_30m_v4_cross" || pairOnly);
   const keys = cross ? "expiresAtMs,layout,messageSha256,runId,secondMessageSha256,startsAtMs,uid" :
     prefix ? "expiresAtMs,layout,messageSha256,runId,startsAtMs,uid" :
     "expiresAtMs,messageSha256,runId,startsAtMs,uid";
@@ -79,16 +83,17 @@ function createPlannerQaV2(raw, {db, clock = Date.now, logger, kind = "planner"}
         const controlSlot = prefix ? slots.doc("C") : null;
         const [first, second, control] = await db.getAll(a, b, ...(controlSlot ? [controlSlot] : []));
         if (second.exists === true) exhausted = true;
-        if (closed || !timely(clock()) || second.exists !== false) return null;
+        if (closed || !timely(clock()) || second.exists !== false || pairOnly && control?.exists !== false) return null;
         const record = {binding, chat, turn, ...(cross ? {fullDigest: selectorInputDigest} : {})};
         const sameBindingNewTurn = (snapshot) => {
           const prev = snapshot?.data();
           return snapshot?.exists === true && prev?.binding === binding && digest(prev.chat) && digest(prev.turn) &&
             Object.keys(prev).length === (cross ? 4 : 3) && (!cross || digest(prev.fullDigest)) && prev.chat !== chat && prev.turn !== turn;
         };
-        if (prefix) {
+        if (prefix && !pairOnly) {
           // C is the ordinary production request; A and B are explicit-cache
-          // attempts. All three are bound to the exact same server-built input.
+          // attempts. V3 shares full input; V4 requires C/A full equality and B
+          // a different full input with the same stable prefix.
           if (control?.exists === false && first.exists === false && !secondMessage) {
             await controlSlot.create(record);
             return "C";
@@ -97,11 +102,13 @@ function createPlannerQaV2(raw, {db, clock = Date.now, logger, kind = "planner"}
           if (cross && (first.exists === false ? secondMessage || control.data().fullDigest !== selectorInputDigest :
               !secondMessage || control.data().fullDigest === selectorInputDigest)) return null;
         }
+        if (pairOnly && (first.exists === false ? secondMessage :
+            !secondMessage || first.data()?.fullDigest === selectorInputDigest)) return null;
         if (first.exists === false) {
           await a.create(record);
           return "A";
         }
-        if (!sameBindingNewTurn(first) || cross && first.data().fullDigest !== control.data().fullDigest) return null;
+        if (!sameBindingNewTurn(first) || cross && !pairOnly && first.data().fullDigest !== control.data().fullDigest) return null;
         await b.create(record);
         exhausted = true;
         return "B";
