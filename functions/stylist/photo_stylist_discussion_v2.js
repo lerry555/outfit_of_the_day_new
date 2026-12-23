@@ -109,7 +109,9 @@ function photoVisibleTextV2(value, refs) {
       .replace(new RegExp("(?<![A-Za-z0-9_-])"+escaped+"(?![A-Za-z0-9_-])", "gi"), boundedText(item.name, 120) || "");
   }
   return text.replace(/\s*[([]\s*(?:ID\s*[:=]\s*)?wardrobe_ref_\d+\s*[)\]]/gi, "")
-    .replace(/\bwardrobe_ref_\d+\b/gi, "").replace(/ +([,.!?])/g,"$1").trim();
+    .replace(/\bwardrobe_ref_\d+\b/gi, "")
+    .replace(/;\s*(\p{Ll})/gu, (_,letter)=>". "+letter.toLocaleUpperCase("sk"))
+    .replace(/;\s*/g,". ").replace(/ +([,.!?])/g,"$1").trim();
 }
 
 const PHOTO_BAG_USE_QUESTION_V2 = "Chceš tašku hlavne k tomuto outfitu, alebo univerzálnu aj k iným? A čo v nej potrebuješ nosiť: len mobil, peňaženku a kľúče, alebo aj knihy či notebook?";
@@ -148,8 +150,26 @@ function photoPurchaseOfferFollowupV2(data) {
   if(!target||!labels[target]) return {reply:"Jasné. Ktorý konkrétny kúsok mám hľadať?"};
   const intake=directPartnerIntakeV2("Najdi "+labels[target]+" v obchodoch. "+raw);
   let reply=intake?.reply||"Rozumiem, chceš pripraviť nákupný náhľad. Reálne obchody som zatiaľ neprehľadal.";
-  if(target==="accessory" && labels[target]==="kabelku") reply=reply.replace(/vhodný doplnok|doplnok/u,"vhodnú tašku");
-  return {reply};
+  if(target==="accessory" && labels[target]==="kabelku") {
+    const userTurns=history.slice(history.indexOf(prior),latestAssistant).filter(line=>line?.role==="user").map(line=>line.content);
+    const facts=folded([...userTurns,raw].join(". "));
+    const positive=(re)=>facts.split(/[.!?,;]+/u).some(clause=>re.test(clause)&&
+      !/\b(?:bez|nepotrebujem|nenosim|nechcem|nie)\b/u.test(clause));
+    const criteria=[];
+    if(positive(/\b(?:notebook\w*|laptop\w*)\b/u))criteria.push("vystužená priehradka na notebook");
+    if(positive(/\bknih\w*\b/u))criteria.push("priestor na knihy");
+    if(positive(/\bdokument\w*\b/u))criteria.push("priestor na dokumenty");
+    if(positive(/\buniverzaln\w*\b/u))criteria.push("univerzálny dizajn k viacerým outfitom");
+    if(positive(/\b(?:len|iba)\s+(?:na\s+)?(?:mobil\w*|telefon\w*|penazenk\w*|kluc\w*)\b/u))criteria.push("kompaktný formát na osobné drobnosti");
+    reply=reply.replace(/vhodný doplnok|doplnok/u,"vhodnú tašku");
+    if(criteria.length) {
+      const details="Hľadal by som najmä: "+criteria.join(", ")+".";
+      if(reply.includes("Je to test")) reply=reply.replace("Je to test",details+" Je to test");
+      else reply+=" "+details;
+    }
+    return {reply, ...(intake?.query?{photoPartnerQuery:{...intake.query,itemKind:"bag",criteria}}:{})};
+  }
+  return {reply,...(intake?.query?{photoPartnerQuery:intake.query}:{})};
 }
 
 

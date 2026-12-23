@@ -287,4 +287,8 @@ test("work alone does not establish a bag's use or capacity; ask specifically be
  const q2=await f.run("Do prace.",{history:h1});assert.match(q2.reply,/notebook.*dokumenty/);assert.notEqual(q2.reply,q1.reply);assert.equal(f.calls.vision.length,0);
  const h2=[...h1,{role:"user",content:"Do prace."},{role:"assistant",content:q2.reply}];
  const done=await f.run("Na notebook a knihy, chcem univerzalnu.",{history:h2});assert.match(done.reply,/tmavohnedu tasku/);assert.equal(done.quickReplyMode,"photo_yes_no");assert.equal(f.calls.wardrobe.length,0);assert.equal(f.calls.vision.length,1);
+ const consent=await f.run("Ano, ale iba v obchode Nike.",{history:[...h2,{role:"user",content:"Na notebook a knihy, chcem univerzalnu."},{role:"assistant",content:done.reply}]});
+ assert.match(consent.reply,/Nike/);assert.match(consent.reply,/notebook/);assert.match(consent.reply,/knihy/);assert.match(consent.reply,/univerzálny dizajn/);assert.equal(consent.photoPartnerQuery.itemKind,"bag");assert.equal(consent.photoPartnerQuery.merchantScope.mode,"only");assert.equal(consent.photoPartnerQuery.merchantScope.name,"Nike");assert.equal(consent.photoPartnerQuery.criteria.length,3);
 });
+
+test("stylist photo prose removes semicolons without altering the grounded result",async()=>{const f=fixture({modelReply:{reply:"Biela k modrej ladi; ciapka je prakticka.",suggestedItemIds:[]}});const r=await f.run("Zhodnot outfit.");assert.doesNotMatch(r.reply,/;/);assert.match(r.reply,/ladi\. Ciapka/);});
