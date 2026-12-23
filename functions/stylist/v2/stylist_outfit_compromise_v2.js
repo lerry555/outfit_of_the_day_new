@@ -2,7 +2,7 @@
 
 const {formatTemperatureRangeSkV2} = require("./stylist_temperature_text_v2");
 const {knownWardrobeRatingV2} = require("./stylist_wardrobe_rating_v2");
-const {isHikingTechnicalFootwearV2} = require("./stylist_turn_validator_v2");
+const {isHikingTechnicalFootwearV2, requiresHikingTechnicalFootwearV2} = require("./stylist_turn_validator_v2");
 const {groundSignalV2, footwearPreferenceV2, everydayClosedFootwearV2, ordinaryColdRainFootwearV2} = require("./stylist_ground_evidence_v2");
 
 const MID_TYPES = /(?:hoodie|sweater|cardigan|sweatshirt|fleece|pullover)/;
@@ -213,7 +213,10 @@ function outdoorRecommendationV2({rendered, action, state, wardrobeItems, select
   const classic = ["foraging", "outdoor_terrain", "sledding"].includes(context.activity?.id);
   const shoe = wardrobeItems.find((item) => selectedIds.includes(item.id) && supportsSlot(item, "feet"));
   const ordinaryBootChoice = action === "generate_outfit" ? ordinaryBootChoiceLineV2(shoe, wardrobeItems, context, signal) : "";
-  if (!signal) {
+  const hikingRisk = context.activity?.id === "hiking" &&
+    (["snow", "wet"].includes(signal) || context.weather?.snapshot?.willSnow === true ||
+      requiresHikingTechnicalFootwearV2({context: {...context, terrain: context.terrain || {}}}));
+  if (!signal && !hikingRisk) {
     const sentences = String(rendered || "").split(/(?<=[.!?])\s+/u);
     const safeText = sentences.filter((s) => !/(?:\bnebez\.|blat(?:o|ist)|rozmočen)/iu.test(s))
       .filter((s) => !ordinaryBootChoice || !/(?:obuv|topán|tenis[k]|čižm|kompromis)/iu.test(s)).join(" ");
@@ -228,7 +231,27 @@ function outdoorRecommendationV2({rendered, action, state, wardrobeItems, select
     .map((s) => s.trim()).filter((s) => s && !/[?°]/u.test(s) && !/\bnebez\.$/iu.test(s) &&
       !/(?:terén|chodník|blat|mokr|such[ýáéo]|sneh|snež|ľad|povrch|svah|kopci|bezpeč|zaruč|šmyk|priľnav|obuv|topán|tenis[k]|čižm|počas|predpove|teplot|dážď|daž[ďd]|prš|vietor|vet[re]|nepremok)/iu.test(s))
     .slice(0, 2).join(" ");
-  if (editing && !changedShoes) return styling || "Vymenil som len vybrané kúsky. Zvyšok zostáva.";
+  if (editing && !changedShoes && !hikingRisk) return styling || "Vymenil som len vybrané kúsky. Zvyšok zostáva.";
+  // Snow or rain data do not prove the exact trail state. For a mountain
+  // hike, however, warmth alone never proves a casual boot can handle it.
+  // Rebuild the safety explanation removed by the prose filter, independently
+  // of whether ordinary city-boot preference scored the selected shoe highly.
+  if (hikingRisk) {
+    const worn = wardrobeItems.filter(item => selectedIds.includes(item.id));
+    const layers = worn.some(item => upperRole(item) === "base") &&
+      worn.some(item => upperRole(item) === "mid") && worn.some(item => upperRole(item) === "outer");
+    const cold = context.weather?.snapshot?.representativeTempC <= 8 || context.weather?.snapshot?.willSnow === true;
+    const explanation = styling || (!editing && cold && layers ?
+      "Tri vrstvy ti pomôžu regulovať teplo pri pohybe aj pri prestávkach." : "");
+    const snow = signal === "snow" || context.weather?.snapshot?.willSnow === true ||
+      ["snow", "ice"].includes(context.terrain?.condition);
+    const condition = snow ? "zasnežený alebo zľadovatený terén" : "mokrý alebo náročný terén";
+    const caution = !shoe ? "V šatníku chýba obuv. Na túru si zabezpeč vhodnú turistickú obuv." :
+      isHikingTechnicalFootwearV2(shoe) ?
+        "Aj pri turistickej obuvi si pred odchodom over priľnavosť, odolnosť a výbavu podľa skutočného stavu trasy." :
+        `Zobrazené topánky sú len kompromis na bezpečný presun, nie na ${condition}. Nemám potvrdenú ich priľnavosť ani odolnosť voči vode. Na takú trasu zvoľ vhodnú turistickú obuv a výbavu podľa podmienok.`;
+    return [explanation, editing ? "" : nearbyWeatherV2(context), caution].filter(Boolean).join(" ");
+  }
   if (!classic) {
     const clothing = styling || (!editing ? hotWeatherStylingV2(context, wardrobeItems, selectedIds) : "");
     if (ordinaryBootChoice) return [clothing, nearbyWeatherV2(context), ordinaryBootChoice].filter(Boolean).join(" ");

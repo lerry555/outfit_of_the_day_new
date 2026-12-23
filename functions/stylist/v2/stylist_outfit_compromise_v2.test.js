@@ -186,3 +186,16 @@ test("wet history is conditional for unknown venue surfaces, not muddy sidewalks
   state.context.terrain = {condition: "muddy"};
   assert.match(get(), /obuv je kompromis/u);
 });
+
+
+test("snow forecast on a hike preserves the material footwear compromise even with warm casual boots",()=>{
+ const {outdoorRecommendationV2}=require("./stylist_outfit_compromise_v2");
+ const state={context:{activity:{id:"hiking"},environment:"outdoor",terrain:{},destination:{label:"Klosterwappen"},weather:{snapshot:{representativeTempC:-3,minTempC:-5,maxTempC:-2,willSnow:true,recentSnowfallCm:2}}},currentOutfit:{itemIds:[]}};
+ const args={rendered:"Topanky su vhodne do snehu.",action:"generate_outfit",state,wardrobeItems:wardrobe,selectedIds:["tee","fleece","outer","jeans","boots"]};
+ const text=outdoorRecommendationV2(args);
+ assert.match(text,/Tri vrstvy/u);assert.match(text,/kompromis/u);assert.match(text,/nie na zasne/u);assert.match(text,/Nemám potvrdenú/u);assert.match(text,/turistick/u);
+ const verified=wardrobe.map(i=>i.id==='boots'?{...i,safety:{hikingTechnical:true}}:i);
+ assert.doesNotMatch(outdoorRecommendationV2({...args,wardrobeItems:verified}),/len kompromis/u);
+ const city={...state,context:{...state.context,activity:{id:"city_walk"}}};
+ assert.doesNotMatch(outdoorRecommendationV2({...args,state:city}),/nie na zasne/u);
+});

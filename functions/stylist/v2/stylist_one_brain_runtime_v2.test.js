@@ -1300,6 +1300,7 @@ for (const [lastMessage, expectedPlace, expectedWindow] of [
       h4: ["answer", "Ötztalské Alpy"],
       h5: ["answer", "Grossglockner"],
       h6: [lastMessage === "ja neviem" ? "none" : "answer", null],
+      h7: ["none", null],
     })[turn.turnId];
     const plan = remoteEventPlan(disposition, "destination", query);
     plan.statePatch.context.activity = {id: "hiking", label: "túra", source: "user"};
@@ -1325,14 +1326,14 @@ for (const [lastMessage, expectedPlace, expectedWindow] of [
   for (const [index, message] of [
     "Ahoj v pondelok pôjdem na túru potrebujem outfit",
     "vieš čo bude to v Rakúsku", "Pyreneje", "pardon myslel som alpy", "grobglockner",
-    lastMessage,
+    lastMessage, ...(expectedPlace === "klosterwappen" ? ["ja neviem"] : []),
   ].entries()) {
     const result = await engine.resolveTurn({
       uid, request: request({chatId, turnId: `h${index + 1}`, revision: index, message}),
     });
     const state = (await repository.get({uid, chatId})).state;
     assert.equal(state.context.date.dateKey, "2026-09-14");
-    if (index < 5) {
+    if (index < 5 || index === 5 && expectedPlace === "klosterwappen") {
       assert.equal(result.action, "clarify", message);
       assert.equal(state.conversationMemory.pendingQuestion.field, index < 4 ? "destination" : "timeWindow");
       clarifications.push(result.assistantText);

@@ -1928,10 +1928,17 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
             if (place.providerId !== workingState.context.destination.providerId) {
               workingState.context.terrain = emptyTerrain();
             }
-            if (!KNOWN_WEATHER_WINDOWS.has(workingState.context.timeWindow?.key)) {
-              workingState.context.timeWindow = fullDayAfterHikeFollowupV2();
-            }
             workingState = restoreTrustedExplicitLocationV2(workingState, confirmedHikeCorrection);
+            if (!KNOWN_WEATHER_WINDOWS.has(workingState.context.timeWindow?.key) && !providedClock &&
+                !explicitPeriodV2(request.latestUserInput)) {
+              // A replacement destination does not answer the still-pending
+              // time question. Do not silently assume a full day. Ask once
+              // with the corrected location; an unknown answer can use day.
+              workingState.context.weather = null;
+              const decision = remoteOutfitClarificationV2(workingState, "destination", "generate_outfit");
+              if (decision) return commitResultV2({durableRepository, uid, request, originalState, workingState,
+                decision, wardrobeItems: [], authorizedEditScope: null});
+            }
           }
         } catch (_) {
           // Unresolved correction still goes through ordinary conversational planning.
