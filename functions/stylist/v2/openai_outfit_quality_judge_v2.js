@@ -1,5 +1,6 @@
 "use strict";
 
+const {createHash} = require("node:crypto");
 const {isStylistModelDeadlineV2} = require("./stylist_model_deadline_v2");
 
 const {GROUND_GUIDANCE_V2} = require("./stylist_ground_evidence_v2");
@@ -209,10 +210,10 @@ function validTerminalJudgmentV2(result) {
     typeof result.retryGuidance === "string" && Boolean(result.retryGuidance.trim());
 }
 
-function createOpenAiOutfitQualityJudgeV2({executeStructured, logger = console, env = process.env} = {}) {
+function createOpenAiOutfitQualityJudgeV2({executeStructured, logger = console, env = process.env, takeJudgeQa = null} = {}) {
   if (typeof executeStructured !== "function") throw new TypeError("judge_executor_required");
   return Object.freeze({
-    async judge(selectionContext, selection, {forceFull = false, signal} = {}) {
+    async judge(selectionContext, selection, {forceFull = false, skipJudgeQa = false, signal} = {}) {
       async function run(focused, attempt, formalEvidence = null) {
         const startedAt = Date.now();
         const effort = JUDGE_REASONING_EFFORT;
@@ -229,9 +230,25 @@ function createOpenAiOutfitQualityJudgeV2({executeStructured, logger = console, 
         let compactFormalJudgeUsed = false;
         const input = judgeInputV2(selectionContext, selection, {focused, compactFull, formalEvidence,
           onCompact: () => { compactFormalJudgeUsed = true; }});
+        // QA compares natural full review only. Bind A/B to equal evidence and
+        // selected items; separately record input digest (rationale can differ).
+        const qaEligible = typeof takeJudgeQa === "function" && !forceFull && !skipJudgeQa && !focused && !formalEvidence && !compactFull &&
+          attempt === 1 && contract.action === "generate_outfit" && !contract.pinnedEdit && !selectionContext.singleReplacement &&
+          !contract.referenceItemIds?.length && !contract.verifiedCoreGaps?.length && !gap && !contract.verifiedTailoringGap &&
+          !context.weather && !context.groundingRequirements?.weatherRequired && !Object.values(context.terrain || {}).some(Boolean);
+        const qaDigest = value => createHash("sha256").update(JSON.stringify(value)).digest("hex");
+        const evidenceInput = qaEligible ? structuredClone(input) : null;
+        if (evidenceInput) {
+          const parsed = JSON.parse(evidenceInput[1].content[0].text);
+          delete parsed.selection.selectionReasons;
+          evidenceInput[1].content[0].text = JSON.stringify(parsed);
+        }
+        const evidenceDigest = evidenceInput ? qaDigest([JUDGE_SCHEMA, effort, 1200, env.STYLIST_V2_JUDGE_DISABLE_PROMPT_CACHE !== "false", evidenceInput]) : null;
+        const slot = qaEligible ? await Promise.resolve().then(() => takeJudgeQa(evidenceDigest)).catch(() => false) : false;
+        const model = slot === "B" ? "gpt-6.1-terra" : JUDGE_MODEL;
         try {
           const result = await executeStructured({
-            model: JUDGE_MODEL, reasoningEffort: effort,
+            model, reasoningEffort: effort,
             schema: focused || formalEvidence ? FOCUSED_JUDGE_SCHEMA : JUDGE_SCHEMA,
             schemaName: formalEvidence ? "stylist_v2_formal_footwear_quality_judgment" :
               focused ? "stylist_v2_focused_quality_judgment" : "stylist_v2_outfit_quality_judgment",
@@ -243,7 +260,7 @@ function createOpenAiOutfitQualityJudgeV2({executeStructured, logger = console, 
             // the entire request unchanged and avoids implicit writes.
             ...(env.STYLIST_V2_JUDGE_DISABLE_PROMPT_CACHE !== "false" ?
               {disableJudgePromptCache: true} : {}),
-          }, {modelAttempt: attempt, ...(forceFull ? {repairReview: true} : {}), ...(signal ? {signal} : {})});
+          }, {modelAttempt: attempt, ...(forceFull ? {repairReview: true} : {}), ...(slot === "B" ? {directJudgeQaFallback: true,maxProviderAttempts:1} : slot === "A" ? {maxProviderAttempts:1} : {}), ...(signal ? {signal} : {})});
           // Incomplete provider results may be returned as a transport sentinel.
           // A full review must never approve anything without a valid verdict.
           if (!focused && !formalEvidence && !validTerminalJudgmentV2(result)) {
@@ -252,7 +269,7 @@ function createOpenAiOutfitQualityJudgeV2({executeStructured, logger = console, 
           return result;
         } finally {
           logger?.info?.("STYLIST_V2_JUDGE_LATENCY", {
-            model: JUDGE_MODEL, reasoningEffort: effort, stage: formalEvidence ? "formal_footwear" : focused ? "focused" : "full",
+            model, ...(slot === "A" || slot === "B" ? {qaSlot:slot,evidenceDigest,qaInputDigest:qaDigest(input)} : {}), reasoningEffort: effort, stage: formalEvidence ? "formal_footwear" : focused ? "focused" : "full",
             selectedItemCount: selection?.selectedItemIds?.length || 0,
             visualEvidenceCount: input[1].content.filter((entry) => entry.type === "input_image").length,
             durationMs: Date.now() - startedAt,

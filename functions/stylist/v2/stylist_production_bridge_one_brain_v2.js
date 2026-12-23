@@ -226,6 +226,7 @@ function createStylistChatV2Handler({
   plannerQaGrant = null,
   selectorQaGrant = null,
   selectorPrefixQaGrant = null,
+  judgeQaGrant = null,
   newDirectPlannerEnabled = false, newScheduledPlannerEnabled = false, explicitEventQuestionFastPathEnabled = false,
   wardrobeToolFactory = null,
   shoppingToolFactory = null,
@@ -239,6 +240,7 @@ function createStylistChatV2Handler({
   const repository = repositoryOverride || createFirestoreStylistSessionRepositoryV2(db, {now: clock});
   const recordUsage = brainFactory ? null : createAiUsageRecorderV1({db, logger});
   const plannerQa = createPlannerQaV2(plannerQaGrant, {db, clock, logger});
+  const judgeQa = !plannerQaGrant && !selectorQaGrant && !selectorPrefixQaGrant ? createPlannerQaV2(judgeQaGrant, {db, clock, logger, kind: "judge"}) : null;
   const selectorQa = !plannerQaGrant ? createSelectorQaV2(selectorQaGrant,
     {db, clock, logger, prefixGrant: selectorPrefixQaGrant}) : null;
   const catalogOrchestrator = livePartnerSearchEnabled !== true || shoppingToolFactory ? null :
@@ -376,8 +378,11 @@ function createStylistChatV2Handler({
       // the canonical session creation transaction may take a planner slot.
       let createdHere = false;
       let selectorCreatedHere = false;
+      let judgeCreatedHere = false;
       const plannerQaInScope = plannerQa?.matchesTurn(context.auth, message) === true;
       const selectorQaInScope = selectorQa?.matchesTurn(context.auth, message) === true;
+      const judgeQaInScope = judgeQa?.matchesTurn(context.auth, message) === true;
+      const checkJudgeQa = judgeQaInScope && !existing && !previousSessionId && !selectorFactory && !judgeFactory && !brainFactory;
       // A valid grant for another account or unrelated request must not change
       // their real production model/cache. Malformed grants remain fail-closed.
       const plannerQaBlocksRollout = Boolean(plannerQaGrant && (!plannerQa || plannerQaInScope));
@@ -404,7 +409,7 @@ function createStylistChatV2Handler({
         selectorFactory({uid, turnId, data}) : createOpenAiOutfitSelectorV2({
           executeStructured: executeForStage("stylist_v2_selector"), logger, observationScope:hashValue(uid),
           productionPrefixEnabled: process.env.STYLIST_V2_SELECTOR_PREFIX_CACHE_V1 === "true" &&
-            !selectorQaBlocksRollout,
+            !selectorQaBlocksRollout && !checkJudgeQa,
           takeSelectorQa: checkSelectorQa ? (getInputDigest, getPrefixDigest) => {
             if (!selectorCreatedHere) return false;
             selectorCreatedHere = false;
@@ -416,6 +421,11 @@ function createStylistChatV2Handler({
       const judge = useSelectionArchitecture ? (judgeFactory ?
         judgeFactory({uid, turnId, data}) : createOpenAiOutfitQualityJudgeV2({
           executeStructured: executeForStage("stylist_v2_quality_judge"), logger,
+          takeJudgeQa: checkJudgeQa ? (evidenceDigest) => {
+            if (!judgeCreatedHere) return false;
+            judgeCreatedHere = false;
+            return judgeQa({auth: context.auth, data, sessionId, turnId, message, selectorInputDigest: evidenceDigest});
+          } : null,
         })) : null;
       const languageGenerator = useSelectionArchitecture ? (languageFactory ?
         languageFactory({uid, turnId, data}) : createOpenAiStylistLanguageV2({
@@ -451,10 +461,11 @@ function createStylistChatV2Handler({
           !(selectorQaGrant && selectorQaBlocksRollout),
         sessionRepository: {
           ...repository,
-          ...((checkQa || checkSelectorQa) ? {async ensureFromLegacy(input) {
+          ...((checkQa || checkSelectorQa || checkJudgeQa) ? {async ensureFromLegacy(input) {
             const record = await repository.ensureFromLegacy(input);
             createdHere = record.created === true;
             selectorCreatedHere = record.created === true;
+            judgeCreatedHere = record.created === true;
             return record;
           }} : {}),
           async commitTurn(input) {

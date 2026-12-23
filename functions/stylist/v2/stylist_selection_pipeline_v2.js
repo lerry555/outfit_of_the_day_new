@@ -334,7 +334,7 @@ function createStylistSelectionPipelineV2({selector, judge, logger = console,
       let qualityReviewUnavailable = false;
       const equivalentSwap = !retryUsed && canUseEquivalentSwapV2(context, selection);
       try {
-        if (!equivalentSwap) judgment = await review(selection);
+        if (!equivalentSwap) judgment = await review(selection, retryUsed ? {skipJudgeQa: true} : undefined);
         observation?.reviewed(judgment);
       } catch (error) {
         observation?.failed();

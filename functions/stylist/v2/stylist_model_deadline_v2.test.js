@@ -156,7 +156,7 @@ const selection = (ids = chosen) => ({
 });
 
 function fixture({hang, message, retry = false, recover = false, quota = false, heavy = false, beforeHeaders = null,
-  record = async () => {}, planner = null, newDirectPlannerEnabled = false, explicitEventQuestionFastPathEnabled = false, plannerQaGrant = null, selectorQaGrant = null, writeJob = async () => {}} = {}) {
+  record = async () => {}, planner = null, newDirectPlannerEnabled = false, explicitEventQuestionFastPathEnabled = false, plannerQaGrant = null, selectorQaGrant = null, judgeQaGrant = null, stableSelection = false, writeJob = async () => {}} = {}) {
   const calls = [], events = [], requests = [], signals = [], clientIds = [];
   const reply = (value) => ({ok: true, status: 200, json: async () =>
     ({status: "completed", output_text: JSON.stringify(value)})});
@@ -169,7 +169,7 @@ function fixture({hang, message, retry = false, recover = false, quota = false, 
     }, set: async () => {},
   })}), create: record})}), async getAll(...refs) {return refs.map(ref => ({exists: slotData.has(ref.key), data: () => slotData.get(ref.key)}));}};
   const handler = createGroundedStylistChatV2Handler({
-    sessionRepository, newDirectPlannerEnabled, explicitEventQuestionFastPathEnabled, plannerQaGrant, selectorQaGrant, db: selectorQaGrant ? slotDb : {collection: () => ({doc: () => ({collection: () => ({doc: () => ({
+    sessionRepository, newDirectPlannerEnabled, explicitEventQuestionFastPathEnabled, plannerQaGrant, selectorQaGrant, judgeQaGrant, db: selectorQaGrant || judgeQaGrant ? slotDb : {collection: () => ({doc: () => ({collection: () => ({doc: () => ({
       create: writeJob, set: async () => {},
     })}), create: record})})},
     logger: {info(name, value) {events.push({name, value});}, warn(name, value) {events.push({name, value});}},
@@ -211,7 +211,7 @@ function fixture({hang, message, retry = false, recover = false, quota = false, 
           return {ok: true, status: 200, json: async () => ({status: "incomplete",
             incomplete_details: {reason: "max_output_tokens"}, usage: {output_tokens: 1000}})};
         }
-        return reply(selection(nth >= 2 ? [chosen[0], wardrobe[3].id, chosen[2]] : chosen));
+        return reply(selection(!stableSelection && nth >= 2 ? [chosen[0], wardrobe[3].id, chosen[2]] : chosen));
       }
       if (/quality_judgment/.test(name)) return reply(retry && nth === 1 ?
         {verdict: "retry", problems: ["Pants are incorrect"], retryGuidance: "Choose different pants."} :
@@ -633,4 +633,37 @@ test("unrelated valid QA grants do not suppress a normal fast event venue questi
    assert.equal(result.action,"clarify",JSON.stringify(result));assert.match(result.reply,/vonku|vn\u00fatri/iu);
    assert.equal(f.calls.length,0);
  }
+});
+
+test("judge QA routes only two matching, fresh full reviews and keeps the original selector", async () => {
+  const {createHash}=require('node:crypto');
+  const message='Co si mam obliect na veceru v restauracii? Smart casual. Cestu neries.';
+  const now=Date.now();
+  const judgeQaGrant=JSON.stringify({uid:'uid',runId:'d'.repeat(32),startsAtMs:now-1000,expiresAtMs:now+300000,messageSha256:createHash('sha256').update(message).digest('hex')});
+  const planner={kind:"tool_request",action:"none",wardrobeScope:"full_relevant",selectionAction:"generate_outfit",selectionHandoffIntent:"generate_outfit",pendingReplyDisposition:"none",selectionIntentSummary:null,selectionConstraints:[],replaceItemIds:[],retainItemIds:[],allowedSlots:[],allowedCategories:[],allowRemovalOnly:false,locationQuery:null,locationTargetField:"none",wardrobeCategory:null,scenarioMode:"new",patch:{activityId:"restaurant",activityLabel:"restaurant",environment:"indoor",weatherRequired:false,weatherLocationField:"none",terrainRequiredFields:[]}};
+  const f=fixture({message,planner,judgeQaGrant,stableSelection:true,newDirectPlannerEnabled:true,hang:()=>false});
+  for(const [id,uid] of [['other','other'],['a','uid'],['b','uid'],['c','uid']]){
+    const result=await f.sendQa(id,uid);assert.equal(result.failClosed,false,JSON.stringify(result));assert.equal(result.action,'generate_outfit');
+  }
+  const requests=f.requests.map(JSON.parse);
+  assert.deepEqual(requests.filter(x=>x.text.format.name==='stylist_v2_outfit_selection').map(x=>x.model),Array(4).fill('gpt-5.6-terra'));
+  assert.deepEqual(requests.filter(x=>x.text.format.name==='stylist_v2_outfit_quality_judgment').map(x=>x.model),['gpt-5.6-terra','gpt-5.6-terra','gpt-6.1-terra','gpt-5.6-terra']);
+  assert.deepEqual(f.events.filter(x=>x.name==='STYLIST_V2_JUDGE_QA').map(x=>x.value.slot),['A','B']);
+  const mismatch=fixture({message,planner,judgeQaGrant,stableSelection:false,newDirectPlannerEnabled:true,hang:()=>false});
+  for(const id of ['a','b']) assert.equal((await mismatch.sendQa(id)).failClosed,false);
+  assert.deepEqual(mismatch.requests.map(JSON.parse).filter(x=>x.text.format.name==='stylist_v2_outfit_quality_judgment').map(x=>x.model),['gpt-5.6-terra','gpt-5.6-terra']);
+  assert.deepEqual(mismatch.events.filter(x=>x.name==='STYLIST_V2_JUDGE_QA').map(x=>x.value.slot),['A']);
+});
+
+test("judge B unavailable falls back once to full old review, not on quota", async()=>{
+  const {createStylistModelRecoveryV2}=require('./stylist_model_deadline_v2');
+  for(const status of [404,429]){
+    const calls=[];
+    const recovery=createStylistModelRecoveryV2({turnStartedAt:Date.now(),logger:off});
+    const run=recovery(async(spec)=>{calls.push(spec);if(spec.model==='gpt-6.1-terra')throw Object.assign(new Error('failed'),{code:'simple_agent_provider_failed',providerStatus:status,providerErrorCode:status===404?'model_not_found':'credit_balance_exhausted'});return {verdict:'pass',problems:[],retryGuidance:null};},{feature:'stylist_v2_quality_judge',logger:off,turnStartedAt:Date.now()});
+    const spec={...input,model:'gpt-6.1-terra',schemaName:'stylist_v2_outfit_quality_judgment'};
+    const promise=run(spec,{modelAttempt:1,directJudgeQaFallback:true});
+    if(status===404){assert.equal((await promise).verdict,'pass');assert.deepEqual(calls,[spec,{...spec,model:'gpt-5.6-terra'}]);}
+    else{await assert.rejects(promise,{providerStatus:429});assert.deepEqual(calls,[spec]);}
+  }
 });

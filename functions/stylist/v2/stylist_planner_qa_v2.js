@@ -11,11 +11,12 @@ const ALLOCATION_MS = 1200;
 // identity authorize this test. No account claims or client-controlled flags.
 // The Admin-only immutable documents record consumption only.
 function createPlannerQaV2(raw, {db, clock = Date.now, logger, kind = "planner"} = {}) {
-  if (!["planner", "selector", "selector_prefix"].includes(kind)) return null;
+  if (!["planner", "selector", "selector_prefix", "judge"].includes(kind)) return null;
   const prefix = kind === "selector_prefix";
-  const collection = kind === "planner" ? "stylistPlannerQaV2Server" : "stylistSelectorQaV2Server";
+  const judge = kind === "judge";
+  const collection = judge ? "stylistJudgeQaV2Server" : kind === "planner" ? "stylistPlannerQaV2Server" : "stylistSelectorQaV2Server";
   const logKey = prefix ? "STYLIST_V2_SELECTOR_PREFIX_QA" :
-    kind === "selector" ? "STYLIST_V2_SELECTOR_QA" : "STYLIST_V2_PLANNER_QA";
+    kind === "selector" ? "STYLIST_V2_SELECTOR_QA" : judge ? "STYLIST_V2_JUDGE_QA" : "STYLIST_V2_PLANNER_QA";
   if (typeof raw !== "string" || !raw || raw.length > 1024) return null;
   let grant;
   try { grant = JSON.parse(raw); } catch (_) { return null; }
@@ -66,9 +67,9 @@ function createPlannerQaV2(raw, {db, clock = Date.now, logger, kind = "planner"}
 
     // C/A always share exact full input. In the cross-intent experiment only
     // B may have a different full input, with exactly the same stable prefix.
-    if (prefix && !digest(selectorInputDigest) || cross && !digest(selectorPrefixDigest)) return false;
+    if ((prefix || judge) && !digest(selectorInputDigest) || cross && !digest(selectorPrefixDigest)) return false;
     const binding = prefix ? sha(JSON.stringify([grantBinding, grant.layout,
-      cross ? selectorPrefixDigest : selectorInputDigest])) : grantBinding;
+      cross ? selectorPrefixDigest : selectorInputDigest])) : judge ? sha(JSON.stringify([grantBinding,selectorInputDigest])) : grantBinding;
     const chat = sha(sessionId), turn = sha(turnId);
     const start = clock();
     const timely = (now) => open(now) && now >= start && now - start < ALLOCATION_MS;
@@ -121,7 +122,7 @@ function createPlannerQaV2(raw, {db, clock = Date.now, logger, kind = "planner"}
       logger?.info?.(logKey, {slot, allocationMs: finished - start});
       // Cold and repeat must share one layout. Never return a model-switching "B".
       if (prefix) return "prefix_" + slot;
-      return kind === "selector" ? slot : slot === "B";
+      return kind === "selector" || judge ? slot : slot === "B";
     } catch (_) {
       return false;
     } finally {

@@ -113,7 +113,9 @@ function createStylistModelRecoveryV2({
           callOptions.directPlannerFallback === true && input.model === "gpt-6.1-terra";
         const routedNewSelector = feature === "stylist_v2_selector" &&
           callOptions.directSelectorQaFallback === true && input.model === "gpt-6.1-terra";
-        const routedNewModel = routedDirectPlanner || routedNewSelector;
+        const routedNewJudge = feature === "stylist_v2_quality_judge" &&
+          callOptions.directJudgeQaFallback === true && input.model === "gpt-6.1-terra";
+        const routedNewModel = routedDirectPlanner || routedNewSelector || routedNewJudge;
         const modelNotFound = routedNewModel && error?.code === "simple_agent_provider_failed" &&
           error.providerStatus === 404 && error.providerErrorCode === "model_not_found";
         const stageExpired = error?.code === STYLIST_MODEL_DEADLINE_CODE_V2 && error.deadlineLimit === "stage";
@@ -135,13 +137,13 @@ function createStylistModelRecoveryV2({
         try {
           // Reuse the same single recovery slot and contract. Never retry quota
           // errors or remove the independent reviewer. QA comparisons stay on their assigned model.
-          const recoveryInput = fullJudgeTokenLimit ? {...input, maxOutputTokens: 1800} :
+          const recoveryInput = fullJudgeTokenLimit ? {...input, maxOutputTokens: 1800, ...(routedNewJudge ? {model: "gpt-5.6-terra"} : {})} :
             routedNewModel ? {...input, model: "gpt-5.6-terra"} : input;
           const recoveryOptions = routedNewModel || fullJudgeTokenLimit ? {...callOptions, maxProviderAttempts: 1,
             modelAttempt: (callOptions.modelAttempt || 1) + 1} : callOptions;
           if (fullJudgeTokenLimit) logger?.info?.("STYLIST_V2_JUDGE_TOKEN_RECOVERY", {maxOutputTokens: 1800});
-          if (routedNewModel) logger?.info?.(routedDirectPlanner ? "STYLIST_V2_DIRECT_PLANNER_FALLBACK" : "STYLIST_V2_SELECTOR_QA_FALLBACK",
-            {reason: modelNotFound ? "model_not_found" : "stage_deadline", model: recoveryInput.model});
+          if (routedNewModel) logger?.info?.(routedDirectPlanner ? "STYLIST_V2_DIRECT_PLANNER_FALLBACK" : routedNewJudge ? "STYLIST_V2_JUDGE_QA_FALLBACK" : "STYLIST_V2_SELECTOR_QA_FALLBACK",
+            {reason: modelNotFound ? "model_not_found" : fullJudgeTokenLimit ? "max_output_tokens" : "stage_deadline", model: recoveryInput.model});
           const result = await recover(recoveryInput, recoveryOptions);
           logger?.info?.("STYLIST_V2_MODEL_RECOVERY", {feature, outcome: "responded"});
           return result;

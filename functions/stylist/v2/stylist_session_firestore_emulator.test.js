@@ -489,3 +489,19 @@ test("real Firestore complete core proof survives cache clones, not subsets, and
  await root.doc("unknown").set({canonicalType:"unknown",bodySlots:["upper_body"],updatedAt:13});
  assert.equal(verifiedCoreCoverageV2(await read()),null);
 });
+
+test("judge QA denies client ledger access and different evidence across fresh turns", async(t)=>{
+  const raw={uid:'owner',runId:'d'.repeat(32),startsAtMs:1,expiresAtMs:500001,messageSha256:createHash('sha256').update('same question').digest('hex')};
+  const user=environment.authenticatedContext(raw.uid).firestore();
+  const path=`stylistJudgeQaV2Server/${raw.runId}/slots/`;
+  await assertFails(setDoc(doc(user,path+'A'),{used:true}));
+  const {app}=adminRepository();t.after(()=>deleteApp(app));
+  const qa=createPlannerQaV2(JSON.stringify(raw),{db:getFirestore(app),clock:()=>100,kind:'judge'});
+  function req(id,digest){const sessionId='chat'+id,turnId='turn'+id,message='same question';return {auth:{uid:raw.uid,token:{sub:raw.uid,firebase:{sign_in_provider:'google.com'}}},sessionId,turnId,message,selectorInputDigest:digest,data:{message,history:[],currentOutfitItemIds:[],chatId:sessionId,v2SessionId:sessionId,turnId,notifyJobId:turnId}};}
+  assert.equal(await qa(req(1,'a'.repeat(64))),'A');
+  await assertFails(getDoc(doc(user,path+'A')));
+  assert.equal(await qa(req(2,'b'.repeat(64))),false);
+  assert.equal(await qa(req(3,'a'.repeat(64))),'B');
+  assert.equal(await qa(req(4,'a'.repeat(64))),false);
+  await assertFails(deleteDoc(doc(user,path+'B')));
+});
