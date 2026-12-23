@@ -56,7 +56,12 @@ function classifyPhotoTurnV2({message, askOccasion = false, wardrobeAccess = fal
   if (!noWardrobe && (wardrobeAccess || owned || targetedAlternatives)) return {kind: "owned", target};
   const occasionMentioned = /\b(?:na rande|na oslavu|na svadb\w*|na vecer\w*|na veceru|do prace|do skoly|do divadla|na koncert|na pohovor|na pohreb|do kostola|na prechadzku|na festival|na bezny den|len tak von|na kavu|do mesta|na trening|na turu|v kancelarii)\b/u.test(text);
   const specificQuestion = /\b(?:bez ohladu|vseobecne|len zhodnot|len ohodnot|co (?:by si )?zleps\w*|ako (?:by si )?vyleps\w*|ako zlad\w*|ake farby|co k tomu|hodi sa)\b/u.test(text);
-  if (askOccasion && !occasionMentioned && !specificQuestion) {
+  // A concrete personal plan is occasion evidence even when its activity
+  // is not in the small lexical list (e.g. Christmas market, skating, fair).
+  // Bare "what do you think of my outfit" still asks for the occasion.
+  const explicitPlan = /\b(?:idem|ideme|pojdem|pojdeme|chystam sa|chystame sa|vyrazam|vyrazame)\b[^.!?]{0,80}\b(?:na|do|v|vo|von)\b[^.!?]{0,120}/u.test(text);
+  const concreteChange = /\b(?:co|ako|ktory|ktoru|ktore)\b[^.!?]{0,100}\b(?:vyleps\w*|zleps\w*|uprav\w*|zmen\w*|nahrad\w*|vymen\w*|dolad\w*)\b/u.test(text);
+  if (askOccasion && !occasionMentioned && !specificQuestion && !explicitPlan && !concreteChange) {
     return {kind: "occasion", target: null};
   }
   return {kind: "advice", target};

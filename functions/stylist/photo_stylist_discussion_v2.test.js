@@ -242,3 +242,12 @@ test("natural conjugated shopping question preserves the store-only constraint w
  const f=fixture({modelReply:{reply:"Hodila by sa cierna vetrovka.",suggestedItemIds:[]}});
  const result=await f.run(message);assert.match(result.reply,/Nike/);assert.match(result.reply,/neprehľadal/);assert.equal(f.calls.wardrobe.length,0);
 });
+
+
+test("explicit novel occasion or a concrete improvement request never asks occasion again",async()=>{
+ for(const message of ["Idem vecer na vianocne trhy, je minus 2 stupne a trochu snezi. Co by si na tomto outfite vylepsil?","Ideme na korculovanie, co povies na outfit?","Chystam sa na jarmok, ohodnot mi outfit.","Co by si na tomto outfite vylepsil?"]){
+  assert.equal(classifyPhotoTurnV2({message,askOccasion:true}).kind,"advice");
+  const f=fixture();assert.equal((await f.run(message,{askOccasion:true})).photoAwaitsOccasion,undefined);assert.equal(f.calls.vision.length,1);
+ }
+ assert.equal(classifyPhotoTurnV2({message:"Co povies na moj outfit?",askOccasion:true}).kind,"occasion");
+});
