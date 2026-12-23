@@ -185,7 +185,7 @@ class _StylistSuggestedItemCardState extends State<StylistSuggestedItemCard> {
                     size: 23,
                   );
                   if (image == null) return placeholder;
-                  return _StylistCatalogThumbnail(
+                  return StylistCatalogThumbnail(
                     key: ValueKey((image.url, image.storagePath)),
                     image: image,
                     placeholder: placeholder,
@@ -236,8 +236,8 @@ class _StylistSuggestedItemCardState extends State<StylistSuggestedItemCard> {
   }
 }
 
-class _StylistCatalogThumbnail extends StatefulWidget {
-  const _StylistCatalogThumbnail({
+class StylistCatalogThumbnail extends StatefulWidget {
+  const StylistCatalogThumbnail({
     super.key,
     required this.image,
     required this.placeholder,
@@ -247,11 +247,11 @@ class _StylistCatalogThumbnail extends StatefulWidget {
   final Widget placeholder;
 
   @override
-  State<_StylistCatalogThumbnail> createState() =>
+  State<StylistCatalogThumbnail> createState() =>
       _StylistCatalogThumbnailState();
 }
 
-class _StylistCatalogThumbnailState extends State<_StylistCatalogThumbnail> {
+class _StylistCatalogThumbnailState extends State<StylistCatalogThumbnail> {
   static const int _maxStorageImageBytes = 15 * 1024 * 1024;
   Future<Uint8List?>? _storageBytes;
 

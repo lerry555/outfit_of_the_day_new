@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:outfitofTheDay/widgets/stylist_suggested_item_card.dart';
+import 'package:outfitofTheDay/widgets/stylist_wardrobe_reference_picker.dart';
 import 'package:outfitofTheDay/Services/stylist_simple_agent_service_v1.dart';
 import 'package:outfitofTheDay/screens/stylist_chat_screen.dart';
 import 'package:outfitofTheDay/models/stylist_style_consultation.dart';
@@ -77,6 +79,68 @@ void main() {
       isNotNull,
     );
   });
+  testWidgets(
+    'approved catalog thumbnail resolves Firestore snapshot without id',
+    (tester) async {
+      const source = 'wardrobe/account/source.jpg';
+      final document = <String, dynamic>{
+        'storagePath': source,
+        'imageUrl': 'https://example.test/original.jpg',
+        'catalogPhoto': {
+          'state': 'APPROVED',
+          'displayEligible': true,
+          'sourceOwnerId': 'account',
+          'sourceStoragePath': source,
+          'sourceSha256': '1' * 64,
+          'candidateStoragePath':
+              'wardrobe_ai_candidates/account/shirt/q/out.png',
+          'candidateSha256': '2' * 64,
+          'candidateImageUrl': 'https://example.test/approved.png',
+          'cutoutVersion': 'contrast-v2',
+          'catalogInputSha256': '3' * 64,
+          'validation': {
+            'overallVerdict': 'PASS',
+            'catalogQualityVerdict': 'PASS',
+            'practicalRecognizabilityVerdict': 'ACCEPT',
+          },
+        },
+      };
+      expect(document.containsKey('id'), isFalse);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Row(
+              children: [
+                StylistSavedWardrobeReferenceThumbnail(
+                  item: const {'id': 'shirt'},
+                  watchItem: (_) => Stream.value(document),
+                ),
+                StylistSavedWardrobeReferenceThumbnail(
+                  item: const {'id': 'different'},
+                  watchItem: (_) => Stream.value(document),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      final thumbnail = tester.widget<StylistCatalogThumbnail>(
+        find.byType(StylistCatalogThumbnail),
+      );
+      expect(thumbnail.image.url, 'https://example.test/approved.png');
+      expect(
+        thumbnail.image.storagePath,
+        'wardrobe_ai_candidates/account/shirt/q/out.png',
+      );
+      final rendered = tester.widget<Image>(find.byType(Image));
+      final provider = rendered.image as ResizeImage;
+      expect((provider.imageProvider as NetworkImage).url, thumbnail.image.url);
+      // Mismatched identity cannot display the catalog or original image.
+      expect(find.byType(StylistCatalogThumbnail), findsOneWidget);
+      expect(document.containsKey('__id'), isFalse);
+    },
+  );
   testWidgets(
     'four compact tiles per row wrap, use catalog watcher and send ordinary replies',
     (tester) async {

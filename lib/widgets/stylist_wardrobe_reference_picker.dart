@@ -180,11 +180,10 @@ class StylistReferenceThumbnail extends StatelessWidget {
       dimension: 46,
       child: image == null
           ? placeholder
-          : Image.network(
-              image.url,
-              fit: BoxFit.contain,
-              cacheWidth: 140,
-              errorBuilder: (_, _, _) => placeholder,
+          : StylistCatalogThumbnail(
+              key: ValueKey((image.url, image.storagePath)),
+              image: image,
+              placeholder: placeholder,
             ),
     );
   }
@@ -454,8 +453,13 @@ class _StylistSavedWardrobeReferenceThumbnailState
     if (_item == null) return StylistReferenceThumbnail(item: widget.item);
     return StreamBuilder<Map<String, dynamic>?>(
       stream: _item,
-      builder: (context, snapshot) =>
-          StylistReferenceThumbnail(item: snapshot.data ?? widget.item),
+      builder: (context, snapshot) => StylistReferenceThumbnail(
+        // Document data does not contain its Firestore document ID. Supply
+        // the authoritative ID from the same signed-in wardrobe lookup.
+        item: snapshot.data == null || snapshot.hasError
+            ? widget.item
+            : {...snapshot.data!, '__id': widget.item['id']},
+      ),
     );
   }
 }
