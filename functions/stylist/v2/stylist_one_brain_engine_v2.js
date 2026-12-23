@@ -54,7 +54,7 @@ const {resolvePinnedItemV2, planPinnedEditV2, orderedPinnedIdsV2, narrowPinnedEd
   require("./stylist_pinned_edit_v2");
 const {explicitlyRequiredDressShoesV2, verifiedCasualOnlyFootwearV2,copyFootwearEvidenceV2} = require("./stylist_work_footwear_gap_v2");
 const {buildHikingWardrobeCompromiseV2, outdoorRecommendationV2, spectatorStylingLineV2, clubWardrobeContextV2} = require("./stylist_outfit_compromise_v2");
-const {broadGeographicRangeHintV2, embeddedCountryLocationScopeV2, isActivityOnlyLocationQueryV2, locationRegionScopeV2, scopedLocationQueryV2, semanticLocationQueryCandidatesV2} = require("./guarded_location_resolver_v2");
+const {geographicRangeMentionV2, geographicRangeContainsV2, broadGeographicRangeHintV2, embeddedCountryLocationScopeV2, isActivityOnlyLocationQueryV2, locationRegionScopeV2, scopedLocationQueryV2, semanticLocationQueryCandidatesV2} = require("./guarded_location_resolver_v2");
 const {ONE_BRAIN_MAX_MODEL_CALLS, isDirectPersonalOutfitRequestV2} = require("./openai_one_brain_model_port_v2");
 const {
   parseDeterministicDateV2,
@@ -349,9 +349,9 @@ function remoteOutfitClarificationV2(state, field, resumeAction) {
         `V ktorej oblasti je ${location.label}? Tak vyberiem správne miesto pre predpoveď.` :
         `V ktorej krajine je ${location.label}? Na predpoveď mi stačí mesto a krajina.`;
     } else if (location?.granularity === "range") {
-      question = field === "eventLocation" ?
-        `Rozumiem, ${location.label}. Kde presne v tej oblasti sa to koná?` :
-        `Jasné, ${location.label}. Ktorý vrchol alebo trasu máš na mysli? Tak pozriem počasie na správnom mieste.`;
+      question = context.activity?.id === "hiking" ?
+        `Jasné, ${location.label}. Ktorý vrchol alebo trasu máš na mysli? Tak pozriem počasie na správnom mieste.` :
+        `Rozumiem, ${location.label}. Kde presne v tej oblasti sa to koná? Stačí obec alebo stredisko.`;
     } else if (location?.granularity === "country") {
       question = field === "eventLocation" ?
         `${location.label}, rozumiem. V ktorom meste sa to koná?` :
@@ -914,7 +914,7 @@ async function executeRequestedToolsV2({envelope, state, wardrobeTool, locationR
         allowLocalDestination: outing?.kind === "local"});
       const nearbyObservation = localOutdoor ? workingState.context.currentLocationObservation : eventCue;
       resolved = broadConversationLocationV2(locationRequest.query) ||
-        await locationResolver.resolve(locationRequest.query, nearbyObservation ? {nearbyObservation} : undefined);
+        await locationResolver.resolve(locationRequest.query, {nearbyObservation, parentRange: pendingLocationParent?.location?.granularity === "range" ? pendingLocationParent.location : null});
       if (!pendingLocationParent && resolved?.granularity === "ambiguous" && contextualLocationCue &&
           typeof locationResolver.resolveContextualLocality === "function") {
         const contextual = await Promise.resolve().then(() => locationResolver.resolveContextualLocality(
@@ -925,8 +925,9 @@ async function executeRequestedToolsV2({envelope, state, wardrobeTool, locationR
       resolved = null;
     }
     if (pendingLocationParent?.field === locationRequest.targetField &&
-        (!resolved || (
-          resolved.countryCode && resolved.countryCode !== pendingLocationParent.location.countryCode &&
+        (!resolved || (pendingLocationParent.location.granularity === "range" && !pendingLocationParent.explicitCountryCode &&
+          !geographicRangeContainsV2(pendingLocationParent.location,resolved)) || (
+          pendingLocationParent.location.countryCode && resolved.countryCode && resolved.countryCode !== pendingLocationParent.location.countryCode &&
           resolved.countryCode !== pendingLocationParent.explicitCountryCode
         ))) {
       // The reply did not resolve within the country already named by the
@@ -1120,6 +1121,18 @@ async function commitResultV2({durableRepository, uid, request, originalState, w
       context: {...originalState.context, currentLocationObservation: workingState.context.currentLocationObservation},
       conversationMemory: {...workingState.conversationMemory,
         answeredClarificationFields: originalState.conversationMemory.answeredClarificationFields}};
+  }
+  // Keep the explicitly named broad region even if the planner only asks
+  // a clarification instead of performing a location tool request.
+  if(decision.action==="clarify" && REMOTE_LOCATION_FIELDS.includes(decision.clarification?.field)){
+    const range=geographicRangeMentionV2(request.latestUserInput);
+    const field=decision.clarification.field;
+    const existing=workingState.context[field];
+    const sameSemantic = existing?.source === "user_semantic_location" && broadGeographicRangeHintV2(existing.label)?.providerId === range?.providerId;
+    if(range && (!existing || sameSemantic || existing.providerId === range.providerId)){
+      workingState.context[field]=existing?.providerId === range.providerId ? existing : range;
+      workingState.context.weather=null;
+    }
   }
   const validate = (candidate) => validateAuthoritativeTurnV2({
     rawResult: normalizeDecisionV2(candidate, workingState, originalState.revision + 1, request.turnId),
@@ -2641,7 +2654,7 @@ Neskoršie doplnenie (pri rozpore má prednosť): ${originalMessage || request.l
       const parentLocation = originalState.context[parentField];
       const pendingLocationParent =
         pendingDisposition === "answer" && ["eventLocation", "destination"].includes(parentField) &&
-        locationIsTooBroadForWeatherV2(parentLocation) && /^[A-Z]{2}$/.test(parentLocation?.countryCode || "")
+        locationIsTooBroadForWeatherV2(parentLocation) && (parentLocation?.granularity === "range" || /^[A-Z]{2}$/.test(parentLocation?.countryCode || ""))
           ? {
             field: parentField,
             location: parentLocation,
@@ -2698,9 +2711,9 @@ Neskoršie doplnenie (pri rozpore má prednosť): ${originalMessage || request.l
       }
       if (executed.toolResults.locationStatus === "pending_country_unresolved") {
         const {field, location} = pendingLocationParent;
-        const countryLabel = new Intl.DisplayNames(['sk'], {type: 'region'}).of(location.countryCode);
+        const countryLabel = location.countryCode ? new Intl.DisplayNames(['sk'], {type: 'region'}).of(location.countryCode) : null;
         const question = location.granularity === "range" ?
-          `Tento názov vrcholu alebo trasy sa mi nepodarilo overiť v krajine ${countryLabel}. Skús ho napísať ešte raz, prípadne doplň najbližšiu obec.` :
+          `Toto miesto sa mi nepodarilo spoľahlivo nájsť v oblasti ${location.label}. Vieš doplniť najbližšiu obec alebo krajinu?` :
           `Toto miesto sa mi nepodarilo overiť v krajine ${countryLabel}. Skús upresniť názov alebo povedz, ak meníš cieľ.`;
         return commitResultV2({
           durableRepository, uid, request, originalState, workingState,

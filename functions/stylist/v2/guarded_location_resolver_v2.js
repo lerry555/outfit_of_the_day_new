@@ -43,6 +43,45 @@ function broadGeographicRangeHintV2(value, countryCode = null) {
     source: "user_broad_location", granularity: "range"};
 }
 
+
+// Broad mountain regions are geographic scope, not a forecast point. Bounds
+// are deliberately generous and used only to reject distant namesakes.
+const RANGE_BOUNDS_V2 = {
+  "tatras":[48.7,18.9,49.5,20.6], "low-tatras":[48.7,18.9,49.25,20.2],
+  "alps":[43.4,4.7,48.7,17.2], "pyrenees":[41.8,-2.5,43.7,3.8],
+  "dolomites":[45.5,10.8,47.3,13.2], "carpathians":[44.2,16.0,50.7,27.5],
+  "himalayas":[25.0,72.0,36.5,98.5],
+};
+function geographicRangeMentionV2(text) {
+  const words=normalizeLocationIntentTextV2(text).split(" ");
+  const ranges=[];
+  for(let i=0;i<words.length;i++) {
+    if(!["v","vo","do","na","pri"].includes(words[i]))continue;
+    for(let n=3;n>=1;n--){
+      const hint=broadGeographicRangeHintV2(words.slice(i+1,i+1+n).join(" "));
+      if(hint){ranges.push(hint);break;}
+    }
+  }
+  return ranges.length && new Set(ranges.map(x=>x.providerId)).size===1 ? ranges[0] : null;
+}
+function rangeScopeV2(location) {
+  if(location?.granularity!=="range")return null;
+  const row=BROAD_RANGES_V2.find(r=>"local-range:"+r[0]===location.providerId);
+  const bounds=row&&RANGE_BOUNDS_V2[row[0]];
+  return bounds?{bounds,countries:location.countryCode?[location.countryCode]:row[3]}:null;
+}
+function fitsRangeScopeV2(scope, lat, lng, country) {
+  if(!scope)return true;
+  if(!validCoordinatesV2(lat,lng))return false;
+  const [south,west,north,east]=scope.bounds;
+  return Number(lat)>=south&&Number(lat)<=north&&Number(lng)>=west&&Number(lng)<=east&&
+    scope.countries.includes(String(country||"").toUpperCase());
+}
+function geographicRangeContainsV2(parent,child) {
+  const scope=rangeScopeV2(parent);
+  return !!scope&&fitsRangeScopeV2(scope,child?.lat,child?.lng,child?.countryCode);
+}
+
 function isActivityOnlyLocationQueryV2(value) {
   const normalized = normalizeLocationIntentTextV2(value);
   if (!normalized) return false;
@@ -205,11 +244,11 @@ function nearbyExactLocalityV2(exact, observation) {
 }
 
 async function resolveRankedOpenMeteoLocationV2(fetchImpl, query, countryCode = null, regionName = null,
-  nearbyObservation = null, signal) {
+  nearbyObservation = null, signal, rangeScope = null) {
   const expectedCountryCode = String(countryCode || "").trim().toUpperCase();
   const params = {
     name: query,
-    count: expectedCountryCode ? "10" : "5",
+    count: expectedCountryCode || rangeScope ? "20" : "5",
     // The Slovak endpoint localizes London as Londýn, while London Colney
     // stays literal. Once Britain is confirmed, resolve the canonical city name.
     language: expectedCountryCode === "GB" && normalizeLocationIntentTextV2(query) === "london" ? "en" : "sk",
@@ -222,12 +261,20 @@ async function resolveRankedOpenMeteoLocationV2(fetchImpl, query, countryCode = 
   const raw = await response.json();
   const json = {results: (Array.isArray(raw?.results) ? raw.results : []).filter((hit) =>
     matchesRegionV2(regionName, hit?.admin1, hit?.admin2) &&
+    fitsRangeScopeV2(rangeScope,hit?.latitude,hit?.longitude,hit?.country_code) &&
+    (!rangeScope || !/^(?:AIRF|AIRP|AIRS)$/i.test(hit?.feature_code || "")) &&
     validCoordinatesV2(hit?.latitude, hit?.longitude) &&
     (!expectedCountryCode || expectedCountryCode === String(hit.country_code || "").toUpperCase()))};
   const best = bestOpenMeteoResultV2(json, query, expectedCountryCode);
   if (!best) return null;
   const exactName = normalizeLocationIntentTextV2(query);
   const exact = json.results.filter((hit) => normalizeLocationIntentTextV2(hit.name) === exactName);
+  if(rangeScope){
+    if(!exact.length)return null;
+    const first=exact[0];
+    if(exact.some(hit=>Math.abs(hit.latitude-first.latitude)>0.13||Math.abs(hit.longitude-first.longitude)>0.18))return null;
+    return openMeteoLocationFromJsonV2({results:[first]});
+  }
   const region = exact.find((hit) => /^ADM1/i.test(hit.feature_code || ""));
   const otherRegionCity = exact.find((hit) => /^PPL/i.test(hit.feature_code || "") &&
     hit.admin1 && normalizeLocationIntentTextV2(hit.admin1) !== exactName);
@@ -260,13 +307,14 @@ async function resolveRankedOpenMeteoLocationV2(fetchImpl, query, countryCode = 
   return openMeteoLocationFromJsonV2({results: [best]});
 }
 
-async function resolveCountryScopedNominatimLocationV2(fetchImpl, query, countryCode, region, signal) {
+async function resolveCountryScopedNominatimLocationV2(fetchImpl, query, countryCode, region, signal, rangeScope = null) {
   const url = "https://nominatim.openstreetmap.org/search?" + new URLSearchParams({
     q: query,
     format: "jsonv2",
     addressdetails: "1",
     limit: "5",
-    ...(countryCode ? {countrycodes: countryCode.toLowerCase()} : {}),
+    ...(countryCode ? {countrycodes: countryCode.toLowerCase()} : rangeScope ? {countrycodes:rangeScope.countries.join(",").toLowerCase()} : {}),
+    ...(rangeScope ? {viewbox:[rangeScope.bounds[1],rangeScope.bounds[2],rangeScope.bounds[3],rangeScope.bounds[0]].join(","),bounded:"1"} : {}),
     "accept-language": "sk,en",
   }).toString();
   const response = await fetchImpl(url, {signal, headers: {
@@ -280,6 +328,15 @@ async function resolveCountryScopedNominatimLocationV2(fetchImpl, query, country
     (!countryCode || String(hit.address?.country_code || "").toUpperCase() === countryCode) &&
     matchesRegionV2(region, hit.address?.state, hit.address?.region, hit.address?.county) &&
     validCoordinatesV2(hit.lat, hit.lon));
+  if(rangeScope){
+    const exact=hits.filter(hit=>fitsRangeScopeV2(rangeScope,hit.lat,hit.lon,hit.address?.country_code)&&
+      normalizeLocationIntentTextV2(hit.name || String(hit.display_name||"").split(",")[0])===normalizeLocationIntentTextV2(query)&&
+      !["aeroway","highway","railway"].includes(hit.category));
+    const first=exact[0];if(!first)return null;
+    // Distinct in-range namesakes are not resolved merely by result order.
+    if(exact.some(hit=>Math.abs(Number(hit.lat)-Number(first.lat))>0.13||Math.abs(Number(hit.lon)-Number(first.lon))>0.18))return null;
+    return nominatimLocationFromJsonV2(exact,query);
+  }
   return nominatimLocationFromJsonV2(hits, query);
 }
 
@@ -370,7 +427,8 @@ function createGuardedOpenMeteoLocationResolverV2({
         return null;
       }
     },
-    async resolve(query, {nearbyObservation = null} = {}) {
+    async resolve(query, {nearbyObservation = null, parentRange = null} = {}) {
+      const rangeScope=rangeScopeV2(parentRange);
       const scoped = locationRegionScopeV2(query);
       if (!scoped.query || isActivityOnlyLocationQueryV2(scoped.query)) return null;
       const broadRange = broadGeographicRangeHintV2(scoped.query, scoped.countryCode);
@@ -403,9 +461,9 @@ function createGuardedOpenMeteoLocationResolverV2({
       for (const candidate of candidates) {
         const lookups = [
           (signal) => resolveRankedOpenMeteoLocationV2(
-              fetchImpl, candidate, scoped.countryCode, scoped.region, nearbyObservation, signal),
-          (signal) => scoped.countryCode || scoped.region ?
-            resolveCountryScopedNominatimLocationV2(fetchImpl, candidate, scoped.countryCode, scoped.region, signal) :
+              fetchImpl, candidate, scoped.countryCode, scoped.region, nearbyObservation, signal, rangeScope),
+          (signal) => scoped.countryCode || scoped.region || rangeScope ?
+            resolveCountryScopedNominatimLocationV2(fetchImpl, candidate, scoped.countryCode, scoped.region, signal, rangeScope) :
             resolveNominatimLocationCandidateV2(fetchImpl, candidate, signal),
         ];
         for (const lookup of lookups) {
@@ -438,6 +496,8 @@ module.exports = {
   bestOpenMeteoResultV2,
   contextualLocalityEvidenceV2,
   broadGeographicRangeHintV2,
+  geographicRangeMentionV2,
+  geographicRangeContainsV2,
   countryScopedLocativeFallbackQueriesV2,
   createGuardedOpenMeteoLocationResolverV2,
   effectiveCountryLocationScopeV2,

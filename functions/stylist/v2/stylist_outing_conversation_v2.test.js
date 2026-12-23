@@ -17,11 +17,11 @@ const clothes = [
   {id: "trail", category: "footwear", bodySlots: ["feet"], canonicalType: "hiking_shoes"},
 ];
 
-function conversation({device = gps, activity = "casual", ask = true, advice = false, fuzzyFestivalPlace = false, shoppingEnabled = false, contextualCue = null, contextualProof = false, plannedWeather = true, plannedEnvironment = null, ambiguousMartin = false, fastEventQuestions = false, guardedTeamLocation = false} = {}) {
+function conversation({device = gps, activity = "casual", ask = true, advice = false, fuzzyFestivalPlace = false, shoppingEnabled = false, contextualCue = null, contextualProof = false, plannedWeather = true, plannedEnvironment = null, ambiguousMartin = false, fastEventQuestions = false, guardedTeamLocation = false, rangeFixture = false} = {}) {
   const uid = "fixture";
   const chatId = "outing";
   const repo = createMemoryStylistSessionRepositoryV2({now: clock});
-  const calls = {geo: [], weather: [], selections: [], wardrobes: 0, plans: 0, judges: 0, contextual: []};
+  const calls = {geo: [], weather: [], selections: [], wardrobes: 0, plans: 0, judges: 0, contextual: [],rangeScopes:[]};
   const providerCalls=[];
   const guardedTeamResolver=guardedTeamLocation?createGuardedOpenMeteoLocationResolverV2({fetchImpl:async url=>{
     const parsed=new URL(url);providerCalls.push({name:parsed.searchParams.get('name'),country:parsed.searchParams.get('countryCode')});
@@ -41,6 +41,7 @@ function conversation({device = gps, activity = "casual", ask = true, advice = f
           granularity: "locality", timezone: "Europe/London", countryCode: "GB"} : null;
     }, async resolve(query, options) {
       calls.geo.push(query);
+      if(rangeFixture && /jasn/i.test(query)) { calls.rangeScopes.push(options?.parentRange); return rangeFixture==="correct" ? {label:"Jasná, Demänovská Dolina, Slovensko",providerId:"right-j",lat:48.968,lng:19.582,countryCode:"SK",granularity:"locality",timezone:"Europe/Bratislava"} : {label:"Jasna, Poľsko",providerId:"wrong-j",lat:54.01,lng:19.31,countryCode:"PL",granularity:"locality"};}
       if (ambiguousMartin && /^(?:Martine|Martin)$/iu.test(query)) {
         return options?.nearbyObservation ? {label: "Martin", providerId:"martin-sk", lat:49.06,lng:18.92,
           granularity:"locality", timezone:"Europe/Bratislava", countryCode:"SK"} :
@@ -712,4 +713,32 @@ test("wardrobe inventory follow-up is read-only after outfit, never reopens dest
   assert.deepEqual((await state()).currentOutfit,before.currentOutfit);
   assert.deepEqual((await state()).context,before.context);
   assert.deepEqual({plans:calls.plans,weather:calls.weather.length,selection:calls.selections.length,geo:calls.geo.length,judges:calls.judges},counted);
+});
+
+test("broad range mentioned before clarification scopes the subsequent place and prevents wrong-country outfit", async()=>{
+ const {send,calls,state}=conversation({device:{},activity:"wellness",rangeFixture:true});
+ const first=await send("V sobotu idem na wellness do Tatier, čo na seba?");
+ assert.equal(first.action,"clarify");
+ const initial=await state();
+ const field=initial.conversationMemory.pendingQuestion.field;
+ assert.ok(["destination","eventLocation"].includes(field));
+ assert.equal(initial.context[field]?.providerId,"local-range:tatras");
+ const later=await send("Jasná o 14:00");
+ assert.equal(later.action,"clarify");
+ assert.equal(calls.selections.length,0);
+ assert.equal(calls.weather.length,0);
+ assert.equal(calls.rangeScopes.at(-1)?.providerId,"local-range:tatras");
+ assert.equal((await state()).context[field]?.providerId,"local-range:tatras");
+});
+
+test("verified in-range resort finishes wellness conversation and uses correct event weather",async()=>{
+ const {send,calls,state}=conversation({device:{},activity:"wellness",rangeFixture:"correct"});
+ await send("V sobotu idem na wellness do Tatier, čo na seba?");
+ const result=await send("Jasná o 14:00");
+ assert.equal(result.action,"generate_outfit");
+ const after=await state();
+ assert.equal(after.context.destination?.countryCode,"SK");
+ assert.match(after.context.destination?.label,/Demänovská Dolina/u);
+ assert.equal(calls.weather.length,1);
+ assert.match(calls.weather[0][0],/Demänovská Dolina/u);
 });

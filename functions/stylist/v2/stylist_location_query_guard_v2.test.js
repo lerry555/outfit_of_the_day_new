@@ -126,3 +126,30 @@ test("same-name global places use population only as a relevance tie-breaker", (
 
   assert.equal(best.id, 20);
 });
+
+test("range-scoped geocoder rejects a distant namesake and unrelated airport, uses verified resort", async ()=>{
+ const {geographicRangeMentionV2,geographicRangeContainsV2}=require("./guarded_location_resolver_v2");
+ const parent=geographicRangeMentionV2("V sobotu idem na wellness do Tatier, čo na seba?");
+ assert.equal(parent?.providerId,"local-range:tatras");
+ const calls=[];
+ const resolver=createGuardedOpenMeteoLocationResolverV2({fetchImpl:async url=>{
+   const u=new URL(String(url));calls.push(u);
+   if(u.hostname==="geocoding-api.open-meteo.com")return jsonResponse({results:[
+     {id:1,name:"Jasna",country_code:"PL",latitude:54.01,longitude:19.31,feature_code:"PPL"},
+     {id:2,name:"Jasna",country_code:"SK",latitude:49.05,longitude:19.51,feature_code:"AIRF"},
+   ]});
+   return jsonResponse([
+    {name:"Jasná",category:"aeroway",type:"aerodrome",lat:"49.048",lon:"19.509",address:{country_code:"sk"}},
+    {name:"Jasná",category:"place",type:"hamlet",display_name:"Jasná, Demänovská Dolina, Slovensko",osm_type:"node",osm_id:3,lat:"48.968",lon:"19.582",address:{country_code:"sk"}},
+    {name:"Jasná",category:"place",type:"locality",display_name:"Jasná, Demänovská Dolina, Slovensko",osm_type:"node",osm_id:4,lat:"48.967",lon:"19.581",address:{country_code:"sk"}},
+   ]);
+ }});
+ const loc=await resolver.resolve("Jasná",{parentRange:parent});
+ assert.equal(loc.countryCode,"SK");
+ assert.match(loc.label,/Demänovská Dolina/u);
+ assert.equal(geographicRangeContainsV2(parent,loc),true);
+ assert.equal(geographicRangeContainsV2(parent,{lat:54.01,lng:19.31,countryCode:"PL"}),false);
+ assert.equal(calls[1].searchParams.get("bounded"),"1");
+ assert.equal(geographicRangeMentionV2("Idem do Álp na výlet").providerId,"local-range:alps");
+ assert.equal(geographicRangeMentionV2("Idem do Nízkych Tatier").providerId,"local-range:low-tatras");
+});
