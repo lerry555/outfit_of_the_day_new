@@ -505,3 +505,97 @@ test("judge QA denies client ledger access and different evidence across fresh t
   assert.equal(await qa(req(4,'a'.repeat(64))),false);
   await assertFails(deleteDoc(doc(user,path+'B')));
 });
+
+test('semantic stream reservation is atomic, immutable, private and fenced by exact text', async t => {
+  const {app,repository}=adminRepository(); t.after(()=>deleteApp(app));
+  const uid='owner',chatId='stream-chat',turnId='stream-turn';
+  const {state}=await repository.ensure({uid,chatId,bootstrapState:createEmptySessionStateV2(chatId)});
+  const input={uid,chatId,turnId,expectedRevision:0,prefix:'Selected approved items.'};
+  const claims=await Promise.all([repository.reserveStreamPrefix(input),repository.reserveStreamPrefix(input)]);
+  assert.equal(claims.filter(Boolean).length,1); const {token}=claims.find(Boolean);
+  const owner=environment.authenticatedContext(uid).firestore();
+  const foreign=environment.authenticatedContext('foreign').firestore();
+  const path=`users/${uid}/stylistTurnStreamsV2/${turnId}`;
+  assert.equal((await getDoc(doc(owner,path))).data().text,input.prefix);
+  await assertFails(getDoc(doc(foreign,path))); await assertFails(setDoc(doc(owner,path),{text:'forged'}));
+  const changed=acceptedTurn(state,turnId,'Wrong text');
+  await assert.rejects(repository.commitTurn({...input,...changed,streamToken:token}));
+  const good=acceptedTurn(state,turnId,input.prefix+' They fit.');
+  await assert.rejects(repository.commitTurn({...input,...good}));
+  await assert.rejects(repository.commitTurn({...input,...good,streamToken:'wrong-token'}));
+  assert.equal((await repository.commitTurn({...input,...good,streamToken:token})).replayed,false);
+  assert.equal((await getDoc(doc(owner,path))).data().text,good.result.assistantText);
+  assert.equal((await getDoc(doc(owner,path))).data().status,'done');
+  assert.equal((await repository.commitTurn({...input,...good})).replayed,true);
+});
+
+test('aborted stream cannot commit even after the bounded abort ring evicts it', async t => {
+  const {app,repository}=adminRepository(); t.after(()=>deleteApp(app));
+  const uid='owner',chatId='aborted-chat';
+  const {state}=await repository.ensure({uid,chatId,bootstrapState:createEmptySessionStateV2(chatId)});
+  for(let i=0;i<10;i++) {
+    const turnId=`abort-${i}`;
+    const claim=await repository.reserveStreamPrefix({uid,chatId,turnId,expectedRevision:0,prefix:'Selected approved items.'});
+    assert.ok(claim); assert.equal(await repository.abortStreamPrefix({uid,chatId,turnId,token:claim.token}),true);
+  }
+  const turnId='abort-0';
+  assert.match((await repository.get({uid,chatId,turnId})).streamAborted,/^Selected approved items\./);
+  assert.equal(await repository.reserveStreamPrefix({uid,chatId,turnId,expectedRevision:0,prefix:'Another prefix.'}),null);
+  await assert.rejects(repository.commitTurn({uid,chatId,turnId,expectedRevision:0,...acceptedTurn(state,turnId,'late answer')}));
+});
+
+test('expired stream recovery terminates without advancing revision or permitting late commit', async t => {
+  const {app}=adminRepository(); t.after(()=>deleteApp(app));
+  const db=getFirestore(app); let now=1000;
+  const repository=createServerOnlyFirestoreStylistSessionRepositoryV2(db,{now:()=>now});
+  const uid='owner',chatId='expired-chat',turnId='expired-turn';
+  const {state}=await repository.ensure({uid,chatId,bootstrapState:createEmptySessionStateV2(chatId)});
+  const claim=await repository.reserveStreamPrefix({uid,chatId,turnId,expectedRevision:0,prefix:'Grounded fact.'});
+  assert.ok(claim); assert.deepEqual(await repository.recoverStreamPrefix({uid,chatId,turnId}),{status:'streaming'});
+  now+=131000;
+  const failed=await repository.recoverStreamPrefix({uid,chatId,turnId});
+  assert.equal(failed.status,'failed'); assert.match(failed.text,/^Grounded fact\./);
+  assert.deepEqual(await repository.recoverStreamPrefix({uid,chatId,turnId}),failed);
+  assert.equal((await repository.get({uid,chatId})).state.revision,0);
+  await assert.rejects(repository.commitTurn({uid,chatId,turnId,expectedRevision:0,streamToken:claim.token,...acceptedTurn(state,turnId,'Grounded fact. Late result.')}));
+  const owner=environment.authenticatedContext(uid).firestore();
+  const docRef=doc(owner,`users/${uid}/stylistTurnStreamsV2/${turnId}`);
+  assert.equal((await getDoc(docRef)).data().status,'failed');
+  await deleteDoc(docRef); assert.equal((await getDoc(docRef)).exists(),false);
+  assert.deepEqual(await repository.recoverStreamPrefix({uid,chatId,turnId}),failed);
+});
+
+
+test('real callable publishes approved prefix before language, then exactly one final job', async t => {
+  const {app,repository}=adminRepository(); t.after(()=>deleteApp(app));
+  const db=getFirestore(app); const uid='owner',chatId='stream-callable',turnId='stream-call';
+  const owner=db.doc('users/owner'); await owner.set({fcmTokens:['emulator-only']});
+  const items=[['top','t_shirt'],['pants','jeans'],['shoe','sneakers']].map(([id,type])=>({id,name:id,ontologyVersion:'2.0.0',...enrichIdentity(type),colors:['black'],warmth:4,formality:4,styles:['casual'],imageUrl:'data:image/png;base64,AA=='}));
+  let release, staged; const languageEntered=new Promise(r=>staged=r);const languageWait=new Promise(r=>release=r);
+  let selections=0,judges=0,pushes=0;
+  const handler=createGroundedStylistChatV2Handler({sessionRepository:repository, db,logger:{},semanticStreamEnabled:true,
+    admin:{messaging:()=>({async sendEachForMulticast(){pushes++;}})},resolveOpenAISecret:assert.fail,
+    locationResolver:{resolve:assert.fail},weatherTool:{getForecast:assert.fail},shoppingToolFactory:()=>({}),
+    wardrobeToolFactory:()=>({retrieve:async()=>items,materialize:async ids=>ids.map(id=>items.find(x=>x.id===id))}),
+    brainFactory:()=>({async brainTurn(){return {kind:'tool_request',pendingReplyDisposition:'none',statePatch:{scenarioMode:'new',context:{activity:{id:'restaurant'},environment:'indoor',groundingRequirements:{weatherRequired:false,weatherLocationField:null,terrainRequiredFields:[]}}},requests:[{tool:'wardrobe',scope:'full_relevant',category:null,editScope:null}],selectionHandoffIntent:'generate_outfit',selectionAction:'generate_outfit',selectionIntentSummary:'dinner',selectionConstraints:[]};}}),
+    selectorFactory:()=>({async select(){selections++;const ids=items.map(x=>x.id);return {selectedItemIds:ids,selectionReasons:ids.map(itemId=>({itemId,reason:'cohesive colors'})),compromises:[],missingWardrobeNeeds:[]};}}),
+    judgeFactory:()=>({async judge(){judges++;return {verdict:'pass'};}}),
+    languageFactory:()=>({async render(_c,_s,{committedPrefix}){staged(committedPrefix);await languageWait;return 'Outfit ready.';}}),
+  });
+  const payload={chatId,v2SessionId:chatId,turnId,notifyJobId:turnId,message:'Prosim outfit do restauracie. Cestu neries.',supportsSemanticStreamV1:true,supportsIndependentDisplayItems:true};
+  const pending=handler(payload,{auth:{uid}});
+  try {
+    const prefix=await Promise.race([languageEntered,new Promise((_,reject)=>setTimeout(()=>reject(new Error('language not reached')),10000))]);
+    assert.ok(prefix); assert.equal(judges,1); assert.equal(selections,1);
+    const stream=await owner.collection('stylistTurnStreamsV2').doc(turnId).get();
+    assert.equal(stream.data().text,prefix); assert.equal(stream.data().status,'streaming');
+    assert.equal((await owner.collection('stylistJobs').doc(turnId).get()).exists,false);
+    release(); const response=await pending;
+    assert.equal(response.reply,prefix+' Outfit ready.');
+    assert.equal(response.ok,true); assert.equal(pushes,1);
+    assert.equal((await owner.collection('stylistTurnStreamsV2').doc(turnId).get()).data().text,response.reply);
+    assert.equal((await owner.collection('stylistJobs').doc(turnId).get()).data().result.reply,response.reply);
+    const recovered=await handler({...payload,semanticStreamRecoveryV1:true},{auth:{uid}});
+    assert.equal(recovered.reply,response.reply); assert.equal(selections,1); assert.equal(judges,1); assert.equal(pushes,1);
+  } finally {release(); await pending.catch(()=>{});}
+});

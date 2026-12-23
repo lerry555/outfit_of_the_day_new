@@ -1,6 +1,8 @@
 "use strict";
 
-const {createHash} = require("node:crypto");
+const {createHash, randomUUID} = require("node:crypto");
+const {STREAM_LEASE_MS, MAX_STREAM_ABORTS, STREAM_FAILURE_SUFFIX, safePrefixV2,
+  validStreamFinalV2, streamPublicDocumentV2} = require("./stylist_semantic_stream_v2");
 const {
   bootstrapExistingChatV2,
   clone,
@@ -30,6 +32,12 @@ const MAX_TIMEOUT_RECEIPTS = 8;
 const timeoutKey = id => createHash("sha256").update(id).digest("hex");
 function timeoutReceipts(raw) {
   return Array.isArray(raw?.outfitTimeouts) ? raw.outfitTimeouts.slice(-MAX_TIMEOUT_RECEIPTS) : [];
+}
+function streamAborts(raw) {
+  return Array.isArray(raw?.streamAborts) ? raw.streamAborts.slice(-MAX_STREAM_ABORTS) : [];
+}
+function rememberStreamAbort(raw, turnId) {
+  return [...streamAborts(raw).filter(key => key !== timeoutKey(turnId)), timeoutKey(turnId)].slice(-MAX_STREAM_ABORTS);
 }
 
 function validateIdentity(uid, chatId) {
@@ -78,11 +86,31 @@ function createServerOnlyFirestoreStylistSessionRepositoryV2(
       turnRef: turnId ? sessionRef.collection("turns").doc(requiredId(turnId, "turn_id")) : null,
     };
   }
+  function publicStreamRef(uid, turnId) {
+    return db.collection("users").doc(uid).collection("stylistTurnStreamsV2").doc(requiredId(turnId, "turn_id"));
+  }
+  function recordStreamAbort(transaction, uid, lock) {
+    transaction.set(publicStreamRef(uid, lock.turnId), streamPublicDocumentV2(lock, "failed", lock.prefix + STREAM_FAILURE_SUFFIX));
+    // Keep an immutable private negative receipt, even after the bounded
+    // fast-rejection ring/public preview is deleted or expired.
+    transaction.create(refs(uid, lock.chatId, lock.turnId).turnRef, {
+      schemaVersion: "stream_abort_v1", ownerUid: uid, chatId: lock.chatId, turnId: lock.turnId,
+      expectedRevision: lock.expectedRevision, failureText: lock.prefix + STREAM_FAILURE_SUFFIX,
+    });
+  }
+  function closeExpiredStream(transaction, uid, raw, timestamp) {
+    const lock = raw?.semanticStream;
+    if (!lock || lock.expiresAt > timestamp) return raw;
+    recordStreamAbort(transaction, uid, lock);
+    const next = {...raw, streamAborts: rememberStreamAbort(raw, lock.turnId)};
+    delete next.semanticStream;
+    return next;
+  }
 
   const api = {
     async get({uid, chatId, turnId = null}) {
       ({uid, chatId} = validateIdentity(uid, chatId));
-      const {sessionRef} = refs(uid, chatId);
+      const {sessionRef, turnRef} = refs(uid, chatId, turnId);
       const snapshot = await sessionRef.get();
       if (!snapshot.exists) return null;
       const raw = snapshot.data();
@@ -91,6 +119,15 @@ function createServerOnlyFirestoreStylistSessionRepositoryV2(
         const key = timeoutKey(turnId);
         const prior = timeoutReceipts(raw).find(entry => entry.key === key);
         if (prior) record.outfitTimeout = {revision: prior.revision, until: prior.until};
+      }
+      if (raw.semanticStream) record.semanticStream = {turnId: raw.semanticStream.turnId,
+        expiresAt: raw.semanticStream.expiresAt};
+      if (turnId && (streamAborts(raw).length || raw.semanticStream?.turnId === turnId)) {
+        const receipt = (await turnRef.get()).data();
+        if (receipt?.schemaVersion === "stream_abort_v1") record.streamAborted = receipt.failureText || true;
+        else if (raw.semanticStream?.turnId === turnId && raw.semanticStream.expiresAt <= now()) {
+          record.streamAborted = raw.semanticStream.prefix + STREAM_FAILURE_SUFFIX;
+        }
       }
       return record;
     },
@@ -102,7 +139,7 @@ function createServerOnlyFirestoreStylistSessionRepositoryV2(
         const raw = (await transaction.get(sessionRef)).data();
         const {state} = decodeSessionDocument(raw, {uid, chatId});
         const prior = timeoutReceipts(raw);
-        if (state.revision !== expectedRevision || state.replay.turns.some(t => t.turnId === turnId) ||
+        if (raw.semanticStream || state.revision !== expectedRevision || state.replay.turns.some(t => t.turnId === turnId) ||
             prior.some(entry => entry.key === key)) return false;
         const receipt = {key, revision: state.revision, until: value.result.outfitRetryExpiresAtMs};
         transaction.create(job, value);
@@ -146,7 +183,70 @@ function createServerOnlyFirestoreStylistSessionRepositoryV2(
       return api.ensure({uid, chatId, bootstrapState: state});
     },
 
-    async commitTurn({uid, chatId, turnId, expectedRevision, nextState, result}) {
+    // Atomically claim this canonical revision and expose one immutable,
+    // validated sentence. No client can create or mutate the stream document.
+    // This is a staged approval, not yet a final outfit-state mutation.
+    async reserveStreamPrefix({uid, chatId, turnId, expectedRevision, prefix}) {
+      ({uid, chatId} = validateIdentity(uid, chatId));
+      turnId = requiredId(turnId, "turn_id");
+      if (!safePrefixV2(prefix)) throw new TypeError("invalid_stream_prefix");
+      const {sessionRef, turnRef} = refs(uid, chatId, turnId);
+      const streamRef = publicStreamRef(uid, turnId);
+      const token = randomUUID();
+      return db.runTransaction(async transaction => {
+        const [receipt, session, stream] = await Promise.all([transaction.get(turnRef), transaction.get(sessionRef), transaction.get(streamRef)]);
+        if (receipt.exists || !session.exists || stream.exists) return null;
+        let raw = session.data();
+        const {state} = decodeSessionDocument(raw, {uid, chatId});
+        const timestamp = now();
+        if (state.revision !== expectedRevision || timeoutReceipts(raw).some(x => x.key === timeoutKey(turnId)) ||
+            streamAborts(raw).includes(timeoutKey(turnId)) || raw.semanticStream?.expiresAt > timestamp) return null;
+        raw = closeExpiredStream(transaction, uid, raw, timestamp);
+        const lock = {chatId, turnId, expectedRevision, prefix, expiresAt: timestamp + STREAM_LEASE_MS, token};
+        transaction.set(sessionRef, {...raw, semanticStream: lock});
+        transaction.create(streamRef, streamPublicDocumentV2(lock));
+        return {token, prefix};
+      });
+    },
+
+    async recoverStreamPrefix({uid, chatId, turnId}) {
+      ({uid, chatId} = validateIdentity(uid, chatId));
+      const {sessionRef, turnRef} = refs(uid, chatId, turnId);
+      return db.runTransaction(async transaction => {
+        const [session, receipt, publicDoc] = await Promise.all([transaction.get(sessionRef), transaction.get(turnRef), transaction.get(publicStreamRef(uid, turnId))]);
+        if (!session.exists) return null;
+        const raw = session.data(), saved = receipt.data(), published = publicDoc.data();
+        if (saved?.schemaVersion === "stream_abort_v1") return {status: "failed", text: saved.failureText};
+        if (receipt.exists && published?.chatId === chatId && published.status === "done") {
+          return {status: "done", result: decodeTurnReceipt(saved,{uid,chatId,turnId}).result};
+        }
+        const lock = raw.semanticStream;
+        if (lock?.turnId !== turnId) return null;
+        if (lock.expiresAt > now()) return {status: "streaming"};
+        const next = closeExpiredStream(transaction, uid, raw, now());
+        transaction.set(sessionRef, next);
+        return {status: "failed", text: lock.prefix + STREAM_FAILURE_SUFFIX};
+      });
+    },
+
+    async abortStreamPrefix({uid, chatId, turnId, token}) {
+      ({uid, chatId} = validateIdentity(uid, chatId));
+      const {sessionRef} = refs(uid, chatId, turnId);
+      return db.runTransaction(async transaction => {
+        const snapshot = await transaction.get(sessionRef);
+        if (!snapshot.exists) return false;
+        const raw = snapshot.data();
+        const lock = raw.semanticStream;
+        if (!lock || lock.turnId !== turnId || lock.token !== token) return false;
+        recordStreamAbort(transaction, uid, lock);
+        const next = {...raw, streamAborts: rememberStreamAbort(raw, turnId)};
+        delete next.semanticStream;
+        transaction.set(sessionRef, next);
+        return true;
+      });
+    },
+
+    async commitTurn({uid, chatId, turnId, expectedRevision, nextState, result, streamToken = null}) {
       ({uid, chatId} = validateIdentity(uid, chatId));
       turnId = requiredId(turnId, "turn_id");
       const {sessionRef, turnRef} = refs(uid, chatId, turnId);
@@ -154,6 +254,7 @@ function createServerOnlyFirestoreStylistSessionRepositoryV2(
         const [priorTurn, currentSnapshot] = typeof transaction.getAll === "function" ?
           await transaction.getAll(turnRef, sessionRef) : [await transaction.get(turnRef)];
         if (priorTurn.exists) {
+          if (priorTurn.data()?.schemaVersion === "stream_abort_v1") throw new StylistSessionRepositoryV2Error("SESSION_CONFLICT", "stream_turn_aborted");
           const decoded = decodeTurnReceipt(priorTurn.data(), {uid, chatId, turnId});
           return {
             replayed: true,
@@ -173,18 +274,29 @@ function createServerOnlyFirestoreStylistSessionRepositoryV2(
         if (!snapshot.exists) {
           throw new StylistSessionRepositoryV2Error("SESSION_NOT_FOUND");
         }
-        const raw = snapshot.data();
+        let raw = snapshot.data();
         const current = decodeSessionDocument(raw, {uid, chatId});
         const timeouts = timeoutReceipts(raw);
         const key = timeouts.length && timeoutKey(turnId);
         // An earlier success has priority above. A late worker must not mutate
         // an outfit after delivery of a terminal failure for this same turn.
         if (current.state.revision !== expectedRevision ||
-            timeouts.some(entry => entry.key === key)) {
+            timeouts.some(entry => entry.key === key) || streamAborts(raw).includes(timeoutKey(turnId))) {
           throw new StylistSessionRepositoryV2Error("SESSION_CONFLICT");
         }
 
         const timestamp = now();
+        const lock = raw.semanticStream;
+        if (streamToken) {
+          if (!lock || lock.turnId !== turnId || lock.token !== streamToken || lock.expiresAt <= timestamp ||
+              lock.expectedRevision !== expectedRevision || !validStreamFinalV2(lock.prefix, result.assistantText)) {
+            throw new StylistSessionRepositoryV2Error("SESSION_CONFLICT", "stream_commit_mismatch");
+          }
+          transaction.set(publicStreamRef(uid, turnId), streamPublicDocumentV2(lock, "done", result.assistantText));
+        } else if (lock) {
+          if (lock.turnId === turnId || lock.expiresAt > timestamp) throw new StylistSessionRepositoryV2Error("SESSION_CONFLICT", "stream_turn_in_progress");
+          raw = closeExpiredStream(transaction, uid, raw, timestamp);
+        }
         const encoded = encodeSessionDocument({
           uid,
           state: validatedNext,
@@ -192,6 +304,7 @@ function createServerOnlyFirestoreStylistSessionRepositoryV2(
           updatedAt: timestamp,
         });
         if (timeouts.length) encoded.outfitTimeouts = timeouts;
+        if (streamAborts(raw).length) encoded.streamAborts = streamAborts(raw);
         transaction.set(sessionRef, encoded);
         transaction.create(
           turnRef,

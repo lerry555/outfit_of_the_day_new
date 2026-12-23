@@ -228,6 +228,14 @@ service cloud.firestore {
       allow read, create, update, delete: if false;
     }
 
+    // Server-authored append-only Stylist text. The user can read their own
+    // stream but cannot forge a prefix, a completion, or an expired turn.
+    match /users/{userId}/stylistTurnStreamsV2/{turnId} {
+      allow read: if isOwner(userId);
+      allow create, update: if false;
+      allow delete: if isOwner(userId) && resource.data.status in ['done', 'failed'];
+    }
+
     // ✅ Remaining user subcollections (trips, stylistChats, …)
     // Wardrobe writes are NOT granted here — firstSegment != 'wardrobe' so the
     // OR-match cannot bypass the wardrobe-specific boundary above.
@@ -238,6 +246,7 @@ service cloud.firestore {
         && firstSegment != 'wardrobe'
         && firstSegment != 'wishlist'
         && firstSegment != 'wishlistV2'
+        && firstSegment != 'stylistTurnStreamsV2'
         && firstSegment != 'wardrobeAuditSnapshots';
     }
 

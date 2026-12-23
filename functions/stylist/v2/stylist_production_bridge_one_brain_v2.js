@@ -36,6 +36,7 @@ const {createShoppingOrchestrator} = require("../../shopping/shopping_orchestrat
 const {handleStylistShoppingTurn} = require("../../shopping/stylist_shopping_runtime");
 const {KIND: PARTNER_PREVIEW} = require("./stylist_partner_preview_v2");
 const {createAiUsageRecorderV1, hashValue} = require("../../costs/ai_usage_v1");
+const {STREAM_FAILURE_SUFFIX, validStreamFinalV2} = require("./stylist_semantic_stream_v2");
 
 function clean(value, max = 3000) {
   return typeof value === "string" ? value.trim().slice(0, max) : "";
@@ -228,6 +229,7 @@ function createStylistChatV2Handler({
   selectorPrefixQaGrant = null,
   judgeQaGrant = null,
   newTerraEnabled = false, newDirectPlannerEnabled = false, newScheduledPlannerEnabled = false, explicitEventQuestionFastPathEnabled = false,
+  semanticStreamEnabled = false,
   wardrobeToolFactory = null,
   shoppingToolFactory = null,
   // This is a server-side rollout decision. A client flag only enables the dry run.
@@ -276,13 +278,42 @@ function createStylistChatV2Handler({
     const saveJob = (result) => complete("save", () =>
       writeJobResult({db, admin, uid, notifyJobId, result, recordTimeout}), false);
     let alreadyCommitted = false;
+    let activeStream = null;
+    function materializedStreamResult(result) {
+      const labels = (result.quickReplies || []).map(entry => String(entry.label || "").toLocaleLowerCase("sk-SK"));
+      const yesNo = labels.includes("\u00e1no") && labels.includes("nie");
+      return {...activeStream.preview, reply: result.assistantText, stylistComment: result.assistantText,
+        quickReplyMode: yesNo ? "yes_no" : "none", quickReplyPrompt: yesNo ? clean(result.quickReplyPrompt, 240) || null : null};
+    }
     let timing;
     try {
+      if (data?.semanticStreamRecoveryV1 === true) {
+        const pending = {...failClosedResponse("Stylista e\u0161te dokon\u010duje odpove\u010f."), offline: true, streamPending: true};
+        if (notifyJobId !== turnId || data?.chatId !== sessionId || previousSessionId ||
+            typeof repository.recoverStreamPrefix !== "function") return pending;
+        const recovered = await repository.recoverStreamPrefix({uid, chatId: sessionId, turnId});
+        if (!recovered || recovered.status === "streaming") return pending;
+        if (recovered.status === "failed") {
+          const response = {...failClosedResponse(recovered.text),sessionId};
+          await saveJob(response); return response;
+        }
+        const wardrobeTool = wardrobeToolFactory ? wardrobeToolFactory({uid}) : createFirestoreWardrobeToolV2({db, uid});
+        const response = await legacyCompatibleResponse({result: recovered.result, sessionId, wardrobeTool,
+          supportsIndependentDisplayItems: data?.supportsIndependentDisplayItems === true});
+        await saveJob(response); return response;
+      }
       await migrateProvisionalSession({repository, uid, previousSessionId, sessionId});
       const existing = !previousSessionId && initial?.uid === uid && initial.chatId === sessionId ?
         initial.record : await repository.get({uid, chatId: sessionId, turnId});
       alreadyCommitted = existing?.state?.replay?.turns?.some((entry) => entry.turnId === turnId) === true;
       expectedRevision = existing?.state?.revision ?? 0;
+      if (!alreadyCommitted && existing?.streamAborted) {
+        return failClosedResponse(typeof existing.streamAborted === "string" ? existing.streamAborted : undefined);
+      }
+      if (!alreadyCommitted && existing?.semanticStream?.expiresAt > Date.now()) {
+        const pending = existing.semanticStream.turnId === turnId;
+        return {...failClosedResponse("Stylista e\u0161te dokon\u010duje odpove\u010f."), ...(pending ? {offline: true, streamPending: true} : {})};
+      }
       if (!alreadyCommitted && existing?.outfitTimeout) {
         const {revision, until} = existing.outfitTimeout;
         if (revision !== expectedRevision || until <= Date.now()) {
@@ -462,6 +493,9 @@ function createStylistChatV2Handler({
       // effects. An identical retry can still get the receipt and outfit cards.
       let committedHere = false;
       let finalState = existing?.state || null;
+      const mayStage = semanticStreamEnabled === true && data?.supportsSemanticStreamV1 === true &&
+        notifyJobId === turnId && data?.chatId === sessionId && !previousSessionId && !alreadyCommitted && !plannerQaBlocksRollout && !selectorQaBlocksRollout && !judgeQaBlocksRollout &&
+        typeof repository.reserveStreamPrefix === "function" && typeof repository.abortStreamPrefix === "function";
       const engine = createStylistOneBrainEngineV2({
         explicitEventQuestionFastPathEnabled: explicitEventQuestionFastPathEnabled === true && !plannerQaBlocksRollout &&
           !(selectorQaGrant && selectorQaBlocksRollout),
@@ -475,13 +509,36 @@ function createStylistChatV2Handler({
             return record;
           }} : {}),
           async commitTurn(input) {
-            const outcome = await repository.commitTurn(input);
+            const outcome = await repository.commitTurn({...input, ...(activeStream ? {streamToken: activeStream.token} : {})});
             committedHere = outcome?.replayed === false;
             alreadyCommitted = outcome?.replayed === true;
+            if (activeStream && committedHere) {
+              activeStream.committed = true;
+              activeStream.finalResponse = materializedStreamResult(input.result);
+            }
             finalState = committedHere ? input.nextState : (await repository.get({uid, chatId: sessionId}))?.state;
             return outcome;
           },
         },
+        reserveSemanticPrefix: mayStage ? async ({result}) => {
+          if (activeStream) return false;
+          // Materialize the exact approved IDs before publishing their text.
+          let preview;
+          try {
+            preview = await legacyCompatibleResponse({result, sessionId, wardrobeTool,
+              supportsIndependentDisplayItems: data?.supportsIndependentDisplayItems === true});
+            const exactIds = (items, expected) => items.length === expected.length &&
+              [...items.map(x=>x.id)].sort().join("\0") === [...expected].sort().join("\0");
+            if (!exactIds(preview.resultingOutfitItems, result.resultingOutfit.itemIds) ||
+                !exactIds(preview.displayItems, result.display.itemIds)) return false;
+          } catch (_) {return false;}
+          const claimed = await repository.reserveStreamPrefix({uid, chatId: sessionId, turnId, expectedRevision,
+            prefix: result.assistantText});
+          if (!claimed) return false;
+          logger?.info?.("STYLIST_V2_SEMANTIC_PREFIX_COMMITTED", {latencyMs: Date.now() - turnStartedAt});
+          activeStream = {...claimed, preview, itemIds: [...result.resultingOutfit.itemIds], committed: false};
+          return true;
+        } : null,
         wardrobeTool,
         locationResolver,
         weatherTool,
@@ -527,7 +584,8 @@ function createStylistChatV2Handler({
       const engineMs = Date.now() - engineStartedAt;
       const materializeStartedAt = Date.now();
       const pendingTokens = committedHere ? notificationTokens({db, admin, uid, notifyJobId}) : null;
-      const materialized = await legacyCompatibleResponse({
+      const materialized = activeStream?.committed && validStreamFinalV2(activeStream.prefix, result.assistantText) ?
+        activeStream.finalResponse : await legacyCompatibleResponse({
         result, sessionId, wardrobeTool,
         supportsIndependentDisplayItems: data?.supportsIndependentDisplayItems === true,
       });
@@ -580,12 +638,26 @@ function createStylistChatV2Handler({
         totalMs: Date.now() - turnStartedAt,
       });
       const modelUnavailable = error?.code === "simple_agent_provider_failed" && error.providerStatus === 429;
-      const response = isStylistModelDeadlineV2(error) ? deadlineReply() :
+      if (activeStream?.committed && activeStream.finalResponse) {
+        await saveJob(activeStream.finalResponse);
+        return activeStream.finalResponse;
+      }
+      if (activeStream) {
+        try { await repository.abortStreamPrefix({uid, chatId: sessionId, turnId, token: activeStream.token}); }
+        catch (_) {} // The lease prevents a later conflicting commit.
+      } else if (semanticStreamEnabled === true) {
+        const latest = await repository.get({uid, chatId: sessionId, turnId}).catch(() => null);
+        if (latest?.semanticStream?.turnId === turnId && latest.semanticStream.expiresAt > Date.now()) {
+          return {...failClosedResponse("Stylista e\u0161te dokon\u010duje odpove\u010f."), offline: true, streamPending: true};
+        }
+      }
+      const response = activeStream ? failClosedResponse(activeStream.prefix + STREAM_FAILURE_SUFFIX) :
+        isStylistModelDeadlineV2(error) ? deadlineReply() :
         modelUnavailable ?
         failClosedResponse("Stylista teraz nevie odpovedať. Tvoj outfit zostal nezmenený.") :
         error?.code === "selector_validation_failed" ?
         failClosedResponse("Nepodarilo sa mi vybrať kombináciu zo šatníka, za ktorou by som si stál. Nechcem ti poslať náhodný outfit.") : failClosedResponse();
-      if (!alreadyCommitted && isStylistModelDeadlineV2(error) &&
+      if (!activeStream && !alreadyCommitted && isStylistModelDeadlineV2(error) &&
           ["stylist_v2_selector", "stylist_v2_quality_judge"].includes(error.feature)) {
         response.retryableOutfitTimeout = true;
         response.outfitRetryExpiresAtMs = Date.now() + 5 * 60 * 1000;

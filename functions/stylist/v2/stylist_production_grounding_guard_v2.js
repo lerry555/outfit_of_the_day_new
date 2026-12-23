@@ -131,7 +131,7 @@ function createGroundedStylistChatV2Handler({
     const key = JSON.stringify([uid, session, turn, safeId(data?.notifyJobId)]);
     if (inFlight.has(key)) return inFlight.get(key);
     const pending = run(data, context, {key, session, turn}).then((result) => {
-      if (result?.failClosed === true && result.action === "simple_agent_fail_closed") {
+      if (result?.failClosed === true && result.streamPending !== true && result.action === "simple_agent_fail_closed") {
         if (!recentTerminalFailures.has(key)) {
           recentTerminalFailures.set(key, {until: replayClock() + FAILURE_REPLAY_MS, result: structuredClone(result)});
         }

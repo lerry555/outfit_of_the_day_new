@@ -36,6 +36,7 @@ const {applyDestinationDateV2, explicitPeriodV2, explicitTerrainHazardsV2,
 const {prepareOutingV2, outingQuestionV2, venueFactsV2, outingPlaceV2, directOutingTimeV2, completePavedFestivalPlanV2, explicitIndoorTravelOptOutV2, recommendationMentionsCityV2, explicitEventVenueQuestionPlanV2} = require("./stylist_outing_context_v2");
 const {categoryMatches} = require("./firestore_wardrobe_tool_v2");
 const {routineHomeOutfitV2,itemMatchesEditScopeV2} = require("./stylist_selection_context_v2");
+const {safePrefixV2, streamTextV2} = require("./stylist_semantic_stream_v2");
 const {groundCasualWorkSneakerV2} = require("./stylist_indoor_compromise_v2");
 const {KIND: PARTNER_PREVIEW, partnerNeedV2, automaticPartnerOutfitV2, outfitPartnerOfferV2, dressCodePartnerOfferV2, partnerPreviewTurnV2, directPartnerIntakeV2} =
   require("./stylist_partner_preview_v2");
@@ -1160,7 +1161,8 @@ async function commitResultV2({durableRepository, uid, request, originalState, w
 }
 
 async function selectionDecisionV2({selectionPipeline, languageGenerator, action, intentSummary,
-  requestedConstraints, request, workingState, toolResults, wardrobeItems, userStylePreferences, singleReplacementOnly = false}) {
+  requestedConstraints, request, workingState, toolResults, wardrobeItems, userStylePreferences, singleReplacementOnly = false,
+  stageSemanticPrefix = null}) {
   const occasion = action === "generate_outfit" ? workingState.conversationMemory.occasionStyleV2 : null;
   const eventIntent = occasion ? [occasion.input, intentSummary].filter(Boolean).join(" ").slice(0, 1400) : intentSummary;
   const club = clubWardrobeContextV2({action, intentSummary: eventIntent, context: workingState.context, wardrobeItems});
@@ -1363,31 +1365,11 @@ async function selectionDecisionV2({selectionPipeline, languageGenerator, action
   const byId = new Map(wardrobeItems.map((item) => [item.id, item]));
   const kept = pinned ? [...toolResults.unchangedNames, ...narrowed.retained.map((id) => itemLabel(byId.get(id)))] : [];
   const changed = kept.length ? orderedIds.filter((id) => !previousIds.includes(id)).map((id) => itemLabel(byId.get(id))) : [];
-  // Partial results say exactly what changed; never describe kept garments as new.
-  const rendered = kept.length ? "Ponechávam vybraný kúsok: " + itemLabel(byId.get(pinned.pinnedId)) +
-    ". Nové kúsky: " + changed.join(", ") + "." : await languageGenerator.render(resolved.context, selection);
-  let assistantText = outdoorRecommendationV2({rendered, action, state: workingState, wardrobeItems,
-    selectedIds: orderedIds});
-  const spectatorLine = spectatorStylingLineV2({action, context: workingState.context,
-    intentSummary: eventIntent, wardrobeItems, selectedIds: orderedIds});
-  if (spectatorLine) assistantText = [spectatorLine, assistantText].filter(Boolean).join(" ");
-  if (action === "generate_outfit" && toolResults.outing && workingState.context.weather && workingState.context.groundingRequirements?.weatherRequired) {
-    const place = workingState.context[workingState.context.groundingRequirements.weatherLocationField];
-    const city = place?.label?.split(",")[0]?.trim();
-    if (city && !recommendationMentionsCityV2(assistantText, city)) {
-      assistantText = "Rátam s počasím v okolí mesta " + city + ". " + assistantText;
-    }
-  }
-  if (kept.length) {
-    assistantText += (selection.pinnedFallback ? " Zatiaľ bez výmeny: " : " Bez vhodnej náhrady: ") +
-      kept.join(", ") + ".";
-  }
   const editing = action === "edit_outfit";
   const summary = editing ? workingState.currentOutfit.intentSummary :
     intentSummary !== request.latestUserInput && typeof intentSummary === "string" ? intentSummary.trim().slice(0, 800) : null;
-  return {
+  const decision = {
     action,
-    assistantText,
     resultingOutfit: {
       itemIds: orderedIds,
       selectionReasonsByItemId: reasons,
@@ -1406,11 +1388,51 @@ async function selectionDecisionV2({selectionPipeline, languageGenerator, action
     display: {kind: "outfit", itemIds: [...orderedIds]},
     ...(action === "edit_outfit" ? {editScope: clone(narrowed?.authorizedEditScope || toolResults.authorizedEditScope)} : {}),
   };
+
+  let committedPrefix = null;
+  // Only fully reviewed, ordinary new combinations are staged. No prior edit,
+  // caveat, shopping need, high-risk terrain, or strict dress code is streamed.
+  if (typeof stageSemanticPrefix === "function" && !editing && !selection.localCompromise &&
+      !selection.qualityReviewUnavailable && !selection.qualityReviewUnresolved && !strictDress && !requiredColor &&
+      !requiresDressShoes && !decision.resultingOutfit.compromises.length && !decision.resultingOutfit.missingWardrobeNeeds.length &&
+      !weatherSensitiveTerrainActivityV2(workingState.context.activity?.id) && !requiresHikingTechnicalFootwearV2(workingState) &&
+      !Object.values(workingState.context.terrain || {}).some(Boolean)) {
+    const snapshot = workingState.context.weather?.snapshot;
+    const temp = snapshot?.representativeTempC;
+    const names = orderedIds.map(id => itemLabel(byId.get(id))).filter(Boolean);
+    const prefix = workingState.context.groundingRequirements?.weatherRequired && Number.isFinite(temp) ?
+      `Na pl\u00e1novan\u00fd \u010das vych\u00e1dza teplota pribli\u017ene ${Math.round(temp)} \u00b0C.` :
+      names.length === orderedIds.length && names.length >= 2 && names.every(name => name.length <= 90 && !/[\r\n]/u.test(name)) ?
+      `Ako z\u00e1klad tejto kombin\u00e1cie som z tvojho \u0161atn\u00edka zvolil ${names.slice(0, 2).join(" a ")}.` : "";
+    if (safePrefixV2(prefix)) {
+      committedPrefix = await stageSemanticPrefix({...decision, assistantText: prefix}, workingState, wardrobeItems) ? prefix : null;
+    }
+  }
+  // Partial results say exactly what changed; never describe kept garments as new.
+  const rendered = kept.length ? "Ponechávam vybraný kúsok: " + itemLabel(byId.get(pinned.pinnedId)) +
+    ". Nové kúsky: " + changed.join(", ") + "." : await languageGenerator.render(resolved.context, selection, {committedPrefix});
+  let assistantText = outdoorRecommendationV2({rendered, action, state: workingState, wardrobeItems,
+    selectedIds: orderedIds});
+  const spectatorLine = spectatorStylingLineV2({action, context: workingState.context,
+    intentSummary: eventIntent, wardrobeItems, selectedIds: orderedIds});
+  if (spectatorLine) assistantText = [spectatorLine, assistantText].filter(Boolean).join(" ");
+  if (action === "generate_outfit" && toolResults.outing && workingState.context.weather && workingState.context.groundingRequirements?.weatherRequired) {
+    const place = workingState.context[workingState.context.groundingRequirements.weatherLocationField];
+    const city = place?.label?.split(",")[0]?.trim();
+    if (city && !recommendationMentionsCityV2(assistantText, city)) {
+      assistantText = "Rátam s počasím v okolí mesta " + city + ". " + assistantText;
+    }
+  }
+  if (kept.length) {
+    assistantText += (selection.pinnedFallback ? " Zatiaľ bez výmeny: " : " Bez vhodnej náhrady: ") +
+      kept.join(", ") + ".";
+  }
+  return {...decision, assistantText: committedPrefix ? streamTextV2(committedPrefix, assistantText) : assistantText};
 }
 
 function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locationResolver,
   weatherTool, shoppingTool, stylistBrain, selectionPipeline = null, languageGenerator = null,
-  clarificationLanguage = null, explicitEventQuestionFastPathEnabled = false,
+  clarificationLanguage = null, explicitEventQuestionFastPathEnabled = false, reserveSemanticPrefix = null,
   userStylePreferences = null, clock = () => Date.now(), logger = console}) {
   const durableRepository = requirePort(sessionRepository, "sessionRepository");
   for (const method of ["ensure", "ensureFromLegacy", "get", "commitTurn"]) {
@@ -1439,6 +1461,12 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
       }
 
       let workingState = clone(originalState);
+      const stageSemanticPrefix = typeof reserveSemanticPrefix === "function" ? async (candidate, proposalState, proposalItems) => {
+            const validated = validateAuthoritativeTurnV2({rawResult: normalizeDecisionV2(candidate, proposalState, originalState.revision + 1, request.turnId),
+              previousState: originalState, proposedState: proposalState, wardrobeItems: proposalItems, authorizedEditScope: null});
+            if (validated.assistantText !== candidate.assistantText) return false;
+            return reserveSemanticPrefix({uid, chatId: request.chatId, turnId: request.turnId, expectedRevision: originalState.revision, result: validated});
+          } : null;
       const attached = request.referencedWardrobeItemIds || [];
       const referenceIds = attached.length ? attached : (workingState.conversationMemory.referenceWardrobeIds || []);
       if (referenceIds.length) {
@@ -1583,7 +1611,7 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
           knownWardrobeItems : await wardrobeTool.retrieve({scope: "full_relevant", itemIds: [], category: null});
         const decision = await selectionDecisionV2({selectionPipeline, languageGenerator, action: "generate_outfit",
           intentSummary: completedOccasion.input, requestedConstraints: [], request, workingState,
-          toolResults: {}, wardrobeItems, userStylePreferences});
+          toolResults: {}, wardrobeItems, userStylePreferences, stageSemanticPrefix});
         return commitResultV2({durableRepository, uid, request, originalState, workingState, decision,
           wardrobeItems, authorizedEditScope: null});
       }
@@ -1599,7 +1627,7 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
         const decision = await selectionDecisionV2({
           selectionPipeline, languageGenerator, action: "generate_outfit",
           intentSummary: request.latestUserInput, requestedConstraints: [],
-          request, workingState, toolResults: {}, wardrobeItems, userStylePreferences,
+          request, workingState, toolResults: {}, wardrobeItems, userStylePreferences, stageSemanticPrefix,
         });
         logger?.info?.("STYLIST_V2_ROUTINE_HOME_ONE_PASS", {});
         return commitResultV2({durableRepository, uid, request, originalState, workingState, decision,
@@ -2559,6 +2587,7 @@ Neskoršie doplnenie (pri rozpore má prednosť): ${originalMessage || request.l
           toolResults: executed.toolResults,
           wardrobeItems: executed.wardrobeItems,
           userStylePreferences,
+          stageSemanticPrefix,
         });
         return commitResultV2({
           durableRepository,

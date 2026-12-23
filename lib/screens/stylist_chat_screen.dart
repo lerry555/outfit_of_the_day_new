@@ -269,18 +269,21 @@ class StylistChatScreen extends StatefulWidget {
   final Map<String, dynamic>? initialClothingData;
   final StylistChatOfflineBindings? _offline;
   final Future<List<Map<String, dynamic>>> Function()? _offlineWardrobe;
+  final Stream<Map<String, dynamic>?> Function(String, String)? _offlineSemanticWatch;
 
   const StylistChatScreen({super.key, this.initialClothingData})
     : _offline = null,
-      _offlineWardrobe = null;
+      _offlineWardrobe = null, _offlineSemanticWatch = null;
 
   @visibleForTesting
   const StylistChatScreen.offline(
     StylistChatOfflineBindings bindings, {
     Future<List<Map<String, dynamic>>> Function()? loadWardrobe,
+    Stream<Map<String, dynamic>?> Function(String, String)? watchSemantic,
     super.key,
   }) : _offline = kDebugMode ? bindings : null,
        _offlineWardrobe = kDebugMode ? loadWardrobe : null,
+       _offlineSemanticWatch = kDebugMode ? watchSemantic : null,
        initialClothingData = null;
 
   @override
@@ -375,6 +378,106 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
   OutfitContextState _outfitContextState = const OutfitContextState();
   String? _inFlightJobId;
   String? _pendingTextJobId;
+  StreamSubscription<Map<String, dynamic>?>? _semanticSubscription;
+  StylistChatMessage? _semanticPreview;
+  String? _semanticJobId;
+  String? _semanticChatId;
+  String? _semanticPrefix;
+  Timer? _semanticRecoveryTimer;
+  bool _semanticRecovering = false;
+
+  void _stopSemanticPreview({bool remove = true}) {
+    unawaited(_semanticSubscription?.cancel());
+    _semanticSubscription = null;
+    _semanticRecoveryTimer?.cancel();
+    _semanticRecoveryTimer = null;
+    if (remove && _semanticPreview != null) _messages.remove(_semanticPreview);
+    _semanticPreview = null;
+    _semanticJobId = null;
+    _semanticChatId = null;
+    _semanticPrefix = null;
+  }
+
+  void _watchSemanticPreview(String? chatId, String jobId) {
+    if (chatId == null || chatId.isEmpty ||
+        (_semanticJobId == jobId && _semanticChatId == chatId) ||
+        (widget._offline != null && widget._offlineSemanticWatch == null)) return;
+    _stopSemanticPreview();
+    final testWatch = widget._offlineSemanticWatch;
+    final uid = testWatch == null ? _auth.currentUser?.uid : null;
+    if (testWatch == null && uid == null) return;
+    _semanticJobId = jobId;
+    _semanticChatId = chatId;
+    final latency = Stopwatch()..start();
+    final snapshots = testWatch != null ? testWatch(chatId, jobId) :
+        _firestore.collection('users').doc(uid).collection('stylistTurnStreamsV2')
+            .doc(jobId).snapshots().where((snapshot) => !snapshot.metadata.hasPendingWrites)
+            .map((snapshot) => snapshot.data());
+    _semanticSubscription = snapshots.listen((data) {
+      if (!mounted || _activeChatId != chatId || _semanticJobId != jobId ||
+          (testWatch == null && _auth.currentUser?.uid != uid) || _pendingTextJobId != jobId) return;
+      if (data == null || data['version'] != 1 || data['chatId'] != chatId ||
+          data['turnId'] != jobId || !const ['streaming', 'done', 'failed'].contains(data['status'])) return;
+      final prefix = data['prefix'];
+      if (prefix is! String || prefix.isEmpty || prefix.length > 600 ||
+          prefix.trim() != prefix || prefix.contains('\n') ||
+          !RegExp(r'[.!?]$').hasMatch(prefix) || _semanticPrefix != null) return;
+      setState(() {
+        _semanticPrefix = prefix;
+        _semanticPreview = StylistChatMessage(text: prefix, isUser: false, ephemeral: true);
+        _messages.add(_semanticPreview!);
+      });
+      debugPrint('STYLIST_SEMANTIC_PREFIX_VISIBLE latencyMs=${latency.elapsedMilliseconds}');
+      final expiresAt = data['expiresAt'];
+      if (expiresAt is num) {
+        final waitMs = (expiresAt.toInt() - DateTime.now().millisecondsSinceEpoch + 1500).clamp(1000, 132000).toInt();
+        _semanticRecoveryTimer = Timer(Duration(milliseconds: waitMs), () => unawaited(_recoverSemanticTerminal(chatId, jobId)));
+      }
+      _scrollToBottom();
+    }, onError: (Object _) {});
+  }
+
+  Future<void> _recoverSemanticTerminal(String chatId, String jobId) async {
+    if (!mounted || _semanticJobId != jobId || _activeChatId != chatId ||
+        _pendingTextJobId != jobId || _semanticRecovering) return;
+    if (_inFlightJobId == jobId || _recoveringTextJobId == jobId) {
+      _semanticRecoveryTimer = Timer(const Duration(seconds: 5), () => unawaited(_recoverSemanticTerminal(chatId, jobId)));
+      return;
+    }
+    _semanticRecovering = true;
+    try {
+      final response = await _stylistSimpleAgentService.recoverSemanticStream(chatId: chatId, jobId: jobId);
+      if (!mounted || _semanticJobId != jobId || _activeChatId != chatId || _pendingTextJobId != jobId) return;
+      if (response['offline'] == true) {
+        _semanticRecoveryTimer = Timer(const Duration(seconds: 15), () => unawaited(_recoverSemanticTerminal(chatId, jobId)));
+        return;
+      }
+      if (!_chatAlreadyHasJob(jobId)) {
+        final start = _assistantInsertIndex;
+        await _applyNormalizedJobResponse(response);
+        _stampMessagesWithJobId(start, jobId);
+      }
+      _pendingTextJobId = null;
+      await _completeSuccessfulJob(jobId);
+    } finally { _semanticRecovering = false; }
+  }
+
+  // Only the authoritative callable/job is the final answer. A stream document
+  // never delivers cards, mutates history, or adds a second assistant message.
+  Map<String, dynamic> _reconcileSemanticFinal(Map<String, dynamic> response) {
+    final prefix = _semanticPrefix;
+    if (prefix == null) { _stopSemanticPreview(); return response; }
+    if (response['offline'] == true) return response;
+    final reply = (response['stylistComment'] ?? response['reply'] ?? '').toString().trim();
+    _stopSemanticPreview();
+    if (reply == prefix || reply.startsWith('$prefix ')) return response;
+    // Never replace displayed text with a different answer. A protocol
+    // mismatch is visible as an explicit incomplete answer, not hidden.
+    debugPrint('STYLIST_SEMANTIC_PREFIX_MISMATCH');
+    final failure = '$prefix\n\nOdpoved sa nepodarilo dokoncit bez zmeny uz zobrazeneho textu.';
+    return {'ok': false, 'simpleAgent': true, 'failClosed': true,
+      'reply': failure, 'stylistComment': failure};
+  }
   String? _recoveringTextJobId;
   Future<void> _notificationWork = Future<void>.value();
   Future<void> _openChatInFlight = Future<void>.value();
@@ -627,7 +730,8 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
   Future<void> _applyNormalizedJobResponse(
     Map<String, dynamic> response,
   ) async {
-    _messages.removeWhere((message) => message.ephemeral);
+    response = _reconcileSemanticFinal(response);
+    _messages.removeWhere((message) => message.ephemeral && message != _semanticPreview);
     if (response['photoDiscussionV2'] == true) {
       _appendPhotoDiscussionReply(response);
       return;
@@ -666,6 +770,7 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
   void dispose() {
     final hasScheduledSave = _saveTimer?.isActive ?? false;
     _saveTimer?.cancel();
+    _stopSemanticPreview();
     _longWaitTimer?.cancel();
     _outfitRetryTimer?.cancel();
     unawaited(_entitlementSubscription?.cancel());
@@ -786,6 +891,7 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
   }
 
   void _resetThreadContext() {
+    _stopSemanticPreview();
     _clearOutfitRetry();
     _pendingWardrobeReferences = const [];
     _shoppingState = const StylistShoppingSessionState();
@@ -887,6 +993,7 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
   Future<void> _recoverTextJobFromHistory(String chatId, String jobId) async {
     if (_inFlightJobId == jobId || _recoveringTextJobId == jobId) return;
     _recoveringTextJobId = jobId;
+    _watchSemanticPreview(chatId, jobId);
     setState(() {
       _isSending = true;
       _sendingStatusLabel = StylistWaitingCopy.recovery;
@@ -1136,6 +1243,7 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
       final useCity = await cityAvailable;
       if (!mounted || _inFlightJobId != jobId) return;
       sendingChatId = _activeChatId;
+      _watchSemanticPreview(sendingChatId, jobId);
       var response = await _stylistSimpleAgentService.sendTurn(
         message: text,
         history: history,
@@ -1160,6 +1268,7 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
         shoppingEnabled: ShoppingUiFeatureFlags.mayExposeCatalog,
         notifyJobId: jobId,
         chatId: sendingChatId,
+        supportsSemanticStreamV1: true,
       );
       response = await _recoverIfOffline(response, jobId);
       if (!mounted ||
@@ -1167,6 +1276,7 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
           _inFlightJobId != jobId) {
         return;
       }
+      response = _reconcileSemanticFinal(response);
       final start = _assistantInsertIndex;
       if (_isShoppingAction((response['action'] ?? '').toString())) {
         _handleShoppingResponse(response);
@@ -1279,6 +1389,10 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
         .toString()
         .trim();
     if (response['ok'] != true || response['failClosed'] == true) {
+      if (response['offline'] == true && _semanticPreview != null) {
+        setState(() => _isSending = true);
+        return;
+      }
       setState(() {
         _messages.add(
           StylistChatMessage(

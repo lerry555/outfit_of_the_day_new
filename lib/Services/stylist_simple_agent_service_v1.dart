@@ -257,6 +257,19 @@ class StylistSimpleAgentServiceV1 {
     return response.data as Map;
   }
 
+  Future<Map<String, dynamic>> recoverSemanticStream({required String chatId, required String jobId}) async {
+    try {
+      final raw = Map<String, dynamic>.from(await (_callable ?? _callFirebase)({
+        'semanticStreamRecoveryV1': true, 'supportsIndependentDisplayItems': true,
+        'message': 'Obnovujem odpoved', 'chatId': chatId, 'v2SessionId': chatId,
+        'turnId': jobId, 'notifyJobId': jobId,
+      }).timeout(const Duration(seconds: 15)));
+      if (raw['sessionId'] != null && raw['sessionId'] != chatId) return {'offline': true};
+      if (raw['offline'] == true) return {'offline': true};
+      return StylistSimpleAgentResultV1.fromCallableData(raw).toUiResponse();
+    } catch (_) { return {'offline': true}; }
+  }
+
   Future<Map<String, dynamic>> sendTurn({
     required String message,
     required List<Map<String, String>> history,
@@ -268,6 +281,7 @@ class StylistSimpleAgentServiceV1 {
     Map<String, dynamic>? eventContext,
     Map<String, dynamic>? shoppingContext,
     bool shoppingEnabled = false,
+    bool supportsSemanticStreamV1 = false,
     String? notifyJobId,
     String? chatId,
   }) async {
@@ -304,6 +318,7 @@ class StylistSimpleAgentServiceV1 {
       final payload = <String, dynamic>{
         'message': message,
         'supportsIndependentDisplayItems': true,
+        if (supportsSemanticStreamV1) 'supportsSemanticStreamV1': true,
         'history': history,
         'currentOutfitItemIds': currentOutfitItemIds,
         if (referencedWardrobeItemIds.isNotEmpty)
@@ -346,7 +361,8 @@ class StylistSimpleAgentServiceV1 {
       } else {
         debugPrint('SIMPLE_AGENT_VALIDATED result=${result.resultingOutfitItemIds.length} display=${result.displayItemIds.length}');
       }
-      return result.toUiResponse();
+      return {...result.toUiResponse(), if (rawData['streamPending'] == true) 'streamPending': true,
+        if (rawData['offline'] == true) 'offline': true};
     } catch (error) {
       debugPrint('SIMPLE_AGENT_FAIL_CLOSED client=${error.runtimeType} latencyMs=${stopwatch.elapsedMilliseconds}');
       final offline = error is TimeoutException ||

@@ -376,6 +376,10 @@ class StylistChatService {
           .doc(jobId.trim())
           .delete();
     } catch (_) {}
+    try {
+      await _firestore.collection('users').doc(uid)
+          .collection('stylistTurnStreamsV2').doc(jobId.trim()).delete();
+    } catch (_) {}
   }
 
   /// Prevedie surový `result` z Firestore do rovnakého tvaru, aký vracia

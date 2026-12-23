@@ -237,7 +237,7 @@ function mentionsUnverifiedFasteningV2(text, selectionContext, selection) {
 function createOpenAiStylistLanguageV2({executeStructured, logger = console} = {}) {
   if (typeof executeStructured !== "function") throw new TypeError("language_executor_required");
   return Object.freeze({
-    async render(selectionContext, frozenSelection) {
+    async render(selectionContext, frozenSelection, {committedPrefix = null} = {}) {
       if (frozenSelection.qualityReviewUnavailable) {
         return "Vhodnos\u0165 tejto kombin\u00e1cie sa mi nepodarilo overi\u0165. Zobrazen\u00e9 k\u00fasky ber len ako neoveren\u00fd n\u00e1vrh, nie ako potvrden\u00e9 odpor\u00fa\u010danie.";
       }
@@ -262,6 +262,7 @@ function createOpenAiStylistLanguageV2({executeStructured, logger = console} = {
           ...(verifiedWardrobeGap ? {verifiedWardrobeGap} : {}),
           ...(selectionContext.selection?.verifiedTailoringGap ? {verifiedTailoringGap: selectionContext.selection.verifiedTailoringGap} : {}),
           ...(frozenSelection.casualWorkSneakerFit ? {selectedSneakersSuitOccasion: true} : {}),
+          ...(committedPrefix ? {alreadyShownToUser: committedPrefix} : {}),
           action: selectionContext.selection?.action,
           intentSummary: selectionContext.selection?.intentSummary,
           context: selectionContext.selection?.context,
@@ -282,7 +283,7 @@ function createOpenAiStylistLanguageV2({executeStructured, logger = console} = {
           schemaName: "stylist_v2_language",
           maxOutputTokens: 500,
           messages: [
-            {role: "system", content: languagePromptV2() + (verifiedWardrobeGap ?
+            {role: "system", content: languagePromptV2() + (committedPrefix ? "\nThe exact alreadyShownToUser sentence is already visibly committed. Continue naturally in Slovak by explaining why the pieces fit together and relevant practical considerations; do not repeat its item list or contradict it." : "") + (verifiedWardrobeGap ?
               "\nV šatníku chýba spoločenská obuv. Jasne povedz, prečo je zvolená obuv na túto príležitosť príliš ležérna. Nepotvrdzuj splnenie formálnych požiadaviek. Zachovaj aj ostatné podstatné výhrady." : "") +
               (selectionContext.selection?.verifiedTailoringGap ? "\nVýslovne povedz aj to, že vhodné sako v šatníku chýba. Nejde o plne formálny outfit." : "")},
             {role: "user", content: JSON.stringify(facts)},

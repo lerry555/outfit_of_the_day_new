@@ -102,6 +102,7 @@ class Entry {
   int jobSerial = 0;
   bool jobStreamOffline = false;
   Future<Map> Function(Json)? transport;
+  StreamController<Json?>? semantic;
 
   Future<void> mount(WidgetTester tester) async {
     final service = StylistSimpleAgentServiceV1(
@@ -145,6 +146,7 @@ class Entry {
             },
             newJobId: () => 'job-${++jobSerial}',
           ),
+          watchSemantic: semantic == null ? null : (_,__) => semantic!.stream,
           loadWardrobe: () async => [
             {'id': 'dark-jeans', 'name': 'Tmavé rifle'},
             {'id': 'grey-sweater', 'name': 'Sivý sveter'},
@@ -179,6 +181,48 @@ class Entry {
 }
 
 void main() {
+  testWidgets('semantic preview is one immutable bubble; final extends it only once', (tester) async {
+    final entry = Entry()..semantic = StreamController<Json?>.broadcast();
+    await entry.mount(tester);
+    await entry.send(tester, 'Navrhni outfit do restauracie.');
+    final request = entry.requests.single;
+    expect(request['supportsSemanticStreamV1'], isTrue);
+    final prefix = 'Na planovany cas bude 12 stupnov.';
+    final doc = {'version': 1, 'chatId': request['chatId'], 'turnId': request['turnId'], 'status': 'streaming', 'prefix':prefix, 'text':prefix};
+    entry.semantic!.add({...doc, 'chatId':'foreign'}); await tester.pump();
+    expect(find.text(prefix), findsNothing);
+    entry.semantic!.add(doc); await tester.pump();
+    expect(find.text(prefix), findsOneWidget);
+    entry.semantic!.add(doc); await tester.pump();
+    expect(find.text(prefix), findsOneWidget);
+    expect(entry.store.chats.values.single['messages'].toString(), isNot(contains(prefix)));
+    await entry.resolve(tester, answer('$prefix Zvolil som vhodne kusky.',ids:['dark-jeans','grey-sweater']));
+    expect(find.text(prefix), findsNothing);
+    expect(find.text('$prefix Zvolil som vhodne kusky.'), findsOneWidget);
+    entry.semantic!.add(doc); await tester.pump();
+    expect(find.text('$prefix Zvolil som vhodne kusky.'), findsOneWidget);
+    expect(find.text(prefix), findsNothing);
+    await entry.semantic!.close();
+  });
+
+  testWidgets('a pending semantic preview cannot follow the user into a new chat', (tester) async {
+    final entry = Entry()..semantic = StreamController<Json?>.broadcast();
+    await entry.mount(tester);
+    await entry.send(tester,'Navrhni outfit do restauracie.');
+    final request=entry.requests.single;
+    final prefix='Pripravil som kombinaciu.';
+    final doc={'version':1,'chatId':request['chatId'],'turnId':request['turnId'],'status':'streaming','prefix':prefix,'text':prefix};
+    entry.semantic!.add(doc);await tester.pump();
+    expect(find.text(prefix),findsOneWidget);
+    await tester.tap(find.byTooltip('Nový chat'));await tester.pumpAndSettle();
+    expect(find.text(prefix),findsNothing);
+    entry.semantic!.add(doc);entry.responses.first.complete(answer('$prefix Finalna odpoved.'));
+    await tester.pumpAndSettle();
+    expect(find.text(prefix),findsNothing);
+    expect(find.text('$prefix Finalna odpoved.'),findsNothing);
+    await entry.semantic!.close();
+  });
+
   setUp(notifications.resetForTest);
   tearDown(notifications.resetForTest);
 
