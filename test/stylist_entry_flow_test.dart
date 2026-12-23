@@ -216,6 +216,14 @@ void main() {
     final saved=entry.store.chats.values.single['messages'].last;
     expect((saved['suggestedItems'] as List).map((v)=>v['id']), ['other-sweater']);
     expect((saved['resultingOutfitItems'] as List).map((v)=>v['id']), ['dark-jeans','other-sweater','white-tee']);
+    final replacementCard = find.byKey(const ValueKey('stylist-item-action-other-sweater'));
+    expect(tester.widget<InkWell>(replacementCard).onTap, isNotNull);
+    await tester.ensureVisible(replacementCard);
+    await tester.tap(replacementCard);
+    await tester.pumpAndSettle();
+    expect(tester.widget<ListTile>(find.byKey(const ValueKey('stylist-item-swap'))).enabled, isTrue);
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
     await tester.ensureVisible(card);
     await tester.pumpAndSettle();
     await tester.tap(card);

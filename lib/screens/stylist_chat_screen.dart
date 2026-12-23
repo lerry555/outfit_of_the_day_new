@@ -1322,7 +1322,14 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
         }
       }
       if (_inFlightJobId == jobId) {
-        _inFlightJobId = null;
+        // The assistant bubble is already visible, but hydration/consumption
+        // may finish after that frame. Rebuild interactive cards when the job
+        // is actually released, rather than leaving them disabled until a tap.
+        if (mounted && _activeChatId == sendingChatId) {
+          setState(() => _inFlightJobId = null);
+        } else {
+          _inFlightJobId = null;
+        }
         if (response['retryableOutfitTimeout'] == true &&
             response['failClosed'] == true && response['offline'] != true &&
             mounted && _activeChatId == sendingChatId) {
@@ -5697,7 +5704,7 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
                         return _MessageBubble(
                           message: message,
                           watchItem: widget._offline?.watchItem,
-                          onItemTap: _isSending || _isLoadingChat || _pendingTextJobId != null || _inFlightJobId != null ? null : _showChatItemActions,
+                          onItemTap: _isSending || _isLoadingChat ? null : _showChatItemActions,
                           onQuickReply:
                               shouldShowStylistQuickReplies(
                                 quickReplyMode: message.quickReplyMode,
