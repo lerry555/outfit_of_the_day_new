@@ -46,7 +46,8 @@ const {routineHomeOutfitV2,itemMatchesEditScopeV2} = require("./stylist_selectio
 const {safePrefixV2, streamTextV2, validStreamFinalV2} = require("./stylist_semantic_stream_v2");
 const {weatherFactPrefixV2}=require("./stylist_weather_fact_stream_v2");
 const {groundCasualWorkSneakerV2} = require("./stylist_indoor_compromise_v2");
-const {KIND: PARTNER_PREVIEW, partnerNeedV2, automaticPartnerOutfitV2, outfitPartnerOfferV2, dressCodePartnerOfferV2, partnerPreviewTurnV2, directPartnerIntakeV2} =
+const {styleGapV2,requiredColorGapV2}=require("./stylist_style_gap_v2");
+const {specificStyleGapOfferV2,KIND: PARTNER_PREVIEW, partnerNeedV2, automaticPartnerOutfitV2, outfitPartnerOfferV2, dressCodePartnerOfferV2, partnerPreviewTurnV2, directPartnerIntakeV2} =
   require("./stylist_partner_preview_v2");
 const {occasionKindV2, occasionQuestionV2, occasionAnswerV2, mandatoryEventColorV2, itemMatchesEventColorV2, strictFormalDressV2} =
   require("./stylist_occasion_intent_v2");
@@ -1184,10 +1185,12 @@ async function commitResultV2({durableRepository, uid, request, originalState, w
   if (!decision.qualityReviewUnavailable && !decision.suppressAutomaticShopping && request.clientCapabilities.shoppingEnabled === true &&
       !validatedResult.quickReplies.length &&
       !workingState.conversationMemory.pendingAction) {
-    const need = partnerNeedV2(validatedResult, workingState, wardrobeItems, request);
+    const styleGap=styleGapV2(validatedResult,workingState,wardrobeItems,request);
+    const need = styleGap?.need || partnerNeedV2(validatedResult, workingState, wardrobeItems, request);
     if (need) {
-      const offer = outfitPartnerOfferV2(need, workingState.context, validatedResult.display.itemIds,
-          wardrobeItems, automaticPartnerOutfitV2(validatedResult.resultingOutfit, workingState, request));
+      const outfit=automaticPartnerOutfitV2(validatedResult.resultingOutfit,workingState,request);
+      const offer=styleGap ? specificStyleGapOfferV2(styleGap,workingState.context,validatedResult.display.itemIds,wardrobeItems,outfit) :
+        outfitPartnerOfferV2(need, workingState.context, validatedResult.display.itemIds,wardrobeItems,outfit);
       validatedResult = validate({...validatedResult, quickReplies: offer.quickReplies, quickReplyPrompt: offer.prompt});
       workingState.conversationMemory.pendingAction = offer.pending;
     }
@@ -1261,9 +1264,16 @@ async function selectionDecisionV2({selectionPipeline, languageGenerator, action
         .map((slot) => ({upper_body: "vrchný diel", lower_body: "spodný diel", feet: "obuv"})[slot]);
       const missingText = missing.length > 1 ? missing.slice(0, -1).join(", ") + " ani " + missing.at(-1) : missing[0];
       const message = `Na pozvánke je predpísaná farba: ${requiredColor.label}. V tejto farbe som nenašiel ${missingText}, takže celý outfit podľa zadania nezostavím.`;
+      const missingSlot=expected.find(slot=>!hasCoverage(slot));
+      const declined=/\b(?:bez nakupu|len zo satnika|iba zo satnika|nechcem (?:nic )?(?:kupovat|nakupovat)|nehladaj|nepozeraj)\b/u.test(normalizeConversationTextV2(eventIntent));
+      const gap=request.clientCapabilities.shoppingEnabled===true&&!declined?requiredColorGapV2(wardrobeItems,requiredColor,missingSlot):null;
+      const ids=shown.map(({id})=>id);
+      const offer=gap?specificStyleGapOfferV2(gap,workingState.context,ids,wardrobeItems):null;
+      if(offer)workingState.conversationMemory.pendingAction=offer.pending;
       return {action: shown.length ? "show_items" : "chat", assistantText: message +
           (shown.length ? " Ukazujem len kúsky, ktoré požiadavku spĺňajú." : ""),
-        display: {kind: shown.length ? "items" : "none", itemIds: shown.map(({id}) => id)}};
+        ...(offer?{quickReplies:offer.quickReplies,quickReplyPrompt:offer.prompt}:{}),
+        display: {kind: shown.length ? "items" : "none", itemIds: ids}};
     }
   }
   const preferences = [
@@ -1632,6 +1642,7 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
         delete workingState.conversationMemory.occasionStyleV2;
         delete workingState.conversationMemory.outfitBrief;
         delete workingState.conversationMemory.referenceWardrobeIds;
+        workingState.conversationMemory.outfitBrief={summary:styleOffer.query,source:"user_request",constraints:[]};
         const wardrobeItems = Array.isArray(knownWardrobeItems) && knownWardrobeScope === "full_relevant" ?
           knownWardrobeItems : await wardrobeTool.retrieve({scope:"full_relevant",itemIds:[],category:null});
         const decision = await selectionDecisionV2({selectionPipeline,languageGenerator,action:"generate_outfit",

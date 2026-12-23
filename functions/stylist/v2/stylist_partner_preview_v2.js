@@ -5,6 +5,7 @@ const {isHikingTechnicalFootwearV2, requiresHikingTechnicalFootwearV2} = require
 const {ordinaryColdRainFootwearV2, groundSignalV2} = require("./stylist_ground_evidence_v2");
 const {casualWorkSneakerFitV2} = require("./stylist_indoor_compromise_v2");
 const {verifiedCasualOnlyFootwearV2} = require("./stylist_work_footwear_gap_v2");
+const {specificStyleDetailV2}=require("./stylist_style_gap_v2");
 const KIND = "partner_shopping_preview";
 const FOOTWEAR = /\b(?:obuv\w*|(?:pol)?topank\w*|cizm\w*|tenisk\w*|shoes|boots|footwear)\b/u;
 const NEEDS = {
@@ -195,7 +196,7 @@ function partnerSearchDetailV2(need, context, outfit) {
 }
 
 function trustedSearchDetailV2(key) {
-  return typeof key === "string" && Object.hasOwn(SEARCH_DETAILS, key) ? SEARCH_DETAILS[key] : null;
+  return typeof key === "string" && Object.hasOwn(SEARCH_DETAILS, key) ? SEARCH_DETAILS[key] : specificStyleDetailV2(key);
 }
 
 function partnerOfferV2(need, context = null, outfit = null) {
@@ -230,6 +231,11 @@ function outfitPartnerOfferV2(need, context, displayedIds, wardrobeItems, outfit
   return {...offer, pending: {...offer.pending, referenceItemIds: retained, referenceSource: "outfit"}};
 }
 
+function specificStyleGapOfferV2(gap,context,displayedIds,wardrobeItems,outfit=null){
+  const detail=trustedSearchDetailV2(gap?.detailKey);if(!detail||!NEEDS[gap.need])return null;
+  const offer=outfitPartnerOfferV2(gap.need,context,displayedIds,wardrobeItems,outfit);
+  return {...offer,prompt:"V partnerských obchodoch by som hľadal "+detail.label+", aby to ladilo s ostatnými kúskami. Chceš, aby som sa pozrel?",pending:{...offer.pending,detailKey:gap.detailKey}};
+}
 function dressCodePartnerOfferV2(code) {
   const detailKey = {"black tie": "black_tie", "white tie": "white_tie"}[code];
   if (!detailKey) return null;
@@ -397,5 +403,5 @@ function partnerPreviewTurnV2(pending, message, explicitAction) {
     ". Je to test, žiadny obchod som neprehľadal.", pending: null, query};
 }
 
-module.exports = {KIND, partnerNeedV2, automaticPartnerOutfitV2, partnerOfferV2, outfitPartnerOfferV2, dressCodePartnerOfferV2,
+module.exports = {specificStyleGapOfferV2,KIND, partnerNeedV2, automaticPartnerOutfitV2, partnerOfferV2, outfitPartnerOfferV2, dressCodePartnerOfferV2,
   partnerPreviewTurnV2, planPartnerSearchTargetsV2, directPartnerIntakeV2};

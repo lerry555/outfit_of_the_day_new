@@ -1,0 +1,16 @@
+'use strict';
+const test=require('node:test');const assert=require('node:assert/strict');
+const {styleGapV2,specificStyleDetailV2,requiredColorGapV2}=require('./stylist_style_gap_v2');
+const {recordCoreCoverageV2}=require('./stylist_core_coverage_v2');
+const {specificStyleGapOfferV2,partnerPreviewTurnV2}=require('./stylist_partner_preview_v2');
+const {canonicalDefinition}=require('../../wardrobe_ontology_v2');
+const item=(id,canonicalType,name)=>{const d=canonicalDefinition(canonicalType);return {id,name,canonicalType,canonicalFamily:d.canonicalFamily,bodySlots:d.defaultBodySlots,category:d.canonicalFamily};};
+function wardrobe(extra=[]){const rows=[item('sh','sneakers','Biele tenisky'),item('top','dress_shirt','Biela košeľa'),item('bottom','chinos','Sivé chinos'),...extra];recordCoreCoverageV2(rows,rows);return rows;}
+const state={context:{},conversationMemory:{outfitBrief:{summary:'Chcem old money štýl',source:'user_request'}}};
+const result={action:'generate_outfit',assistantText:'Mokasíny by štýl vystihli presnejšie, tenisky sú kompromis.',display:{kind:'outfit',itemIds:['sh','top','bottom']},resultingOutfit:{compromises:['Tenisky sú menej formálne.'],missingWardrobeNeeds:[]}};
+test('specific style compromise offers named item, not generic shoes; continuation preserves criteria',()=>{
+ const items=wardrobe();const gap=styleGapV2(result,state,items,{latestUserInput:'áno'});assert.deepEqual(gap,{need:'shoes',detailKey:'style_type:loafers'});const offer=specificStyleGapOfferV2(gap,{},result.display.itemIds,items);assert.match(offer.prompt,/mokasíny/);assert.equal(offer.quickReplies.length,2);const size=partnerPreviewTurnV2(offer.pending,'áno');assert.equal(size.pending.stage,'size');const search=partnerPreviewTurnV2(size.pending,'42');assert.deepEqual(search.query.criteria,['canonical_type:loafers']);assert.equal(search.query.size.value,42);assert.deepEqual(search.query.referenceItemIds,['top','bottom']);});
+test('no automatic purchase offer for optional improvement, owned type, unproved absence or user refusal',()=>{
+ const items=wardrobe();assert.equal(styleGapV2({...result,resultingOutfit:{compromises:[],missingWardrobeNeeds:['mokasíny']}},state,items),null);assert.equal(styleGapV2(result,{context:{},conversationMemory:{}},items,{latestUserInput:'idem do mesta'}),null);assert.equal(styleGapV2(result,state,wardrobe([item('lo','loafers','Mokasíny')])),null);assert.equal(styleGapV2(result,state,[...items]),null);assert.equal(styleGapV2(result,state,items,{latestUserInput:'nechcem nakupovať'}),null);});
+test('other styles and roles use the same verified gap rule, including colour',()=>{
+ const items=wardrobe();const r={...result,assistantText:'Na tento preppy štýl by lepšie fungovalo polo tričko.',resultingOutfit:{compromises:['Košeľa je príliš formálna.'],missingWardrobeNeeds:['polo_shirt']}};assert.equal(styleGapV2(r,{context:{},conversationMemory:{}},items,{latestUserInput:'Chcem preppy štýl'}).detailKey,'style_type:polo_shirt');const gap=requiredColorGapV2(items,{key:'black'},'feet');assert.deepEqual(gap,{need:'shoes',detailKey:'style_color:black:feet'});assert.deepEqual(specificStyleDetailV2(gap.detailKey).criteria,['color:black']);assert.match(specificStyleDetailV2(gap.detailKey).label,/čiernu obuv/);assert.equal(requiredColorGapV2([...items],{key:'black'},'feet'),null);});

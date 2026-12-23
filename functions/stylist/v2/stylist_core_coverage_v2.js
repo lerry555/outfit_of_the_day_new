@@ -46,4 +46,8 @@ function verifiedCoreCoverageV2(items,{optionalFeet=false,candidates=null}={}) {
 }
 const CORE_LABELS={upper_body:"vrchný diel",lower_body:"spodný diel",feet:"obuv"};
 function coreGapLabelsV2(slots){return (slots||[]).map(slot=>CORE_LABELS[slot]).filter(Boolean);}
-module.exports={recordCoreCoverageV2,copyCoreCoverageV2,verifiedCoreCoverageV2,coreGapLabelsV2};
+function verifiedCanonicalAbsenceV2(items,type){
+  if(!trustedStructuralDefinitionV2(type)?.trusted||!verifiedCoreCoverageV2(items))return false;
+  return !items.some(item=>item.canonicalType===type);
+}
+module.exports={verifiedCanonicalAbsenceV2,recordCoreCoverageV2,copyCoreCoverageV2,verifiedCoreCoverageV2,coreGapLabelsV2};
