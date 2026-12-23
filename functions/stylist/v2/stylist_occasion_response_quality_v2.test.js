@@ -49,3 +49,13 @@ test("rounding a single event temperature never produces a duplicated interval",
   assert.equal(collapseDuplicateTemperatureRangesSkV2("Vonku 12,5–12.5 °C."), "Vonku 12,5 °C.");
   assert.equal(collapseDuplicateTemperatureRangesSkV2("Rozsah −5 až 1 °C, výkop 15:00, približne 12 až 12 eur."), "Rozsah −5 až 1 °C, výkop 15:00, približne 12 až 12 eur.");
 });
+
+test("corporate party and reception inflections request formality but not if already specified",()=>{
+ const {occasionKindV2,occasionQuestionV2}=require("./stylist_occasion_intent_v2");
+ for (const phrase of ["firemny vecierok","firemnu oslavu","sluzobnu recepciu","pracovnu veceru"]) {
+  const text="Zajtra idem na "+phrase+", co si mam obliect?";
+  assert.equal(occasionKindV2(text),"formality");assert.ok(occasionQuestionV2("formality",text));
+  assert.equal(occasionQuestionV2("formality",text+" Bude to smart casual."),null);
+ }
+ assert.equal(occasionKindV2("Zajtra idem na oslavu narodenin, co si mam obliect?"),null);
+});

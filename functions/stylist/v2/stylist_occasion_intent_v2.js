@@ -27,7 +27,7 @@ function occasionKindV2(input) {
   if (!OUTFIT.test(x)) return null;
   if (SPORT.test(x) && !/\b(?:hrat|hram|trening\w*)\b/u.test(x)) return "team";
   if (/\b(?:svadb\w*|wedding)\b/u.test(x)) return "dress";
-  if (/\b(?:pohovor\w*|(?:pracovn\w+|firemn\w+|sluzobn\w+|spolocnostn\w+) vecer\w*|(?:corporate|work|business) dinner)\b/u.test(x)) return "formality";
+  if (/\b(?:pohovor\w*|(?:pracovn\w+|firemn\w+|sluzobn\w+|spolocnostn\w+) (?:vecer\w*|vecier\w*|oslav\w*|recepci\w*)|(?:corporate|work|business) dinner)\b/u.test(x)) return "formality";
   if (/\b(?:gala|galavecer\w*|vecier\w*)\b/u.test(x) && /\b(?:black|white) tie\b/u.test(x)) return "dress";
   if (/\b(?:tematick\w+ (?:party|vecier\w*|oslava|koncert)|kostymov\w*)\b/u.test(x)) return "theme";
   if (/\b(?:festival\w*|open air|zahradn\w+ slavnost)\b/u.test(x) &&
