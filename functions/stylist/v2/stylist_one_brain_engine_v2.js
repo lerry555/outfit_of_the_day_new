@@ -35,7 +35,7 @@ const {applyDestinationDateV2, explicitPeriodV2, explicitTerrainHazardsV2,
   outdoorPlaceV2} = require("./stylist_outdoor_context_v2");
 const {prepareOutingV2, outingQuestionV2, venueFactsV2, outingPlaceV2, directOutingTimeV2, completePavedFestivalPlanV2, explicitIndoorTravelOptOutV2, recommendationMentionsCityV2, explicitEventVenueQuestionPlanV2} = require("./stylist_outing_context_v2");
 const {categoryMatches} = require("./firestore_wardrobe_tool_v2");
-const {routineHomeOutfitV2} = require("./stylist_selection_context_v2");
+const {routineHomeOutfitV2,itemMatchesEditScopeV2} = require("./stylist_selection_context_v2");
 const {groundCasualWorkSneakerV2} = require("./stylist_indoor_compromise_v2");
 const {KIND: PARTNER_PREVIEW, partnerNeedV2, automaticPartnerOutfitV2, outfitPartnerOfferV2, dressCodePartnerOfferV2, partnerPreviewTurnV2, directPartnerIntakeV2} =
   require("./stylist_partner_preview_v2");
@@ -977,13 +977,41 @@ async function executeRequestedToolsV2({envelope, state, wardrobeTool, locationR
   const loadWardrobe = async () => {
     const wardrobeRequest = envelope.requests.find((entry) => entry.tool === "wardrobe");
     if (wardrobeRequest) {
-      wardrobeItems = preloadedWardrobe ?
-        selectKnownWardrobeV2(preloadedWardrobe, wardrobeRequest, workingState.currentOutfit.itemIds) :
-        await wardrobeTool.retrieve({
-          scope: wardrobeRequest.scope,
-          itemIds: workingState.currentOutfit.itemIds,
-          category: wardrobeRequest.category || null,
-        });
+      const currentIds=workingState.currentOutfit.itemIds;
+      const edit=wardrobeRequest.editScope;
+      const needsReplacement=edit && edit.allowRemovalOnly !== true &&
+        edit.replaceItemIds?.some(id=>currentIds.includes(id) && !edit.retainItemIds?.includes(id));
+      let scope=wardrobeRequest.scope, category=wardrobeRequest.category || null;
+      let forceFresh=false;
+      if(needsReplacement && ["current_outfit","category"].includes(scope)) {
+        // A replacement may not be satisfied by the old outfit alone. Use the
+        // authorized body role for retrieval, never widen the mutation scope.
+        const slots=[...new Set(edit.allowedSlots || [])];
+        const knownTargets=(preloadedWardrobe || []).filter(item=>edit.replaceItemIds.includes(item.id));
+        const layerKnown=knownTargets.length && knownTargets.every(item=>["mid","outer","shell"].includes(item.layerPosition));
+        const baseKnown=knownTargets.length && knownTargets.every(item=>item.layerPosition==="base");
+        category=slots.length===1 ? ({feet:"footwear",lower_body:"lower_body",full_body:"full_body",upper_body:layerKnown?"layer":baseKnown?"upper_body":null})[slots[0]] || null : null;
+        scope=category?"current_outfit_plus_category":"full_relevant";
+        forceFresh=true;
+      }
+      wardrobeItems = preloadedWardrobe && !forceFresh ?
+        selectKnownWardrobeV2(preloadedWardrobe, {...wardrobeRequest,scope,category}, currentIds) :
+        await wardrobeTool.retrieve({scope,itemIds:currentIds,category});
+      if(needsReplacement && scope!=="full_relevant" &&
+          !wardrobeItems.some(item=>!currentIds.includes(item.id) && itemMatchesEditScopeV2(item,edit,currentIds))) {
+        // A category might be too narrow, but the verified edit contract still
+        // filters every candidate. One additional read is cheaper than two invalid AI calls.
+        wardrobeItems=await wardrobeTool.retrieve({scope:"full_relevant",itemIds:currentIds});
+        forceFresh=true;
+      }
+      if(needsReplacement && forceFresh) {
+        const targets=edit.replaceItemIds.filter(id=>currentIds.includes(id) && !edit.retainItemIds?.includes(id));
+        const source=targets.length===1 ? wardrobeItems.find(item=>item.id===targets[0]) || preloadedWardrobe?.find(item=>item.id===targets[0]) : null;
+        const sourceSlots=[...new Set(source?.bodySlots || [])];
+        // A broader read is not permission to move a single garment to a
+        // different body role, even if the planner accidentally named one.
+        if(sourceSlots.length===1) wardrobeItems=wardrobeItems.filter(item=>currentIds.includes(item.id) || item.bodySlots?.includes(sourceSlots[0]));
+      }
       toolResults.wardrobeItems = clone(wardrobeItems);
       toolResults.authorizedEditScope = clone(wardrobeRequest.editScope || null);
     }
@@ -1209,6 +1237,7 @@ async function selectionDecisionV2({selectionPipeline, languageGenerator, action
         error.validationErrors[0] !== "selection_core_coverage_missing:feet") throw error;
     return dressShoesUnavailable("Do outfitu sa mi nepodarilo vybrať spoločenské topánky, ktoré vyžaduje dress code. Tenisky by som za ne nevydával. Ak máš vhodný pár, napíš mi ktorý a zladím k nemu zvyšok.");
   }
+  if (resolved.selection.noReplacementAvailable === true) return {action:"chat",preserveActiveOutfit:true,assistantText:"V dostupn\u00fdch k\u00faskoch som nena\u0161iel n\u00e1hradu, ktor\u00e1 sp\u013a\u0148a tvoju po\u017eiadavku. Ostatn\u00e9 nech\u00e1vam tak.",display:{kind:"none",itemIds:[]}};
   const selection = groundCasualWorkSneakerV2({action, context: workingState.context,
     intent: eventIntent, selection: resolved.selection, wardrobeItems});
   if (resolved.context?.selection?.verifiedCoreGaps?.length) {

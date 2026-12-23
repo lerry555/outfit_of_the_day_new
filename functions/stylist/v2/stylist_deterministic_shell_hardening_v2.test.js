@@ -356,3 +356,12 @@ test("an explicit trouser swap will not silently substitute shorts or a skirt", 
     !["pants2", "blue_jeans"].includes(item.id)));
   assert.deepEqual(none.replacementItemIds, []);
 });
+
+test('explicit source-for-other-kind single swaps retrieve one role and preserve exact target',()=>{
+ const {wardrobeReadPlanV2}=require('./stylist_deterministic_shell_v2');
+ const added=[...items,{...items[2],id:'jean',name:'Blue jeans',canonicalType:'jeans'}, {...items[2],id:'shorts',name:'Shorts',canonicalType:'shorts'}, {...items[2],id:'skirt',name:'Skirt',canonicalType:'skirt'}, {...items[3],id:'boots',name:'Boots',canonicalType:'boots'}, {...items[0],id:'sweater',name:'Sweater',canonicalType:'sweater'}, {...items[0],id:'coat',name:'Coat',canonicalType:'coat',layerPosition:'outer'}];
+ const current={currentOutfit:{itemIds:['jean','shoes','hoodie','tee']}};
+ const cases=[['Vymen iba rifle za ine nohavice, ostatne nechaj.','lower_body','jean',['pants','pants2']],['Vymen tenisky za ine topanky, ostatne nechaj.','footwear','shoes',['shoes2','boots']],['Vymen mikinu za iny sveter, ostatne nechaj.','layer','hoodie',['sweater']]];
+ for(const [text,category,target,alternatives] of cases){assert.equal(wardrobeReadPlanV2(text).category,category);const edit=detectDeterministicEditScopeV2(text,current,added);assert.deepEqual(edit.editScope.replaceItemIds,[target]);assert.deepEqual(edit.replacementItemIds.toSorted(),alternatives.toSorted());}
+ for(const text of ['Vymen mikinu za inu bundu.','Vymen rifle a tenisky.','Vymen rifle za ine cervene nohavice, ostatne nechaj.']){assert.equal(wardrobeReadPlanV2(text).scope,'current_outfit');assert.equal(detectDeterministicEditScopeV2(text,current,added),null);}
+});

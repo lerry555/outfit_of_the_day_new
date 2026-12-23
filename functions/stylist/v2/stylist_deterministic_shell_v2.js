@@ -279,11 +279,25 @@ function changesRestV2(message) {
     verb + " (?:mi |prosim )?" + rest + ")\\b").test(text);
 }
 
+// Explicit source and replacement nouns name one role, not two edits.
+// Unqualified cross-layer, multi-role or additional constraints stay with the planner.
+function explicitSameRoleSwapV2(normalized) {
+  const match=normalized.replace(/\.+$/, "").match(/^(?:vymen|zmen|nahrad)(?: mi)?(?: iba| len)? (.+?) za (?:ine|iny|inu|inych) (.+?)(?: (?:ostatne|zvysok|vsetko ostatne) (?:nechaj|ponechaj))?(?: prosim)?$/u);
+  if(!match)return null;
+  const exact=noun=>EDIT_TERMS.find(term=>noun.match(term.re)?.[0]===noun);
+  const source=exact(match[1]), target=exact(match[2]);
+  if(!source || !target || source.category!==target.category)return null;
+  if(source.category==="layer" && (!source.kind || !target.kind || !([source.kind,target.kind].every(k=>["hoodie","sweater"].includes(k)) || [source.kind,target.kind].every(k=>["jacket","coat"].includes(k)))))return null;
+  return {source,target};
+}
+
 function wardrobeReadPlanV2(message, pendingQuestion) {
   const current = {scope: "current_outfit", category: null};
   if (pendingQuestion || changesRestV2(message)) return current;
   const text = normalizeShellTextV2(message);
   if (!STRONG_EDIT_VERB_RE.test(text) && !REQUEST_ALTERNATIVE_RE.test(text)) return current;
+  const explicit=explicitSameRoleSwapV2(text);
+  if(explicit)return {scope:"current_outfit_plus_category",category:explicit.source.category};
   const terms = EDIT_TERMS.filter((entry) => entry.re.test(text));
   if (terms.length !== 1) return current;
   const [term] = terms;
@@ -310,9 +324,10 @@ function detectDeterministicEditScopeV2(message, state, wardrobeItems) {
   const currentIds = Array.isArray(state?.currentOutfit?.itemIds) ? state.currentOutfit.itemIds : [];
   if (!currentIds.length || !Array.isArray(wardrobeItems) || !wardrobeItems.length) return null;
   const currentItems = wardrobeItems.filter((item) => currentIds.includes(item.id));
+  const explicit=explicitSameRoleSwapV2(normalized);
   const mentioned = EDIT_TERMS.filter((entry) => entry.re.test(normalized));
-  if (mentioned.length > 1) return null;
-  const term = mentioned[0] || null;
+  if (mentioned.length > 1 && !explicit) return null;
+  const term = explicit?.source || mentioned[0] || null;
   const namedLayer = ["hoodie", "sweater", "jacket", "coat"].includes(term?.kind);
   const matchesGroup = (item, group) => categoryMatches(item, group) ||
     (group === "layer" && namedLayer && !item.layerPosition &&
@@ -347,7 +362,8 @@ function detectDeterministicEditScopeV2(message, state, wardrobeItems) {
   // A named trouser swap is not permission to switch to shorts or a skirt.
   // Multi-noun instructions such as swapping trousers for shorts still go
   // through the normal planner, as do edits that name a different type.
-  const explicitTrousers = term?.category === "lower_body" && !term.kind &&
+  const replacementTerm=explicit?.target || term;
+  const explicitTrousers = replacementTerm?.category === "lower_body" && !replacementTerm.kind &&
     /\b(?:gate|nohavice|nohavic)\b/u.test(normalized);
   if (explicitTrousers) {
     candidatePool = candidatePool.filter((item) =>
@@ -356,7 +372,11 @@ function detectDeterministicEditScopeV2(message, state, wardrobeItems) {
   }
 
   let retrievalCategory = semanticCategory;
-  if (namedLayer) {
+  if (explicit) {
+    // Destination noun controls replacement type; source identifies only the current ID.
+    if (namedLayer) candidatePool=candidatePool.filter(item=>item.layerPosition===target.layerPosition);
+    if (replacementTerm.kind) candidatePool=candidatePool.filter(item=>itemMatchesEditKindV2(item,replacementTerm.kind));
+  } else if (namedLayer) {
     const canonicalType = sweatshirtSwapTypeV2(target);
     if (!canonicalType) return null;
     const plainSweatshirtNoun = normalized.match(PLAIN_ALTERNATIVE_SENTENCE_V2)?.[1];
@@ -369,7 +389,7 @@ function detectDeterministicEditScopeV2(message, state, wardrobeItems) {
     retrievalCategory = broadSweatshirt && candidatePool.some((item) =>
       sweatshirtSwapTypeV2(item) !== canonicalType) ? semanticCategory : canonicalType;
   }
-  if (term?.kind && (asksForAnother || ["tshirt", "shirt", "blouse"].includes(term.kind))) {
+  if (!explicit && term?.kind && (asksForAnother || ["tshirt", "shirt", "blouse"].includes(term.kind))) {
     candidatePool = candidatePool.filter((item) => itemMatchesEditKindV2(item, term.kind));
   }
 

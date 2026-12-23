@@ -1377,3 +1377,27 @@ test("new occasion in the same chat can reuse garments with fresh independently 
   assert.deepEqual(snapshots[0].outfit.selectionReasonsByItemId,first.resultingOutfit.selectionReasonsByItemId);
   assert.deepEqual(snapshots[1].outfit.selectionReasonsByItemId,second.resultingOutfit.selectionReasonsByItemId);
 });
+
+test('current-only planner edit retrieval is upgraded without widening mutation scope',async()=>{
+ const {clone,createEmptySessionStateV2}=require('./stylist_session_state_v2');
+ const {executeRequestedToolsV2}=require('./stylist_one_brain_engine_v2');
+ const state=clone(createEmptySessionStateV2('edit-retrieve'));state.currentOutfit.itemIds=['jean','top'];state.currentOutfit.selectionReasonsByItemId={jean:'old jean',top:'old top'};
+ const wardrobe=[{id:'jean',bodySlots:['lower_body'],category:'bottoms'},{id:'top',bodySlots:['upper_body'],category:'tops'},{id:'alt',bodySlots:['lower_body'],category:'bottoms'},{id:'shoes',bodySlots:['feet'],category:'footwear'}];
+ const editScope={replaceItemIds:['jean'],retainItemIds:[],allowedSlots:['lower_body'],allowedCategories:['bottoms'],allowRemovalOnly:false};
+ const calls=[];const tools=await executeRequestedToolsV2({envelope:{requests:[{tool:'wardrobe',scope:'current_outfit',category:null,editScope}]},state,knownWardrobeItems:wardrobe.slice(0,2),resumeAction:'edit_outfit',wardrobeTool:{async retrieve(args){calls.push(args);return wardrobe.slice(0,3);}},locationResolver:{resolve:assert.fail},weatherTool:{getForecast:assert.fail}});
+ assert.equal(calls.length,1);assert.equal(calls[0].scope,'current_outfit_plus_category');assert.equal(calls[0].category,'lower_body');assert.deepEqual(tools.toolResults.authorizedEditScope,editScope);assert.deepEqual(tools.wardrobeItems.map(x=>x.id),['jean','top','alt']);
+});
+
+test('no actual eligible replacement returns unchanged marker without AI calls',async()=>{
+ const wardrobe=[item('jean','jeans'),item('top','t_shirt'),item('shoes','sneakers')];
+ const input=inputFor(wardrobe,{action:'edit_outfit',session:{...inputFor(wardrobe).session,currentOutfit:{itemIds:wardrobe.map(x=>x.id),selectionReasonsByItemId:{jean:'jean reason',top:'top reason',shoes:'shoe reason'}}},toolResults:{authorizedEditScope:{replaceItemIds:['jean'],retainItemIds:[],allowedSlots:['lower_body'],allowedCategories:[],allowRemovalOnly:false}}});
+ const p=createStylistSelectionPipelineV2({selector:{select:assert.fail},judge:{judge:assert.fail},logger:{}});const result=await p.resolve(input);assert.equal(result.selection.noReplacementAvailable,true);
+});
+
+test('expanded single-target read cannot accidentally authorize a different body role',async()=>{
+ const {clone,createEmptySessionStateV2}=require('./stylist_session_state_v2');const {executeRequestedToolsV2}=require('./stylist_one_brain_engine_v2');
+ const state=clone(createEmptySessionStateV2('bad-scope'));state.currentOutfit.itemIds=['jean'];state.currentOutfit.selectionReasonsByItemId={jean:'old jean'};
+ const wardrobe=[{id:'jean',bodySlots:['lower_body'],category:'bottoms'},{id:'boots',bodySlots:['feet'],category:'footwear'}];const editScope={replaceItemIds:['jean'],retainItemIds:[],allowedSlots:['feet'],allowedCategories:['footwear'],allowRemovalOnly:false};
+ const result=await executeRequestedToolsV2({envelope:{requests:[{tool:'wardrobe',scope:'current_outfit',category:null,editScope}]},state,knownWardrobeItems:wardrobe.slice(0,1),resumeAction:'edit_outfit',wardrobeTool:{async retrieve(){return wardrobe;}},locationResolver:{resolve:assert.fail},weatherTool:{getForecast:assert.fail}});
+ assert.deepEqual(result.wardrobeItems.map(x=>x.id),['jean']);assert.deepEqual(result.toolResults.authorizedEditScope,editScope);
+});

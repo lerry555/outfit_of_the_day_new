@@ -202,6 +202,13 @@ function createStylistSelectionPipelineV2({selector, judge, logger = console,
   return Object.freeze({
     async resolve(input) {
       const context = buildSelectionContextV2({...input, logger, visualEvidenceLimit});
+      const edit=context.selection.authorizedEditScope;
+      const currentIds=context.selection.currentOutfit.itemIds;
+      if(context.selection.action==="edit_outfit" && edit && edit.allowRemovalOnly!==true &&
+          edit.replaceItemIds?.some(id=>currentIds.includes(id) && !edit.retainItemIds?.includes(id)) &&
+          !context.candidateItems.some(item=>!currentIds.includes(item.id))) {
+        return {selection:deepFreeze({selectedItemIds:[],selectionReasons:[],compromises:[],missingWardrobeNeeds:[],noReplacementAvailable:true}),context};
+      }
       const explicitCoreGap=Boolean(context.selection.verifiedCoreGaps?.length);
       const explicitDressGap = context.selection.verifiedWardrobeGap?.presentation === "noncompliant_alternative";
       const partialGap=explicitCoreGap||explicitDressGap;
