@@ -1,6 +1,9 @@
 "use strict";
 
 const {wardrobeInventoryIntentV2,wardrobeInventoryDecisionV2}=require("./stylist_wardrobe_inventory_v2");
+const {personalStyleConsultationV2,styleConsultationReplyV2,styleConsultationDecisionV2}=require("./stylist_style_consultation_v2");
+const {seasonalOutfitAdviceV2}=require("./stylist_seasonal_advice_v2");
+const {standaloneForecastDecisionV2}=require("./stylist_standalone_forecast_v2");
 const {naturalizePracticalLanguageV2} = require("./stylist_practical_language_v2");
 const {clickedSwapIdV2, clickedSwapCategoryV2, planClickedSwapV2} = require("./stylist_clicked_swap_v2");
 
@@ -1596,6 +1599,59 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
         return commitResultV2({durableRepository, uid, request, originalState, workingState: editorState,
           decision, wardrobeItems: plan.items, authorizedEditScope, preserveOutfitContext: true});
       }
+      // A literal forecast question is independent of outfit planning and must
+      // not open a wardrobe questionnaire or change the prior outfit.
+      const forecastPending=workingState.conversationMemory.forecastPendingV2;
+      delete workingState.conversationMemory.forecastPendingV2;
+      if (!request.explicitUiActionId && !(request.referencedWardrobeItemIds || []).length) {
+        const forecastDecision = await standaloneForecastDecisionV2({latestUserInput: request.latestUserInput,
+          todayDateKey: request.clientCapabilities?.todayDateKey || new Date(clock()).toISOString().slice(0,10),
+          currentLocationObservation: request.freshClientObservations.currentLocationObservation,
+          now: clock(), weatherTool, locationResolver,
+          pending:forecastPending?.offeredAtRevision===originalState.revision?forecastPending:null});
+        if (forecastDecision) {
+          const {forecastPendingV2:nextForecastPending,...decision}=forecastDecision;
+          if(nextForecastPending)workingState.conversationMemory.forecastPendingV2={...nextForecastPending,offeredAtRevision:originalState.revision+1};
+          return commitResultV2({durableRepository,uid,request,originalState,workingState,
+            decision: {...decision,preserveActiveOutfit:true,suppressAutomaticShopping:true},
+            wardrobeItems:[],authorizedEditScope:null,preservePendingQuestion:true,preserveOutfitContext:true});
+        }
+      }
+      // Personal style feasibility is a read of owned garments. A later
+      // affirmative answer creates a fresh, complete sample outfit, not just
+      // the handful of style examples that happened to be shown.
+      const styleOffer = workingState.conversationMemory.styleConsultationV2;
+      const styleAnswer = !request.explicitUiActionId && !(request.referencedWardrobeItemIds || []).length &&
+        styleConsultationReplyV2(request.latestUserInput,styleOffer,originalState.revision);
+      delete workingState.conversationMemory.styleConsultationV2;
+      if (styleAnswer === "no") return commitResultV2({durableRepository,uid,request,originalState,workingState,
+        decision: {action:"chat",assistantText:"Jasné, zostaneme pri týchto tipách.",display:{kind:"none",itemIds:[]},preserveActiveOutfit:true,suppressAutomaticShopping:true},
+        wardrobeItems:[],authorizedEditScope:null,preserveOutfitContext:true});
+      if (styleAnswer === "yes" && selectionPipeline) {
+        workingState = beginNewScenarioV2(workingState);
+        delete workingState.conversationMemory.occasionStyleV2;
+        delete workingState.conversationMemory.outfitBrief;
+        delete workingState.conversationMemory.referenceWardrobeIds;
+        const wardrobeItems = Array.isArray(knownWardrobeItems) && knownWardrobeScope === "full_relevant" ?
+          knownWardrobeItems : await wardrobeTool.retrieve({scope:"full_relevant",itemIds:[],category:null});
+        const decision = await selectionDecisionV2({selectionPipeline,languageGenerator,action:"generate_outfit",
+          intentSummary:styleOffer.query + " - ukážkový kompletný outfit z vlastného šatníka",requestedConstraints:["Vyber kompletný outfit vrátane obuvi. Najlepší dostupný kúsok, ktorý nie je ideálny pre štýl, označ a vysvetli ako kompromis."],
+          request,workingState,toolResults:{},wardrobeItems,userStylePreferences,stageSemanticPrefix});
+        return commitResultV2({durableRepository,uid,request,originalState,workingState,decision,wardrobeItems,authorizedEditScope:null});
+      }
+      const styleQuery = selectionPipeline && !request.explicitUiActionId && !(request.referencedWardrobeItemIds || []).length &&
+        personalStyleConsultationV2(request.latestUserInput);
+      if (styleQuery) {
+        const wardrobeItems = Array.isArray(knownWardrobeItems) && knownWardrobeScope === "full_relevant" ?
+          knownWardrobeItems : await wardrobeTool.retrieve({scope:"full_relevant",itemIds:[],category:null});
+        const envelope = await callBrainV2(stylistBrain,brainInputV2(request,workingState,"answer",{wardrobeItems},
+          {allowClarification:false,requiredAnswerAction:"non_mutating",styleConsultation:true}));
+        const decision=styleConsultationDecisionV2(envelope?.result,wardrobeItems);
+        workingState.conversationMemory.styleConsultationV2={query:styleQuery,offeredAtRevision:originalState.revision+1};
+        workingState.conversationMemory.pendingAction=null;
+        return commitResultV2({durableRepository,uid,request,originalState,workingState,decision,wardrobeItems,
+          authorizedEditScope:null,preserveOutfitContext:true});
+      }
       // A request to see the already selected outfit is read-only. Reuse
       // the canonical full outfit and its reasons, never ask the model to
       // regenerate or make a shopping offer.
@@ -1636,6 +1692,23 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
               display: {kind: "none", itemIds: []}},
             wardrobeItems: [], authorizedEditScope: null, preserveOutfitContext: true, preservePendingQuestion: true});
         }
+      }
+      const season = selectionPipeline && seasonalOutfitAdviceV2({request,originalMessage,
+        pending:workingState.conversationMemory.pendingQuestion,outfitBrief:workingState.conversationMemory.outfitBrief,
+        parsedDate:parseDeterministicDateV2(request.latestUserInput,request.clientCapabilities?.todayDateKey || new Date(clock()).toISOString().slice(0,10)),
+        providedClock:userClockWindowV2(request.latestUserInput)});
+      if (season) {
+        workingState = beginNewScenarioV2(workingState);
+        delete workingState.conversationMemory.occasionStyleV2;
+        delete workingState.conversationMemory.outfitBrief;
+        const held = (request.referenceItems || []).map(({id})=>id);
+        if (held.length) request = {...request,referencedWardrobeItemIds:held};
+        const wardrobeItems = Array.isArray(knownWardrobeItems) && knownWardrobeScope === "full_relevant" ?
+          knownWardrobeItems : await wardrobeTool.retrieve({scope:"full_relevant",itemIds:[],category:null});
+        const decision = await selectionDecisionV2({selectionPipeline,languageGenerator,action:"generate_outfit",
+          intentSummary:season.summary,requestedConstraints:[season.constraint],request,workingState,
+          toolResults:{},wardrobeItems,userStylePreferences,stageSemanticPrefix});
+        return commitResultV2({durableRepository,uid,request,originalState,workingState,decision,wardrobeItems,authorizedEditScope:null});
       }
       const preview = workingState.conversationMemory.pendingAction;
       if (preview?.kind === PARTNER_PREVIEW && !attached.length) {

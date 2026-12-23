@@ -1670,3 +1670,25 @@ test("malformed model clarification is repaired into a grounded one-question tur
  assert.equal(result.action,"clarify");assert.equal(result.clarification.field,"eventLocation");assert.equal((result.clarification.question.match(/\?/g)||[]).length,1);assert.equal(calls.weather||0,0);assert.equal(calls.wardrobe||0,0);
  const saved=await repository.get({uid:"u",chatId:"q"});assert.equal(saved.state.conversationMemory.pendingQuestion.resumeAction,"generate_outfit");assert.equal(saved.state.context.date.dateKey,"2026-09-11");
 });
+
+test('personal style inquiry shows owned examples and yes generates a complete sample without weather',async()=>{
+ const repository=createMemoryStylistSessionRepositoryV2({now:()=>NOW});const calls={brain:0,selected:0};const items=wardrobeItems();
+ const ports=fakePorts({calls,brain:{async brainTurn(input){calls.brain++;assert.equal(input.stage,'answer');assert.equal(input.runtimeConstraints.styleConsultation,true);assert.equal(input.toolResults.wardrobeItems.length,3);return {kind:'final',result:{action:'show_items',assistantText:'Tričko a nohavice tvoria čistú kombináciu.',display:{kind:'items',itemIds:['tee','pants']}}};}}});
+ const engine=createStylistOneBrainEngineV2({sessionRepository:repository,...ports,clock:()=>NOW,selectionPipeline:{async resolve(args){calls.selected++;assert.equal(args.action,'generate_outfit');assert.equal(args.wardrobeItems.length,3);assert.match(args.intentSummary,/old money/);return {context:{},selection:{selectedItemIds:items.map(x=>x.id),selectionReasons:items.map(x=>({itemId:x.id,reason:'Vhodný kúsok.'})),compromises:[],missingWardrobeNeeds:[]}};}},languageGenerator:{async render(){return 'Tenisky sú kompromis, ale tento outfit je kompletný.';}}});
+ const uid='style-consult';const chatId='style-consult';const send=(revision,message)=>engine.resolveTurn({uid,request:request({chatId,turnId:'style-'+revision,revision,message})});
+ const first=await send(0,'zaujímalo by ma či by som sa vedel obliecť do old money štýlu');assert.equal(first.action,'show_items');assert.deepEqual(first.display.itemIds,['tee','pants']);assert.match(first.assistantText,/ukážkový outfit/);assert.equal(calls.selected,0);
+ const second=await send(1,'áno');assert.equal(second.action,'generate_outfit');assert.equal(second.display.kind,'outfit');assert.deepEqual(second.display.itemIds,['tee','pants','shoes']);assert.equal(calls.selected,1);assert.equal(calls.brain,1);assert.equal(calls.weather||0,0);
+});
+test('seasonal sneaker outfit bypasses actual-day forecast while retaining attached ID',async()=>{
+ const repository=createMemoryStylistSessionRepositoryV2({now:()=>NOW});const calls={selected:0};const items=wardrobeItems();const ports=fakePorts({calls,brain:{async brainTurn(){throw Error('must not ask planner');}}});
+ const engine=createStylistOneBrainEngineV2({sessionRepository:repository,...ports,clock:()=>NOW,selectionPipeline:{async resolve(args){calls.selected++;assert.match(args.intentSummary,/leto/);assert.equal(args.wardrobeItems.length,3);assert.deepEqual(args.request?.referencedWardrobeItemIds||args.referenceItems?.map(i=>i.id)||[],['shoes']);return {context:{},selection:{selectedItemIds:items.map(x=>x.id),selectionReasons:items.map(x=>({itemId:x.id,reason:'Vhodný kúsok.'})),compromises:[],missingWardrobeNeeds:[]}};}},languageGenerator:{async render(){return 'Letná kombinácia.';}}});
+ const r=request({chatId:'season',turnId:'season-0',revision:0,message:'daj mi k týmto teniskam outfit na leto, len tak do mesta na prechádzku'});r.referencedWardrobeItemIds=['shoes'];
+ const result=await engine.resolveTurn({uid:'season',request:r});assert.equal(result.action,'generate_outfit');assert.equal(calls.selected,1);assert.equal(calls.weather||0,0);assert.equal(calls.location||0,0);
+});
+test('standalone weather asks place then answers the original morning forecast without wardrobe',async()=>{
+ const repository=createMemoryStylistSessionRepositoryV2({now:()=>NOW});const calls={};const location={providerId:'martin',label:'Martin, Slovensko',lat:49.06,lng:18.92,source:'fake',granularity:'locality'};
+ const ports=fakePorts({calls,location,brain:{async brainTurn(){throw Error('must not ask planner');}}});ports.weatherTool.getForecast=async args=>{calls.weather=(calls.weather||0)+1;assert.equal(args.date.dateKey,'2026-09-11');assert.equal(args.timeWindow.key,'morning');return {snapshot:{minTempC:4,maxTempC:9}};};
+ const engine=createStylistOneBrainEngineV2({sessionRepository:repository,...ports,clock:()=>NOW});const uid='forecast';const chatId='forecast';const send=(revision,message)=>engine.resolveTurn({uid,request:request({chatId,turnId:'weather-'+revision,revision,message})});
+ const first=await send(0,'aké hlásia počasie na zajtra ráno?');assert.equal(first.action,'chat');assert.match(first.assistantText,/mesto/);assert.equal(calls.weather||0,0);
+ const second=await send(1,'Martin');assert.equal(second.action,'chat');assert.match(second.assistantText,/4 až 9 °C/);assert.deepEqual(second.display.itemIds,[]);assert.equal(calls.weather,1);assert.equal(calls.wardrobe||0,0);
+});

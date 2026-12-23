@@ -179,6 +179,7 @@ function oneBrainPromptV2(stage) {
   }
 
   return [...shared,
+    "Ak runtimeConstraints.styleConsultation=true, odpovedaj na osobnú otázku o módnom štýle. Prejdi toolResults.wardrobeItems a ukáž 2 až 6 skutočne vhodných vlastnených kúskov ako samostatné príklady, action=show_items, displayKind=items, displayItemIds ich konkrétne ID. Ak nie sú vhodné, povedz to pravdivo, action=chat, displayKind=none. Vysvetli konkrétne farby, materiál alebo strih vybraných kúskov, ale negeneruj komplet outfit, nepridávaj nevhodný kus len pre pokrytie kategórie a neponúkaj nákup. Runtime ponúkne ukážkový outfit samostatne. Nepýtaj sa na čas, miesto alebo počasie.",
     "Toto je FINÁLNY ANSWER krok. Už nežiadaj ďalšie nástroje. Použi toolResults aj session po vykonaní nástrojov a daj jeden autoritatívny výsledok.",
     "Ak toolResults hlási location/weather unavailable alebo broad, je to informácia o dostupnosti nástroja, nie dôvod automaticky položiť ďalšiu otázku.",
     "Pri generate_outfit musí text, resultingOutfitItemIds a displayItemIds opisovať ten istý outfit. Pri explain/chat outfit nemeníš.",
