@@ -132,3 +132,47 @@ test("no recovery when original caller cancels or turn budget cannot reserve sel
   await assert.rejects(f.run(),{providerStatus:404});
   assert.equal(f.calls.length,1);
 });
+
+
+test("explicitly scheduled first-person visits can use a separate planner flag without forcing outfit generation",async()=>{
+ const {isImplicitScheduledPlannerCandidateV2}=require("./openai_one_brain_model_port_v2");
+ const examples=["Dnes o 18:00 idem na rodinnu oslavu do restauracie v Martine. Nie je predpisany dress code.",
+   "Zajtra o 14:30 idem na vystavu do galerie v Ziline.","V piatok vecer pojdem do kina v Bratislave.","Zajtra rano ideme na stretnutie v Prahe."];
+ for(const latestUserInput of examples){const input={...direct,request:{latestUserInput}};assert.equal(isImplicitScheduledPlannerCandidateV2(input),true,latestUserInput);
+   const old=port({newDirectPlannerEnabled:true}),next=port({newDirectPlannerEnabled:true,newScheduledPlannerEnabled:true});
+   assert.deepEqual(await old.brain.brainTurn(input),await next.brain.brainTurn(input));
+   assert.equal(old.calls[0].spec.model,OLD);assert.deepEqual(next.calls[0].spec,{...old.calls[0].spec,model:NEW});
+   assert.ok(next.calls[0].spec.schema.properties.action.enum.includes("chat"));
+   assert.equal(JSON.parse(next.calls[0].spec.messages[1].content).intentHint,undefined);
+   assert.deepEqual(next.calls[0].trace,{modelAttempt:1,directPlannerFallback:true});
+ }
+});
+
+test("implicit scheduled rollout is default-off, excludes unrelated turns, and QA can compare the first exact account-bound request",async()=>{
+ const {isImplicitScheduledPlannerCandidateV2}=require("./openai_one_brain_model_port_v2");
+ const own={...direct,request:{latestUserInput:"Zajtra o 14:30 idem na vystavu do galerie v Ziline."}};
+ for(const message of ["Zajtra o 15:00 idem do Bratislavy, kedy sa otvara muzeum?","Zajtra sa idem prejst.","Dnes o 18:00 mozno idem do Prahy.","Asi zajtra o 14:30 idem na vystavu do galerie v Ziline.","Kamarat napisal, ze zajtra o 14:30 idem do galerie v Ziline.","Dnes o 18:00 idem na vecierok v Martine. Povinne spolocenske topanky.","Dnes o 18:00 idem na turu v Ziline.","Dnes o 17:00 idem na formalny pohovor v Martine.","Keby zajtra o 14:30 idem do galerie v Prahe.","Dnes o 18:00 idem do Londyna a chcem kupit nohavice."]){
+   const i={...own,request:{latestUserInput:message}};assert.equal(isImplicitScheduledPlannerCandidateV2(i),false,message);
+   const p=port({newScheduledPlannerEnabled:true});await p.brain.brainTurn(i);assert.equal(p.calls[0].spec.model,OLD,message);
+ }
+ for(const extra of [{session:{revision:1}},{referenceItems:[{id:"fixture"}]},{session:{conversationMemory:{pendingQuestion:{field:"destination"}}}},{session:{currentOutfit:{itemIds:["fixture"]}}}]){
+   assert.equal(isImplicitScheduledPlannerCandidateV2({...own,...extra}),false);
+ }
+ for(const qa of [false,true]){const p=port({newScheduledPlannerEnabled:true,takePlannerQa:async()=>qa});await p.brain.brainTurn(own);assert.equal(p.calls[0].spec.model,qa?NEW:OLD);assert.equal(p.calls[0].trace.directPlannerFallback,undefined);}
+ const off=port({newScheduledPlannerEnabled:false});await off.brain.brainTurn(own);assert.equal(off.calls[0].spec.model,OLD);
+ const later=port({newScheduledPlannerEnabled:true});await later.brain.brainTurn(own);await later.brain.brainTurn(own);assert.deepEqual(later.calls.map(c=>c.spec.model),[NEW,OLD]);
+});
+
+
+test("QA scope check is read-only and requires exact account, text, provider and live window",()=>{
+ const {createPlannerQaV2}=require("./stylist_planner_qa_v2");const {createHash}=require("node:crypto");
+ const text="Zajtra o 14:30 idem na vystavu do galerie v Ziline.";
+ let now=100;const grant=JSON.stringify({uid:"owner",runId:"a".repeat(32),startsAtMs:now,expiresAtMs:now+600000,messageSha256:createHash("sha256").update(text).digest("hex")});
+ const qa=createPlannerQaV2(grant,{clock:()=>now,db:{collection(){assert.fail("scope match must not reserve a slot");}}});
+ const auth={uid:"owner",token:{sub:"owner",firebase:{sign_in_provider:"google.com"}}};
+ assert.equal(qa.matchesTurn(auth,text),true);
+ assert.equal(qa.matchesTurn(auth,text+"!"),false);
+ assert.equal(qa.matchesTurn({...auth,uid:"other"},text),false);
+ assert.equal(qa.matchesTurn({...auth,token:{...auth.token,firebase:{sign_in_provider:"anonymous"}}},text),false);
+ now+=600000;assert.equal(qa.matchesTurn(auth,text),false);
+});

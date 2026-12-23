@@ -156,7 +156,7 @@ const selection = (ids = chosen) => ({
 });
 
 function fixture({hang, message, retry = false, recover = false, quota = false, heavy = false, beforeHeaders = null,
-  record = async () => {}, planner = null, newDirectPlannerEnabled = false, plannerQaGrant = null, selectorQaGrant = null, writeJob = async () => {}} = {}) {
+  record = async () => {}, planner = null, newDirectPlannerEnabled = false, explicitEventQuestionFastPathEnabled = false, plannerQaGrant = null, selectorQaGrant = null, writeJob = async () => {}} = {}) {
   const calls = [], events = [], requests = [], signals = [], clientIds = [];
   const reply = (value) => ({ok: true, status: 200, json: async () =>
     ({status: "completed", output_text: JSON.stringify(value)})});
@@ -169,7 +169,7 @@ function fixture({hang, message, retry = false, recover = false, quota = false, 
     }, set: async () => {},
   })}), create: record})}), async getAll(...refs) {return refs.map(ref => ({exists: slotData.has(ref.key), data: () => slotData.get(ref.key)}));}};
   const handler = createGroundedStylistChatV2Handler({
-    sessionRepository, newDirectPlannerEnabled, plannerQaGrant, selectorQaGrant, db: selectorQaGrant ? slotDb : {collection: () => ({doc: () => ({collection: () => ({doc: () => ({
+    sessionRepository, newDirectPlannerEnabled, explicitEventQuestionFastPathEnabled, plannerQaGrant, selectorQaGrant, db: selectorQaGrant ? slotDb : {collection: () => ({doc: () => ({collection: () => ({doc: () => ({
       create: writeJob, set: async () => {},
     })}), create: record})})},
     logger: {info(name, value) {events.push({name, value});}, warn(name, value) {events.push({name, value});}},
@@ -499,6 +499,10 @@ test("production bridge routes only server-enabled first direct planning and kee
   const opts={planner,hang:()=>false,message:"Co si mam dnes o 19:00 obliect do divadla v Martine na Slovensku?"};
   const normal=fixture(opts), enabled=fixture({...opts,newDirectPlannerEnabled:true}),
     protectedQa=fixture({...opts,newDirectPlannerEnabled:true,plannerQaGrant:"invalid-grant"});
+  const {createHash}=require("node:crypto");const now=Date.now();
+  const grant=(uid,message)=>JSON.stringify({uid,runId:"a".repeat(32),startsAtMs:now,expiresAtMs:now+600000,messageSha256:createHash("sha256").update(message).digest("hex")});
+  const otherOwner=fixture({...opts,newDirectPlannerEnabled:true,plannerQaGrant:grant("other",opts.message)});
+  const otherText=fixture({...opts,newDirectPlannerEnabled:true,plannerQaGrant:grant("uid","Another message")});
   for(const f of [normal,enabled,protectedQa]){
     const result=await f.send();
     assert.equal(result.failClosed,false,JSON.stringify({result,calls:f.calls,events:f.events}));
@@ -513,6 +517,12 @@ test("production bridge routes only server-enabled first direct planning and kee
   assert.deepEqual(models(normal),["gpt-5.6-terra","gpt-5.6-terra","gpt-5.6-terra","gpt-5.6-luna"]);
   assert.deepEqual(models(enabled),["gpt-6.1-terra",...models(normal).slice(1)]);
   assert.deepEqual(models(protectedQa),models(normal));
+  for(const [f,id] of [[otherOwner,"foreign"],[otherText,"different"]]){
+    const result=await f.sendQa(id);
+    assert.equal(result.failClosed,false);
+    assert.deepEqual(models(f),models(enabled));
+    assert.equal(f.events.some(e=>e.name==="STYLIST_V2_PLANNER_QA"),false);
+  }
 });
 
 
@@ -609,4 +619,18 @@ test("forced repair review retains original stage limit, not the initial-respons
   assert.equal(events[0].value.budgetMs, 40_000);
   t.mock.timers.tick(20_000);
   await rejected;
+});
+
+
+test("unrelated valid QA grants do not suppress a normal fast event venue question",async()=>{
+ const {createHash}=require("node:crypto");const time=Date.now();
+ const message="Dnes o 19:00 idem na koncert v Martine, co si mam obliect?";
+ const hash=x=>createHash("sha256").update(x).digest("hex");
+ const grant=(uid,text)=>JSON.stringify({uid,runId:"a".repeat(32),startsAtMs:time,expiresAtMs:time+600000,messageSha256:hash(text)});
+ for(const extra of [{},{plannerQaGrant:grant("other",message)},{plannerQaGrant:grant("uid","Other message")},{selectorQaGrant:grant("other",message)},{selectorQaGrant:grant("uid","Other message")}]){
+   const f=fixture({message,hang:()=>false,planner:{kind:"final",action:"chat",assistantText:"Planner should not run"},explicitEventQuestionFastPathEnabled:true,...extra});
+   const result=await f.sendQa("venue");
+   assert.equal(result.action,"clarify",JSON.stringify(result));assert.match(result.reply,/vonku|vn\u00fatri/iu);
+   assert.equal(f.calls.length,0);
+ }
 });

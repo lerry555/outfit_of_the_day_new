@@ -67,6 +67,26 @@ function isDirectPersonalOutfitRequestV2(input) {
   return personalQuestion && eventOrTime;
 }
 
+// A statement of a concrete planned visit is a strong candidate for the
+// faster planning model, but is NOT a command to force outfit generation.
+// Keep the full semantic plan/schema and allow normal chat or clarification.
+function isImplicitScheduledPlannerCandidateV2(input) {
+  const request = input?.request || {};
+  const session = input?.session || {};
+  const raw = String(request.latestUserInput || "").trim();
+  if (!raw || raw.length > 300 || /[?"\u201c\u201d\u201e]/u.test(raw) || input.referenceItems?.length ||
+      request.referencedWardrobeItemIds?.length || request.explicitUiActionId ||
+      input.runtimeConstraints?.pendingReplyRequired || session.conversationMemory?.pendingQuestion ||
+      session.conversationMemory?.pendingAction || session.currentOutfit?.itemIds?.length || Number(session.revision || 0) > 0) return false;
+  const text = raw.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9 ]/gu, " ").replace(/\s+/gu, " ");
+  if (/\b(?:keby|hypoteticky|mozno|asi|neviem ci|nepojdem|nejdem|povedal|povedala|napisal|napisala|vymen\w*|nahrad\w*|kup\w*|dokup\w*|zrus\w*|nechcem outfit|black tie|white tie|business formal|formaln\w*|povinn\w*|spolocensk\w+ topank\w*|tura|turu|turistik\w*|hiking|horolez\w*|sank\w*|huby|lad|namraz\w*|sneh\w*|lyz\w*|snowboard\w*|technick\w*|bezpecnos\w*|cestujem|letim)\b/u.test(text)) return false;
+  const actualVisit = /\b(?:idem|pojdem|ideme|pojdeme|chystam sa|vyrazim|vyrazame)\b/u.test(text);
+  const date = /\b(?:dnes|zajtra|pozajtra|pondelok|utorok|stredu|stvrtok|piatok|sobotu|nedelu)\b/u.test(text);
+  const time = /\b(?:o|od|okolo)\s+\d{1,2}:\d{2}\b/iu.test(raw) || /\b(?:rano|dopoludnia|napoludnie|poobede|popoludni|vecer)\b/u.test(text);
+  const namedPlace = /\b(?:v|vo|do|pri)\s+\p{Lu}[\p{L}.'-]+/u.test(raw);
+  return actualVisit && date && time && namedPlace;
+}
+
 function schemaForStageV2(stage, allowClarification, requiredAnswerAction = null, personalOutfit = false) {
   const schema = clone(stage === "answer" ? FINAL_SCHEMA : PLAN_SCHEMA);
   if (stage !== "answer") {
@@ -226,7 +246,7 @@ async function answerQuickStyleAdviceV2(input, executeStructured) {
 }
 
 function createOpenAiOneBrainModelPortV2({executeStructured, userStylePreferences = null, takePlannerQa = null,
-  newDirectPlannerEnabled = false} = {}) {
+  newDirectPlannerEnabled = false, newScheduledPlannerEnabled = false} = {}) {
   if (typeof executeStructured !== "function") throw new TypeError("one_brain_structured_model_executor_required");
   let firstToolsDecision = true;
   return Object.freeze({
@@ -239,6 +259,7 @@ function createOpenAiOneBrainModelPortV2({executeStructured, userStylePreference
       const references = (input.referenceItems || []).slice(0, 6);
       const referenceImageIds = references.filter((item) => item.catalogEvidenceUrl).map(({id}) => id);
       const personalOutfit = stage === "tools" && isDirectPersonalOutfitRequestV2(input);
+      const implicitVisit = stage === "tools" && isImplicitScheduledPlannerCandidateV2(input);
       const payload = {
         request: input.request,
         ...(personalOutfit ? {intentHint: "personal_outfit_from_wardrobe"} : {}),
@@ -257,12 +278,13 @@ function createOpenAiOneBrainModelPortV2({executeStructured, userStylePreference
         const direct = await answerQuickStyleAdviceV2(input, executeStructured);
         if (direct) return direct;
       }
-      const qaNewModel = takePlannerQa && personalOutfit && !quickAdvice && !input.runtimeConstraints?.structuralRepair &&
+      const qaNewModel = takePlannerQa && (personalOutfit || implicitVisit) && !quickAdvice && !input.runtimeConstraints?.structuralRepair &&
         await takePlannerQa() === true;
       // Server-only, tested first direct planner scope. All other calls, including
       // structural repairs, ordinary advice, edits and final answers, stay on the old model.
-      const rolloutNewModel = newDirectPlannerEnabled === true && !takePlannerQa && firstTools &&
-        personalOutfit && !quickAdvice && !input.runtimeConstraints?.structuralRepair;
+      const rolloutNewModel = !takePlannerQa && firstTools &&
+        (newDirectPlannerEnabled === true && personalOutfit || newScheduledPlannerEnabled === true && implicitVisit) &&
+        !quickAdvice && !input.runtimeConstraints?.structuralRepair;
       const model = qaNewModel || rolloutNewModel ? "gpt-6.1-terra" : "gpt-5.6-terra";
       const reasoningEffort = "medium";
       const schema = schemaForStageV2(
@@ -348,6 +370,7 @@ module.exports = {
   oneBrainPromptV2,
   useQuickStyleAdviceV2,
   isDirectPersonalOutfitRequestV2,
+  isImplicitScheduledPlannerCandidateV2,
   preserveNonMutatingOutfitV2,
   schemaForStageV2,
 };

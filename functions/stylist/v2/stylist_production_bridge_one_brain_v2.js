@@ -226,7 +226,7 @@ function createStylistChatV2Handler({
   plannerQaGrant = null,
   selectorQaGrant = null,
   selectorPrefixQaGrant = null,
-  newDirectPlannerEnabled = false, explicitEventQuestionFastPathEnabled = false,
+  newDirectPlannerEnabled = false, newScheduledPlannerEnabled = false, explicitEventQuestionFastPathEnabled = false,
   wardrobeToolFactory = null,
   shoppingToolFactory = null,
   // This is a server-side rollout decision. A client flag only enables the dry run.
@@ -376,15 +376,21 @@ function createStylistChatV2Handler({
       // the canonical session creation transaction may take a planner slot.
       let createdHere = false;
       let selectorCreatedHere = false;
-      const checkSelectorQa = selectorQa && !existing && !previousSessionId && !selectorFactory && !brainFactory && context.auth.token?.sub === uid;
-      const checkQa = plannerQa && !existing && !previousSessionId && !brainFactory &&
-        context.auth.token?.sub === uid;
+      const plannerQaInScope = plannerQa?.matchesTurn(context.auth, message) === true;
+      const selectorQaInScope = selectorQa?.matchesTurn(context.auth, message) === true;
+      // A valid grant for another account or unrelated request must not change
+      // their real production model/cache. Malformed grants remain fail-closed.
+      const plannerQaBlocksRollout = Boolean(plannerQaGrant && (!plannerQa || plannerQaInScope));
+      const selectorQaBlocksRollout = Boolean((selectorQaGrant || selectorPrefixQaGrant) && (!selectorQa || selectorQaInScope));
+      const checkSelectorQa = selectorQaInScope && !existing && !previousSessionId && !selectorFactory && !brainFactory;
+      const checkQa = plannerQaInScope && !existing && !previousSessionId && !brainFactory;
       const rawStylistBrain = brainFactory ? brainFactory({uid, turnId, data}) :
         createOpenAiOneBrainModelPortV2({
           userStylePreferences: safeMap(data?.userStylePreferences),
           executeStructured,
           // Any configured experiment takes precedence, including malformed grants.
-          newDirectPlannerEnabled: newDirectPlannerEnabled === true && !plannerQaGrant,
+          newDirectPlannerEnabled: newDirectPlannerEnabled === true && !plannerQaBlocksRollout,
+          newScheduledPlannerEnabled: newScheduledPlannerEnabled === true && !plannerQaBlocksRollout,
           takePlannerQa: checkQa ? () => {
             if (!createdHere) return false;
             createdHere = false;
@@ -398,7 +404,7 @@ function createStylistChatV2Handler({
         selectorFactory({uid, turnId, data}) : createOpenAiOutfitSelectorV2({
           executeStructured: executeForStage("stylist_v2_selector"), logger, observationScope:hashValue(uid),
           productionPrefixEnabled: process.env.STYLIST_V2_SELECTOR_PREFIX_CACHE_V1 === "true" &&
-            !selectorQaGrant && !selectorPrefixQaGrant,
+            !selectorQaBlocksRollout,
           takeSelectorQa: checkSelectorQa ? (getInputDigest, getPrefixDigest) => {
             if (!selectorCreatedHere) return false;
             selectorCreatedHere = false;
@@ -441,7 +447,8 @@ function createStylistChatV2Handler({
       let committedHere = false;
       let finalState = existing?.state || null;
       const engine = createStylistOneBrainEngineV2({
-        explicitEventQuestionFastPathEnabled: explicitEventQuestionFastPathEnabled === true && !plannerQaGrant && !selectorQaGrant,
+        explicitEventQuestionFastPathEnabled: explicitEventQuestionFastPathEnabled === true && !plannerQaBlocksRollout &&
+          !(selectorQaGrant && selectorQaBlocksRollout),
         sessionRepository: {
           ...repository,
           ...((checkQa || checkSelectorQa) ? {async ensureFromLegacy(input) {

@@ -35,11 +35,19 @@ function createPlannerQaV2(raw, {db, clock = Date.now, logger, kind = "planner"}
   const grantBinding = sha(JSON.stringify([uid, runId, startsAtMs, expiresAtMs, messageSha256, ...(cross ? [grant.secondMessageSha256] : [])]));
   const open = (now) => Number.isSafeInteger(now) && now >= startsAtMs && now + CALLABLE_MS < expiresAtMs;
   let exhausted = false; // Deny-only warm cache. A cold instance must still check the ledger.
-  return async ({auth, data, sessionId, turnId, message, selectorInputDigest, selectorPrefixDigest}) => {
+  // Match only the authorized account, exact text and live time window before
+  // suppressing any normal model/cache feature. This read-only scope test does
+  // not grant a slot, even for the matching owner.
+  const matchesTurn = (auth, message) => {
     const token = auth?.token;
     const provider = token?.firebase?.sign_in_provider;
-    if (exhausted || auth?.uid !== uid || token?.sub !== uid ||
-        typeof provider !== "string" || !provider || provider === "anonymous" || !open(clock())) return false;
+    if (auth?.uid !== uid || token?.sub !== uid || typeof provider !== "string" || !provider ||
+        provider === "anonymous" || !open(clock()) || typeof message !== "string") return false;
+    const messageHash = sha(message);
+    return messageHash === messageSha256 || cross && messageHash === grant.secondMessageSha256;
+  };
+  const take = async ({auth, data, sessionId, turnId, message, selectorInputDigest, selectorPrefixDigest}) => {
+    if (exhausted || !matchesTurn(auth, message)) return false;
     // Only the ordinary first-turn Android payload, never a provisional migration,
     // an edit, a reference, or an arbitrary prompt. None of these fields grant access.
     if (!sessionId || !turnId || data?.chatId !== sessionId || data.v2SessionId !== sessionId ||
@@ -114,6 +122,7 @@ function createPlannerQaV2(raw, {db, clock = Date.now, logger, kind = "planner"}
       clearTimeout(timer);
     }
   };
+  return Object.assign(take, {matchesTurn});
 }
 
 function createSelectorQaV2(raw, {prefixGrant, ...options} = {}) {
