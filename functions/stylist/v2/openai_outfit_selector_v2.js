@@ -140,6 +140,7 @@ function selectorInputV2(selectionContext, feedback = null, {compact = false} = 
   return [
     {role: "system", content: [{type: "input_text", text: prompt + repairInstruction +
       (compact ? "\nReturn items in outfit order, exactly one {itemId, reason} entry per selected garment. Do not output separate selectedItemIds or selectionReasons arrays." : "") +
+      (selectionContext.selection.verifiedCoreGaps?.length ? "\nverifiedCoreGaps lists essential roles which a complete server-verified wardrobe read proved are absent. Select the most suitable owned PARTIAL alternative covering every available relevant core role. Do not invent missing pieces, call this a complete outfit, or relax any other explicit constraint or safety requirement. Explain the missing roles truthfully." : "") +
       (selectionContext.selection.verifiedTailoringGap ?
         "\nverifiedTailoringGap means a tailored jacket is absent. Choose the most suitable owned shirt and trousers and disclose the absent tailored layer" + (selectionContext.selection.verifiedWardrobeGap?.role === "feet" ? " and the verified footwear gap" : "; assess owned footwear normally") + ". Do not select a casual jacket merely to fill the role. Do not call it a fully formal outfit." : "") +
       (selectionContext.selection.verifiedWardrobeGap?.presentation === "noncompliant_alternative" ?

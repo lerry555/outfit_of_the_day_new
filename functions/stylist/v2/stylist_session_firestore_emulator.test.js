@@ -16,6 +16,8 @@ const {deleteDoc, doc, getDoc, setDoc} = require("firebase/firestore");
 const {createGroundedStylistChatV2Handler} = require("./stylist_production_grounding_guard_v2");
 const {STYLIST_MODEL_DEADLINE_CODE_V2} = require("./stylist_model_deadline_v2");
 const {clearWardrobeCacheV2, createFirestoreWardrobeToolV2} = require("./firestore_wardrobe_tool_v2");
+const {verifiedCoreCoverageV2}=require("./stylist_core_coverage_v2");
+const {enrichIdentity}=require("../../wardrobe_ontology_v2");
 const {clone, createEmptySessionStateV2} = require("./stylist_session_state_v2");
 const {
   StylistSessionRepositoryV2Error,
@@ -200,7 +202,7 @@ test("category lookup finds owned alternatives and active IDs beyond the full re
   batch.set(db.doc("users/another/wardrobe/other-pants"), {bodySlots: ["lower_body"]});
   await batch.commit();
   const tool = createFirestoreWardrobeToolV2({db, uid: "owner"});
-  assert.equal((await tool.retrieve({scope: "full_relevant"})).length, 200);
+  const capped=await tool.retrieve({scope: "full_relevant"});assert.equal(capped.length,200);assert.equal(verifiedCoreCoverageV2(capped),null);
   for (const [category, expected, types] of [["lower_body", "z-pants"], ["footwear", "z-shoes"],
     ["layer", "z-hood", ["hoodie", "zip_hoodie", "sweatshirt"]]]) {
     const subset = await tool.retrieve({scope: "current_outfit_plus_category", category, types,
@@ -449,4 +451,22 @@ test("selector QA uses a separate immutable ledger and only assigned owner gets 
   assert.equal(next.filter(x => x === "B").length, 1);
   await assertFails(deleteDoc(doc(user, path + "B")));
   assert.equal(await instance()(request(4)), false);
+});
+
+
+test("real Firestore complete core proof survives cache clones, not subsets, and follows inventory changes",async t=>{
+ const {app}=adminRepository();t.after(()=>deleteApp(app));const db=getFirestore(app);const root=db.collection("users/owner/wardrobe");
+ const tool=createFirestoreWardrobeToolV2({db,uid:"owner"});const read=()=>tool.retrieve({scope:"full_relevant"});
+ assert.deepEqual(verifiedCoreCoverageV2(await read()).missing,["upper_body","lower_body","feet"]);
+ await root.doc("shirt").set({...enrichIdentity("t_shirt"),updatedAt:10});
+ await root.doc("pants").set({...enrichIdentity("trousers"),updatedAt:11});
+ assert.deepEqual(verifiedCoreCoverageV2(await read()).missing,["feet"]);
+ assert.deepEqual(verifiedCoreCoverageV2(await read()).missing,["feet"]);
+ assert.equal(verifiedCoreCoverageV2(await tool.retrieve({scope:"category",category:"upper_body"})),null);
+ await root.doc("shoe").set({...enrichIdentity("sneakers"),updatedAt:12});
+ assert.deepEqual(verifiedCoreCoverageV2(await read()).missing,[]);
+ await root.doc("shirt").delete();
+ assert.deepEqual(verifiedCoreCoverageV2(await read()).missing,["upper_body"]);
+ await root.doc("unknown").set({canonicalType:"unknown",bodySlots:["upper_body"],updatedAt:13});
+ assert.equal(verifiedCoreCoverageV2(await read()),null);
 });

@@ -8,6 +8,7 @@ const {
   validateStylistSessionStateV2,
 } = require("./stylist_session_state_v2");
 const {validateTurnRequestV2} = require("./stylist_turn_contract_v2");
+const {verifiedCoreCoverageV2,coreGapLabelsV2,copyCoreCoverageV2}=require("./stylist_core_coverage_v2");
 const {isStylistModelDeadlineV2} = require("./stylist_model_deadline_v2");
 const {
   AmbiguousAffirmationError,
@@ -44,7 +45,7 @@ const {collapseDuplicateTemperatureRangesSkV2} = require("./stylist_temperature_
 const {exposedGroundV2} = require("./stylist_ground_evidence_v2");
 const {resolvePinnedItemV2, planPinnedEditV2, orderedPinnedIdsV2, narrowPinnedEditV2, itemLabel} =
   require("./stylist_pinned_edit_v2");
-const {explicitlyRequiredDressShoesV2, verifiedCasualOnlyFootwearV2} = require("./stylist_work_footwear_gap_v2");
+const {explicitlyRequiredDressShoesV2, verifiedCasualOnlyFootwearV2,copyFootwearEvidenceV2} = require("./stylist_work_footwear_gap_v2");
 const {buildHikingWardrobeCompromiseV2, outdoorRecommendationV2, spectatorStylingLineV2, clubWardrobeContextV2} = require("./stylist_outfit_compromise_v2");
 const {broadGeographicRangeHintV2, embeddedCountryLocationScopeV2, isActivityOnlyLocationQueryV2, locationRegionScopeV2, scopedLocationQueryV2, semanticLocationQueryCandidatesV2} = require("./guarded_location_resolver_v2");
 const {ONE_BRAIN_MAX_MODEL_CALLS, isDirectPersonalOutfitRequestV2} = require("./openai_one_brain_model_port_v2");
@@ -445,9 +446,13 @@ function clearPendingQuestionV2(state) {
   return next;
 }
 
+function cloneTrustedWardrobeV2(items) {
+  const all=clone(Array.isArray(items)?items:[]);
+  return copyCoreCoverageV2(items,copyFootwearEvidenceV2(items,all));
+}
 function selectKnownWardrobeV2(items, request, currentIds) {
+  if (!request || request.scope === "full_relevant") return cloneTrustedWardrobeV2(items);
   const all = clone(Array.isArray(items) ? items : []);
-  if (!request || request.scope === "full_relevant") return all;
   if (request.scope === "current_outfit") {
     return all.filter((item) => currentIds.includes(item.id));
   }
@@ -633,6 +638,8 @@ function unchangedOutfitV2(state) {
 function normalizeDecisionV2(decision, state, resultingRevision, turnId) {
   const raw = clone(decision);
   delete raw.qualityReviewUnavailable; // Internal, never put it on the response wire.
+  delete raw.preserveActiveOutfit;
+  delete raw.suppressAutomaticShopping;
   if (typeof raw.assistantText === "string") raw.assistantText = collapseDuplicateTemperatureRangesSkV2(raw.assistantText);
   raw.turnId = turnId;
   raw.resultingSessionRevision = resultingRevision;
@@ -868,7 +875,7 @@ async function executeRequestedToolsV2({envelope, state, wardrobeTool, locationR
   previousHikeDestinationWhileAskingTime = null, userTerrain = {}, userInput = null, contextualLocationCue = null, logger = null}) {
   let workingState = applyBrainStatePatchV2(state, envelope.statePatch);
   workingState = restoreTrustedExplicitLocationV2(workingState, trustedExplicitLocation);
-  const preloadedWardrobe = Array.isArray(knownWardrobeItems) ? clone(knownWardrobeItems) : null;
+  const preloadedWardrobe = Array.isArray(knownWardrobeItems) ? cloneTrustedWardrobeV2(knownWardrobeItems) : null;
   const toolResults = {
     wardrobeItems: preloadedWardrobe || [],
     resolvedLocations: [],
@@ -1062,7 +1069,7 @@ async function commitResultV2({durableRepository, uid, request, originalState, w
   wardrobeItems, authorizedEditScope, preservePendingQuestion = false, preserveOutfitContext = false, pinnedEdit = null}) {
   // Failed proposals cannot rebind the active outfit to a different event or
   // forecast. Preserve the live observation and any cancellation of a preview.
-  if (decision.qualityReviewUnavailable === true && ["chat", "show_items"].includes(decision.action) &&
+  if ((decision.qualityReviewUnavailable === true || decision.preserveActiveOutfit === true) && ["chat", "show_items"].includes(decision.action) &&
       originalState.currentOutfit.itemIds.length) {
     workingState = {...workingState, currentOutfit: originalState.currentOutfit, scenarioMemory: originalState.scenarioMemory,
       context: {...originalState.context, currentLocationObservation: workingState.context.currentLocationObservation},
@@ -1091,7 +1098,7 @@ async function commitResultV2({durableRepository, uid, request, originalState, w
       assistantText: "Na tento terén neviem potvrdiť vhodnú náhradu. Pôvodný outfit nemením a na trasu si najprv over podmienky aj obuv.",
     } : buildHikingWardrobeCompromiseV2(workingState, field, wardrobeItems));
   }
-  if (!decision.qualityReviewUnavailable && request.clientCapabilities.shoppingEnabled === true &&
+  if (!decision.qualityReviewUnavailable && !decision.suppressAutomaticShopping && request.clientCapabilities.shoppingEnabled === true &&
       !validatedResult.quickReplies.length &&
       !workingState.conversationMemory.pendingAction) {
     const need = partnerNeedV2(validatedResult, workingState, wardrobeItems, request);
@@ -1189,6 +1196,9 @@ async function selectionDecisionV2({selectionPipeline, languageGenerator, action
       session: workingState,
       toolResults,
       wardrobeItems: candidates,
+      // Preserve only proof of physical absence from the authenticated full read;
+      // a club/color filter by itself can never manufacture a stock gap.
+      coreProofWardrobeItems: wardrobeItems,
       userStylePreferences,
       singleReplacementOnly,
     });
@@ -1202,6 +1212,24 @@ async function selectionDecisionV2({selectionPipeline, languageGenerator, action
   }
   const selection = groundCasualWorkSneakerV2({action, context: workingState.context,
     intent: eventIntent, selection: resolved.selection, wardrobeItems});
+  if (resolved.context?.selection?.verifiedCoreGaps?.length) {
+    const labels=coreGapLabelsV2(resolved.context.selection.verifiedCoreGaps);
+    const reviewed=!strictDress&&!requiresDressShoes&&!selection.qualityReviewUnresolved&&!selection.qualityReviewUnavailable&&!selection.localCompromise&&selection.selectedItemIds.length>0;
+    const risky=workingState.context.groundingRequirements?.weatherRequired||["outdoor","mixed"].includes(workingState.context.environment)||weatherSensitiveTerrainActivityV2(workingState.context.activity?.id)||Object.values(workingState.context.terrain||{}).some(Boolean);
+    const ids=reviewed?[...selection.selectedItemIds]:[];
+    const names=ids.map(id=>itemLabel(wardrobeItems.find(item=>item.id===id))).filter(Boolean);
+    const listing=labels.length>1?labels.slice(0,-1).join(", ")+" a "+labels.at(-1):labels[0];
+    const needed=labels.length>1?"ch\u00fdbaj\u00fa":"ch\u00fdba";
+    const dressGap=resolved.context.selection.verifiedWardrobeGap;
+    const dressNote=strictDress ? " Bez kompletn\u00e9ho outfitu nesp\u013a\u0148ame "+strictDress.label+"." :
+      requiresDressShoes ? " Povinn\u00fa obuv nenahr\u00e1dzam teniskami." : dressGap?.presentation==="noncompliant_alternative"?" Tieto dostupn\u00e9 k\u00fasky z\u00e1rove\u0148 nesp\u013a\u0148aj\u00fa business formal.":"";
+    const intro="V tvojom \u0161atn\u00edku "+needed+" "+listing+", preto zatia\u013e neviem zostavi\u0165 kompletn\u00fd outfit.";
+    const partial=reviewed?" Ukazujem ti iba overen\u00e9 dostupn\u00e9 k\u00fasky: "+names.join(", ")+".":"";
+    return {action:reviewed?"show_items":"chat",preserveActiveOutfit:true,suppressAutomaticShopping:true,assistantText:intro+partial+dressNote+
+      (risky ? " Toto nie je odpor\u00fa\u010danie na odchod; pred aktivitou si dopl\u0148 ch\u00fdbaj\u00face vybavenie." : "") +
+      " Ke\u010f prid\u00e1\u0161 ch\u00fdbaj\u00face k\u00fasky, m\u00f4\u017eem ti doladi\u0165 cel\u00fa kombin\u00e1ciu.",
+      display:{kind:reviewed?"items":"none",itemIds:ids}};
+  }
   if (resolved.context?.selection?.verifiedWardrobeGap?.presentation === "noncompliant_alternative") {
     // This is a mandatory dress code, not a preference. Even a passed quality
     // review confirms only a wearable PARTIAL alternative, never compliance.
@@ -1227,7 +1255,7 @@ async function selectionDecisionV2({selectionPipeline, languageGenerator, action
     const offer = request.clientCapabilities.shoppingEnabled === true && !shoppingDeclined ? outfitPartnerOfferV2(lacksFootwear ? "shoes" : "outerwear", workingState.context,
       ids, wardrobeItems, {missingWardrobeNeeds:[lacksFootwear ? "Spolo\u010densk\u00e9 poltop\u00e1nky" : "Spolo\u010densk\u00e9 sako"],compromises:[],verifiedExplicitBusinessFormal:true}) : null;
     if (offer) workingState.conversationMemory.pendingAction = offer.pending;
-    return {action: reviewed ? "show_items" : "chat", assistantText:introduction + alternative +
+    return {action: reviewed ? "show_items" : "chat", preserveActiveOutfit:true,suppressAutomaticShopping:true, assistantText:introduction + alternative +
       " Ak je dress code povinn\u00fd, ch\u00fdbaj\u00face k\u00fasky by som si pred akciou zaobstaral alebo po\u017ei\u010dal.",
       ...(offer ? {quickReplies:offer.quickReplies,quickReplyPrompt:offer.prompt} : {}),
       display:{kind: reviewed ? "items" : "none",itemIds:ids}};
@@ -2448,10 +2476,11 @@ Neskoršie doplnenie (pri rozpore má prednosť): ${originalMessage || request.l
         continuation === "edit_outfit" &&
         executed.toolResults.authorizedEditScope && Array.isArray(executed.toolResults.wardrobeItems) &&
         executed.toolResults.wardrobeItems.length > 0 ? "edit_outfit" : null;
+      const emptyCoreProof=selectionPipeline&&Array.isArray(executed.wardrobeItems)?verifiedCoreCoverageV2(executed.wardrobeItems):null;
       const requestedSelectionAction = resolveSelectionHandoffV2(
         effectiveToolEnvelope,
         selectionResumeAction || requiredAnswerAction,
-      );
+      ) || (emptyCoreProof&&!emptyCoreProof.present.length&&(continuation==="generate_outfit"||effectiveToolEnvelope.selectionAction==="generate_outfit")?"generate_outfit":null);
       const answerConstraints = {
         ...runtimeConstraints,
         modelCallsRemaining: 1,
@@ -2462,6 +2491,13 @@ Neskoršie doplnenie (pri rozpore má prednosť): ${originalMessage || request.l
       };
       if (requestedSelectionAction === "generate_outfit" && requiresHikingTechnicalFootwearV2(workingState) &&
           !executed.wardrobeItems.some(isHikingTechnicalFootwearV2)) {
+        const verifiedMissing=verifiedCoreCoverageV2(executed.wardrobeItems)?.missing;
+        if (verifiedMissing?.length) {
+          const labels=coreGapLabelsV2(verifiedMissing);
+          return commitResultV2({durableRepository,uid,request,originalState,workingState,
+            decision:{action:"chat",preserveActiveOutfit:true,suppressAutomaticShopping:true,assistantText:"V tvojom \u0161atn\u00edku ch\u00fdbaj\u00fa z\u00e1kladn\u00e9 k\u00fasky: "+labels.join(", ")+". Bez vhodn\u00e9ho vybavenia na t\u00fato aktivitu necho\u010f; kompletn\u00fd bezpe\u010dn\u00fd outfit ti zatia\u013e neviem odporu\u010di\u0165.",display:{kind:"none",itemIds:[]}},
+            wardrobeItems:executed.wardrobeItems,authorizedEditScope:null});
+        }
         return commitResultV2({
           durableRepository, uid, request, originalState, workingState,
           decision: buildHikingWardrobeCompromiseV2(workingState, "footwear", executed.wardrobeItems),

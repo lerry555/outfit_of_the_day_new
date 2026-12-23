@@ -124,8 +124,8 @@ function itemMatchesEventColorV2(item, color) {
 }
 function strictFormalDressV2(input, wardrobe) {
   const x = occasionTextV2(input);
-  if (!/\b(?:svadb\w*|wedding|dress code|dresscode|vecier\w*|gala)\b/u.test(x) ||
-      /\b(?:nie je|nie black|bez dress|nechcem black|black tie optional)\b/u.test(x)) return null;
+  if (!(OUTFIT.test(x) || /\b(?:svadb\w*|wedding|dress (?:cod\w*|kod\w*)|dresscode|vecier\w*|gala)\b/u.test(x)) ||
+      /\b(?:nie je|nie black|nie white|bez dress|nechcem black|nechcem white|black tie optional|white tie optional)\b/u.test(x) || /\b(?:(?:black|white) tie (?:alebo|or)|(?:alebo|or) (?:black|white) tie)\b/u.test(x)) return null;
   const whiteTie = /\bwhite tie\b/u.test(x);
   if (!whiteTie && !/\bblack tie\b/u.test(x)) return null;
   const label = whiteTie ? "white tie" : "black tie";

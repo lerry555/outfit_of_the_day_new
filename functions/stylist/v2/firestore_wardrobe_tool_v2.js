@@ -3,6 +3,7 @@
 const {approvedCatalogObject} = require("../../home/home_ai_composer_v1");
 const {knownWardrobeRatingV2} = require("./stylist_wardrobe_rating_v2");
 const {recordFootwearEvidenceV2, copyFootwearEvidenceV2} = require("./stylist_work_footwear_gap_v2");
+const {recordCoreCoverageV2,copyCoreCoverageV2}=require("./stylist_core_coverage_v2");
 
 const HIKING_TECHNICAL_TYPES = new Set(["hiking_shoes", "hiking_boots", "trekking_shoes", "trekking_boots"]);
 const MAX_WARDROBE_ITEMS = 200;
@@ -29,7 +30,7 @@ function safeMap(value) {
 
 function cloneItems(items) {
   const clone = JSON.parse(JSON.stringify(Array.isArray(items) ? items : []));
-  return copyFootwearEvidenceV2(items, clone);
+  return copyCoreCoverageV2(items,copyFootwearEvidenceV2(items, clone));
 }
 
 function timestampToken(value) {
@@ -232,7 +233,7 @@ function createFirestoreWardrobeToolV2({db, uid}) {
     // Reuse the existing count probe. An unknown count, cap hit, filtered
     // document or mismatch cannot establish the absence of an alternative.
     if (docs.length === snapshot.docs.length && docs.length < MAX_WARDROBE_ITEMS &&
-        revision?.startsWith(docs.length + ":")) recordFootwearEvidenceV2(items, rows);
+        revision?.startsWith(docs.length + ":")) {recordFootwearEvidenceV2(items, rows); recordCoreCoverageV2(items,rows);}
     return items;
   }
 

@@ -82,13 +82,13 @@ function fixture({shoppingEnabled = false, rows = wardrobe, count = rows.length,
   outage = () => false, hangBeforeHeaders = null, planner = null,
   language = "Košeľa ladí so sivými nohavicami. " + disclosure} = {}) {
   clearWardrobeCacheV2();
-  const calls = [], docs = rows.map((row) => ({id: row.id, exists: true, data: () => row}));
+  const calls = []; let docs = rows.map((row) => ({id: row.id, exists: true, data: () => row}));
   let reads = 0, turns = 0;
   const root = {
     count: () => ({get: async () => ({data: () => ({count})})}),
     orderBy: () => ({limit: () => ({get: async () => ({docs: docs.slice(-1)})})}),
     limit: (n) => ({get: async () => {reads++; return {docs: docs.slice(0, n)};}}),
-    doc: (id) => docs.find((doc) => doc.id === id),
+    doc: (id) => docs.find((doc) => doc.id === id) || {id,exists:false,data:()=>undefined},
   };
   const db = {collection: () => ({doc: () => ({collection: () => root, create: async () => {}})}),
     getAll: async (...refs) => refs};
@@ -121,7 +121,7 @@ function fixture({shoppingEnabled = false, rows = wardrobe, count = rows.length,
       return {ok: true, status: 200, json: async () => ({status: "completed", output_text: JSON.stringify(response)})};
     },
   });
-  return {calls, db, uid, events, read: async chatId => (await repository.get({uid, chatId})).state,
+  return {calls, db, uid, events, setRows(next){count=next.length;docs=next.map(row=>({id:row.id,exists:true,data:()=>({...row,updatedAt:101})}));}, read: async chatId => (await repository.get({uid, chatId})).state,
     reads: () => reads, send: async (message = interview, chatId = "interview") => {
     const result = await handler({message, chatId, turnId: "turn" + ++turns, supportsIndependentDisplayItems: true,
       shoppingEnabled, verifiedWardrobeGap: gap}, {auth: {uid}});
@@ -649,7 +649,7 @@ test("accepted verified formal-footwear gap still offers concrete shopping if se
 const explicitDinner = "Co si mam obliect na firemnu veceru v restauracii s dress codom business formal? Cestu neries.";
 const explicitGap = {...gap,presentation:"noncompliant_alternative"};
 function dinnerPlan(data) {
-  return {kind:"tool_request",action:"none",assistantText:"",clarificationField:null,clarificationQuestion:null,
+  return {kind:"tool_request",action:"none",assistantText:"",clarificationField:null,clarificationQuestion:null,pendingReplyDisposition:"none",selectionHandoffIntent:"generate_outfit",contextualLocationCue:null,
     scenarioMode:"current",scenarioReferenceId:null,locationQuery:null,locationTargetField:"none",wardrobeScope:"full_relevant",wardrobeCategory:null,
     replaceItemIds:[],retainItemIds:[],allowedSlots:[],allowedCategories:[],allowRemovalOnly:false,
     selectionAction:"generate_outfit",selectionIntentSummary:data.request.latestUserInput,selectionConstraints:["dress code business formal"],
@@ -787,4 +787,98 @@ test("explicit business formal never offers shops when user declines shopping", 
   assert.equal(reply.action,"show_items");
   assert.deepEqual(reply.displayItemIds.toSorted(),outfit.toSorted());
   assert.ok(!reply.quickReplyPrompt);
+});
+
+
+const ordinaryDinner="Co si mam obliect na neformalnu firemnu veceru? Cestu neries.";
+for(const [rows,ids,missing] of [[wardrobe.slice(0,2),["shirt","trousers"],["feet"]],
+  [[wardrobe[0],wardrobe[2]],["shirt","sneakers"],["lower_body"]],
+  [[wardrobe[1],wardrobe[2]],["trousers","sneakers"],["upper_body"]],
+  [[item("dress","dress",6)],["dress"],["feet"]]]) {
+  test("complete inventory partial core gap "+missing.join(","),async()=>{
+    const f=fixture({rows,select:()=>proposal(ids,false),judge:()=>pass});
+    const result=await f.send(ordinaryDinner);
+    assert.equal(result.action,"show_items");
+    assert.deepEqual(result.displayItemIds.toSorted(),ids.toSorted());
+    assert.deepEqual(result.resultingOutfitItemIds,[]);
+    assert.equal(result.outfitChanged,false);
+    assert.match(result.reply,/neviem zostavi\u0165 kompletn\u00fd outfit/u);
+    assert.deepEqual(f.calls[0].data.verifiedCoreGaps,missing);
+    assert.deepEqual(f.calls.map(c=>c.stage),["outfit_selection","outfit_quality_judgment"]);
+    assert.match(f.calls[1].system,/PARTIAL/);
+  });
+}
+
+test("empty or accessory-only verified inventory returns helpful no-outfit response, zero selector calls",async()=>{
+  for(const rows of [[],[item("belt","belt",3)]]){
+    const f=fixture({rows});const reply=await f.send(ordinaryDinner);
+    assert.equal(reply.action,"chat");assert.deepEqual(reply.displayItemIds,[]);
+    assert.match(reply.reply,/vrchn\u00fd diel.*spodn\u00fd diel.*obuv/u);
+    assert.equal(f.calls.length,0);
+  }
+});
+
+test("verified incomplete partial never publishes rejected items, and model outage states true shortage",async()=>{
+  for(const options of [{judge:()=>retry},{outage:stage=>stage==="outfit_selection"}]){
+    const f=fixture({rows:wardrobe.slice(0,2),select:()=>proposal(["shirt","trousers"],false),...options});
+    const reply=await f.send(ordinaryDinner);
+    assert.equal(reply.action,"chat");assert.deepEqual(reply.displayItemIds,[]);
+    assert.match(reply.reply,/ch\u00fdba obuv/u);
+  }
+});
+
+test("full body garment and shoes is complete; optional indoor shoes are not a shortage",async()=>{
+  const complete=fixture({rows:[item("dress","dress",6),wardrobe[2]],select:()=>proposal(["dress","sneakers"],false),language:"Saty a tenisky ladia."});
+  assert.equal((await complete.send(ordinaryDinner)).action,"generate_outfit");
+  assert.equal(complete.calls[0].data.verifiedCoreGaps,undefined);
+  const home=fixture({rows:wardrobe.slice(0,2),select:()=>proposal(["shirt","trousers"],false)});
+  const result=await home.send("Co si mam obliect na oddych doma?");
+  assert.equal(result.action,"generate_outfit");assert.equal(home.calls[0].data.verifiedCoreGaps,undefined);
+});
+
+
+test("one isolated core role cannot be an outfit and does not waste paid selector or review",async()=>{
+ const f=fixture({rows:[wardrobe[2],item("belt","belt",3)]});
+ const reply=await f.send(ordinaryDinner);
+ assert.equal(reply.action,"chat");assert.deepEqual(reply.displayItemIds,[]);assert.match(reply.reply,/vrchn\u00fd diel.*spodn\u00fd diel/u);assert.equal(f.calls.length,0);
+});
+
+
+test("preloaded complete inventory retains core proof for a new non-fast planner request",async()=>{
+ const f=fixture({planner:data=>({...dinnerPlan(data),scenarioMode:"new",selectionConstraints:[]}),select:(i)=>i?proposal(["shirt","trousers"],false):proposal()});
+ const previous=await f.send(interview,"continue"); assert.equal(previous.action,"generate_outfit");
+ f.setRows(wardrobe.slice(0,2));
+ const reply=await f.send("Potrebujem novy outfit na konferenciu, cestu neries.","continue");
+ assert.equal(reply.action,"show_items");assert.equal(reply.outfitChanged,false);
+ assert.deepEqual(reply.displayItemIds.toSorted(),["shirt","trousers"]);
+ assert.deepEqual(f.calls.filter(c=>c.stage==="outfit_selection").at(-1).data.verifiedCoreGaps,["feet"]);
+});
+
+test("strict black tie with an owned smoking but a missing core role never offers noncompliant cards",async()=>{
+ const smoking=item("smoking","blazer",8,"Cierny smoking");
+ const f=fixture({rows:[wardrobe[0],wardrobe[1],smoking],select:()=>proposal(["shirt","trousers"],false)});
+ const result=await f.send("Co si mam obliect na svadbu? Dress code black tie.","strict");
+ assert.equal(result.action,"chat");assert.deepEqual(result.displayItemIds,[]);assert.match(result.reply,/black tie/u);
+});
+
+
+test("strict black tie variants are recognized outside weddings too",async()=>{
+ for(const message of ["Co si mam obliect na firemnu veceru s dress codom black tie?","Co si mam obliect na veceru s dress kodom white tie?","Chcem outfit black tie."]){
+  const f=fixture({planner:dinnerPlan});const reply=await f.send(message);assert.equal(reply.action,"chat");assert.deepEqual(reply.displayItemIds,[]);assert.match(reply.reply,/smoking|frak/u);assert.ok(!f.calls.some(c=>c.stage==="outfit_selection"));
+ }
+});
+
+
+test("core proof from full source survives candidate filters but filter alone never proves absence",async()=>{
+ const {db,uid}=fixture({rows:wardrobe.slice(0,2)});const tool=createFirestoreWardrobeToolV2({db,uid});const full=await tool.retrieve({scope:"full_relevant"});
+ const input={action:"generate_outfit",request:{latestUserInput:ordinaryDinner},session:{context:{activity:{id:"dinner"},environment:"indoor"}},wardrobeItems:full.slice(0,1),logger:{}};
+ assert.equal(buildSelectionContextV2(input).selection.verifiedCoreGaps,undefined);
+ assert.deepEqual(buildSelectionContextV2({...input,coreProofWardrobeItems:full}).selection.verifiedCoreGaps,["feet"]);
+});
+
+
+test("ambiguous alternative is not certified as a mandatory black tie code",()=>{
+ const {strictFormalDressV2}=require("./stylist_occasion_intent_v2");
+ assert.equal(strictFormalDressV2("Co si mam obliect na black tie alebo smart casual?",wardrobe),null);
+ assert.equal(strictFormalDressV2("Chcem outfit smart casual alebo black tie.",wardrobe),null);
 });

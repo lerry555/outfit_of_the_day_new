@@ -75,7 +75,7 @@ function optionalForecastClothingSwapV2(context, selection, byId) {
 function focusedJudgeAllowedV2(selectionContext, selection) {
   const contract = selectionContext.selection || {};
   const {activity, environment, terrain, weather, groundingRequirements} = contract.context || {};
-  if (contract.verifiedWardrobeGap?.presentation === "noncompliant_alternative") return false;
+  if (contract.verifiedWardrobeGap?.presentation === "noncompliant_alternative" || contract.verifiedCoreGaps?.length) return false;
   if (Object.values(terrain || {}).some(Boolean)) return false;
   if (contract.action === "edit_outfit" && !selectionContext.singleReplacement) return false;
   const riskText = [activity?.id, activity?.label, contract.intentSummary, ...(contract.requestedConstraints || []),
@@ -185,6 +185,7 @@ function judgeInputV2(selectionContext, selection, {focused = false, compactFull
   const formalInstruction = formalEvidence ? "\nYou see the chosen pieces and every available footwear photo. All candidate metadata is available. Review the entire outfit with the same standards. If a non-footwear alternative's photo could materially change the verdict, key evidence is missing, or you cannot decide confidently, return review_full with an empty problems array and null retryGuidance. Return retry only for a material problem demonstrated by the available evidence." : "";
   return [
     {role: "system", content: [{type: "input_text", text: judgePromptV2() + editFocus + focusInstruction + formalInstruction + (guidance ? "\n" + guidance : "") +
+      (selectionContext.selection?.verifiedCoreGaps?.length ? "\nverifiedCoreGaps identifies essential clothing roles that are genuinely absent from the complete server-verified wardrobe. A pass can certify only the best wearable PARTIAL set of owned pieces, not a complete outfit or suitability to depart without the missing roles. Require coverage of all available relevant core roles, truthful disclosure, compatible pieces, and every other explicit requirement and safety condition. Never infer additional missing roles from the visual sample." : "") +
       (selectionContext.selection?.verifiedWardrobeGap?.presentation === "noncompliant_alternative" ?
         "\nThe requested business formal standard cannot be satisfied because server-verified complete wardrobe has no " + (selectionContext.selection.verifiedWardrobeGap.role === "feet" ? "formal footwear" : "tailored outer layer") + ". You are reviewing an OWNED PARTIAL ALTERNATIVE, NOT a compliant outfit. Approve only the best wearable, explicitly noncompliant alternative with actual verified gap disclosed and all other requirements, outfit quality and reasons upheld. A pass never certifies dress-code compliance. If tailored outerwear is independently verified absent, disclose that too; otherwise evaluate it normally. If formal footwear exists, choose it and reject casual shoes. Reject any other material mismatch, misleading claim or available more appropriate candidate." : selectionContext.selection?.verifiedWardrobeGap ?
         "\nverifiedWardrobeGap potvrdzuje iba chýbajúcu spoločenskú obuv. Porovnaj všetky páry vrátane tých bez fotky. Ak je jedinou výhradou nedosiahnuteľná formálnosť obuvi, daj pass len pri najlepšom použiteľnom páre s jasne priznaným obmedzením a bez ďalších chýb. Lepšia alternatíva, nejasnosť, nepravdivý dôvod, porušenie bezpečnosti, povinného dress codu, požiadavky či iná vecná chyba stále vyžadujú retry." : "") +
@@ -220,7 +221,7 @@ function createOpenAiOutfitQualityJudgeV2({executeStructured, logger = console, 
         const gap = contract.verifiedWardrobeGap;
         const compactFull = !focused && !formalEvidence && env.STYLIST_V2_COMPACT_FORMAL_JUDGE === "true" &&
           contract.action === "generate_outfit" && !contract.pinnedEdit && !selectionContext.singleReplacement &&
-          gap?.role === "feet" && gap.target === "business_formal" && gap.evidence === "complete_wardrobe_casual_only" && !gap.presentation &&
+          gap?.role === "feet" && gap.target === "business_formal" && gap.evidence === "complete_wardrobe_casual_only" && !gap.presentation && !contract.verifiedCoreGaps?.length &&
           context.activity?.id === "work_event" && context.activity.source === "user" &&
           (!context.environment || context.environment === "indoor") &&
           !context.weather && !context.groundingRequirements?.weatherRequired &&
@@ -265,7 +266,7 @@ function createOpenAiOutfitQualityJudgeV2({executeStructured, logger = console, 
       if (!forceFull && env.STYLIST_V2_FORMAL_FOOTWEAR_JUDGE === "true" &&
           contract.action === "generate_outfit" && !contract.pinnedEdit && !selectionContext.singleReplacement &&
           !contract.referenceItemIds?.length &&
-          gap?.role === "feet" && gap.target === "business_formal" && gap.evidence === "complete_wardrobe_casual_only" && !gap.presentation &&
+          gap?.role === "feet" && gap.target === "business_formal" && gap.evidence === "complete_wardrobe_casual_only" && !gap.presentation && !contract.verifiedCoreGaps?.length &&
           context.activity?.id === "work_event" && context.activity.source === "user" &&
           (!context.environment || context.environment === "indoor") && !context.weather &&
           !context.groundingRequirements?.weatherRequired && !Object.values(context.terrain || {}).some(Boolean)) {

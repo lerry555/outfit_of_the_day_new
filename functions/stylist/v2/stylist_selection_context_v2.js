@@ -6,6 +6,7 @@ const {projectWardrobeForStylistV2} = require("./wardrobe_integrity_projection_v
 const {rankForGroundV2, avoidInsulatedFootwearInWarmConditionsV2} = require("./stylist_ground_evidence_v2");
 const {verifiedWorkFootwearGapV2, verifiedBusinessFormalGapV2, workTailoringGapV2} = require("./stylist_work_footwear_gap_v2");
 
+const {verifiedCoreCoverageV2}=require("./stylist_core_coverage_v2");
 const DEFAULT_VISUAL_EVIDENCE_LIMIT = 24;
 
 function clean(value, max = 1200) {
@@ -122,7 +123,7 @@ function shouldLeaveOutdoorShoesOutV2({action, request, session}) {
 }
 
 function buildSelectionContextV2({action, intentSummary, requestedConstraints, request,
-  session, toolResults, wardrobeItems, userStylePreferences = null, logger = console,
+  session, toolResults, wardrobeItems, coreProofWardrobeItems = null, userStylePreferences = null, logger = console,
   visualEvidenceLimit, singleReplacementOnly = false} = {}) {
   if (!["generate_outfit", "edit_outfit"].includes(action)) {
     throw new TypeError("selection_context_action_invalid");
@@ -149,6 +150,8 @@ function buildSelectionContextV2({action, intentSummary, requestedConstraints, r
     hasCompleteRetainedReasons && replacementIds.length > 0 && replacementIds.length <= 100 ?
     {targetId: replaceIds[0], candidateIds: replacementIds} : null;
   const candidateMetadata = compactWardrobeForModelV2(eligible);
+  const coreCoverage=action==="generate_outfit"?verifiedCoreCoverageV2(coreProofWardrobeItems || wardrobeItems,{optionalFeet:homeOnly,candidates:candidateMetadata}):null;
+  const verifiedCoreGaps=coreCoverage?.missing?.length?coreCoverage.missing:null;
   const gapInput = {action, context: session.context, request, requestedConstraints, wardrobeItems, candidates: candidateMetadata};
   const verifiedWardrobeGap = verifiedBusinessFormalGapV2(gapInput) || verifiedWorkFootwearGapV2(gapInput);
   const verifiedTailoringGap = workTailoringGapV2({wardrobeItems, footwearGap: verifiedWardrobeGap,
@@ -171,6 +174,7 @@ function buildSelectionContextV2({action, intentSummary, requestedConstraints, r
   return {
     selection: {
       action,
+      ...(verifiedCoreGaps ? {verifiedCoreGaps} : {}),
       ...(verifiedWardrobeGap ? {verifiedWardrobeGap} : {}),
       ...(verifiedTailoringGap ? {verifiedTailoringGap} : {}),
       ...(homeOnly ? {explicitIndoorOnly: true} : {}),

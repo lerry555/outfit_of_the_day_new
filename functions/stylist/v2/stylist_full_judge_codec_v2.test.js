@@ -189,3 +189,15 @@ test("footwear-evidence trial is off by default and stays off for strict, outdoo
     assert.deepEqual(requestNames, ["stylist_v2_outfit_quality_judgment"]);
   }
 });
+
+
+test("a verified missing core role forces the original full judge even when both pilots are enabled",async()=>{
+ const {context,selection}=fixture({context:work,verifiedWardrobeGap:gap,verifiedCoreGaps:["lower_body"]});
+ const calls=[];
+ const judge=createOpenAiOutfitQualityJudgeV2({env:{STYLIST_V2_FORMAL_FOOTWEAR_JUDGE:"true",STYLIST_V2_COMPACT_FORMAL_JUDGE:"true"},logger:{},executeStructured:async spec=>{calls.push(spec);return {verdict:"pass",problems:[],retryGuidance:null};}});
+ await judge.judge(context,selection);
+ assert.equal(calls.length,1);assert.equal(calls[0].schemaName,"stylist_v2_outfit_quality_judgment");
+ const payload=JSON.parse(calls[0].input[1].content[0].text);assert.equal(payload.contract.candidateClassifications,undefined);
+ assert.deepEqual(payload.contract.verifiedCoreGaps,["lower_body"]);
+ assert.equal(calls[0].input[1].content.filter(x=>x.type==="input_image").length,16);
+});
