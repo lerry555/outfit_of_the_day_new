@@ -251,3 +251,10 @@ test("explicit novel occasion or a concrete improvement request never asks occas
  }
  assert.equal(classifyPhotoTurnV2({message:"Co povies na moj outfit?",askOccasion:true}).kind,"occasion");
 });
+
+
+test("photo styling brief distinguishes a same-role replacement from incompatible layering",async()=>{
+ const f=fixture();await f.run("Najdi bundu k tejto fotke iba v obchode Nike.");const prompt=f.calls.vision[0][0].content;
+ assert.match(prompt,/náhradu existujúceho kúsku, nie ako druhú rovnakú vrstvu/u);
+ assert.match(prompt,/nevymýšľaj chybu/u);assert.match(prompt,/neovereného materiálu/u);assert.match(prompt,/aplikácia pridá presný nákupný náhľad/u);
+});
