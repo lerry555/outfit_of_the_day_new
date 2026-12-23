@@ -7,6 +7,7 @@ const {createHash} = require("node:crypto");
 const {GROUND_GUIDANCE_V2} = require("./stylist_ground_evidence_v2");
 const {USER_VISUAL_REQUEST_GUIDANCE_V2} = require("./stylist_visual_request_guidance_v2");
 const {INDOOR_OCCASION_FOOTWEAR_V2} = require("./stylist_indoor_compromise_v2");
+const {explicitIndoorTravelOptOutV2} = require("./stylist_outing_context_v2");
 
 const SELECTOR_MODEL = "gpt-5.6-terra";
 const SELECTOR_REASONING_EFFORT = "medium";
@@ -193,7 +194,37 @@ function routineNewOutfitV2(selectionContext) {
     w.willRain === false && w.willSnow === false && w.isWindy === false);
 }
 
-function createOpenAiOutfitSelectorV2({executeStructured, logger = console, env = process.env, takeSelectorQa = null, observationScope = null, observeReuse = observeSelectorReuseV2} = {}) {
+// Only the already live-proven style-only first selection is eligible for
+// the shared-prefix layout. No rule, photo, candidate, or review is removed.
+// Safety/weather-dependent, incomplete and strict formal requests stay on the
+// original layout until their distinct live validation exists.
+const STYLE_ONLY_CACHE_ACTIVITIES_V2 = new Set(["work_event", "themed_event", "wedding", "dinner", "restaurant",
+  "cafe", "office", "theatre", "theater", "cinema", "home", "stay_home", "party", "casual", "everyday", "indoor_event", "museum"]);
+function productionPrefixAllowedV2(selectionContext) {
+  const contract = selectionContext?.selection || {};
+  const context = contract.context || {};
+  const evidence = selectionContext?.visualEvidence;
+  const candidates = contract.candidateItems;
+  if (!Array.isArray(evidence) || !Array.isArray(candidates) ||
+      !candidates.every(item => typeof item?.id === "string" && item.id) ||
+      !evidence.every(item => typeof item?.id === "string" && item.id)) return false;
+  const ids = new Set(candidates.map(item => item.id));
+  if (contract.action !== "generate_outfit" || contract.verifiedWardrobeGap || contract.verifiedTailoringGap ||
+      contract.verifiedCoreGaps?.length || contract.referenceItemIds?.length || contract.requestedConstraints?.length ||
+      !STYLE_ONLY_CACHE_ACTIVITIES_V2.has(context.activity?.id) ||
+      !(context.environment === "indoor" || context.activity?.id === "work_event" || contract.explicitIndoorOnly === true) ||
+      !(contract.explicitIndoorOnly === true || explicitIndoorTravelOptOutV2(contract.intentSummary)) ||
+      context.weather || context.groundingRequirements?.weatherRequired !== false ||
+      ["outdoor", "mixed"].includes(context.environment) || Object.values(context.terrain || {}).some(Boolean) ||
+      evidence.length < 8 || ids.size !== candidates.length || ids.size < evidence.length ||
+      new Set(evidence.map(item => item.id)).size !== evidence.length ||
+      !evidence.every(item => ids.has(item.id) && typeof item.imageUrl === "string" && item.imageUrl.length)) return false;
+  const text = [contract.intentSummary, context.activity?.id, context.activity?.label, ...(contract.requestedConstraints || [])]
+    .join(" ").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, " ");
+  return !/\b(?:black tie|white tie|business formal|formal|formaln\w*|mandatory|required|must|povinn\w*|predpisan\w*|musi\w*|spolocensk\w+ (?:obuv|topank\w*|poltopan\w*)|dress shoes|tura|turu|turistik\w*|hiking|trek\w*|sank\w*|huby|foraging|sledding|skiing|lyz\w*|snowboard\w*|outdoor terrain|sneh\w*|lad|namraz\w*|bezpecnos\w*|safety|technical|technick\w*)\b/u.test(text);
+}
+
+function createOpenAiOutfitSelectorV2({executeStructured, logger = console, env = process.env, takeSelectorQa = null, observationScope = null, observeReuse = observeSelectorReuseV2, productionPrefixEnabled = false} = {}) {
   if (typeof executeStructured !== "function") throw new TypeError("selector_executor_required");
   return Object.freeze({
     async select(selectionContext, {feedback = null, attempt = 1, signal} = {}) {
@@ -220,7 +251,11 @@ function createOpenAiOutfitSelectorV2({executeStructured, logger = console, env 
         selectionContext.selection.action === "generate_outfit" && typeof takeSelectorQa === "function" &&
         await Promise.resolve().then(() => takeSelectorQa(() => fullSample ? qaInputDigest() : null, () => fullSample ? qaPrefixDigest() : null)).catch(() => false);
       const model = qaSlot === "B" ? "gpt-6.1-terra" : SELECTOR_MODEL;
-      const prefixCache = fullSample && ["prefix_A", "prefix_B"].includes(qaSlot);
+      const qaPrefixCache = fullSample && ["prefix_A", "prefix_B"].includes(qaSlot);
+      const productionPrefixCache = productionPrefixEnabled === true && !takeSelectorQa && !qaSlot &&
+        typeof observationScope === "string" && /^[a-f0-9]{64}$/.test(observationScope) &&
+        !single && !pinned && !compact && attempt === 1 && !feedback && productionPrefixAllowedV2(selectionContext);
+      const prefixCache = qaPrefixCache || productionPrefixCache;
       // The stage deadline wrapper may call the executor twice with this same
       // spec. A grant buys at most one physical variant attempt, even on timeout.
       let prefixInput = prefixCache ? prefixInputV2(input) : null;
@@ -269,7 +304,8 @@ function createOpenAiOutfitSelectorV2({executeStructured, logger = console, env 
           reasoningEffort,
           attempt,
           ...(compact ? {compactInitialSelector: true} : {}),
-          ...(["A", "B", "prefix_C"].includes(qaSlot) || prefixCache ? {qaSlot, ...(qaSlot.startsWith("prefix_") ? {qaInputDigest: qaInputDigest(),qaPrefixDigest:qaPrefixDigest()} : {}), qaCandidateFingerprint: createHash("sha256").update(JSON.stringify([selectionContext.selection.candidateItems, selectionContext.visualEvidence])).digest("hex")} : {}),
+          ...(["A", "B", "prefix_C"].includes(qaSlot) || qaPrefixCache ? {qaSlot, ...(qaSlot.startsWith("prefix_") ? {qaInputDigest: qaInputDigest(),qaPrefixDigest:qaPrefixDigest()} : {}), qaCandidateFingerprint: createHash("sha256").update(JSON.stringify([selectionContext.selection.candidateItems, selectionContext.visualEvidence])).digest("hex")} : {}),
+          ...(productionPrefixCache ? {selectorCacheLayout: "prefix_30m", selectorCacheScope: "style_only"} : {}),
           candidateCount: selectionContext.selection?.candidateItems?.length || 0,
           verifiedWardrobeGap: Boolean(selectionContext.selection?.verifiedWardrobeGap),
           visualEvidenceCount: selectionContext.visualEvidence?.length || 0,
