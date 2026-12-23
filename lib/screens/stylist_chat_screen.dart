@@ -1358,6 +1358,7 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
       _resolvedCurrentOutfitItems().any((item) => item['id']?.toString() == id);
 
   Future<void> _showChatItemActions(Map<String, dynamic> item) async {
+    if (_isSending || _isLoadingChat || _inFlightJobId != null || _pendingTextJobId != null) return;
     final id = (item['id'] ?? item['wardrobeItemId'] ?? item['itemId'] ?? '').toString().trim();
     if (id.isEmpty || id.contains('/')) return;
     final label = (item['name'] ?? item['label'] ?? 'Tento kúsok').toString().trim();
@@ -5696,7 +5697,7 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
                         return _MessageBubble(
                           message: message,
                           watchItem: widget._offline?.watchItem,
-                          onItemTap: _showChatItemActions,
+                          onItemTap: _isSending || _isLoadingChat || _pendingTextJobId != null || _inFlightJobId != null ? null : _showChatItemActions,
                           onQuickReply:
                               shouldShowStylistQuickReplies(
                                 quickReplyMode: message.quickReplyMode,

@@ -356,7 +356,8 @@ test("grounded handler and real Firestore retain a pinned ID, isolate new chats 
   assert.equal(empty.outfitChanged, false);
   assert.deepEqual(empty.resultingOutfitItemIds, []);
   const swap = await send(handler(), "four", "Vymeň nohavice.");
-  assert.deepEqual(new Set(swap.displayItemIds), new Set(["tee2", "jacket", "pants", "shoes2"]));
+  assert.deepEqual(swap.displayItemIds, ["pants"]);
+  assert.deepEqual(new Set(swap.resultingOutfitItemIds), new Set(["tee2", "jacket", "pants", "shoes2"]));
   const saved = (await repository.get({uid: "owner", chatId: "saved"})).state;
   assert.equal(saved.revision, 3);
   assert.equal(saved.context.activity.id, "lunch");

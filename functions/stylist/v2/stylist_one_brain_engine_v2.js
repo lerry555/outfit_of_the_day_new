@@ -92,6 +92,17 @@ function normalizeConversationTextV2(value) {
     .trim();
 }
 
+function wantsFullOutfitDisplayV2(value) {
+  const spoken = normalizeConversationTextV2(value);
+  return !/\b(?:neukaz|nezobraz|neposielaj|nechcem vidiet)\w*\b/u.test(spoken) &&
+    /\b(?:ukaz\w*|zobraz\w*|posli\w*|chcem vidiet|daj\w*)\b/u.test(spoken) &&
+    /\b(?:(?:cely|kompletny|uplny) (?:aktualny )?outfit|(?:celu|kompletnu|uplnu) (?:aktualnu )?kombinaciu|vsetky (?:kusky|veci) (?:z|v) outfitu)\b/u.test(spoken);
+}
+function onlyRequestsCurrentFullOutfitV2(value) {
+  const spoken = normalizeConversationTextV2(value);
+  return wantsFullOutfitDisplayV2(value) &&
+    /^(?:(?:a|tak|prosim|teraz|este|vedel by si|mohol by si|mozes|chcem|poprosim)\s+)*(?:ukaz\w*|zobraz\w*|posli\w*|vidiet|daj\w*)\s+(?:(?:mi|prosim|teraz|este|znova|znovu|radsej|uz)\s+)*(?:(?:cely|kompletny|uplny) (?:aktualny )?outfit|(?:celu|kompletnu|uplnu) (?:aktualnu )?kombinaciu|vsetky (?:kusky|veci) (?:z|v) outfitu)(?:\s+(?:prosim|teraz|znova|znovu|este raz))*$/u.test(spoken);
+}
 function userRequestsBestEffortV2(value) {
   return SKIP_DIRECTIVE_RE.test(normalizeConversationTextV2(value));
 }
@@ -1427,7 +1438,11 @@ async function selectionDecisionV2({selectionPipeline, languageGenerator, action
         bounded(["Spolo\u010densk\u00e9 poltop\u00e1nky", ...selection.missingWardrobeNeeds], 8) :
         [...selection.missingWardrobeNeeds],
     },
-    display: {kind: "outfit", itemIds: [...orderedIds]},
+    display: editing && previousIds.filter(id => !orderedIds.includes(id)).length === 1 &&
+      orderedIds.filter(id => !previousIds.includes(id)).length === 1 &&
+      !wantsFullOutfitDisplayV2(request.latestUserInput) ?
+      {kind: "items", itemIds: orderedIds.filter(id => !previousIds.includes(id))} :
+      {kind: "outfit", itemIds: [...orderedIds]},
     ...(action === "edit_outfit" ? {editScope: clone(narrowed?.authorizedEditScope || toolResults.authorizedEditScope)} : {}),
   };
 
@@ -1560,6 +1575,22 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
         });
         return commitResultV2({durableRepository, uid, request, originalState, workingState: editorState,
           decision, wardrobeItems: plan.items, authorizedEditScope, preserveOutfitContext: true});
+      }
+      // A request to see the already selected outfit is read-only. Reuse
+      // the canonical full outfit and its reasons, never ask the model to
+      // regenerate or make a shopping offer.
+      if (!(request.referencedWardrobeItemIds || []).length && onlyRequestsCurrentFullOutfitV2(request.latestUserInput)) {
+        const ids = workingState.currentOutfit.itemIds;
+        const wardrobeItems = ids.length ? (Array.isArray(knownWardrobeItems) ?
+          knownWardrobeItems.filter(item => ids.includes(item.id)) :
+          await wardrobeTool.retrieve({scope: "current_outfit", itemIds: ids})) : [];
+        const complete = ids.length && ids.every(id => wardrobeItems.some(item => item.id === id));
+        return commitResultV2({durableRepository, uid, request, originalState, workingState,
+          decision: {action: complete ? "show_items" : "chat",
+            assistantText: complete ? "Tu je celý aktuálny outfit." : "Aktuálny outfit ešte nemám kompletný. Môžem ti ho zostaviť.",
+            display: {kind: complete ? "outfit" : "none", itemIds: complete ? [...ids] : []},
+            preserveActiveOutfit: true, suppressAutomaticShopping: true},
+          wardrobeItems, authorizedEditScope: null, preserveOutfitContext: true, preservePendingQuestion: true});
       }
       const attached = request.referencedWardrobeItemIds || [];
       const referenceIds = attached.length ? attached : (workingState.conversationMemory.referenceWardrobeIds || []);

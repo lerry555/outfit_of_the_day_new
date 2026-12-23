@@ -888,9 +888,9 @@ test("real callable sequence uses saved explanation, preserves cards, checks sha
       const edit = await handler({...base, turnId: "edit-1",
         message: "Mozes mi k tomu dat ine tricko?"}, auth);
       assert.equal(edit.action, "edit_outfit");
-      assert.deepEqual(edit.resultingOutfitItemIds, ["pants", "another-top", "shoes"]);
-      assert.deepEqual(edit.displayItems.map((entry) => entry.id), ["pants", "another-top", "shoes"]);
-      assert.equal(edit.displayItems.find((entry) => entry.id === "pants").stylistSelectionReason, "Neutral trousers.");
+      assert.deepEqual(edit.resultingOutfitItemIds, ["another-top", "pants", "shoes"]);
+      assert.deepEqual(edit.displayItems.map((entry) => entry.id), ["another-top"]);
+      assert.equal(edit.resultingOutfitItems.find((entry) => entry.id === "pants").stylistSelectionReason, "Neutral trousers.");
       const stored = await repository.get({uid: "user", chatId: "latency-bridge"});
       assert.deepEqual(stored.state.currentOutfit.itemIds, ["another-top", "pants", "shoes"]);
       assert.deepEqual(calls, weather ? ["selector", "judge", "language"] : ["selector", "language"]);
@@ -1466,10 +1466,16 @@ test("clicked outfit swap binds exact active ID and independently reviews a same
   const result=await engine.resolveTurn({uid:"user",request:req("one",0,"old"),knownWardrobeItems:wardrobe});
   assert.equal(result.action,"edit_outfit");
   assert.deepEqual(result.resultingOutfit.itemIds,["top","pants","shoe","new"]);
-  assert.deepEqual(result.display.itemIds,["top","pants","shoe","new"]);
+  assert.deepEqual(result.display.itemIds,["new"]);
   assert.equal(selections,1);assert.equal(reviews,1);
   assert.deepEqual(scopes,["current_outfit_plus_category"]);
   const stale=await engine.resolveTurn({uid:"user",request:req("two",1,"old"),knownWardrobeItems:wardrobe});
   assert.equal(stale.action,"chat"); assert.equal(selections,1);
   assert.deepEqual((await repo.get({uid:"user",chatId:"click"})).state.currentOutfit.itemIds,["top","pants","shoe","new"]);
+  const fullRequest={...req("three",2,"old"),explicitUiActionId:null,latestUserInput:"Ukáž mi celý outfit"};
+  const entire=await engine.resolveTurn({uid:"user",request:fullRequest,knownWardrobeItems:wardrobe});
+  assert.equal(entire.action,"show_items");
+  assert.deepEqual(entire.display.itemIds,["top","pants","shoe","new"]);
+  assert.deepEqual(entire.resultingOutfit.itemIds,["top","pants","shoe","new"]);
+  assert.equal(selections,1); assert.equal(reviews,1);
 });

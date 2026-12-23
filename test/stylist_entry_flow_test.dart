@@ -207,7 +207,15 @@ void main() {
     expect(entry.requests.last['message'], contains('grey-sweater'));
     expect(entry.requests.last['currentOutfitItemIds'], containsAll(['dark-jeans','grey-sweater','white-tee']));
     expect(entry.store.chats.values.single['messages'].last['explicitUiActionId'], 'swap_item:grey-sweater');
-    await entry.resolve(tester, answer('Mením len sveter.', ids: ['dark-jeans','other-sweater','white-tee']));
+    expect(tester.widget<InkWell>(card).onTap, isNull); // disabled while sending; thumbnails stay mounted.
+    final partial=answer('Mením len sveter.', ids: ['dark-jeans','other-sweater','white-tee']);
+    partial['action']='edit_outfit';
+    partial['displayItemIds']=['other-sweater'];
+    partial['displayItems']=(partial['resultingOutfitItems'] as List).where((item)=>item['id']=='other-sweater').toList();
+    await entry.resolve(tester, partial);
+    final saved=entry.store.chats.values.single['messages'].last;
+    expect((saved['suggestedItems'] as List).map((v)=>v['id']), ['other-sweater']);
+    expect((saved['resultingOutfitItems'] as List).map((v)=>v['id']), ['dark-jeans','other-sweater','white-tee']);
     await tester.ensureVisible(card);
     await tester.pumpAndSettle();
     await tester.tap(card);

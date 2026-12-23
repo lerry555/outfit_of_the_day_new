@@ -10,6 +10,14 @@ function itemPriorityV2(item) {
   const category = folded(item?.category);
   const descriptor = folded([item?.canonicalType, item?.canonicalFamily, item?.subCategory, item?.mainGroup].filter(Boolean).join(" "));
 
+  // Layer describes the garment's position on its own body part. Jeans
+  // can be "outer" on the legs; they are never an upper-body jacket.
+  if (slots.includes("full_body")) return 35;
+  if (slots.includes("lower_body") && !slots.includes("upper_body")) return 40;
+  if (slots.includes("feet")) return 50;
+  if (!slots.includes("upper_body") && ["bottom", "bottoms", "pants", "trousers", "jeans", "shorts", "skirts"].includes(category)) return 40;
+  if (!slots.includes("upper_body") && ["footwear", "shoes", "shoe", "boots", "sneakers"].includes(category)) return 50;
+  if (item?.accessoryGroup && !slots.includes("upper_body")) return 60;
   if (["shell", "outer"].includes(layer)) return 10;
   if (layer === "mid") return 20;
 

@@ -7,6 +7,17 @@ const _source = 'wardrobe/account/source.jpg';
 const _path = 'wardrobe_ai_candidates/account/shirt/q/out.png';
 
 void main() {
+  test('presentation sorts upper layers before outer leg or shoe metadata', () {
+    final shuffled = <Map<String,dynamic>>[
+      {'id':'pants','canonicalType':'jeans','bodySlots':['lower_body'],'layerPosition':'outer'},
+      {'id':'shoe','canonicalType':'boots','bodySlots':['feet'],'layerPosition':'outer'},
+      {'id':'tee','canonicalType':'t_shirt','bodySlots':['upper_body'],'layerPosition':'base'},
+      {'id':'hood','canonicalType':'hoodie','bodySlots':['upper_body'],'layerPosition':'mid'},
+      {'id':'jacket','canonicalType':'winter_jacket','bodySlots':['upper_body'],'layerPosition':'outer'},
+    ];
+    expect(sortStylistDisplayItems(shuffled).map((x)=>x['id']), ['jacket','hood','tee','pants','shoe']);
+    expect(shuffled.first['id'],'pants');
+  });
   test('Stylist prefers the approved catalog cutout over all old photos', () {
     final item = <String, dynamic>{
       '__id': 'shirt',
@@ -99,10 +110,8 @@ void main() {
         ),
         findsNothing,
       );
-      expect(
-        find.descendant(of: list, matching: find.byType(InkWell)),
-        findsNothing,
-      );
+      final ink = tester.widgetList<InkWell>(find.descendant(of: list, matching: find.byType(InkWell)));
+      expect(ink.every((widget) => widget.onTap == null), isTrue);
       expect(find.text('Ladia so sakom.'), findsNothing);
       expect(find.textContaining('Dod'), findsNothing);
       expect(find.byType(Image), findsNothing);

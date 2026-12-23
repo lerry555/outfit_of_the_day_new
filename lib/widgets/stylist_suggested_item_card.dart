@@ -11,6 +11,39 @@ import 'home/home_luxury_palette.dart';
 typedef StylistWardrobeItemWatch =
     Stream<Map<String, dynamic>?> Function(String itemId);
 
+/// Visual priority is independent of outfit selection and historical order.
+/// Prefer actual body slots before layers (jeans may be an outer leg layer).
+int stylistDisplayItemOrder(Map<String, dynamic> item) {
+  final slots = (item['bodySlots'] is List ? item['bodySlots'] as List : const []).map((s) => '$s').toSet();
+  final layer = (item['layerPosition'] ?? '').toString().toLowerCase();
+  final descriptor = [item['canonicalType'],item['canonicalFamily'],item['category'],item['subCategory'],item['name']]
+      .whereType<String>().join(' ').toLowerCase().replaceAll('_', ' ');
+  bool has(String pattern) => RegExp(pattern, unicode: true).hasMatch(descriptor);
+  if (slots.contains('full_body')) return 35;
+  if (slots.contains('lower_body') && !slots.contains('upper_body')) return 40;
+  if (slots.contains('feet')) return 50;
+  if (!slots.contains('upper_body') && has(r'nohav|rifl|jeans|pants|trousers|shorts|kraťas|sukň|skirt|bottom')) return 40;
+  if (!slots.contains('upper_body') && has(r'footwear|shoe|boot|sneaker|topán|topan|tenis|obuv|čiž|ciz')) return 50;
+  if ((item['accessoryGroup'] ?? '').toString().isNotEmpty && !slots.contains('upper_body')) return 60;
+  if (layer == 'outer' || layer == 'shell' || has(r'jacket|coat|parka|puffer|windbreaker|anorak|blazer|bunda|kabát|kabat|sako|vetrovka')) return 10;
+  if (layer == 'mid' || has(r'hoodie|sweatshirt|sweater|cardigan|jumper|pullover|mikina|sveter|kardig')) return 20;
+  if (slots.contains('upper_body')) return 30;
+  if (has(r'nohav|rifl|jeans|pants|trousers|shorts|kraťas|sukň|skirt|bottom')) return 40;
+  if (has(r'footwear|shoe|boot|sneaker|topán|topan|tenis|obuv|čiž|ciz')) return 50;
+  if (has(r'dress|šaty|overal|full body')) return 35;
+  if (has(r'tričk|trick|t shirt|shirt|koše|blúz|tielko|tops?')) return 30;
+  return 70;
+}
+
+List<Map<String, dynamic>> sortStylistDisplayItems(List<Map<String, dynamic>> items) {
+  final indexed = items.indexed.toList();
+  indexed.sort((a,b) {
+    final cmp = stylistDisplayItemOrder(a.$2).compareTo(stylistDisplayItemOrder(b.$2));
+    return cmp != 0 ? cmp : a.$1.compareTo(b.$1);
+  });
+  return indexed.map((entry) => entry.$2).toList(growable:false);
+}
+
 class StylistSuggestedOutfitList extends StatelessWidget {
   const StylistSuggestedOutfitList({
     super.key,
@@ -29,7 +62,7 @@ class StylistSuggestedOutfitList extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      for (final (index, item) in items.indexed) ...[
+      for (final (index, item) in sortStylistDisplayItems(items).indexed) ...[
         if (index > 0)
           Divider(
             height: 1,
@@ -37,6 +70,7 @@ class StylistSuggestedOutfitList extends StatelessWidget {
             color: AppSurfacePalette.of(context).accent.withValues(alpha: 0.18),
           ),
         StylistSuggestedItemCard(
+          key: ValueKey(_wardrobeId(item)),
           item: item,
           showReason: showItemReasons,
           watchWardrobeItem: watchWardrobeItem,
@@ -190,10 +224,12 @@ class _StylistSuggestedItemCardState extends State<StylistSuggestedItemCard> {
         ),
       ),
     );
-    if (widget.onTap == null || id.isEmpty || id.contains('/')) return content;
+    // Keep the thumbnail's widget tree mounted when clickability changes.
+    // Reparenting a StreamBuilder on every pending turn would resubscribe
+    // to its single-subscription stream and make the garments flicker.
     return InkWell(
       key: ValueKey('stylist-item-action-$id'),
-      onTap: widget.onTap,
+      onTap: id.isEmpty || id.contains('/') ? null : widget.onTap,
       borderRadius: BorderRadius.circular(12),
       child: content,
     );

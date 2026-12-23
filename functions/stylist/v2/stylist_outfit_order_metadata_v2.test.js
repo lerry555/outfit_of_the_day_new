@@ -18,3 +18,14 @@ test("canonical layer metadata outranks generic upper_body when layerPosition is
     ["jacket", "hoodie", "tee", "pants", "shoes"],
   );
 });
+
+test("lower-body and feet outer-layer metadata cannot make them precede a hoodie or tee", () => {
+  const items = [
+    {id:"jeans",canonicalType:"jeans",layerPosition:"outer",bodySlots:["lower_body"]},
+    {id:"jacket",canonicalType:"winter_jacket",layerPosition:"outer",bodySlots:["upper_body"]},
+    {id:"hoodie",canonicalType:"hoodie",layerPosition:"mid",bodySlots:["upper_body"]},
+    {id:"tee",canonicalType:"t_shirt",layerPosition:"base",bodySlots:["upper_body"]},
+    {id:"boots",canonicalType:"boots",layerPosition:"outer",bodySlots:["feet"]},
+  ];
+  assert.deepEqual(sortStylistItemIdsV2(items.map(item=>item.id),items),["jacket","hoodie","tee","jeans","boots"]);
+});
