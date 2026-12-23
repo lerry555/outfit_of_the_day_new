@@ -2578,7 +2578,10 @@ Neskoršie doplnenie (pri rozpore má prednosť): ${originalMessage || request.l
       }
       if (executed.toolResults.locationStatus === "pending_country_unresolved") {
         const {field, location} = pendingLocationParent;
-        const question = `Toto miesto sa mi nepodarilo priradiť ku krajine, ktorú si uviedol: ${location.label}. Myslíš miesto v tejto krajine, alebo chceš zmeniť cieľ? Ak meníš cieľ, napíš aj krajinu.`;
+        const countryLabel = new Intl.DisplayNames(['sk'], {type: 'region'}).of(location.countryCode);
+        const question = location.granularity === "range" ?
+          `Tento názov vrcholu alebo trasy sa mi nepodarilo overiť v krajine ${countryLabel}. Skús ho napísať ešte raz, prípadne doplň najbližšiu obec.` :
+          `Toto miesto sa mi nepodarilo overiť v krajine ${countryLabel}. Skús upresniť názov alebo povedz, ak meníš cieľ.`;
         return commitResultV2({
           durableRepository, uid, request, originalState, workingState,
           decision: {

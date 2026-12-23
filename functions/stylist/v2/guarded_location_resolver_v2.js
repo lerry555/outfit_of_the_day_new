@@ -24,6 +24,7 @@ function normalizeLocationIntentTextV2(value) {
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
+    .replace(/\u00df/g, "ss")
     .replace(/[^a-z0-9\s]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
@@ -387,6 +388,19 @@ function createGuardedOpenMeteoLocationResolverV2({
           if (!candidates.includes(fallbackCandidate)) {candidates.push(fallbackCandidate);derived.add(fallbackCandidate);}
         }
       }
+      // In German names users sometimes type b for the visually similar sharp S.
+      // Retry only inside a confirmed German-speaking country; require an
+      // exact, provider-verified named geographic feature, never a fuzzy hit.
+      const spellingDerived = new Set();
+      if (["AT", "DE", "CH"].includes(scoped.countryCode) && !scoped.region &&
+          /^[\p{L}\p{M}]{8,50}$/u.test(scoped.query)) {
+        const raw = scoped.query;
+        for (let i=2;i<raw.length-2;i++) {
+          if (raw[i].toLowerCase() !== "b") continue;
+          const rewritten = raw.slice(0,i) + "ss" + raw.slice(i+1);
+          if (!candidates.includes(rewritten)) {candidates.push(rewritten); spellingDerived.add(rewritten);}
+        }
+      }
       const deadlineAt = performance.now() + lookupBudgetMs;
       for (const candidate of candidates) {
         const lookups = [
@@ -402,6 +416,11 @@ function createGuardedOpenMeteoLocationResolverV2({
           try {
             const place = await withinProviderTimeV2(lookup, Math.min(remaining, providerTimeoutMs),
                 "stylist_geocode_timeout");
+            if (place && spellingDerived.has(candidate)) {
+              if (["poi", "locality"].includes(place.granularity) && place.countryCode === scoped.countryCode &&
+                  normalizeLocationIntentTextV2(place.label.split(",")[0]) === normalizeLocationIntentTextV2(candidate)) return place;
+              continue;
+            }
             if (place && (!derived.has(candidate) ||
                 ["locality","ambiguous"].includes(place.granularity) &&
                 place.countryCode === scoped.countryCode &&

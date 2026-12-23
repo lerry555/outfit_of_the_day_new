@@ -207,3 +207,26 @@ test("after Britain is confirmed, London resolves to the capital instead of Lond
   assert.equal(result.lat, 51.51);
   assert.equal(result.countryCode, "GB");
 });
+
+test("bounded spelling repair of German sharp S only accepts the exact scoped peak", async () => {
+  const calls=[];
+  const resolver=createGuardedOpenMeteoLocationResolverV2({fetchImpl:async url=>{
+    const u=new URL(url),name=u.searchParams.get("name")||u.searchParams.get("q");
+    calls.push(name.toLowerCase());
+    return {ok:true,json:async()=>u.hostname.includes("open-meteo")?{results:name.toLowerCase()==="grossglockner"?[{id:2777697,name:"Grossglockner",country_code:"AT",feature_code:"MT",latitude:47.0744,longitude:12.694}]:[]}:[]};
+  }});
+  const place=await resolver.resolve("__ootd_country__:AT|grobglockner");
+  assert.equal(place.providerId,"openmeteo:2777697");
+  assert.equal(place.granularity,"poi");
+  assert.equal(place.countryCode,"AT");
+  assert.ok(calls.includes("grossglockner"));
+  calls.length=0;assert.equal(await resolver.resolve("__ootd_country__:FR|grobglockner"),null);
+  assert.ok(!calls.includes("grossglockner"));
+});
+test("German spelling fallback does not accept a cave or an unrelated fuzzy match",async()=>{
+  const resolver=createGuardedOpenMeteoLocationResolverV2({fetchImpl:async url=>{
+    const u=new URL(url),name=u.searchParams.get("name")||u.searchParams.get("q");
+    return {ok:true,json:async()=>u.hostname.includes("open-meteo")?{results:name.toLowerCase()==="grossglockner"?[{id:999,name:"Grossglockner Cave",country_code:"AT",feature_code:"CAVE",latitude:47.1,longitude:12.7}]:[]}:[]};
+  }});
+  assert.equal(await resolver.resolve("__ootd_country__:AT|grobglockner"),null);
+});
