@@ -68,7 +68,7 @@ function nearbyWeatherV2(context) {
   const rain = groundSignalV2(context) === "wet" || (context.activity?.id === "sledding" && w.recentRainMm > 0);
   const snow = w.recentSnowfallCm > 0 || w.groundHistory?.snowfallCm > 0 || w.localSnowDepthM > 0;
   if (context.activity?.id === "sledding") {
-    const cover = snow ? "Model naznačuje sneh v okolí, ale pokrývku na kopci si over priamo na mieste." :
+    const cover = snow ? "V okolí môže ešte ležať sneh. Či ho je na kopci dosť na sánkovanie, si over na mieste." :
       "Či je na kopci dosť snehu na sánkovanie, si over priamo na mieste.";
     return [forecast, rain ? "Po daždi z predošlých dní môže byť povrch mokrý." : "", cover]
       .filter(Boolean).join(" ");

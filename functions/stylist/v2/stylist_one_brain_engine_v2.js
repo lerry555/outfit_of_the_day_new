@@ -1,5 +1,7 @@
 "use strict";
 
+const {naturalizePracticalLanguageV2} = require("./stylist_practical_language_v2");
+
 const {
   MAX_HISTORY,
   bounded,
@@ -1153,6 +1155,15 @@ async function commitResultV2({durableRepository, uid, request, originalState, w
           wardrobeItems, automaticPartnerOutfitV2(validatedResult.resultingOutfit, workingState, request));
       validatedResult = validate({...validatedResult, quickReplies: offer.quickReplies, quickReplyPrompt: offer.prompt});
       workingState.conversationMemory.pendingAction = offer.pending;
+    }
+  }
+  // Normalize presentation before persistence. Avoid rewriting an already
+  // streamed prefix or changing clarification / shopping consent wording.
+  if (["generate_outfit", "edit_outfit"].includes(validatedResult.action)) {
+    const originalText = validatedResult.assistantText;
+    const naturalText = naturalizePracticalLanguageV2(originalText, workingState.context);
+    if (naturalText !== originalText && (!earlyWeatherPrefix || validStreamFinalV2(earlyWeatherPrefix, naturalText))) {
+      validatedResult = validate({...validatedResult, assistantText: naturalText});
     }
   }
   if (earlyWeatherPrefix && !validStreamFinalV2(earlyWeatherPrefix,validatedResult.assistantText)) {
