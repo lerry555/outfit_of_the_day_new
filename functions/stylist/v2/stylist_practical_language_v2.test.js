@@ -49,3 +49,15 @@ test("long or technical new compromise goes to normal wording rather than being 
   await language.render(selectionContext,frozen);
   assert.equal(calls,2);
 });
+
+test("compound uncertainty embedded in ordinary rain advice is natural and preserves both garment limitations", () => {
+  const c={activity:{id:"restaurant"},weather:{snapshot:{willRain:true}}};
+  const input="V Martine bude večer okolo 1 °C, s dažďom, a miestami môže ešte ležať sneh, preto si na cestu vezmi aj dáždnik, keďže nepremokavosť bundy ani čižiem nie je doložená. Čierne členkové čižmy sú rozumný teplý kompromis na cestu.";
+  const out=naturalize(input,c);
+  assert.match(out,/dáždnik, ak tvoja vrchná vrstva nie je nepremokavá\. Ak topánky prepúšťajú vodu, vyhni sa kalužiam\./u);
+  assert.doesNotMatch(out,/doložená/u);
+  assert.match(out,/Čierne členkové čižmy sú rozumný teplý kompromis/u);
+  const severe=naturalize(input,{activity:{id:"hiking"},weather:{snapshot:{willRain:true,isWindy:true}}});
+  assert.match(severe,/nie je isté, či bunda a čižmy nepremoknú/u);
+  assert.doesNotMatch(severe,/vyhni sa kalužiam/u);
+});

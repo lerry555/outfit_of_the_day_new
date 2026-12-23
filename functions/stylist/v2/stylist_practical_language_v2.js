@@ -22,6 +22,16 @@ function naturalizePracticalLanguageV2(text, context = {}) {
   const ordinaryRain = w?.willRain === true && !w.willSnow && !w.isWindy &&
     !["hiking", "foraging", "outdoor_terrain", "sledding"].includes(context.activity?.id) &&
     !["grass", "trail", "forest_floor"].includes(context.terrain?.surface);
+  // Combined uncertainties often arrive inside a sentence. Keep both
+  // limitations, but express them as practical guidance.
+  const outerFoot = /(?:nepremokavosť|vodoodolnosť)\s+(bundy|kabátu)\s+(?:ani|a|aj)\s+(čižiem|topánok|obuvi|tenisiek)\s+nie\s+(?:je|sú)\s+(?:doložená|doložené|overená|overené|potvrdená|potvrdené)/giu;
+  if (ordinaryRain) {
+    result = result.replace(/dáždnik,\s*(?:keďže|pretože|lebo)\s*(?:nepremokavosť|vodoodolnosť)\s+(?:bundy|kabátu)\s+(?:ani|a|aj)\s+(?:čižiem|topánok|obuvi|tenisiek)\s+nie\s+(?:je|sú)\s+(?:doložená|doložené|overená|overené|potvrdená|potvrdené)\s*\./giu,
+      "dáždnik, ak tvoja vrchná vrstva nie je nepremokavá. Ak topánky prepúšťajú vodu, vyhni sa kalužiam.");
+  }
+  result = result.replace(outerFoot, (_, outer, shoes) =>
+    "nie je isté, či " + (outer.toLowerCase() === "kabátu" ? "kabát" : "bunda") + " a " +
+    ({čižiem:"čižmy", topánok:"topánky", obuvi:"obuv", tenisiek:"tenisky"}[shoes.toLowerCase()]) + " nepremoknú");
   if (!ordinaryRain) return result;
   // Only standalone uncertainty about the outer garment, not confirmed lack
   // of protection or a safety warning. Do not duplicate an existing tip.
