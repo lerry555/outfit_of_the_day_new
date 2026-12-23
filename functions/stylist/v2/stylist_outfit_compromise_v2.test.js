@@ -199,3 +199,16 @@ test("snow forecast on a hike preserves the material footwear compromise even wi
  const city={...state,context:{...state.context,activity:{id:"city_walk"}}};
  assert.doesNotMatch(outdoorRecommendationV2({...args,state:city}),/nie na zasne/u);
 });
+
+test("outdoor safety filter preserves grounded styling when every generated sentence mixes weather with clothing", () => {
+  const {outdoorRecommendationV2} = require("./stylist_outfit_compromise_v2");
+  const items = [item("tee","t_shirt","upper_body",1),item("hoodie","hoodie","upper_body",3),item("outer","winter_jacket","upper_body",5),item("bottom","joggers","lower_body",3),item("boots","winter_boots","feet",5)];
+  for (const id of ["ice_skating","festival","city_walk","sledding","foraging"]) {
+    const state={context:{activity:{id},environment:"outdoor",groundingRequirements:{weatherLocationField:"eventLocation"},eventLocation:{label:"Martin"},weather:{snapshot:{representativeTempC:1,minTempC:-1,maxTempC:3,willSnow:false,localSnowDepthM:0.02}}},currentOutfit:{itemIds:[]}};
+    const args={rendered:"Pri 1 °C si daj všetky tri vrstvy. Čižmy sú zaručene bezpečné na ľade.",action:"generate_outfit",state,wardrobeItems:items,selectedIds:items.map(x=>x.id)};
+    const reply=outdoorRecommendationV2(args);
+    assert.match(reply,/Tri vrstvy ti pomôžu/u);
+    assert.doesNotMatch(reply,/zaručene bezpečné/u);
+    assert.doesNotMatch(outdoorRecommendationV2({...args,selectedIds:["tee","bottom","boots"]}),/Tri vrstvy/u);
+  }
+});

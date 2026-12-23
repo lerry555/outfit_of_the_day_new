@@ -207,6 +207,25 @@ function hotWeatherStylingV2(context, wardrobeItems, selectedIds) {
   return "Do tak\u00e9ho tepla by som si dal " + top + " a kra\u0165asy.";
 }
 
+// If the safety filter removes every sentence, provide a concrete explanation
+// from the actual selected layers, not a second unreviewed model call.
+function groundedLayerStylingV2(context, wardrobeItems, selectedIds) {
+  const worn = wardrobeItems.filter(item => selectedIds.includes(item.id));
+  const layers = new Set(worn.map(upperRole).filter(Boolean));
+  const temp = context.weather?.snapshot?.representativeTempC;
+  const cold = Number.isFinite(temp) && temp <= 10 || context.weather?.snapshot?.willSnow === true;
+  if (cold && layers.has("base") && layers.has("mid") && layers.has("outer")) {
+    return "Tri vrstvy ti pomôžu udržať teplo. Pri pohybe môžeš vrchnú vrstvu podľa potreby rozopnúť alebo odložiť.";
+  }
+  if (cold && layers.has("base") && layers.has("outer")) {
+    return "Spodná a vrchná vrstva sa dobre dopĺňajú, vrchnú môžeš podľa potreby odložiť.";
+  }
+  if (layers.has("base") && layers.has("mid")) {
+    return "Dve vrstvy ti dávajú možnosť prispôsobiť oblečenie tomu, ako intenzívne sa budeš hýbať.";
+  }
+  return "";
+}
+
 function outdoorRecommendationV2({rendered, action, state, wardrobeItems, selectedIds}) {
   const {context} = state;
   const signal = groundSignalV2(context);
@@ -227,10 +246,11 @@ function outdoorRecommendationV2({rendered, action, state, wardrobeItems, select
   const changedShoes = editing && shoe && !state.currentOutfit.itemIds.includes(shoe.id);
   // Keep the styling explanation. Own the weather and footwear claims here
   // even if the language model tries to guarantee safety or snow cover.
-  const styling = String(rendered || "").split(/(?<=[.!?])\s+/u)
+  let styling = String(rendered || "").split(/(?<=[.!?])\s+/u)
     .map((s) => s.trim()).filter((s) => s && !/[?°]/u.test(s) && !/\bnebez\.$/iu.test(s) &&
       !/(?:terén|chodník|blat|mokr|such[ýáéo]|sneh|snež|ľad|povrch|svah|kopci|bezpeč|zaruč|šmyk|priľnav|obuv|topán|tenis[k]|čižm|počas|predpove|teplot|dážď|daž[ďd]|prš|vietor|vet[re]|nepremok)/iu.test(s))
     .slice(0, 2).join(" ");
+  if (!styling && !editing && !hikingRisk) styling = groundedLayerStylingV2(context, wardrobeItems, selectedIds);
   if (editing && !changedShoes && !hikingRisk) return styling || "Vymenil som len vybrané kúsky. Zvyšok zostáva.";
   // Snow or rain data do not prove the exact trail state. For a mountain
   // hike, however, warmth alone never proves a casual boot can handle it.
