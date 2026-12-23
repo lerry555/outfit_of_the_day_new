@@ -1482,7 +1482,7 @@ test("clicked outfit swap binds exact active ID and independently reviews a same
 
 test("language prompt distinguishes ideal full look from actual wardrobe compromise",()=>{
  const prompt=languagePromptV2();
- assert.match(prompt,/ideal complete combination/u);
+ assert.match(prompt,/start the response with a separate complete sentence about the ideal complete combination/u);
  assert.match(prompt,/white collared shirt can be a restrained, formal accent/u);
  assert.match(prompt,/outfit lacks it, not that the user does not own it/u);
  assert.match(prompt,/do not add a generic disclaimer/i);
