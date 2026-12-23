@@ -253,6 +253,8 @@ class StylistChatService {
           'action': (data['action'] ?? 'chat').toString(),
           'photoDiscussionV2': data['photoDiscussionV2'] == true,
           'photoAwaitsOccasion': data['photoAwaitsOccasion'] == true,
+          if (data['photoDiscussionV2'] == true && data['quickReplyMode'] == 'photo_yes_no')
+            'quickReplyMode': 'photo_yes_no',
           'offerWardrobe': data['offerWardrobe'] == true,
           'improveHint': (data['improveHint'] ?? '').toString(),
           'eventContext': resolvedEventContextFromData(data),
@@ -402,6 +404,8 @@ class StylistChatService {
       'action': (data['action'] ?? 'chat').toString(),
       'photoDiscussionV2': data['photoDiscussionV2'] == true,
       'photoAwaitsOccasion': data['photoAwaitsOccasion'] == true,
+      if (data['photoDiscussionV2'] == true && data['quickReplyMode'] == 'photo_yes_no')
+        'quickReplyMode': 'photo_yes_no',
       'offerWardrobe': data['offerWardrobe'] == true,
       'improveHint': (data['improveHint'] ?? '').toString(),
       'eventContext': resolvedEventContextFromData(data),

@@ -40,6 +40,17 @@ StylistJobConsumer _consumer({
 }
 
 void main() {
+  test('photo consent buttons survive job hydration without affecting other replies', () {
+    final photo = StylistChatService.normalizeJobResult({
+      'reply': 'Chces pozriet obchody?',
+      'photoDiscussionV2': true,
+      'quickReplyMode': 'photo_yes_no',
+    });
+    expect(photo['quickReplyMode'], 'photo_yes_no');
+    final other = StylistChatService.normalizeJobResult({'reply': 'x', 'quickReplyMode': 'photo_yes_no'});
+    expect(other['quickReplyMode'], isNull);
+  });
+
   group('normalizeJobResult', () {
     test('matches the live sendMessage response shape', () {
       final normalized = StylistChatService.normalizeJobResult({

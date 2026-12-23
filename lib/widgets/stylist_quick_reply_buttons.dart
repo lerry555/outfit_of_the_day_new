@@ -9,12 +9,13 @@ bool shouldShowStylistQuickReplies({
   required bool isPhotoConversationActive,
   required bool hasAlternativeActions,
 }) {
-  return quickReplyMode == 'yes_no' &&
+  return (isPhotoConversationActive
+          ? quickReplyMode == 'photo_yes_no'
+          : quickReplyMode == 'yes_no') &&
       !isUser &&
       isLatest &&
       !isSending &&
       !hasPendingImage &&
-      !isPhotoConversationActive &&
       !hasAlternativeActions;
 }
 
@@ -24,9 +25,15 @@ bool shouldShowStylistQuickReplies({
 /// The selected value goes through the ordinary chat send path, preserving full
 /// conversation context and entitlement handling.
 class StylistQuickReplyButtons extends StatelessWidget {
-  const StylistQuickReplyButtons({super.key, this.prompt, required this.onSelected});
+  const StylistQuickReplyButtons({
+    super.key,
+    this.prompt,
+    this.showPrompt = true,
+    required this.onSelected,
+  });
 
   final String? prompt;
+  final bool showPrompt;
   final ValueChanged<String> onSelected;
 
   @override
@@ -42,18 +49,20 @@ class StylistQuickReplyButtons extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          (prompt ?? '').trim().isNotEmpty
-              ? prompt!.trim()
-              : 'Chceš, aby som ti vybral vhodnejší kúsok do šatníka?',
-          key: const ValueKey('stylist-quick-reply-prompt'),
-          style: const TextStyle(
-            color: secondaryText,
-            fontSize: 13,
-            height: 1.35,
+        if (showPrompt) ...[
+          Text(
+            (prompt ?? '').trim().isNotEmpty
+                ? prompt!.trim()
+                : 'Chceš, aby som ti vybral vhodnejší kúsok do šatníka?',
+            key: const ValueKey('stylist-quick-reply-prompt'),
+            style: const TextStyle(
+              color: secondaryText,
+              fontSize: 13,
+              height: 1.35,
+            ),
           ),
-        ),
-        const SizedBox(height: 8),
+          const SizedBox(height: 8),
+        ],
         Row(
           children: [
             Expanded(

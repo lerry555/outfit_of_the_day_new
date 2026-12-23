@@ -88,6 +88,9 @@ void main() {
     expect(visible(isSending: true), isFalse);
     expect(visible(hasPendingImage: true), isFalse);
     expect(visible(photoActive: true), isFalse);
+    expect(visible(mode: 'photo_yes_no', photoActive: true), isTrue);
+    expect(visible(mode: 'photo_yes_no'), isFalse);
+    expect(visible(mode: 'photo_yes_no', photoActive: true, isSending: true), isFalse);
     expect(visible(hasAlternativeActions: true), isFalse);
   });
 

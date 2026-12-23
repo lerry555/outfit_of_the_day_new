@@ -183,7 +183,8 @@ class StylistChatMessage {
       if (independentDisplay) 'independentDisplay': true,
       if (resultingOutfitItems.isNotEmpty)
         'resultingOutfitItems': resultingOutfitItems,
-      if (quickReplyMode == 'yes_no') 'quickReplyMode': quickReplyMode,
+      if (quickReplyMode == 'yes_no' || quickReplyMode == 'photo_yes_no')
+        'quickReplyMode': quickReplyMode,
       if (quickReplyPrompt != null && quickReplyPrompt!.trim().isNotEmpty)
         'quickReplyPrompt': quickReplyPrompt,
     };
@@ -240,7 +241,8 @@ class StylistChatMessage {
                 .map((e) => Map<String, dynamic>.from(e))
                 .toList(growable: false)
           : const <Map<String, dynamic>>[],
-      quickReplyMode: map['quickReplyMode'] == 'yes_no' ? 'yes_no' : 'none',
+      quickReplyMode: const ['yes_no', 'photo_yes_no'].contains(map['quickReplyMode'])
+          ? map['quickReplyMode'].toString() : 'none',
       quickReplyPrompt:
           (map['quickReplyPrompt'] ?? '').toString().trim().isEmpty
           ? null
@@ -1868,6 +1870,7 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
           isUser: false,
           suggestedItems: items,
           independentDisplay: items.isNotEmpty,
+          quickReplyMode: response['quickReplyMode'] == 'photo_yes_no' ? 'photo_yes_no' : 'none',
           sourceJobId: jobId,
         ),
       );
@@ -6030,11 +6033,12 @@ class _MessageBubble extends StatelessWidget {
                       ),
                     ],
                     if (!isUser &&
-                        message.quickReplyMode == 'yes_no' &&
+                        const ['yes_no', 'photo_yes_no'].contains(message.quickReplyMode) &&
                         onQuickReply != null) ...[
                       const SizedBox(height: 10),
                       StylistQuickReplyButtons(
                         prompt: message.quickReplyPrompt,
+                        showPrompt: message.quickReplyMode != 'photo_yes_no',
                         onSelected: onQuickReply!,
                       ),
                     ],
