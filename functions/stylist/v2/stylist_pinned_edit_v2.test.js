@@ -182,8 +182,8 @@ for (const partial of [true, "repair"]) {
     assert.match(reply.reply, /tričko/iu);
     assert.match(reply.reply, /mikina/iu);
     assert.match(reply.reply, /tenisky/iu);
-    assert.match(reply.reply, /Nové kúsky: Nohavice/iu);
-    assert.doesNotMatch(reply.reply.split("Bez vhodnej")[0], /tenisky/iu);
+    assert.match(reply.reply, /Takto by som kombináciu obmenil: Nohavice/iu);
+    assert.doesNotMatch(reply.reply.split("Pri ďalších kúskoch")[0], /tenisky/iu);
     assert.equal(calls.language, 1);
     assert.equal(calls.selections.length, partial === true ? 2 : 3);
     assert.equal(calls.judges, partial === true ? 2 : 3);
@@ -395,4 +395,21 @@ test("provider limit preserves pinned outfit and does not blame wardrobe suitabi
   assert.doesNotMatch(reply.reply, /nepasuje|nemam v satniku/);
   assert.equal(calls.selections.length, 2);
   assert.equal(calls.judges, 1);
+});
+
+test("retained pieces get a natural partial-edit explanation and a free contextual follow-up", async () => {
+  const {send, outfit, state, calls} = harness({partial:true});
+  await outfit();
+  const changed=await send("Ta bunda sa mi paci, ostatne zmen.");
+  assert.match(changed.reply,/Jasn[ée]! Čierna bunda zostáva/iu);
+  assert.match(changed.reply,/Takto by som kombináciu obmenil: Nohavice/iu);
+  assert.match(changed.reply,/nepodarilo overiť/iu);
+  const current=(await state()).currentOutfit;
+  const callCount={planner:calls.planner, language:calls.language, selections:calls.selections.length, judges:calls.judges};
+  const why=await send("A preco si mi nevymenila aj topanky?");
+  assert.equal(why.action,"chat");
+  assert.match(why.reply,/pôvodného výberu stále platí/iu);
+  assert.match(why.reply,/Pôvodný dôvod shoes/iu);
+  assert.deepEqual((await state()).currentOutfit,current);
+  assert.deepEqual({planner:calls.planner, language:calls.language, selections:calls.selections.length, judges:calls.judges},callCount);
 });

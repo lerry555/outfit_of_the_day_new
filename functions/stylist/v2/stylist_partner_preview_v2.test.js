@@ -429,3 +429,16 @@ test("explicit visual requirements and weather gaps still offer a concrete item 
   assert.equal(partnerNeedV2(other,state,items),"bottom");
   assert.equal(partnerOfferV2("bottom",state.context,other.resultingOutfit).pending.detailKey,"thermal_bottom");
 });
+
+test("declining strict formalwear search does not conflate black tie and white tie or repeat the sales pitch", () => {
+  const {dressCodePartnerOfferV2,partnerPreviewTurnV2}=require("./stylist_partner_preview_v2");
+  for(const code of ["black tie","white tie"]){
+    const pending=dressCodePartnerOfferV2(code).pending;
+    for(const input of ["Nie","Dakujem, ale nie"]){
+      const declined=partnerPreviewTurnV2(pending,input);
+      assert.equal(declined.pending,null);
+      assert.equal(declined.reply,"Jasné, nič nehľadám.");
+      assert.equal(declined.query,undefined);
+    }
+  }
+});

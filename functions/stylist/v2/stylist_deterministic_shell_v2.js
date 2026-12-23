@@ -412,10 +412,15 @@ function detectDeterministicEditScopeV2(message, state, wardrobeItems) {
 // Match only a plain question about one piece in the current outfit. New context,
 // contradictions, comparisons, and requests to change clothes go to the normal planner.
 const WHY_CURRENT_PIECE_RE = /^(?:a )?preco (?:si (?:mi )?(?:vybral|vybrala|dal|dala) )?(?:prave )?(?:tieto|tento|tuto|to|tu|tie|tato) (.+)$/;
+// A retention question is read-only, not a second implicit swap. The exact
+// accepted edit scope is necessary to distinguish a retained item from a new one.
+const WHY_RETAINED_PIECE_RE = /^(?:a )?preco (?:si (?:mi )?)?(?:nevymenil[ao]?|nezmenil[ao]?|nechal[ao]?|ponechal[ao]?) (?:aj )?(?:(?:tieto|tento|tuto|to|tu|tie|tata|tato|povodne) )?(.+)$/;
 
 function storedOutfitPieceExplanationV2(message, state, wardrobeItems) {
   if (state?.conversationMemory?.pendingQuestion || !Array.isArray(wardrobeItems)) return null;
-  const piece = normalizeShellTextV2(message).replace(/\.+$/, "").match(WHY_CURRENT_PIECE_RE)?.[1];
+  const normalized = normalizeShellTextV2(message).replace(/\.+$/, "");
+  const retainedQuestion = normalized.match(WHY_RETAINED_PIECE_RE);
+  const piece = retainedQuestion?.[1] || normalized.match(WHY_CURRENT_PIECE_RE)?.[1];
   const term = piece && EDIT_TERMS.find((entry) => piece.match(entry.re)?.[0] === piece);
   if (!term) return null;
   const outfit = state?.currentOutfit;
@@ -425,6 +430,17 @@ function storedOutfitPieceExplanationV2(message, state, wardrobeItems) {
   if (matches.length !== 1) return null;
   const reason = outfit.selectionReasonsByItemId?.[matches[0].id];
   if (typeof reason !== "string" || !reason.trim() || reason.includes(";")) return null;
+  if (retainedQuestion) {
+    // Do not infer exclusion, stock or a new decision from a stored reason.
+    // The last outfit-changing result must prove the item was truly retained.
+    const latestOutfitResult = [...(state?.replay?.turns || [])].reverse().find(turn =>
+      ["generate_outfit", "edit_outfit"].includes(turn.result?.action))?.result;
+    if (latestOutfitResult?.action !== "edit_outfit" ||
+        !latestOutfitResult.editScope?.retainItemIds?.includes(matches[0].id) ||
+        !latestOutfitResult.resultingOutfit?.itemIds?.includes(matches[0].id)) return null;
+    const text = reason.trim().replace(/\s+/gu, " ");
+    return `Pri poslednej v\u00fdmene tento k\u00fasok zostal nezmenen\u00fd. D\u00f4vod p\u00f4vodn\u00e9ho v\u00fdberu st\u00e1le plat\u00ed: ${text}`;
+  }
   return reason.trim();
 }
 

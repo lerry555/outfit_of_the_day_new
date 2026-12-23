@@ -346,7 +346,7 @@ function partnerPreviewTurnV2(pending, message, explicitAction) {
     /^(?:nie\b|nechcem\b|netreba\b|nehladaj\b|nepozeraj\b|no thanks\b|nemusis\b|nic nehladaj\b|(?:teraz|zatial) nie\b|dakujem,?\s+(?:ale\s+)?(?:nie|netreba)\b|radsej\s+nie\b)/u.test(text) ||
     /\b(?:ale|radsej)\s+(?:nehladaj|nepozeraj|nie)\b/u.test(text);
   if (reject) return {reply: pending.need === "formalwear" ?
-    "Jasné, nič nehľadám. Ak smoking alebo frak potrebuješ len na jeden večer, zváž aj požičanie." :
+    "Jasné, nič nehľadám." :
     "Jasné, v obchodoch nič nehľadám. Zostávame pri tvojom šatníku.", pending: null};
   const affirm = explicitAction === "partner_preview_yes" ||
     /^(?:(?:ano|hej|jasne|kludne|prosim|mozes|yes|okay|ok|suhlasim|dobre|urcite)\b|(?:tak\s+)?(?:pozri|prehladaj|vyhladaj|skus\s+(?:pozriet|najst)|najdi|hladaj)\b)/u.test(text);

@@ -104,6 +104,13 @@ function validateStylistSessionStateV2(state) {
       state.shopping.brandPreferences.preferred.length > MAX_COLLECTION || state.shopping.brandPreferences.blocked.length > MAX_COLLECTION) {
     throw new TypeError("session maps and brand collections must be bounded");
   }
+  const plainAdviceHistory = state.conversationMemory.plainAdviceHistoryV2;
+  if (plainAdviceHistory != null && (!Array.isArray(plainAdviceHistory) || plainAdviceHistory.length > 3 ||
+      plainAdviceHistory.some(entry => !entry || !Number.isInteger(entry.revision) || entry.revision < 1 ||
+        typeof entry.turnId !== "string" || !entry.turnId.trim() || entry.turnId.length > 180 ||
+        typeof entry.userText !== "string" || !entry.userText.trim() || entry.userText.length > 240))) {
+    throw new TypeError("invalid bounded plain advice history");
+  }
   const pendingAction = state.conversationMemory.pendingAction;
   if (pendingAction != null && (pendingAction.type !== "action" || !pendingAction.kind || !pendingAction.actionId)) throw new TypeError("pendingAction requires one typed actionId referent");
   const pendingQuestion = state.conversationMemory.pendingQuestion;

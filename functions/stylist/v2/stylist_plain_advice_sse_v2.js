@@ -75,11 +75,15 @@ async function consumePlainAdviceSseV2(response,{publish, signal}={}) {
       outputKey=key;raw+=event.delta;
       if(raw.length>MAX_WIRE_CHARS)throw new Error('advice_stream_too_long');
       if(!disabled&&publish){
-        let prefix;
-        while((prefix=completeAdvicePrefixV2(raw,published))){
+        // The provider may deliver several sentences in a single delta.
+        // Publish its largest safe prefix once rather than serially writing
+        // artificial intermediate states and delaying the final answer.
+        let prefix, latest=published;
+        while((prefix=completeAdvicePrefixV2(raw,latest))) latest=prefix;
+        if(latest!==published){
           signal?.throwIfAborted();
-          if(await publish(prefix)!==true){disabled=true;break;}
-          published=prefix;
+          if(await publish(latest)!==true)disabled=true;
+          else published=latest;
         }
       }
       break;

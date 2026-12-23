@@ -1,4 +1,5 @@
 "use strict";
+const {trustedPlainAdviceHistoryV2,appendPlainAdviceHistoryV2,safeAdviceHistoryTextV2}=require("./stylist_plain_advice_history_v2");
 
 const {
   clientCapabilities,
@@ -281,6 +282,8 @@ function createStylistChatV2Handler({
     let alreadyCommitted = false;
     let activeStream = null;
     let streamClaiming = null;
+    let streamPublicationAttempted = false;
+    let plainAdviceCandidate = null;
     function materializedStreamResult(result) {
       const labels = (result.quickReplies || []).map(entry => String(entry.label || "").toLocaleLowerCase("sk-SK"));
       const yesNo = labels.includes("\u00e1no") && labels.includes("nie");
@@ -432,13 +435,15 @@ function createStylistChatV2Handler({
       // requires its narrowly routed general-advice classifier and answer outcome.
       const mayStreamAdvice = plainAdviceStreamEnabled === true && semanticStreamEnabled === true &&
         data?.supportsSemanticStreamV1 === true && data?.supportsPlainAdviceStreamV1 === true && notifyJobId === turnId && data?.chatId === sessionId &&
-        !previousSessionId && !alreadyCommitted && expectedRevision === 0 && !uniqueIds(data?.currentOutfitItemIds,12).length &&
+        !previousSessionId && !alreadyCommitted && (expectedRevision === 0 || trustedPlainAdviceHistoryV2(existing?.state)) && !uniqueIds(data?.currentOutfitItemIds,12).length &&
         !referencedWardrobeItemIds.length && !shoppingActive && !partnerPreviewPending &&
         !plannerQaBlocksRollout && !selectorQaBlocksRollout && !judgeQaBlocksRollout &&
         typeof repository.reserveStreamPrefix === "function" && typeof repository.appendStreamPrefix === "function";
       const plainAdviceStream = mayStreamAdvice ? {
-        hasPublished: () => Boolean(activeStream || streamClaiming),
+        hasPublished: () => Boolean(activeStream || streamClaiming || streamPublicationAttempted),
+        recordCandidate: (candidate) => {plainAdviceCandidate=candidate;},
         async publish(prefix) {
+          streamPublicationAttempted = true;
           streamClaiming = (async()=>{
             if (activeStream) {
               const appended = await repository.appendStreamPrefix({uid,chatId:sessionId,turnId,token:activeStream.token,prefix});
@@ -550,6 +555,20 @@ function createStylistChatV2Handler({
                   !equalIds(activeStream.preview.displayItemIds,input.result.display?.itemIds || [])) {
                 throw Object.assign(new Error("stream_authoritative_result_mismatch"),{code:"SESSION_CONFLICT"});
               }
+            }
+            // The marker is produced by the actual narrow model route, never
+            // accepted from client history. Persist only an exact accepted chat
+            // and keep the bounded chain anchored to the canonical revision.
+            if (plainAdviceCandidate && input.result.action === "chat" && safeAdviceHistoryTextV2(input.result.assistantText) &&
+                input.result.assistantText === plainAdviceCandidate.assistantText.replace(/\s+/gu," ").trim() &&
+                !input.result.resultingOutfit?.itemIds?.length && !input.result.display?.itemIds?.length &&
+                !input.result.quickReplies?.length && !input.nextState.conversationMemory.pendingAction &&
+                !input.nextState.conversationMemory.pendingQuestion) {
+              input = {...input,nextState:appendPlainAdviceHistoryV2(input.nextState,{
+                priorState:existing?.state,turnId,userText:plainAdviceCandidate.userText})};
+            } else if (input.nextState.conversationMemory.plainAdviceHistoryV2) {
+              const memory={...input.nextState.conversationMemory};delete memory.plainAdviceHistoryV2;
+              input={...input,nextState:{...input.nextState,conversationMemory:memory}};
             }
             const outcome = await repository.commitTurn({...input, ...(activeStream ? {streamToken: activeStream.token} : {})});
             committedHere = outcome?.replayed === false;

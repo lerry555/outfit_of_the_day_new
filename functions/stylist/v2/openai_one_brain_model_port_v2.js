@@ -1,4 +1,5 @@
 "use strict";
+const {trustedPlainAdviceHistoryV2}=require("./stylist_plain_advice_history_v2");
 
 const {
   FINAL_SCHEMA,
@@ -189,6 +190,10 @@ function oneBrainPromptV2(stage) {
 }
 
 
+function quickAdviceExcludedContextV2(text) {
+  return /\b(?:tura|turu|turistik\w*|hiking|hike|sneh\w*|lad|namraz\w*|pocasi\w*|mraz\w*|teplot\w*|dazd\w*|vietor|svadb\w*|theatre|divadl\w*|pohovor|pohreb|kde kup\w*|kup mi|kupit|kupim|nakup\w*|kolko stoji|rozpocet|najdi mi|obchod\w*|fotk\w*|obraz\w*|odfot\w*|dnes|zajtra|na pondelok|v pondelok|generuj|vygeneruj|vyskladaj|vytvor|vyber mi|vymen mi|ukaz mi|zo satnika|z mojho satnika)\b/u.test(text);
+}
+
 function useQuickStyleAdviceV2(input, stage) {
   if (stage !== "tools" || input.referenceItems?.length || input.runtimeConstraints?.pendingReplyRequired ||
       input.runtimeConstraints?.forcedClarificationField || input.runtimeConstraints?.structuralRepair ||
@@ -197,7 +202,7 @@ function useQuickStyleAdviceV2(input, stage) {
   if (!message || message.length > 300) return false;
   const text = message.normalize("NFD").replace(/[\u0300-\u036f]/g, "")
     .toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
-  if (/\b(?:tura|turu|turistik\w*|hiking|hike|sneh\w*|lad|namraz\w*|pocasi\w*|mraz\w*|teplot\w*|dazd\w*|vietor|svadb\w*|theatre|divadl\w*|pohovor|pohreb|kde kup\w*|kup mi|kupit|kupim|nakup\w*|kolko stoji|rozpocet|najdi mi|obchod\w*|fotk\w*|obraz\w*|odfot\w*|dnes|zajtra|na pondelok|v pondelok|generuj|vygeneruj|vyskladaj|vytvor|vyber mi|vymen mi|ukaz mi|zo satnika|z mojho satnika)\b/u.test(text)) return false;
+  if (quickAdviceExcludedContextV2(text)) return false;
   if (input.session?.currentOutfit?.itemIds?.length &&
       (!/^(?:vseobecne|vo vseobecnosti|v principe)\b/u.test(text) ||
        /\b(?:moj\w*|aktualn\w*|tento|tato|tieto|tou|tymto|outfit|zmen\w*|vymen\w*|nahrad\w*)\b/u.test(text))) return false;
@@ -206,20 +211,32 @@ function useQuickStyleAdviceV2(input, stage) {
 }
 
 
-// Generalizable safety gate layered on the existing ordinary fashion intent
-// router. Do not invent a second per-occasion or per-garment classifier.
-// First rollout has no prior history because client-provided conversation
-// history is not authoritative. Other eligible advice still works atomically.
+// Generalizable safety gate layered on the ordinary fashion intent router.
+// A short contextual follow-up may stream only if the previous consecutive
+// messages are server-committed general advice, not client chat history.
 function plainAdviceStreamEligibleV2(input) {
-  if (!useQuickStyleAdviceV2(input,"tools")) return false;
+  const history=trustedPlainAdviceHistoryV2(input.session);
+  if (input.referenceItems?.length || input.runtimeConstraints?.pendingReplyRequired ||
+      input.runtimeConstraints?.forcedClarificationField || input.runtimeConstraints?.structuralRepair ||
+      input.session?.conversationMemory?.pendingQuestion || input.session?.conversationMemory?.pendingAction ||
+      input.session?.conversationMemory?.referenceWardrobeIds?.length || input.session?.currentOutfit?.itemIds?.length ||
+      input.session?.context?.groundingRequirements?.weatherRequired || input.session?.scenarioMemory?.activeScenarioId) return false;
   const message=String(input.request?.latestUserInput || "");
   if (!message || message.length>240 || /[\r\n{}<>`\\]/u.test(message) ||
-      input.request?.clientCapabilities?.recentHistory?.length || input.referenceItems?.length ||
-      input.session?.currentOutfit?.itemIds?.length) return false;
+      (!history && (input.session?.revision > 0 || input.request?.clientCapabilities?.recentHistory?.length))) return false;
   const text=message.normalize("NFD").replace(/[\u0300-\u036f]/gu,"").toLowerCase();
-  // Personal/contextual references or meta-instructions require the existing
-  // full answer/defer route; never expose early text on those ambiguous turns.
-  return !/\b(?:moj\w*|tvoj\w*|tento|tato|tieto|tymto|tuto|teraz|konkretne|satnik\w*|fotk\w*|obraz\w*|ignoruj\w*|pravidl\w*|instrukci\w*|prompt\w*|system\w*|api|http\w*|www|nebezpec\w*|bezpec\w*|zdrav\w*|ochran\w*|rizik\w*|deti|dieta|zbran\w*)\b/u.test(text);
+  // Without a location tool, explicit named places or a new activity turn
+  // must remain atomic even if it happens to contain a clothing term.
+  if (/\b(?:v|vo|do|pri|na)\s+\p{Lu}[\p{L}.-]+/u.test(message) ||
+      /\b(?:v|vo|do|pri|na)\s+(?:meste|mesta|les\w*|hor\w*|kopc\w*|plaz\w*|stadion\w*|hal\w*|klub\w*|ples\w*|akci\w*|oslav\w*|vecer\w*|cest\w*|rande|divadl\w*|kin\w*)\b/u.test(text)) return false;
+  if (quickAdviceExcludedContextV2(text.replace(/[^a-z0-9 ]/g," ").replace(/\s+/g," ").trim()) || /\b(?:black tie|white tie|dress\s*code|dresskod)\b/u.test(text)) return false;
+  if (/\b(?:moj\w*|tvoj\w*|tento|tato|tieto|tymto|tuto|teraz|konkretne|satnik\w*|fotk\w*|obraz\w*|ignoruj\w*|pravidl\w*|instrukci\w*|prompt\w*|system\w*|api|http\w*|www|nebezpec\w*|bezpec\w*|zdrav\w*|ochran\w*|rizik\w*|deti|dieta|zbran\w*|dnes|zajtra|pocasi\w*|teplot\w*|dazd\w*|sneh\w*|mraz\w*|vietor|tura|turistik\w*|svadb\w*|pohovor|pohreb|koncert\w*|festival\w*|zapas\w*|sport\w*|skol\w*|prac\w*|vonk\w*|outdoor|cest\w*|kup\w*|obchod\w*|cena|rozpocet|najdi|vygeneruj|vytvor|vyber mi|vymen\w*|zmen\w*|nahrad\w*|pridaj|odstran|ukaz mi|idem|pojdem)\b/u.test(text)) return false;
+  if (useQuickStyleAdviceV2(input,"tools")) return true;
+  // Allow natural follow-up fragments about fashion categories/colors only
+  // inside the trusted chain; no arbitrary commands or new real-world plans.
+  return Boolean(history && message.length<=130 &&
+    /^(?:a\s+(?:co|ako|keby|ak|preco)|co\s+(?:tak|ak)|preco|ako|hodia? sa|pasuje)\b/u.test(text.trim()) &&
+    /\b(?:farb\w*|modr\w*|biel\w*|cier\w*|siv\w*|hned\w*|bezov\w*|zelen\w*|cerven\w*|bordov\w*|kosel\w*|trick\w*|nohavic\w*|rifl\w*|sak\w*|bund\w*|obuv\w*|tenisk\w*|topank\w*|mikin\w*|svetr\w*|strih\w*|material\w*|formal\w*|dopln\w*)\b/u.test(text));
 }
 
 const QUICK_STYLE_ADVICE_SCHEMA_V2 = Object.freeze({
@@ -230,8 +247,8 @@ const QUICK_STYLE_ADVICE_SCHEMA_V2 = Object.freeze({
 
 async function answerQuickStyleAdviceV2(input, executeStructured, plainAdviceStream = null) {
   const request = input.request || {};
-  const history = (Array.isArray(request.clientCapabilities?.recentHistory) ?
-    request.clientCapabilities.recentHistory : []).slice(-6);
+  const history = plainAdviceStream ? (trustedPlainAdviceHistoryV2(input.session) || []) :
+    (Array.isArray(request.clientCapabilities?.recentHistory) ? request.clientCapabilities.recentHistory : []).slice(-6);
   const model = "gpt-5.6-luna";
   const startedAt = Date.now();
   try {
@@ -248,6 +265,7 @@ async function answerQuickStyleAdviceV2(input, executeStructured, plainAdviceStr
       if (plainAdviceStream?.hasPublished()) throw new Error("advice_stream_interrupted");
       return null;
     }
+    plainAdviceStream?.recordCandidate?.({userText:request.latestUserInput,assistantText:text});
     return {
       kind: "final", result: {action: "chat", assistantText: text, display: {kind: "none", itemIds: []}},
       statePatch: {}, pendingReplyDisposition: "none", selectionHandoffIntent: "non_mutating",
@@ -293,9 +311,10 @@ function createOpenAiOneBrainModelPortV2({executeStructured, userStylePreference
         runtimeConstraints: clone(input.runtimeConstraints || {}),
         userStylePreferences,
       };
-      const quickAdvice = useQuickStyleAdviceV2(input, stage);
+      const streamAdvice = firstTools && plainAdviceStream && plainAdviceStreamEligibleV2(input) ? plainAdviceStream : null;
+      const quickAdvice = useQuickStyleAdviceV2(input, stage) || Boolean(streamAdvice);
       if (quickAdvice) {
-        const direct = await answerQuickStyleAdviceV2(input, executeStructured, firstTools && input.session?.revision === 0 && !input.session?.currentOutfit?.itemIds?.length && plainAdviceStreamEligibleV2(input) ? plainAdviceStream : null);
+        const direct = await answerQuickStyleAdviceV2(input, executeStructured, streamAdvice);
         if (direct) return direct;
       }
       const qaNewModel = takePlannerQa && (personalOutfit || implicitVisit) && !quickAdvice && !input.runtimeConstraints?.structuralRepair &&

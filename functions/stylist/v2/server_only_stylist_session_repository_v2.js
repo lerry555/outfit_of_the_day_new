@@ -233,7 +233,7 @@ function createServerOnlyFirestoreStylistSessionRepositoryV2(
         if (!session.exists) return null;
         const raw = session.data(), saved = receipt.data(), published = publicDoc.data();
         if (saved?.schemaVersion === "stream_abort_v1") return {status: "failed", text: saved.failureText};
-        if (receipt.exists && published?.chatId === chatId && published.status === "done") {
+        if (receipt.exists && (saved?.semanticStreamCommitted === true || (published?.chatId === chatId && published.status === "done"))) {
           return {status: "done", result: decodeTurnReceipt(saved,{uid,chatId,turnId}).result};
         }
         const lock = raw.semanticStream;
@@ -324,14 +324,14 @@ function createServerOnlyFirestoreStylistSessionRepositoryV2(
         transaction.set(sessionRef, encoded);
         transaction.create(
           turnRef,
-          encodeTurnReceipt({
+          {...encodeTurnReceipt({
             uid,
             chatId,
             turnId,
             result,
             resultingSessionRevision: validatedNext.revision,
             createdAt: timestamp,
-          }),
+          }), ...(streamToken ? {semanticStreamCommitted:true} : {})},
         );
         return {
           replayed: false,

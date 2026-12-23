@@ -233,6 +233,21 @@ function prepareOutingV2({request, state, original, envelope, pending, dispositi
 // A single missing fact can be requested without invoking a planning model.
 // This admits only a small, unambiguous sentence shape. Any extra intent,
 // uncertain city, event detail, or existing context goes through the planner.
+// A plain first event request with no destination or exact clock only needs a
+// clarification, not a model call. Unknown grammar, extra preferences, other
+// event categories, photos, and continuing context use normal semantic planning.
+function simpleEventMissingDetailsPlanV2({request, originalMessage, providedClock, pristine}) {
+  if (!pristine || request.explicitUiActionId || request.referencedWardrobeItemIds?.length || request.referenceItems?.length || providedClock) return null;
+  const input = originalMessage || request.latestUserInput;
+  const folded = String(input).normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
+  const match = /^(?:(?:dnes|zajtra|pozajtra)\s+)?(?:idem|pojdem)\s+(?:(?:dnes|zajtra|pozajtra)\s+)?na\s+(koncert|festival|hudobne podujatie)\s*[,.;]\s*(?:co si mam obliect|co si mam dat|co si obliect|co na seba|potrebujem outfit)[.!?]?$/u.exec(folded);
+  if (!match || venueFactsV2(input) || outingPlaceV2(input, false, null)) return null;
+  const activity = match[1] === "festival" ? "festival" : "concert";
+  return {kind: "tool_request", pendingReplyDisposition: "none", selectionAction: "generate_outfit",
+    selectionIntentSummary: input, selectionConstraints: [],
+    statePatch: {context: {activity: {id: activity, label: activity === "festival" ? "festival" : "koncert", source: "user"}}},
+    requests: [{tool: "wardrobe", scope: "full_relevant", category: null, editScope: null}]};
+}
 function explicitEventVenueQuestionPlanV2({request, originalMessage, parsedDate, providedClock, pristine}) {
   const input = originalMessage || request.latestUserInput;
   if (!pristine || request.explicitUiActionId || request.referencedWardrobeItemIds?.length || request.referenceItems?.length ||
@@ -274,4 +289,4 @@ function completePavedFestivalPlanV2({request, parsedDate, providedClock, truste
       {tool: "wardrobe", scope: "full_relevant", category: null, editScope: null}]};
 }
 
-module.exports = {prepareOutingV2, outingQuestionV2, venueFactsV2, outingPlaceV2, directOutingTimeV2, completePavedFestivalPlanV2, explicitIndoorTravelOptOutV2, recommendationMentionsCityV2, explicitEventVenueQuestionPlanV2};
+module.exports = {prepareOutingV2, outingQuestionV2, venueFactsV2, outingPlaceV2, directOutingTimeV2, completePavedFestivalPlanV2, explicitIndoorTravelOptOutV2, recommendationMentionsCityV2, explicitEventVenueQuestionPlanV2, simpleEventMissingDetailsPlanV2};

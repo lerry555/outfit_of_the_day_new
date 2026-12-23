@@ -158,5 +158,22 @@ function orderedPinnedIdsV2(plan, currentIds, ids) {
   return ordered;
 }
 
-module.exports = {resolvePinnedItemV2, planPinnedEditV2, pinnedRolesMatchV2, orderedPinnedIdsV2,
+// Use only the accepted IDs and stored reviewed reasons. This preserves the
+// small/fast partial-edit path without inventing why a rejected item failed.
+function formatPinnedPartialReplyV2({pinnedName, changedNames, missingNames = [], unverifiedNames = [], retainedReason = null}) {
+  const list = names => names.length < 2 ? names[0] || "" : names.slice(0, -1).join(", ") + " a " + names.at(-1);
+  const missing = [...new Set(missingNames.filter(Boolean))];
+  const unverified = [...new Set(unverifiedNames.filter(name => name && !missing.includes(name)))];
+  const parts = [`Jasné! ${pinnedName} zostáva.`, `Takto by som kombináciu obmenil: ${list(changedNames)}.`];
+  if (missing.length) parts.push(`${missing.length === 1 ? "Ešte ponechávam tento kúsok" : "Ešte ponechávam tieto kúsky"}: ${list(missing)}. Na danú príležitosť som nenašiel rovnako vhodnú náhradu.`);
+  if (unverified.length) parts.push(`Pri ďalších kúskoch (${list(unverified)}) sa mi nepodarilo overiť vhodnú novú kombináciu, preto ich zatiaľ nemením.`);
+  // An unchanged scenario allows use of the original independently reviewed
+  // rationale; not a new factual claim about all of the rejected alternatives.
+  const reason = typeof retainedReason === "string" ? retainedReason.trim().replace(/\s+/gu, " ") : "";
+  if (missing.length + unverified.length === 1 && reason.length >= 12 && reason.length <= 190 && !/[;\u2013\u2014]/u.test(reason) && !/zaruč|bezpečn|nepremokav|nešmyk|neprepušť|100\s*%/iu.test(reason)) {
+    parts.push(/[.!?]$/u.test(reason) ? reason : reason + ".");
+  }
+  return parts.join(" ");
+}
+module.exports = {formatPinnedPartialReplyV2, resolvePinnedItemV2, planPinnedEditV2, pinnedRolesMatchV2, orderedPinnedIdsV2,
   narrowPinnedEditV2, itemLabel};

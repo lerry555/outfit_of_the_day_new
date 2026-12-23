@@ -32,7 +32,7 @@ test('real existing executor requests native SSE once and records terminal usage
  const calls=[],usage=[],pub=[];
  const executor=createOpenAiSimpleAgentExecutorV1({feature:'stylist_v2_one_brain',resolveOpenAISecret:()=>"mock",recordUsage:async u=>usage.push(u),logger:{},fetchImpl:async(_url,options)=>{calls.push(JSON.parse(options.body));return response([event('response.output_text.delta',{delta:raw}),event('response.output_text.done',{text:raw}),event('response.completed',{response:completed()})]);}});
  const result=await executor({model:'gpt-5.6-luna',reasoningEffort:'low',schemaName:'stylist_v2_plain_advice',schema:{type:'object'},messages:[{role:"system",content:"system"},{role:"user",content:JSON.stringify({message:"question"})}]},{maxProviderAttempts:1,plainAdviceStream:{publish:async x=>{pub.push(x);return true;}}});
- assert.equal(calls.length,1);assert.equal(calls[0].stream,true);assert.equal(result.assistantText,[phrase,second,final].join(' '));assert.deepEqual(pub,[phrase,phrase+' '+second]);assert.equal(usage.length,1);assert.equal(usage[0].providerResponseId,'reply-id');
+ assert.equal(calls.length,1);assert.equal(calls[0].stream,true);assert.equal(result.assistantText,[phrase,second,final].join(' '));assert.deepEqual(pub,[phrase+' '+second]);assert.equal(usage.length,1);assert.equal(usage[0].providerResponseId,'reply-id');
 });
 
 test('native advice scope admits fresh general fashion questions but excludes ambiguous and meta-instruction turns',()=>{

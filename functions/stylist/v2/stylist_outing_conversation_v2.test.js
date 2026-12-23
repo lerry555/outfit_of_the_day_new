@@ -17,13 +17,13 @@ const clothes = [
   {id: "trail", category: "footwear", bodySlots: ["feet"], canonicalType: "hiking_shoes"},
 ];
 
-function conversation({device = gps, activity = "casual", ask = true, advice = false, fuzzyFestivalPlace = false, shoppingEnabled = false, contextualCue = null, contextualProof = false, plannedWeather = true, plannedEnvironment = null, ambiguousMartin = false} = {}) {
+function conversation({device = gps, activity = "casual", ask = true, advice = false, fuzzyFestivalPlace = false, shoppingEnabled = false, contextualCue = null, contextualProof = false, plannedWeather = true, plannedEnvironment = null, ambiguousMartin = false, fastEventQuestions = false} = {}) {
   const uid = "fixture";
   const chatId = "outing";
   const repo = createMemoryStylistSessionRepositoryV2({now: clock});
   const calls = {geo: [], weather: [], selections: [], wardrobes: 0, plans: 0, judges: 0, contextual: []};
   const handler = createGroundedStylistChatV2Handler({
-    sessionRepository: repo, db: {}, logger: {}, clock,
+    sessionRepository: repo, db: {}, logger: {}, clock, explicitEventQuestionFastPathEnabled: fastEventQuestions,
     resolveOpenAISecret() {throw new Error("offline");}, shoppingToolFactory: () => ({}),
     locationResolver: {async resolveContextualLocality(query, ambiguous, cue, userInput) {
       calls.contextual.push({query, cue, userInput});
@@ -598,4 +598,31 @@ test("scheduled visit uses nearby verified GPS only as a disambiguation hint and
   assert.match(remote.calls.selections.at(-1).intentSummary, /Nie je predpisany dress code/);
   assert.equal(remote.calls.plans, 1);
   assert.equal(remote.calls.judges, 1);
+});
+
+test("obvious incomplete event request asks location and time without an AI planner and remembers the event", async () => {
+  for(const [activity,message] of [["concert","Zajtra idem na koncert, co si mam obliect?"],["festival","Idem zajtra na festival. Potrebujem outfit."]]) {
+    const {send,state,calls}=conversation({activity,fastEventQuestions:true});
+    const question=await send(message);
+    assert.equal(question.action,"clarify");
+    assert.match(question.reply,/meste.*koľkej/iu);
+    assert.equal(calls.plans,0);
+    assert.equal(calls.judges,0);
+    assert.equal(calls.weather.length,0);
+    assert.equal((await state()).context.activity.id,activity);
+    assert.equal((await state()).context.date.dateKey,"2026-07-14");
+    const answer=await send("V Bratislave, o 19:00, v hale.");
+    assert.equal(answer.action,"generate_outfit",JSON.stringify(answer));
+    assert.equal((await state()).context.environment,"indoor");
+    assert.equal(calls.weather.at(-1)[0],"Bratislava");
+    assert.equal(calls.judges,1);
+  }
+});
+
+test("event clarification shortcut declines ambiguous, constrained and contextual prompts", () => {
+  const {simpleEventMissingDetailsPlanV2}=require("./stylist_outing_context_v2");
+  for(const message of ["Zajtra idem na koncert v Bratislave, co si mam obliect?","Zajtra idem na koncert, co si mam obliect bez loga?","Mozno idem na koncert, co si mam obliect?","Zajtra idem na festival, co si mam obliect na trave?"]){
+    assert.equal(simpleEventMissingDetailsPlanV2({request:{latestUserInput:message},pristine:true}),null);
+  }
+  assert.equal(simpleEventMissingDetailsPlanV2({request:{latestUserInput:"Zajtra idem na koncert, co si mam obliect?"},pristine:false}),null);
 });

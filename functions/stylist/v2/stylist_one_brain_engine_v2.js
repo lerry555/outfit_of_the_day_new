@@ -33,7 +33,7 @@ const {
 const {locationIsTooBroadForWeatherV2, localCountryLocationHintV2, matchesWeatherWindowV2, validCoordinatesV2} = require("./open_meteo_ports_v2");
 const {applyDestinationDateV2, explicitPeriodV2, explicitTerrainHazardsV2,
   outdoorPlaceV2} = require("./stylist_outdoor_context_v2");
-const {prepareOutingV2, outingQuestionV2, venueFactsV2, outingPlaceV2, directOutingTimeV2, completePavedFestivalPlanV2, explicitIndoorTravelOptOutV2, recommendationMentionsCityV2, explicitEventVenueQuestionPlanV2} = require("./stylist_outing_context_v2");
+const {prepareOutingV2, outingQuestionV2, venueFactsV2, outingPlaceV2, directOutingTimeV2, completePavedFestivalPlanV2, explicitIndoorTravelOptOutV2, recommendationMentionsCityV2, explicitEventVenueQuestionPlanV2, simpleEventMissingDetailsPlanV2} = require("./stylist_outing_context_v2");
 const {categoryMatches} = require("./firestore_wardrobe_tool_v2");
 const {routineHomeOutfitV2,itemMatchesEditScopeV2} = require("./stylist_selection_context_v2");
 const {safePrefixV2, streamTextV2} = require("./stylist_semantic_stream_v2");
@@ -44,7 +44,7 @@ const {occasionKindV2, occasionQuestionV2, occasionAnswerV2, mandatoryEventColor
   require("./stylist_occasion_intent_v2");
 const {collapseDuplicateTemperatureRangesSkV2} = require("./stylist_temperature_text_v2");
 const {exposedGroundV2} = require("./stylist_ground_evidence_v2");
-const {resolvePinnedItemV2, planPinnedEditV2, orderedPinnedIdsV2, narrowPinnedEditV2, itemLabel} =
+const {resolvePinnedItemV2, planPinnedEditV2, orderedPinnedIdsV2, narrowPinnedEditV2, itemLabel, formatPinnedPartialReplyV2} =
   require("./stylist_pinned_edit_v2");
 const {explicitlyRequiredDressShoesV2, verifiedCasualOnlyFootwearV2,copyFootwearEvidenceV2} = require("./stylist_work_footwear_gap_v2");
 const {buildHikingWardrobeCompromiseV2, outdoorRecommendationV2, spectatorStylingLineV2, clubWardrobeContextV2} = require("./stylist_outfit_compromise_v2");
@@ -1399,6 +1399,9 @@ async function selectionDecisionV2({selectionPipeline, languageGenerator, action
       !Object.values(workingState.context.terrain || {}).some(Boolean)) {
     const snapshot = workingState.context.weather?.snapshot;
     const temp = snapshot?.representativeTempC;
+    const weatherPlace = workingState.context[workingState.context.groundingRequirements?.weatherLocationField];
+    const weatherCity = typeof weatherPlace?.label === "string" ? weatherPlace.label.split(",")[0].trim() : "";
+    const safeWeatherCity = weatherCity.length <= 80 && !/[\r\n.!?]/u.test(weatherCity) ? weatherCity : "";
     const labels = {black:"\u010dierna",white:"biela",grey:"siv\u00e1",gray:"siv\u00e1",blue:"modr\u00e1",navy:"tmavomodr\u00e1",
       green:"zelen\u00e1",red:"\u010derven\u00e1",burgundy:"bordov\u00e1",brown:"hned\u00e1",beige:"b\u00e9\u017eov\u00e1",pink:"ru\u017eov\u00e1",
       purple:"fialov\u00e1",yellow:"\u017elt\u00e1",orange:"oran\u017eov\u00e1"};
@@ -1409,7 +1412,7 @@ async function selectionDecisionV2({selectionPipeline, languageGenerator, action
     });
     const palette = [...new Set(primaryColors.filter(Boolean))];
     const prefix = workingState.context.groundingRequirements?.weatherRequired && Number.isFinite(temp) ?
-      `Na pl\u00e1novan\u00fd \u010das vych\u00e1dza teplota pribli\u017ene ${Math.round(temp)} \u00b0C.` :
+      `Na pl\u00e1novan\u00fd \u010das vych\u00e1dza teplota pribli\u017ene ${Math.round(temp)} \u00b0C${safeWeatherCity ? ` (${safeWeatherCity})` : ""}.` :
       primaryColors.every(Boolean) && palette.length > 0 && palette.length <= 4 ?
       palette.length === 1 ? `Farebn\u00fd z\u00e1klad tejto kombin\u00e1cie tvor\u00ed ${palette[0]}.` :
       `Farebn\u00fd z\u00e1klad tejto kombin\u00e1cie tvoria ${palette.slice(0,-1).join(", ")} a ${palette.at(-1)}.` : "";
@@ -1418,23 +1421,32 @@ async function selectionDecisionV2({selectionPipeline, languageGenerator, action
     }
   }
   // Partial results say exactly what changed; never describe kept garments as new.
-  const rendered = kept.length ? "Ponechávam vybraný kúsok: " + itemLabel(byId.get(pinned.pinnedId)) +
-    ". Nové kúsky: " + changed.join(", ") + "." : await languageGenerator.render(resolved.context, selection, {committedPrefix});
-  let assistantText = outdoorRecommendationV2({rendered, action, state: workingState, wardrobeItems,
+  const retainedIds = pinned ? [...toolResults.authorizedEditScope.retainItemIds.filter(id => id !== pinned.pinnedId), ...narrowed.retained] : [];
+  const rendered = kept.length ? formatPinnedPartialReplyV2({
+    pinnedName: itemLabel(byId.get(pinned.pinnedId)), changedNames: changed,
+    missingNames: toolResults.unchangedNames,
+    unverifiedNames: narrowed.retained.map(id => itemLabel(byId.get(id))),
+    retainedReason: retainedIds.length === 1 && !requiresHikingTechnicalFootwearV2(workingState) && !weatherSensitiveTerrainActivityV2(workingState.context.activity?.id) ? reasons[retainedIds[0]] : null,
+  }) : await languageGenerator.render(resolved.context, selection, {committedPrefix});
+  let assistantText = outdoorRecommendationV2({rendered: kept.length ? "" : rendered, action, state: workingState, wardrobeItems,
     selectedIds: orderedIds});
+  if (kept.length) {
+    // The deterministic list is already authorized and independently reviewed.
+    // Preserve it while retaining separately grounded footwear/terrain caveats;
+    // the prose filter intentionally drops sentences containing footwear words.
+    const guidance = assistantText.replace(/^Mením obuv\.\s*/u, "");
+    const generic = ["Vybral som kúsky podľa tvojho plánu.", "Vymenil som len vybrané kúsky. Zvyšok zostáva."].includes(guidance);
+    assistantText = [rendered, generic ? "" : guidance].filter(Boolean).join(" ");
+  }
   const spectatorLine = spectatorStylingLineV2({action, context: workingState.context,
     intentSummary: eventIntent, wardrobeItems, selectedIds: orderedIds});
   if (spectatorLine) assistantText = [spectatorLine, assistantText].filter(Boolean).join(" ");
   if (action === "generate_outfit" && toolResults.outing && workingState.context.weather && workingState.context.groundingRequirements?.weatherRequired) {
     const place = workingState.context[workingState.context.groundingRequirements.weatherLocationField];
     const city = place?.label?.split(",")[0]?.trim();
-    if (city && !recommendationMentionsCityV2(assistantText, city)) {
+    if (city && !recommendationMentionsCityV2([committedPrefix, assistantText].filter(Boolean).join(" "), city)) {
       assistantText = "Rátam s počasím v okolí mesta " + city + ". " + assistantText;
     }
-  }
-  if (kept.length) {
-    assistantText += (selection.pinnedFallback ? " Zatiaľ bez výmeny: " : " Bez vhodnej náhrady: ") +
-      kept.join(", ") + ".";
   }
   return {...decision, assistantText: committedPrefix ? streamTextV2(committedPrefix, assistantText) : assistantText};
 }
@@ -2155,8 +2167,10 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
       let completePavedFestival = mayPreflightEvent && completePavedFestivalPlanV2(directEventInput);
       let firstVenueQuestion = mayPreflightEvent && explicitEventQuestionFastPathEnabled &&
         isDirectPersonalOutfitRequestV2({request, session: originalState}) && explicitEventVenueQuestionPlanV2(directEventInput);
-      let directEventPlan = completePavedFestival || firstVenueQuestion;
-      if (directEventPlan) {
+      const missingDetailsQuestion = mayPreflightEvent && explicitEventQuestionFastPathEnabled &&
+        simpleEventMissingDetailsPlanV2(directEventInput);
+      let directEventPlan = completePavedFestival || firstVenueQuestion || missingDetailsQuestion;
+      if (directEventPlan && !missingDetailsQuestion) {
         const place = directEventPlan.requests.find((item) => item.tool === "location");
         const startedAt = Date.now();
         const locality = trustedExplicitLocation?.location || (place ?
@@ -2175,7 +2189,7 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
       }
       if (directEventPlan) {
         toolEnvelope = directEventPlan;
-        logger?.info?.("STYLIST_V2_PLAN_FAST_PATH", {mode: firstVenueQuestion ? "first_event_venue_question" : "complete_paved_festival"});
+        logger?.info?.("STYLIST_V2_PLAN_FAST_PATH", {mode: missingDetailsQuestion ? "first_event_missing_details" : firstVenueQuestion ? "first_event_venue_question" : "complete_paved_festival"});
       } else if (userPlace?.correction && !bestEffortDirective &&
           (pendingQuestionAtBrain?.resumeAction === "generate_outfit" || workingState.currentOutfit.itemIds.length)) {
         toolEnvelope = {
