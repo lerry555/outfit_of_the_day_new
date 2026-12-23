@@ -3,6 +3,7 @@
 const {TAILORING_LIMIT} = require("./stylist_work_footwear_gap_v2");
 
 const {formatTemperatureRangeSkV2} = require("./stylist_temperature_text_v2");
+const {hasTechnicalWeatherWordingV2} = require("./stylist_practical_language_v2");
 const {GROUND_GUIDANCE_V2} = require("./stylist_ground_evidence_v2");
 const {USER_VISUAL_REQUEST_GUIDANCE_V2} = require("./stylist_visual_request_guidance_v2");
 
@@ -78,7 +79,7 @@ function selectedSwapLineV2(selectionContext, selection) {
       previous.filter((id) => !current.includes(id)).length !== 1) return null;
   const id = added[0];
   const name = sentenceFragmentV2(selectionContext.candidateItems?.find((item) => item.id === id)?.name);
-  const reason = sentenceFragmentV2(selection.selectionReasons?.find((item) => item.itemId === id)?.reason);
+  const reason = clean(selection.selectionReasons?.find((item) => item.itemId === id)?.reason, 700).replace(/[.!?;:]+$/u, "");
   if (!name) return null;
   const tidy = (phrase) => phrase.replace(/[;\u2013\u2014]/gu, ",");
   return {name: tidy(name), reason: tidy(reason)};
@@ -94,15 +95,35 @@ function plainSwapWordingSkV2(text) {
 
 function straightforwardSwapLineV2(selectionContext, frozenSelection) {
   if (!selectionContext.singleReplacement) return null;
-  const compromises = (frozenSelection.compromises || []).map(sentenceFragmentV2).filter(Boolean);
-  if ((frozenSelection.missingWardrobeNeeds || []).length && !compromises.length) return null;
-  if (compromises.length > 2 || compromises.some(containsForbiddenLanguageV2)) return null;
+  const before = selectionContext.selection?.currentOutfit || {};
+  const oldCompromises = new Set((before.compromises || []).map(line => clean(line, 700)));
+  const oldNeeds = new Set((before.missingWardrobeNeeds || []).map(line => clean(line, 700)));
+  const addedId = (frozenSelection.selectedItemIds || []).find(id => !(before.itemIds || []).includes(id));
+  const added = selectionContext.candidateItems?.find(item => item.id === addedId);
+  const baseOnly = added?.layerPosition === "base" && added?.bodySlots?.includes("upper_body");
+  const unrelatedOuterOrShoes = line => {
+    const plain = line.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+    return baseOnly && /\b(?:bund\w*|kabat\w*|obuv\w*|topank\w*|cizm\w*|podrazk\w*)\b/u.test(plain) &&
+      !/\b(?:trick\w*|kosel\w*|vrstv\w*|vrch\w*|tepl\w*|zaklad\w*)\b/u.test(plain);
+  };
+  // Only omit an identical earlier limitation that plainly concerns retained
+  // outerwear or footwear when replacing a base layer. A changed shoe/layer
+  // or unknown role must still receive its material warning.
+  const compromises = (frozenSelection.compromises || []).map(line => clean(line, 700))
+    .filter(line => line && !(oldCompromises.has(line) && unrelatedOuterOrShoes(line)));
+  const newNeeds = (frozenSelection.missingWardrobeNeeds || []).filter(line =>
+    !(oldNeeds.has(clean(line, 700)) && unrelatedOuterOrShoes(line)));
+  if (newNeeds.length && !compromises.length) return null;
+  // A repeated warning is not a new edit. All new or materially complex
+  // caveats go through the natural-language model, never a truncated fragment.
+  if (compromises.length > 2 || compromises.some(line => line.length > 180 ||
+      containsForbiddenLanguageV2(line) || hasTechnicalWeatherWordingV2(line))) return null;
   const swap = selectedSwapLineV2(selectionContext, frozenSelection);
   const phrase = selectionContext.selection?.intentSummary || "";
   // Keep the natural language layer for longer, mixed-intent requests.
-  if (!swap?.reason || phrase.trim().split(/\s+/).length > 12 || /[.!?]\s+\S/u.test(phrase)) return null;
+  if (!swap?.reason || swap.reason.length > 180 || hasTechnicalWeatherWordingV2(swap.reason) || phrase.trim().split(/\s+/).length > 12 || /[.!?]\s+\S/u.test(phrase)) return null;
   return ["Men\u00edm len tento k\u00fasok: " + swap.name + ".", plainSwapWordingSkV2(swap.reason) + ".",
-    ...compromises.map((entry) => plainSwapWordingSkV2(entry) + ".")].join(" ");
+    ...compromises.map((entry) => plainSwapWordingSkV2(entry.replace(/[.!?;:]+$/u, "")) + ".")].join(" ");
 }
 
 function contradictsAppliedSwapV2(text, selectionContext, selection) {
@@ -177,7 +198,7 @@ function deterministicLanguageFallbackV2(selectionContext, frozenSelection) {
 
     const swap = selectedSwapLineV2(selectionContext, frozenSelection);
     if (swap) {
-      const compromise = sentenceFragmentV2(frozenSelection.compromises?.[0]).replace(/[;\u2013\u2014]/gu, ",");
+      const compromise = clean(frozenSelection.compromises?.[0], 700).replace(/[.!?;:]+$/u, "").replace(/[;\u2013\u2014]/gu, ",");
       return clean(["Ako n\u00e1hradu by som dal: " + swap.name + ".",
         swap.reason ? swap.reason + "." : "", compromise ? compromise + "." : "",
         "Ostatn\u00e9 k\u00fasky zost\u00e1vaj\u00fa.",
@@ -276,6 +297,10 @@ function createOpenAiStylistLanguageV2({executeStructured, logger = console} = {
           })),
           selectionReasons: frozenSelection.selectionReasons,
           compromises: frozenSelection.compromises,
+          ...(selectionContext.selection?.action === "edit_outfit" ? {
+            alreadyDiscussedCompromises: selectionContext.selection.currentOutfit?.compromises || [],
+            alreadyDiscussedNeeds: selectionContext.selection.currentOutfit?.missingWardrobeNeeds || [],
+          } : {}),
           missingWardrobeNeeds: frozenSelection.missingWardrobeNeeds,
         };
         const raw = await executeStructured({

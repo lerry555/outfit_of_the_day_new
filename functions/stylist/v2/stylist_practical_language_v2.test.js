@@ -21,3 +21,31 @@ test("do not weaken hiking risk, strong wind, confirmed lack of protection or sh
   const c = {weather:{snapshot:{willRain:true}}};
   for (const t of ["Bunda nie je nepremokavá.", "Nepremokavosť topánok nie je doložená."]) assert.equal(naturalize(t,c),t);
 });
+
+test("verbal model snow phrasing is converted without claiming snowfall", () => {
+  assert.equal(naturalize("Predpoveď hlási dážď a modeluje miestnu snehovú pokrývku."),
+    "Predpoveď hlási dážď a miestami môže ešte ležať sneh.");
+});
+test("long or technical new compromise goes to normal wording rather than being cut mid-sentence", async () => {
+  const {createOpenAiStylistLanguageV2} = require("./openai_stylist_language_v2");
+  const selectionContext = {
+    singleReplacement: {candidateIds:["new"]},
+    selection: {action:"edit_outfit",intentSummary:"Chcem vymeniť tričko.",currentOutfit:{itemIds:["old"],compromises:[]}},
+    candidateItems:[{id:"old",name:"Sivé tričko"},{id:"new",name:"Bordové tričko",layerPosition:"base",bodySlots:["upper_body"]}],
+  };
+  const frozen = {selectedItemIds:["new"],selectionReasons:[{itemId:"new",reason:"Bordová oživí outfit."}],
+    compromises:["Predpoveď hlási dážď a modeluje miestnu snehovú pokrývku, no nepremokavosť bundy a čižiem ani priľnavosť podrážky nie sú doložené. Pri daždi sa zíde dáždnik a na prípadnom klzkom povrchu treba opatrnosť."],
+    missingWardrobeNeeds:[]};
+  let calls=0;
+  const language=createOpenAiStylistLanguageV2({logger:{},executeStructured:async()=>{calls++;return {assistantText:"Mením len tričko. Bordová oživí tmavý outfit. Ak bunda nie je nepremokavá, zober dáždnik."};}});
+  assert.equal(await language.render(selectionContext,frozen),"Mením len tričko. Bordová oživí tmavý outfit. Ak bunda nie je nepremokavá, zober dáždnik.");
+  assert.equal(calls,1);
+  // No unnecessary repeat when the same compromise was already explained.
+  selectionContext.selection.currentOutfit.compromises=frozen.compromises;
+  assert.match(await language.render(selectionContext,frozen),/^Mením len tento kúsok: Bordové tričko\./u);
+  assert.equal(calls,1);
+  selectionContext.candidateItems[1].bodySlots=['feet'];
+  selectionContext.candidateItems[1].layerPosition='none';
+  await language.render(selectionContext,frozen);
+  assert.equal(calls,2);
+});

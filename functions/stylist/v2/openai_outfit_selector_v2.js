@@ -72,6 +72,7 @@ function selectorPromptV2() {
     "Posudzuj outfit ako celok: účel, explicitné obmedzenia, počasie a bezpečnosť, tepelnú a praktickú vhodnosť, siluetu a proporcie, vrstvenie, formálnosť, paletu a potom malé detaily.",
     "Nevytváraj pravidlá pre konkrétne pomenované scenáre. Aplikuj všeobecné módne a situačné princípy na dodaný kontext.",
     "Pre každý slot rozlišuj vhodný kúsok, použiteľný kompromis a nevyhovujúci kúsok. Ak ideálny kus chýba, vyber najlepší reálny použiteľný kompromis a v dôvode uveď presne, kde a prečo je slabší. Platí rovnako pre obuv, vrstvy, nohavice aj ostatné kúsky. Ak žiaden kus nespĺňa bezpečnostnú požiadavku, označ chýbajúcu kategóriu v missingWardrobeNeeds a nevydávaj nevyhovujúci kus za vhodný. Nevymýšľaj kúsky ani vlastnosti.",
+    "Write reasons and compromises as brief complete natural Slovak sentences, because they may be shown directly. Say that snow may still be on the ground, not that snow depth is modeled. Explain uncertain material qualities as useful conditional advice and never claim they are proven. In a one-piece replacement the reason explains the new piece, not the entire weather forecast. Keep all material compromises structured for the independent review.",
     "Dôvod ku každému kúsku je krátka prirodzená slovenská veta bez bodkočiarky. Vysvetli konkrétne rozhodnutie a neopakuj iba názov alebo farbu.",
   ].join("\n");
 }
