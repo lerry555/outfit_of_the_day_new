@@ -52,7 +52,7 @@ function venueFactsV2(input) {
   return facts;
 }
 
-const NON_PLACE = /^(?:parku|meste|centre|mesta|centra|haly|hale|sale|saly|lese|lesa|kempe|kaviarne|kaviarni|trave|dlazbe|ihrisku|noci|sobotu|nedelu|piatok|stredu|pondelok|utorok|stvrtok|okoli|nas|obchodu|prace|divadla)\b/;
+const NON_PLACE = /^(?:parku|meste|centre|mesta|centra|haly|hale|sale|saly|lese|lesa|kempe|kaviarne|kaviarni|restauracie|restauracii|muzea|muzeu|galerie|galerii|kina|kine|kancelarie|kancelarii|trave|dlazbe|ihrisku|noci|sobotu|nedelu|piatok|stredu|pondelok|utorok|stvrtok|okoli|nas|obchodu|prace|divadla)\b/;
 const LOCATION = /(?:^|\s)(?:v|vo|pri|do)\s+([\p{L}.'’-]+(?:\s+(?:nad|pod|na|[A-ZÁ-Ž])[\p{L}.'’-]*){0,4})/gu;
 function outingPlaceV2(input, pending, proposedQuery) {
   const raw = String(input).replace(/^(?:V|Vo|Pri|Do) /u, (s) => s.toLowerCase())
@@ -148,8 +148,19 @@ function prepareOutingV2({request, state, original, envelope, pending, dispositi
     /\b(?:do prace|v praci|do kancelarie|v kancelarii|do skoly|v skole|do kina|v kine|do fitka|vo fitku|office|cinema|work|school|gym)\b/u.test(text + " " + activity);
   const routine = actualLocalVisit || /\b(?:prechadzk\w*|prejst|prebehnut|kav\w*|vybavi\w*|po meste|von|walk|cafe|casual|errands|everyday|daily)\b/.test(text + " " + activity);
   const concrete = /\b(?:idem\w*|pojdem\w*|skocim|vyraz\w*|chystam|letim|cestujem|na seba|oblie\w*|co si dat|vyber mi|outfit|navrhni mi)\b/.test(text);
+  // An explicitly scheduled personal visit is an actual journey even when the
+  // planner sees a primarily indoor outfit. Do not rely on an occasion list.
+  // Pure style advice, explicit transit opt-out, edits, and hypothetical visits
+  // continue through their existing routes. A destination still requires the
+  // normal guarded geocoder; capitalization does not establish a location.
+  const scheduledVisit = envelope.selectionAction === "generate_outfit" &&
+    Boolean(parsedDate?.dateKey && (providedClock || explicitPeriodV2(input))) &&
+    /\b(?:idem|pojdem|skocim|vyrazim|chystam sa|cestujem|letim|mame ist|ideme|pojdeme)\b/.test(text) &&
+    !/\b(?:keby|hypoteticky|mozno|nepojdem|nejdem)\b/.test(text) &&
+    !explicitIndoorTravelOptOutV2(input) &&
+    (Boolean(trustedLocation) || /\b(?:v|vo|do|pri)\s+\p{Lu}[\p{L}.'-]+/u.test(input));
   if (!followup && !correction && (!concrete || sensitive || travel && !event && trustedLocation || !event && !setting &&
-      !routine && plan.groundingRequirements?.weatherLocationField !== "currentLocationObservation")) return null;
+      !routine && !scheduledVisit && plan.groundingRequirements?.weatherLocationField !== "currentLocationObservation")) return null;
   if (correction && (sensitive || !setting && !previous.activity)) return null;
   if (!followup && !correction && envelope.result?.action === "chat" && !routine && !event) return null;
   const proposed = envelope.requests?.find((r) => r.tool === "location")?.query;

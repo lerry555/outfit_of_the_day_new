@@ -17,7 +17,7 @@ const clothes = [
   {id: "trail", category: "footwear", bodySlots: ["feet"], canonicalType: "hiking_shoes"},
 ];
 
-function conversation({device = gps, activity = "casual", ask = true, advice = false, fuzzyFestivalPlace = false, shoppingEnabled = false, contextualCue = null, contextualProof = false} = {}) {
+function conversation({device = gps, activity = "casual", ask = true, advice = false, fuzzyFestivalPlace = false, shoppingEnabled = false, contextualCue = null, contextualProof = false, plannedWeather = true, plannedEnvironment = null} = {}) {
   const uid = "fixture";
   const chatId = "outing";
   const repo = createMemoryStylistSessionRepositoryV2({now: clock});
@@ -45,7 +45,7 @@ function conversation({device = gps, activity = "casual", ask = true, advice = f
         label: "Univerzita Komenského v Bratislave", lat: 48.14, lng: 17.11, providerId: "university",
         granularity: "poi", timezone: "Europe/Bratislava", countryCode: "SK",
       };
-      const name = ({Bratislava: "Bratislava", Bratislave: "Bratislava", Žilina: "Žilina",
+      const name = ({Martin: "Martin", Martine: "Martin", Bratislava: "Bratislava", Bratislave: "Bratislava", Žilina: "Žilina",
         Žiline: "Žilina", Praha: "Praha", Prahe: "Praha", Košice: "Košice", Košiciach: "Košice"})[query];
       return name ? {label: name, providerId: name, lat: 48.15, lng: 17.11, granularity: "locality",
         timezone: "Europe/Bratislava", countryCode: name === "Praha" ? "CZ" : "SK"} : null;
@@ -69,7 +69,7 @@ function conversation({device = gps, activity = "casual", ask = true, advice = f
       if (pending || advice) return {...base, kind: "final", result: {action: "chat",
         assistantText: advice ? "K modrej skús krémovú." : "Rozumiem.", display: {kind: "none", itemIds: []}}};
       base.statePatch.context = {activity: {id: activity, label: activity, source: "user"},
-        groundingRequirements: {weatherRequired: true, weatherLocationField: "currentLocationObservation"}};
+        environment: plannedEnvironment, groundingRequirements: {weatherRequired: plannedWeather, weatherLocationField: plannedWeather ? "currentLocationObservation" : null}};
       if (ask) return {...base, kind: "final", result: {action: "clarify", assistantText: "Kde?",
         clarification: {field: "destination", question: "Kde?", actionId: "clarify_destination",
           resumeAction: "generate_outfit"}, display: {kind: "none", itemIds: []}}};
@@ -521,4 +521,37 @@ test("the fast event question never guesses complex, uncertain or edited intent"
   assert.equal(plan(simple, {pristine: false}), null);
   assert.equal(plan(simple, {request: {latestUserInput: simple, referencedWardrobeItemIds: ["id"]}}), null);
   assert.equal(plan(simple, {request: {latestUserInput: simple, referenceItems: [{id: "photo"}]}}), null);
+});
+
+
+test("a concrete scheduled visit gets destination weather even when the planner omitted transit", async () => {
+  for (const [activity, message, city = "Bratislava"] of [
+    ["family_celebration", "Dnes o 18:00 idem na rodinnu oslavu do restauracie v Martine. Nie je predpisany dress code.", "Martin"],
+    ["museum_visit", "Zajtra o 14:30 idem na vystavu do muzea v Bratislave."],
+    ["appointment", "Zajtra o 10:00 idem na stretnutie s klientom v Bratislave."],
+    ["community_event", "Dnes o 18:00 idem na prednasku v Bratislave."],
+  ]) {
+    const {send, calls, state} = conversation({activity, ask: false, plannedWeather: false, plannedEnvironment: "indoor"});
+    const result = await send(message);
+    assert.equal(result.action, "generate_outfit", JSON.stringify(result));
+    assert.equal(calls.weather.length, 1, message);
+    assert.equal(calls.weather[0][0], city, message);
+    assert.equal(calls.weather[0][3], false, message);
+    assert.equal(calls.weather[0][2], /18:00/.test(message) ? "evening" : /14:30/.test(message) ? "afternoon" : "morning");
+    assert.equal((await state()).context.environment, "indoor");
+    assert.equal(calls.selections.at(-1).context.groundingRequirements.weatherRequired, true);
+    assert.equal(calls.judges, 1);
+  }
+});
+
+test("scheduled visit guard respects explicit no-transit instruction and general style advice", async () => {
+  for (const message of [
+    "Dnes o 18:00 idem na rodinnu oslavu do restauracie v Bratislave. Cestu neries.",
+    "Co sa hodi na rodinnu oslavu v restauracii?",
+    "Keby som zajtra o 18:00 isiel do restauracie v Bratislave, co je smart casual?",
+  ]) {
+    const {send, calls} = conversation({activity: "family_celebration", ask: false, plannedWeather: false, plannedEnvironment: "indoor"});
+    await send(message);
+    assert.equal(calls.weather.length, 0, message);
+  }
 });

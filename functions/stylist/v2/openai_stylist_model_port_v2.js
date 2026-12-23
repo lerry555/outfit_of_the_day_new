@@ -357,6 +357,7 @@ function plannerPrompt() {
     "Ak miesto používateľ uviedol v tej istej správe, vyžiadaj location tool s presným kandidátom; nepýtaj ho znova otázkou.",
     "Počasie pri remote/event outfite musí používať destination/eventLocation. Pri jasne lokálnom rutinnom outfite môže používať currentLocationObservation.",
     "V patch.environment klasifikuj hlavné prostredie nosenia outfitu semanticky ako indoor, outdoor, mixed alebo unknown. Pri indoor je vonkajšia predpoveď iba kontext na cestu, pobyt vonku a vrchnú vrstvu, nie teplota či dážď vo vnútri.",
+    "Pri skutočnom odchode na ľubovoľnú udalosť alebo návštevu, aj do interiéru, zisti relevantné vonkajšie počasie v mieste a čase návštevy pre presun, pokiaľ používateľ výslovne nevylúčil cestu alebo už nie je na mieste. Samotné indoor nie je dôvod na vypnutie weatherRequired. Pri čisto všeobecnej stylingovej rade alebo zostávaní doma počasie nevyžaduj.",
     "Chýbajúca časť dňa NIE JE dôvod na ďalšiu otázku. Ak je dátum známy a používateľ nepovedal čas, pracuj s celodenným oknom 'day'.",
     "Výrazy túra/les/huby samy osebe NEZNAMENAJÚ mokro, blato, strmosť, skaly, sneh ani ľad. Terrain fakt nastav len z explicitného tvrdenia.",
     "Terrain clarification vyžaduj len keď konkrétna neznáma vlastnosť skutočne mení bezpečnosť obuvi; najviac jednu otázku na turn.",
