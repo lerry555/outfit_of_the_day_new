@@ -612,7 +612,7 @@ test("scheduled visit uses nearby verified GPS only as a disambiguation hint and
 });
 
 test("obvious incomplete event request asks location and time without an AI planner and remembers the event", async () => {
-  for(const [activity,message] of [["concert","Zajtra idem na koncert, co si mam obliect?"],["festival","Idem zajtra na festival. Potrebujem outfit."]]) {
+  for(const [activity,message] of [["concert","Zajtra idem na koncert, co si mam obliect?"],["festival","Idem zajtra na festival. Potrebujem outfit."],["family_celebration","Zajtra idem na oslavu narodenin, co si mam obliect?"]]) {
     const {send,state,calls}=conversation({activity,fastEventQuestions:true});
     const question=await send(message);
     assert.equal(question.action,"clarify");

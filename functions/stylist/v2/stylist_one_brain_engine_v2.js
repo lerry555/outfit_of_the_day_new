@@ -1120,6 +1120,21 @@ async function commitResultV2({durableRepository, uid, request, originalState, w
     validatedResult = validate(decision);
   } catch (error) {
     const field = error?.details?.field;
+    const clarification = decision.clarification;
+    const invalidQuestion = decision.action === "clarify" && clarification?.resumeAction === "generate_outfit" &&
+      ["destination", "eventLocation", "date", "timeWindow"].includes(clarification.field) &&
+      (String(clarification.question || "").match(/\?/g) || []).length !== 1;
+    if (error instanceof RepairableStructuralTurnError && invalidQuestion) {
+      // A malformed *question* is not a failed outfit selection. Keep the
+      // underlying facts and ask the next grounded question once rather than
+      // returning a technical failure or permitting a multi-question survey.
+      const target = REMOTE_LOCATION_FIELDS.includes(clarification.field) ? clarification.field :
+        workingState.context.groundingRequirements?.weatherLocationField ||
+        (workingState.context.eventLocation ? "eventLocation" : "destination");
+      const fallback = remoteOutfitClarificationV2(workingState, target, "generate_outfit");
+      if (!fallback) throw error;
+      validatedResult = validate(fallback);
+    } else {
     if (!(error instanceof SafetyCriticalTurnError) ||
         !(workingState.context.activity?.id === "hiking" || requiresHikingTechnicalFootwearV2(workingState)) ||
         !["footwear", "weather"].includes(field)) throw error;
@@ -1127,6 +1142,7 @@ async function commitResultV2({durableRepository, uid, request, originalState, w
       action: "chat", display: {kind: "none", itemIds: []},
       assistantText: "Na tento terén neviem potvrdiť vhodnú náhradu. Pôvodný outfit nemením a na trasu si najprv over podmienky aj obuv.",
     } : buildHikingWardrobeCompromiseV2(workingState, field, wardrobeItems));
+    }
   }
   if (!decision.qualityReviewUnavailable && !decision.suppressAutomaticShopping && request.clientCapabilities.shoppingEnabled === true &&
       !validatedResult.quickReplies.length &&

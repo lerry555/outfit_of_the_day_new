@@ -1659,3 +1659,14 @@ test("a 429 in quick advice does not launch a second model call", async () => {
     session: {currentOutfit: {itemIds: []}, conversationMemory: {}}, runtimeConstraints: {}}), failure);
   assert.equal(attempts, 1);
 });
+
+
+test("malformed model clarification is repaired into a grounded one-question turn without failing closed",async()=>{
+ const repository=createMemoryStylistSessionRepositoryV2({now:()=>NOW});const calls={};
+ const question="V ktorom meste? O kolkej?";
+ const ports=fakePorts({calls,brain:{async brainTurn(){return {kind:"final",pendingReplyDisposition:"none",statePatch:{context:{activity:{id:"exhibition",label:"vystava",source:"user"},date:{dateKey:"2026-09-11",source:"user"},groundingRequirements:{weatherRequired:true,weatherLocationField:"eventLocation",terrainRequiredFields:[]}}},result:{action:"clarify",assistantText:question,clarification:{field:"eventLocation",question,actionId:"clarify_eventLocation",resumeAction:"generate_outfit"},display:{kind:"none",itemIds:[]}}};}}});
+ const engine=createStylistOneBrainEngineV2({sessionRepository:repository,...ports,clock:()=>NOW,logger:{}});
+ const result=await engine.resolveTurn({uid:"u",request:request({chatId:"q",turnId:"t",revision:0,message:"Zajtra idem na vystavu, co si mam obliect?"})});
+ assert.equal(result.action,"clarify");assert.equal(result.clarification.field,"eventLocation");assert.equal((result.clarification.question.match(/\?/g)||[]).length,1);assert.equal(calls.weather||0,0);assert.equal(calls.wardrobe||0,0);
+ const saved=await repository.get({uid:"u",chatId:"q"});assert.equal(saved.state.conversationMemory.pendingQuestion.resumeAction,"generate_outfit");assert.equal(saved.state.context.date.dateKey,"2026-09-11");
+});

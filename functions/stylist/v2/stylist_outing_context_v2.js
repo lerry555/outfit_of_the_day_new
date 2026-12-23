@@ -140,7 +140,7 @@ function prepareOutingV2({request, state, original, envelope, pending, dispositi
   const activity = normalize((correction || followup ? previous : plan).activity?.id);
   const sportsEvent = /\b(?:zapas\w*|stadion\w*|football match|hockey match|sports match|sports event|fanusik\w*|na futbal\w*|na hokej\w*|na basketbal\w*|na rugby)\b/u.test(text + " " + activity) &&
     !/\b(?:hrat|hram|trening\w*)\b/u.test(text);
-  const event = sportsEvent || /\b(?:koncert\w*|festival\w*|concert|hudobn\w* podujat\w*|open air)\b/.test(text + " " + activity);
+  const event = sportsEvent || /\b(?:koncert\w*|festival\w*|concert|hudobn\w* podujat\w*|open air|oslav\w* narodenin\w*|narodeninov\w* oslav\w*|rodinn\w* oslav\w*|family celebration|birthday party)\b/.test(text + " " + activity);
   const localHint = /\b(?:u nas|tu v meste|tu doma|miestn\w*|lokaln\w*|tuto)\b/.test(text);
   const travel = /\b(?:cestujem\w*|odchadzam\w*|leti(?:m|me) (?:do|na)|zahranic\w*|vylet\w*|dovolen\w*|mimo mesta|inom meste|inde|trip|travel)\b/.test(text);
   const sensitive = /\b(?:divadl\w*|theat\w*|turu|tura|turistik\w*|hiking|trek\w*|hora\w*|lesa|lese|huby|sank\w*|sledding|foraging|outdoor terrain|svadb\w*|wedding|pohovor\w*|lyz\w*)\b/.test(text + " " + activity);
@@ -240,12 +240,12 @@ function simpleEventMissingDetailsPlanV2({request, originalMessage, providedCloc
   if (!pristine || request.explicitUiActionId || request.referencedWardrobeItemIds?.length || request.referenceItems?.length || providedClock) return null;
   const input = originalMessage || request.latestUserInput;
   const folded = String(input).normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
-  const match = /^(?:(?:dnes|zajtra|pozajtra)\s+)?(?:idem|pojdem)\s+(?:(?:dnes|zajtra|pozajtra)\s+)?na\s+(koncert|festival|hudobne podujatie)\s*[,.;]\s*(?:co si mam obliect|co si mam dat|co si obliect|co na seba|potrebujem outfit)[.!?]?$/u.exec(folded);
+  const match = /^(?:(?:dnes|zajtra|pozajtra)\s+)?(?:idem|pojdem)\s+(?:(?:dnes|zajtra|pozajtra)\s+)?na\s+(koncert|festival|hudobne podujatie|oslavu narodenin|narodeninovu oslavu|rodinnu oslavu)\s*[,.;]\s*(?:co si mam obliect|co si mam dat|co si obliect|co na seba|potrebujem outfit)[.!?]?$/u.exec(folded);
   if (!match || venueFactsV2(input) || outingPlaceV2(input, false, null)) return null;
-  const activity = match[1] === "festival" ? "festival" : "concert";
+  const activity = match[1] === "festival" ? "festival" : /oslav/u.test(match[1]) ? "family_celebration" : "concert";
   return {kind: "tool_request", pendingReplyDisposition: "none", selectionAction: "generate_outfit",
     selectionIntentSummary: input, selectionConstraints: [],
-    statePatch: {context: {activity: {id: activity, label: activity === "festival" ? "festival" : "koncert", source: "user"}}},
+    statePatch: {context: {activity: {id: activity, label: activity === "family_celebration" ? "oslava" : activity === "festival" ? "festival" : "koncert", source: "user"}}},
     requests: [{tool: "wardrobe", scope: "full_relevant", category: null, editScope: null}]};
 }
 function explicitEventVenueQuestionPlanV2({request, originalMessage, parsedDate, providedClock, pristine}) {

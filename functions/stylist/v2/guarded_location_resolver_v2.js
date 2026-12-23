@@ -44,6 +44,7 @@ function broadGeographicRangeHintV2(value, countryCode = null) {
 function isActivityOnlyLocationQueryV2(value) {
   const normalized = normalizeLocationIntentTextV2(value);
   if (!normalized) return false;
+  if (/^(?:oslav[auy](?: narodenin)?|narodeninov[au] oslav[au]|rodinn[au] oslav[au])$/u.test(normalized)) return true;
   if (/^(?:(?:na|do|v) )?(?:huby(?: do lesa)?|les[ae]?|sank\w*(?: s dcerou)?|kopec|kopci|svah)(?: (?:vecer|rano|poobede))?$/.test(normalized)) return true;
   return /^(?:tura|turu|turistika|turistiku|hiking|trek|treking|vylet|vyletu|dovolenka|dovolenku|koncert|koncertu|festival|festivalu|svadba|svadbu|pohovor|ples|lyzovacka|lyzovacku|divadlo|divadla|divadle|kino|kina|kine|cirkus|cirkusu|cirkuse)$/.test(normalized);
 }
