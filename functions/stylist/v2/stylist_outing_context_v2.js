@@ -37,7 +37,11 @@ function venueFactsV2(input) {
   for (const clause of String(input).split(/[,.;!?]|\b(?:ale|avšak|namiesto)\b/iu)) {
     const s = normalize(clause);
     if (/\b(?:nie|nebude|mozno|alebo|neviem ci)\b/.test(s)) continue;
-    if (/\b(?:vnutri|dnu|indoor|interier\w*|vnutorn\w* priestor\w*|v hale|do haly|v sale|do saly|pod strechou)\b/.test(s)) {
+    // A named ordinary indoor venue is useful context, not a reason to
+    // repeat the literal indoor/outdoor question. Explicit terrace or outdoor
+    // wording takes precedence over the venue's usual setting.
+    const explicitOutdoor = /\b(?:na terase|na zahradke|na letnej terase|vonku|outdoor|open air|pod holym nebom|pod sirym nebom|v exterieri)\b/.test(s);
+    if (!explicitOutdoor && /\b(?:vnutri|dnu|indoor|interier\w*|vnutorn\w* priestor\w*|v hale|do haly|v sale|do saly|pod strechou|v restauracii|v restike|v kaviarni|v kine|v divadle|v muzeu|v galerii|v klube|v hoteli|v kancelarii|v telocvicni|v kostole|v kulturnom dome)\b/.test(s)) {
       facts = {environment: "indoor", surface: null};
       continue;
     }
@@ -45,7 +49,7 @@ function venueFactsV2(input) {
       /\b(?:trail\w*|poln\w* cest\w*|nespevn\w* (?:chodnik|povrch|cest)\w*)\b/.test(s) ? "trail" :
       /\b(?:na trave|po trave|travnat\w*|na luke|na poli|v parku|do parku|pri ihrisku|na ihrisku|pri ciare|v kempe)\b/.test(s) ? "grass" :
       /\b(?:v lese|do lesa|lesn\w* chodnik\w*)\b/.test(s) ? "forest_floor" : null;
-    if (surface || /\b(?:vonku|outdoor|open air|pod holym nebom|pod sirym nebom|v exterieri)\b/.test(s)) {
+    if (surface || /\b(?:na terase|na zahradke|na letnej terase|vonku|outdoor|open air|pod holym nebom|pod sirym nebom|v exterieri)\b/.test(s)) {
       facts = {environment: "outdoor", surface: surface || facts?.surface || null};
     }
   }

@@ -290,7 +290,7 @@ function exactVenueAnswerV2(input) {
   const raw = input.trim();
   const answer = normalizeConversationTextV2(raw);
   return /^[\p{L}\p{M} ]+[.!]?$/u.test(raw) &&
-    /^(?:(?:je|bude)(?: to)? )?(?:v hale|v sale|vnutri|dnu|vonku|(?:vonku )?na (?:trave|asfalte|dlazbe|betone))$/u.test(answer) &&
+    /^(?:(?:je|bude)(?: to)? )?(?:v hale|v sale|vnutri|dnu|vonku|v restauracii|v restike|v kaviarni|v kine|v divadle|v muzeu|v galerii|v klube|v hoteli|v kancelarii|v telocvicni|v kostole|v kulturnom dome|(?:vonku )?na (?:trave|asfalte|dlazbe|betone|terase|zahradke))$/u.test(answer) &&
     Boolean(venueFactsV2(raw));
 }
 
@@ -1952,6 +1952,11 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
               // with the corrected location; an unknown answer can use day.
               workingState.context.weather = null;
               const decision = remoteOutfitClarificationV2(workingState, "destination", "generate_outfit");
+              if (decision?.clarification?.field === "timeWindow") {
+                const question = `Dobre, ${place.label.split(",")[0]}. Približne o koľkej začnete túru?`;
+                decision.assistantText = question;
+                decision.clarification.question = question;
+              }
               if (decision) return commitResultV2({durableRepository, uid, request, originalState, workingState,
                 decision, wardrobeItems: [], authorizedEditScope: null});
             }
@@ -2279,7 +2284,9 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
           requests: [{tool: "location", targetField: "destination", ...userPlace},
             {tool: "wardrobe", scope: "full_relevant", category: null, editScope: null}],
         };
-      } else if (eventFact || exactPendingAnswer || directOutingTimeV2(request.latestUserInput, pendingQuestionAtBrain, providedClock)) {
+      } else if (eventFact || exactPendingAnswer || directOutingTimeV2(request.latestUserInput, pendingQuestionAtBrain, providedClock) ||
+          pendingQuestionAtBrain?.field === "environment" && pendingQuestionAtBrain.actionId?.startsWith("outing_") &&
+          pendingQuestionAtBrain.resumeAction === "generate_outfit" && exactVenueAnswerV2(request.latestUserInput)) {
         if (eventFact === "city") trustedExplicitLocation = {field: "eventLocation", location: exactEventCity};
         if (eventFact) logger?.info?.("STYLIST_V2_PLAN_FAST_PATH", {mode: "event_" + eventFact});
         if (pendingTimeAnswer) workingState.context.timeWindow = pendingTimeAnswer;

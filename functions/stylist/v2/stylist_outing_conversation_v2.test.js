@@ -685,3 +685,13 @@ test('near spelling without club evidence asks specific location and does not ch
  assert.equal(pending.context.timeWindow.startMinute,1080);assert.equal(pending.conversationMemory.pendingQuestion.field,'eventLocation');
  assert.doesNotMatch(JSON.stringify(pending.conversationMemory.occasionStyleV2),/Manchester United|Manchester City/iu);
 });
+
+
+test("ordinary indoor venue answer resolves environment, not the same question again",async()=>{
+ const {send,state,calls}=conversation({activity:"family_celebration",fastEventQuestions:true});
+ const first=await send("Zajtra idem na oslavu narodenin, co si mam obliect?");assert.equal(first.action,"clarify");
+ const city=await send("V Bratislave.");assert.equal(city.action,"clarify");assert.match(city.reply,/vonku|vn[u\u00fa]tri/iu);
+ const venue=await send("V restauracii.");assert.equal(venue.action,"clarify");assert.doesNotMatch(venue.reply,/vonku|vn[u\u00fa]tri/iu);assert.equal((await state()).context.environment,"indoor");assert.equal(calls.weather.length,0);
+ const done=await send("O 18:00.");assert.equal(done.action,"generate_outfit",JSON.stringify(done));assert.deepEqual(calls.weather.at(-1),["Bratislava","2026-07-14","evening",false]);
+ const {venueFactsV2}=require("./stylist_outing_context_v2");assert.equal(venueFactsV2("V restauracii na terase.").environment,"outdoor");assert.equal(venueFactsV2("V muzeu.").environment,"indoor");assert.equal(venueFactsV2("Neviem ci v restauracii."),null);
+});
