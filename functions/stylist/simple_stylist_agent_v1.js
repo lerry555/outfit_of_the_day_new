@@ -876,12 +876,13 @@ function createOpenAiSimpleAgentExecutorV1({
     throw new Error("simple_agent_transport_dependencies_missing");
   }
   const traceV2 = feature.startsWith("stylist_v2_");
-  return async function executeModel(input, {modelAttempt = 1, signal, maxProviderAttempts = 2, productionTerraFallback = false, respectProviderRefusal = false} = {}) {
+  return async function executeModel(input, {modelAttempt = 1, signal, maxProviderAttempts = 2, productionTerraFallback = false, respectProviderRefusal = false, plainAdviceStream = null} = {}) {
     const trial = feature === "stylist_v2_selector" && input.schemaName === "stylist_v2_outfit_selection" &&
       ["gpt-5.6-terra", "gpt-6.1-terra"].includes(input.model) && modelAttempt === 1 && typeof input.takeSelectorPrefix === "function" &&
       input.takeSelectorPrefix();
     const encode = (prefix) => JSON.stringify({
       model: input.model,
+      ...(plainAdviceStream ? {stream: true} : {}),
       ...(Array.isArray(input.input) ? {
         input: prefix || input.input,
         ...(prefix ? {prompt_cache_options: {mode: "explicit", ttl: "30m"}} : {}),
@@ -978,10 +979,19 @@ function createOpenAiSimpleAgentExecutorV1({
         throw error;
       }
       let json = {};
-      try {
-        json = await waitForPhase("response_body", () => response.json());
-      } catch (_) {
-        json = {};
+      if (plainAdviceStream && response.ok && /text\/event-stream/iu.test(response.headers?.get?.("content-type") || "")) {
+        const {consumePlainAdviceSseV2}=require("./v2/stylist_plain_advice_sse_v2");
+        try {
+          const parsed = await waitForPhase("response_body", () => consumePlainAdviceSseV2(response,{publish:plainAdviceStream.publish,signal}));
+          json=parsed.response;
+          if (parsed.raw.trim() !== extractResponsesTextV1(json)) throw Object.assign(new Error("advice_stream_final_mismatch"),{response:json});
+        } catch (error) {
+          await waitForPhase("usage_record", () => report(response,error.response || json));
+          throw error;
+        }
+      } else {
+        try {json = await waitForPhase("response_body", () => response.json());}
+        catch (_) {json = {};}
       }
       // Record before parsing/validation/repair: unsuccessful outputs and
       // truncation still consume tokens. Absent usage is unknown, never zero.

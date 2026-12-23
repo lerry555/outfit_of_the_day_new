@@ -90,6 +90,7 @@ class StylistChatMessage {
   /// Dočasná systémová správa (napr. „pokojne si odbehni…"), ktorá sa po
   /// príchode skutočnej odpovede odstráni a do Firestore sa neukladá.
   final bool ephemeral;
+  final bool semanticOutfitPreview;
 
   /// Job that produced this assistant turn. Used to dedupe notification hydration.
   final String? sourceJobId;
@@ -118,6 +119,7 @@ class StylistChatMessage {
     this.localImage,
     this.imageUrl,
     this.ephemeral = false,
+    this.semanticOutfitPreview = false,
     this.sourceJobId,
     this.outfitUpdateSlot,
     this.independentDisplay = false,
@@ -149,6 +151,7 @@ class StylistChatMessage {
       localImage: localImage,
       imageUrl: uploadedImageUrl ?? imageUrl,
       ephemeral: ephemeral,
+      semanticOutfitPreview: semanticOutfitPreview,
       sourceJobId: sourceJobId ?? this.sourceJobId,
       outfitUpdateSlot: outfitUpdateSlot ?? this.outfitUpdateSlot,
       independentDisplay: independentDisplay,
@@ -421,19 +424,33 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
       final prefix = data['prefix'];
       if (prefix is! String || prefix.isEmpty || prefix.length > 600 ||
           prefix.trim() != prefix || prefix.contains('\n') ||
-          !RegExp(r'[.!?]$').hasMatch(prefix) || _semanticPrefix != null) return;
+          !RegExp(r'[.!?]$').hasMatch(prefix)) return;
+      final previous = _semanticPrefix;
+      if (previous != null && !prefix.startsWith('$previous ')) return;
+      final wasNearEnd = !_scrollController.hasClients || _scrollController.position.extentAfter < 64;
       setState(() {
         _semanticPrefix = prefix;
-        _semanticPreview = StylistChatMessage(text: prefix, isUser: false, ephemeral: true);
-        _messages.add(_semanticPreview!);
+        final next = StylistChatMessage(text: prefix, isUser: false, ephemeral: true,
+          semanticOutfitPreview: data['kind'] != 'plain_advice');
+        final index = _semanticPreview == null ? -1 : _messages.indexOf(_semanticPreview!);
+        if (index >= 0) { _messages[index] = next; } else { _messages.add(next); }
+        _semanticPreview = next;
       });
+      if (previous != null) { return; }
       debugPrint('STYLIST_SEMANTIC_PREFIX_VISIBLE latencyMs=${latency.elapsedMilliseconds}');
       final expiresAt = data['expiresAt'];
       if (expiresAt is num) {
         final waitMs = (expiresAt.toInt() - DateTime.now().millisecondsSinceEpoch + 1500).clamp(1000, 132000).toInt();
         _semanticRecoveryTimer = Timer(Duration(milliseconds: waitMs), () => unawaited(_recoverSemanticTerminal(chatId, jobId)));
       }
-      _scrollToBottom();
+      if (wasNearEnd) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || _semanticJobId != jobId || !_scrollController.hasClients) return;
+          // Do not leave an animation targeting a point beyond the current
+          // content extent: the incoming cards could make it reachable later.
+          _scrollController.jumpTo(_scrollController.position.maxScrollExtent);
+        });
+      }
     }, onError: (Object _) {});
   }
 
@@ -470,13 +487,13 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
     if (response['offline'] == true) return response;
     final reply = (response['stylistComment'] ?? response['reply'] ?? '').toString().trim();
     _stopSemanticPreview();
-    if (reply == prefix || reply.startsWith('$prefix ')) return response;
+    if (reply == prefix || reply.startsWith('$prefix ')) return {...response,'preserveSemanticViewport':true};
     // Never replace displayed text with a different answer. A protocol
     // mismatch is visible as an explicit incomplete answer, not hidden.
     debugPrint('STYLIST_SEMANTIC_PREFIX_MISMATCH');
     final failure = '$prefix\n\nOdpoved sa nepodarilo dokoncit bez zmeny uz zobrazeneho textu.';
     return {'ok': false, 'simpleAgent': true, 'failClosed': true,
-      'reply': failure, 'stylistComment': failure};
+      'reply': failure, 'stylistComment': failure, 'preserveSemanticViewport': true};
   }
   String? _recoveringTextJobId;
   Future<void> _notificationWork = Future<void>.value();
@@ -793,7 +810,7 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
           _scrollController.hasClients &&
           _scrollController.position.extentAfter < 48;
       setState(() => _showLongWait = true);
-      if (nearEnd) _scrollToBottom(persist: false);
+      if (nearEnd && _semanticPreview == null) _scrollToBottom(persist: false);
     });
   }
 
@@ -1407,7 +1424,7 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
         );
         _isSending = false;
       });
-      _scrollToBottom();
+      if (response['preserveSemanticViewport'] == true) { _schedulePersist(); } else { _scrollToBottom(); }
       return;
     }
 
@@ -1459,7 +1476,7 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
       );
       _isSending = false;
     });
-    _scrollToBottom();
+    if (response['preserveSemanticViewport'] == true) { _schedulePersist(); } else { _scrollToBottom(); }
   }
 
   Future<List<Map<String, dynamic>>> _loadWardrobeReferences() async {
@@ -5860,6 +5877,7 @@ class _MessageBubble extends StatelessWidget {
 
     final isUser = message.isUser;
     final hasItems = !isUser && message.suggestedItems.isNotEmpty;
+    final hasOutfitLayout = hasItems || message.semanticOutfitPreview;
     final hasShoppingAttachments = !isUser && message.attachments.isNotEmpty;
     final hasImage =
         message.localImage != null || (message.imageUrl?.isNotEmpty ?? false);
@@ -5882,14 +5900,14 @@ class _MessageBubble extends StatelessWidget {
           Flexible(
             child: ConstrainedBox(
               constraints: BoxConstraints(
-                maxWidth: hasItems ? 440 : (hasShoppingAttachments ? 320 : 280),
+                maxWidth: hasOutfitLayout ? 440 : (hasShoppingAttachments ? 320 : 280),
               ),
               child: Container(
-                width: hasItems ? double.infinity : null,
-                padding: hasItems
+                width: hasOutfitLayout ? double.infinity : null,
+                padding: hasOutfitLayout
                     ? const EdgeInsets.symmetric(vertical: 6)
                     : const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                decoration: hasItems
+                decoration: hasOutfitLayout
                     ? null
                     : BoxDecoration(
                         color: isUser ? userBg : stylistBg,
@@ -5949,7 +5967,7 @@ class _MessageBubble extends StatelessWidget {
                       if (hasText) const SizedBox(height: 8),
                     ],
                     if (hasText)
-                      if (hasItems)
+                      if (hasOutfitLayout)
                         DecoratedBox(
                           decoration: BoxDecoration(
                             color: stylistBg,

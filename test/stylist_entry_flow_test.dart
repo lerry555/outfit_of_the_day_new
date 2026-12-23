@@ -196,12 +196,41 @@ void main() {
     entry.semantic!.add(doc); await tester.pump();
     expect(find.text(prefix), findsOneWidget);
     expect(entry.store.chats.values.single['messages'].toString(), isNot(contains(prefix)));
-    await entry.resolve(tester, answer('$prefix Zvolil som vhodne kusky.',ids:['dark-jeans','grey-sweater']));
+    final longer = '$prefix Zvolil som vhodne kusky.';
+    entry.semantic!.add({...doc,'text':longer,'prefix':longer}); await tester.pump();
+    expect(find.text(prefix), findsNothing); expect(find.text(longer), findsOneWidget);
+    entry.semantic!.add(doc); await tester.pump();
+    expect(find.text(longer), findsOneWidget);
+    await entry.resolve(tester, answer(longer,ids:['dark-jeans','grey-sweater']));
     expect(find.text(prefix), findsNothing);
     expect(find.text('$prefix Zvolil som vhodne kusky.'), findsOneWidget);
     entry.semantic!.add(doc); await tester.pump();
     expect(find.text('$prefix Zvolil som vhodne kusky.'), findsOneWidget);
     expect(find.text(prefix), findsNothing);
+    await entry.semantic!.close();
+  });
+
+  testWidgets('visible semantic text keeps its viewport when cards arrive', (tester) async {
+    tester.view.physicalSize = const Size(440, 680);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 140);
+    addTearDown(tester.view.resetViewInsets);
+    final entry = Entry()..semantic = StreamController<Json?>.broadcast();
+    await entry.mount(tester);
+    await entry.send(tester,'Navrhni outfit do restauracie.');
+    final request=entry.requests.single;
+    final prefix='Farebny zaklad tejto kombinacie tvori modra a siva.';
+    final doc={'version':1,'chatId':request['chatId'],'turnId':request['turnId'],'status':'streaming','prefix':prefix,'text':prefix};
+    entry.semantic!.add(doc);await tester.pump();await tester.pump(const Duration(milliseconds:300));
+    expect(find.text(prefix),findsOneWidget);
+    final before=tester.getTopLeft(find.text(prefix)).dy;
+    final reply='$prefix Tieto farby spolu ladia a vytvaraju elegantny kontrast. Vysledok je vhodny na prijemnu veceru.';
+    await entry.resolve(tester,answer(reply,ids:['a','b','c','d','e']));
+    expect(find.text(reply),findsOneWidget);
+    final after=tester.getTopLeft(find.text(reply)).dy;
+    expect((after-before).abs(),lessThan(24));
     await entry.semantic!.close();
   });
 

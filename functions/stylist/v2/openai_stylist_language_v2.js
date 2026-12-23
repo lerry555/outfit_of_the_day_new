@@ -283,7 +283,7 @@ function createOpenAiStylistLanguageV2({executeStructured, logger = console} = {
           schemaName: "stylist_v2_language",
           maxOutputTokens: 500,
           messages: [
-            {role: "system", content: languagePromptV2() + (committedPrefix ? "\nThe exact alreadyShownToUser sentence is already visibly committed. Continue naturally in Slovak by explaining why the pieces fit together and relevant practical considerations; do not repeat its item list or contradict it." : "") + (verifiedWardrobeGap ?
+            {role: "system", content: languagePromptV2() + (committedPrefix ? "\nThe exact alreadyShownToUser sentence is already visibly committed. Continue naturally in Slovak: explain the concrete combination and why individual pieces work, with relevant practical considerations. Do not repeat the already stated color palette or temperature as a new introduction, and do not contradict it. You may name the pieces naturally once." : "") + (verifiedWardrobeGap ?
               "\nV šatníku chýba spoločenská obuv. Jasne povedz, prečo je zvolená obuv na túto príležitosť príliš ležérna. Nepotvrdzuj splnenie formálnych požiadaviek. Zachovaj aj ostatné podstatné výhrady." : "") +
               (selectionContext.selection?.verifiedTailoringGap ? "\nVýslovne povedz aj to, že vhodné sako v šatníku chýba. Nejde o plne formálny outfit." : "")},
             {role: "user", content: JSON.stringify(facts)},

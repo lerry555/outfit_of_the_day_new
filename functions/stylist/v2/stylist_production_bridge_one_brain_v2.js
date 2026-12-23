@@ -36,7 +36,7 @@ const {createShoppingOrchestrator} = require("../../shopping/shopping_orchestrat
 const {handleStylistShoppingTurn} = require("../../shopping/stylist_shopping_runtime");
 const {KIND: PARTNER_PREVIEW} = require("./stylist_partner_preview_v2");
 const {createAiUsageRecorderV1, hashValue} = require("../../costs/ai_usage_v1");
-const {STREAM_FAILURE_SUFFIX, validStreamFinalV2} = require("./stylist_semantic_stream_v2");
+const {validStreamFinalV2, streamFailureTextV2} = require("./stylist_semantic_stream_v2");
 
 function clean(value, max = 3000) {
   return typeof value === "string" ? value.trim().slice(0, max) : "";
@@ -230,6 +230,7 @@ function createStylistChatV2Handler({
   judgeQaGrant = null,
   newTerraEnabled = false, newDirectPlannerEnabled = false, newScheduledPlannerEnabled = false, explicitEventQuestionFastPathEnabled = false,
   semanticStreamEnabled = false,
+  plainAdviceStreamEnabled = false,
   wardrobeToolFactory = null,
   shoppingToolFactory = null,
   // This is a server-side rollout decision. A client flag only enables the dry run.
@@ -279,6 +280,7 @@ function createStylistChatV2Handler({
       writeJobResult({db, admin, uid, notifyJobId, result, recordTimeout}), false);
     let alreadyCommitted = false;
     let activeStream = null;
+    let streamClaiming = null;
     function materializedStreamResult(result) {
       const labels = (result.quickReplies || []).map(entry => String(entry.label || "").toLocaleLowerCase("sk-SK"));
       const yesNo = labels.includes("\u00e1no") && labels.includes("nie");
@@ -425,10 +427,41 @@ function createStylistChatV2Handler({
         () => !terraDowngraded : false;
       const checkSelectorQa = selectorQaInScope && !existing && !previousSessionId && !selectorFactory && !brainFactory;
       const checkQa = plannerQaInScope && !existing && !previousSessionId && !brainFactory;
+      // A separate default-off rollout for actual provider streamed sentences.
+      // Limit it to a new, empty, non-shopping thread; the model port also
+      // requires its narrowly routed general-advice classifier and answer outcome.
+      const mayStreamAdvice = plainAdviceStreamEnabled === true && semanticStreamEnabled === true &&
+        data?.supportsSemanticStreamV1 === true && data?.supportsPlainAdviceStreamV1 === true && notifyJobId === turnId && data?.chatId === sessionId &&
+        !previousSessionId && !alreadyCommitted && expectedRevision === 0 && !uniqueIds(data?.currentOutfitItemIds,12).length &&
+        !referencedWardrobeItemIds.length && !shoppingActive && !partnerPreviewPending &&
+        !plannerQaBlocksRollout && !selectorQaBlocksRollout && !judgeQaBlocksRollout &&
+        typeof repository.reserveStreamPrefix === "function" && typeof repository.appendStreamPrefix === "function";
+      const plainAdviceStream = mayStreamAdvice ? {
+        hasPublished: () => Boolean(activeStream || streamClaiming),
+        async publish(prefix) {
+          streamClaiming = (async()=>{
+            if (activeStream) {
+              const appended = await repository.appendStreamPrefix({uid,chatId:sessionId,turnId,token:activeStream.token,prefix});
+              if(!appended) throw new Error("advice_stream_append_conflict");
+              activeStream.prefix=prefix; return true;
+            }
+            const claim = await repository.reserveStreamPrefix({uid,chatId:sessionId,turnId,expectedRevision,prefix,kind:"plain_advice"});
+            if (!claim) return false;
+            const preview = {ok:true,simpleAgent:true,v2:true,failClosed:false,contractVersion:2,modelPath:"stylist_v2",sessionId,
+              sessionRevision:expectedRevision+1,reply:prefix,stylistComment:prefix,resultingOutfitItemIds:[],displayItemIds:[],
+              outfitChanged:false,quickReplyMode:"none",quickReplyPrompt:null,resultingOutfitItems:[],displayItems:[],action:"chat"};
+            activeStream={...claim,preview,itemIds:[],committed:false};
+            logger?.info?.("STYLIST_V2_SEMANTIC_PREFIX_COMMITTED",{latencyMs:Date.now()-turnStartedAt,mode:"plain_advice_sse"});
+            return true;
+          })();
+          try {return await streamClaiming;} finally {streamClaiming=null;}
+        },
+      } : null;
       const rawStylistBrain = brainFactory ? brainFactory({uid, turnId, data}) :
         createOpenAiOneBrainModelPortV2({
           userStylePreferences: safeMap(data?.userStylePreferences),
           executeStructured,
+          plainAdviceStream,
           // Any configured experiment takes precedence, including malformed grants.
           newTerraEnabled: allTerra,
           newDirectPlannerEnabled: newDirectPlannerEnabled === true && !plannerQaBlocksRollout,
@@ -509,6 +542,15 @@ function createStylistChatV2Handler({
             return record;
           }} : {}),
           async commitTurn(input) {
+            if (activeStream) {
+              const equalIds = (left,right) => JSON.stringify([...left].sort()) === JSON.stringify([...right].sort());
+              if (input.result.action !== activeStream.preview.action ||
+                  !validStreamFinalV2(activeStream.prefix,input.result.assistantText) ||
+                  !equalIds(activeStream.preview.resultingOutfitItemIds,input.result.resultingOutfit?.itemIds || []) ||
+                  !equalIds(activeStream.preview.displayItemIds,input.result.display?.itemIds || [])) {
+                throw Object.assign(new Error("stream_authoritative_result_mismatch"),{code:"SESSION_CONFLICT"});
+              }
+            }
             const outcome = await repository.commitTurn({...input, ...(activeStream ? {streamToken: activeStream.token} : {})});
             committedHere = outcome?.replayed === false;
             alreadyCommitted = outcome?.replayed === true;
@@ -638,6 +680,7 @@ function createStylistChatV2Handler({
         totalMs: Date.now() - turnStartedAt,
       });
       const modelUnavailable = error?.code === "simple_agent_provider_failed" && error.providerStatus === 429;
+      if (streamClaiming) await streamClaiming.catch(()=>{});
       if (activeStream?.committed && activeStream.finalResponse) {
         await saveJob(activeStream.finalResponse);
         return activeStream.finalResponse;
@@ -651,7 +694,7 @@ function createStylistChatV2Handler({
           return {...failClosedResponse("Stylista e\u0161te dokon\u010duje odpove\u010f."), offline: true, streamPending: true};
         }
       }
-      const response = activeStream ? failClosedResponse(activeStream.prefix + STREAM_FAILURE_SUFFIX) :
+      const response = activeStream ? failClosedResponse(streamFailureTextV2(activeStream)) :
         isStylistModelDeadlineV2(error) ? deadlineReply() :
         modelUnavailable ?
         failClosedResponse("Stylista teraz nevie odpovedať. Tvoj outfit zostal nezmenený.") :

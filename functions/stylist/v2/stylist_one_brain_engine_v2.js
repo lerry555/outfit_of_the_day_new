@@ -1399,11 +1399,20 @@ async function selectionDecisionV2({selectionPipeline, languageGenerator, action
       !Object.values(workingState.context.terrain || {}).some(Boolean)) {
     const snapshot = workingState.context.weather?.snapshot;
     const temp = snapshot?.representativeTempC;
-    const names = orderedIds.map(id => itemLabel(byId.get(id))).filter(Boolean);
+    const labels = {black:"\u010dierna",white:"biela",grey:"siv\u00e1",gray:"siv\u00e1",blue:"modr\u00e1",navy:"tmavomodr\u00e1",
+      green:"zelen\u00e1",red:"\u010derven\u00e1",burgundy:"bordov\u00e1",brown:"hned\u00e1",beige:"b\u00e9\u017eov\u00e1",pink:"ru\u017eov\u00e1",
+      purple:"fialov\u00e1",yellow:"\u017elt\u00e1",orange:"oran\u017eov\u00e1"};
+    const primaryColors = orderedIds.map(id => {
+      const item = byId.get(id);
+      const family = item?.colorProfile?.primary?.family || (item?.colors?.length === 1 ? item.colors[0] : "");
+      return typeof family === "string" && Object.hasOwn(labels, family) ? labels[family] : null;
+    });
+    const palette = [...new Set(primaryColors.filter(Boolean))];
     const prefix = workingState.context.groundingRequirements?.weatherRequired && Number.isFinite(temp) ?
       `Na pl\u00e1novan\u00fd \u010das vych\u00e1dza teplota pribli\u017ene ${Math.round(temp)} \u00b0C.` :
-      names.length === orderedIds.length && names.length >= 2 && names.every(name => name.length <= 90 && !/[\r\n]/u.test(name)) ?
-      `Ako z\u00e1klad tejto kombin\u00e1cie som z tvojho \u0161atn\u00edka zvolil ${names.slice(0, 2).join(" a ")}.` : "";
+      primaryColors.every(Boolean) && palette.length > 0 && palette.length <= 4 ?
+      palette.length === 1 ? `Farebn\u00fd z\u00e1klad tejto kombin\u00e1cie tvor\u00ed ${palette[0]}.` :
+      `Farebn\u00fd z\u00e1klad tejto kombin\u00e1cie tvoria ${palette.slice(0,-1).join(", ")} a ${palette.at(-1)}.` : "";
     if (safePrefixV2(prefix)) {
       committedPrefix = await stageSemanticPrefix({...decision, assistantText: prefix}, workingState, wardrobeItems) ? prefix : null;
     }

@@ -599,3 +599,50 @@ test('real callable publishes approved prefix before language, then exactly one 
     assert.equal(recovered.reply,response.reply); assert.equal(selections,1); assert.equal(judges,1); assert.equal(pushes,1);
   } finally {release(); await pending.catch(()=>{});}
 });
+
+test('native plain-advice stream on real callable emits two append-only sentences and commits one exact final', async t => {
+ const {app,repository}=adminRepository(); t.after(()=>deleteApp(app));const db=getFirestore(app);
+ const uid='owner',chatId='sse-advice',turnId='sse-turn';const owner=db.doc('users/owner');await owner.set({fcmTokens:['emulator-only']});
+ const first='Modra a biela spolu vytvaraju cisty kontrast.';const second='Sivy doplnok moze kombinaciu prijemne zjemnit.';const third='Drz sa jednoduchych farieb.';
+ const head='{"outcome":"answer","assistantText":"';const text=`${first} ${second} ${third}`;const raw=JSON.stringify({outcome:'answer',assistantText:text});
+ const event=(type,fields)=>Buffer.from('data: '+JSON.stringify({type,...fields})+'\n\n');let calls=0,pushes=0;
+ let step1,step2,release1,release2;const seen1=new Promise(r=>step1=r),seen2=new Promise(r=>step2=r);const wait1=new Promise(r=>release1=r),wait2=new Promise(r=>release2=r);
+ const handler=createGroundedStylistChatV2Handler({sessionRepository:repository,db,logger:{},semanticStreamEnabled:true,plainAdviceStreamEnabled:true,
+   admin:{messaging:()=>({async sendEachForMulticast(){pushes++;}})},resolveOpenAISecret:()=>"mock",locationResolver:{resolve:assert.fail},weatherTool:{getForecast:assert.fail},shoppingToolFactory:()=>({}),wardrobeToolFactory:()=>({retrieve:async()=>[],materialize:async()=>[]}),
+   fetchImpl:async(_url,options)=>{calls++;const request=JSON.parse(options.body);
+      if(request.stream!==true)return {ok:true,status:200,json:async()=>({status:'completed',model:'gpt-5.6-luna',id:'atomic-provider',output_text:raw,usage:{input_tokens:100,output_tokens:100}})};
+      return {ok:true,status:200,headers:{get:k=>k==='content-type'?'text/event-stream':null},body:{async *[Symbol.asyncIterator](){
+      yield event('response.output_text.delta',{delta:head+first+' '});step1();await wait1;
+      yield event('response.output_text.delta',{delta:second+' '});step2();await wait2;
+      yield event('response.output_text.delta',{delta:third+'"}'});yield event('response.output_text.done',{text:raw});yield event('response.completed',{response:{status:'completed',model:'gpt-5.6-luna',id:'sse-provider',usage:{input_tokens:100,output_tokens:100},output:[{type:'message',content:[{type:'output_text',text:raw}]}]}});
+   }}};},
+ });
+ const payload={chatId,v2SessionId:chatId,turnId,notifyJobId:turnId,message:'Ake farby sa hodia k modrej?',supportsSemanticStreamV1:true,supportsPlainAdviceStreamV1:true,supportsIndependentDisplayItems:true};
+ const streamRef=owner.collection('stylistTurnStreamsV2').doc(turnId);const pending=handler(payload,{auth:{uid}});
+ try {
+  await Promise.race([seen1,new Promise((_,reject)=>setTimeout(()=>reject(new Error('initial delta not reached')),10000))]);
+  assert.equal((await streamRef.get()).data().text,first);assert.equal((await owner.collection('stylistJobs').doc(turnId).get()).exists,false);
+  release1();await seen2;assert.equal((await streamRef.get()).data().text,`${first} ${second}`);
+  release2();const answer=await pending;assert.equal(answer.reply,text);assert.equal(answer.action,'chat');assert.equal(answer.ok,true);assert.equal(calls,1);assert.equal(pushes,1);
+  assert.equal((await streamRef.get()).data().text,text);
+  const legacy=await handler({...payload,chatId:'old-client',v2SessionId:'old-client',turnId:'old-turn',notifyJobId:'old-turn',supportsPlainAdviceStreamV1:false},{auth:{uid}});
+  assert.equal(legacy.reply,text);assert.equal(calls,2);assert.equal((await owner.collection('stylistTurnStreamsV2').doc('old-turn').get()).exists,false);
+ } finally {release1();release2();await pending.catch(()=>{});}
+});
+
+test('native advice stream interruption after visible sentence preserves prefix and never calls another model', async t => {
+ const {app,repository}=adminRepository(); t.after(()=>deleteApp(app));const db=getFirestore(app);
+ const uid='owner',chatId='sse-interrupt',turnId='sse-failed';const owner=db.doc('users/owner');
+ const first='Modra a biela spolu vytvaraju cisty kontrast.';let calls=0;
+ const head='{"outcome":"answer","assistantText":"';const event=(type,fields)=>Buffer.from('data: '+JSON.stringify({type,...fields})+'\n\n');
+ const handler=createGroundedStylistChatV2Handler({sessionRepository:repository,db,logger:{},semanticStreamEnabled:true,plainAdviceStreamEnabled:true,
+   admin:{},resolveOpenAISecret:()=>"mock",locationResolver:{resolve:assert.fail},weatherTool:{getForecast:assert.fail},shoppingToolFactory:()=>({}),wardrobeToolFactory:()=>({retrieve:async()=>[],materialize:async()=>[]}),
+   fetchImpl:async(_url,options)=>{calls++;assert.equal(JSON.parse(options.body).stream,true);return {ok:true,status:200,headers:{get:k=>k==='content-type'?'text/event-stream':null},body:{async *[Symbol.asyncIterator](){yield event('response.output_text.delta',{delta:head+first+' '});yield event('response.incomplete',{response:{status:'incomplete',usage:{input_tokens:100,output_tokens:20}}});}}};},
+ });
+ const payload={chatId,v2SessionId:chatId,turnId,notifyJobId:turnId,message:'Ake farby sa hodia k modrej?',supportsSemanticStreamV1:true,supportsPlainAdviceStreamV1:true,supportsIndependentDisplayItems:true};
+ const answer=await handler(payload,{auth:{uid}});assert.equal(calls,1);assert.equal(answer.failClosed,true);assert.ok(answer.reply.startsWith(first+' '));
+ assert.equal((await owner.collection('stylistTurnStreamsV2').doc(turnId).get()).data().text,answer.reply);
+ assert.equal((await owner.collection('stylistJobs').doc(turnId).get()).data().result.reply,answer.reply);
+ assert.equal((await repository.get({uid,chatId})).state.revision,0);
+ const retry=await handler(payload,{auth:{uid}});assert.equal(retry.reply,answer.reply);assert.equal(calls,1);
+});

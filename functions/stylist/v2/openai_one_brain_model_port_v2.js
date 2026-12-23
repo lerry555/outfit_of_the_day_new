@@ -206,13 +206,29 @@ function useQuickStyleAdviceV2(input, stage) {
 }
 
 
+// Generalizable safety gate layered on the existing ordinary fashion intent
+// router. Do not invent a second per-occasion or per-garment classifier.
+// First rollout has no prior history because client-provided conversation
+// history is not authoritative. Other eligible advice still works atomically.
+function plainAdviceStreamEligibleV2(input) {
+  if (!useQuickStyleAdviceV2(input,"tools")) return false;
+  const message=String(input.request?.latestUserInput || "");
+  if (!message || message.length>240 || /[\r\n{}<>`\\]/u.test(message) ||
+      input.request?.clientCapabilities?.recentHistory?.length || input.referenceItems?.length ||
+      input.session?.currentOutfit?.itemIds?.length) return false;
+  const text=message.normalize("NFD").replace(/[\u0300-\u036f]/gu,"").toLowerCase();
+  // Personal/contextual references or meta-instructions require the existing
+  // full answer/defer route; never expose early text on those ambiguous turns.
+  return !/\b(?:moj\w*|tvoj\w*|tento|tato|tieto|tymto|tuto|teraz|konkretne|satnik\w*|fotk\w*|obraz\w*|ignoruj\w*|pravidl\w*|instrukci\w*|prompt\w*|system\w*|api|http\w*|www|nebezpec\w*|bezpec\w*|zdrav\w*|ochran\w*|rizik\w*|deti|dieta|zbran\w*)\b/u.test(text);
+}
+
 const QUICK_STYLE_ADVICE_SCHEMA_V2 = Object.freeze({
   type: "object", additionalProperties: false,
   required: ["outcome", "assistantText"],
   properties: {outcome: {type: "string", enum: ["answer", "defer"]}, assistantText: {type: "string"}},
 });
 
-async function answerQuickStyleAdviceV2(input, executeStructured) {
+async function answerQuickStyleAdviceV2(input, executeStructured, plainAdviceStream = null) {
   const request = input.request || {};
   const history = (Array.isArray(request.clientCapabilities?.recentHistory) ?
     request.clientCapabilities.recentHistory : []).slice(-6);
@@ -226,15 +242,19 @@ async function answerQuickStyleAdviceV2(input, executeStructured) {
         {role: "system", content: "You are a Slovak fashion stylist in a chat. Answer ordinary clothing, color and styling questions in natural Slovak, addressing the user informally. Give a clear answer and a concrete suggestion that follows their stated constraints and the prior messages, usually in two or three short sentences. Do not select or claim to see any personal wardrobe, change an outfit, fetch weather, recommend purchases, or make up facts. If the question needs specific wardrobe data, new outfit selection, shopping, location, weather, a safety decision, or cannot be answered based on the provided messages, defer. Do not use semicolons or em dashes."},
         {role: "user", content: JSON.stringify({message: request.latestUserInput, recentHistory: history})},
       ],
-    }, {modelAttempt: 1,respectProviderRefusal:true});
+    }, {modelAttempt: 1,respectProviderRefusal:true, ...(plainAdviceStream ? {plainAdviceStream,maxProviderAttempts:1} : {})});
     const text = typeof raw?.assistantText === "string" ? raw.assistantText.trim().slice(0, 900) : "";
-    if (raw?.outcome !== "answer" || text.length < 20) return null;
+    if (raw?.outcome !== "answer" || text.length < 20) {
+      if (plainAdviceStream?.hasPublished()) throw new Error("advice_stream_interrupted");
+      return null;
+    }
     return {
       kind: "final", result: {action: "chat", assistantText: text, display: {kind: "none", itemIds: []}},
       statePatch: {}, pendingReplyDisposition: "none", selectionHandoffIntent: "non_mutating",
       selectionAction: null, selectionIntentSummary: null, selectionConstraints: [],
     };
   } catch (error) {
+    if (plainAdviceStream?.hasPublished()) throw error;
     // Switching models does not replenish the same provider's quota.
     if (error?.code === "stylist_provider_refused" || error?.code === "simple_agent_provider_failed" && error.providerStatus === 429) throw error;
     return null;
@@ -246,7 +266,7 @@ async function answerQuickStyleAdviceV2(input, executeStructured) {
 }
 
 function createOpenAiOneBrainModelPortV2({executeStructured, userStylePreferences = null, takePlannerQa = null,
-  newTerraEnabled = false, newDirectPlannerEnabled = false, newScheduledPlannerEnabled = false} = {}) {
+  newTerraEnabled = false, newDirectPlannerEnabled = false, newScheduledPlannerEnabled = false, plainAdviceStream = null} = {}) {
   if (typeof executeStructured !== "function") throw new TypeError("one_brain_structured_model_executor_required");
   let firstToolsDecision = true;
   return Object.freeze({
@@ -275,7 +295,7 @@ function createOpenAiOneBrainModelPortV2({executeStructured, userStylePreference
       };
       const quickAdvice = useQuickStyleAdviceV2(input, stage);
       if (quickAdvice) {
-        const direct = await answerQuickStyleAdviceV2(input, executeStructured);
+        const direct = await answerQuickStyleAdviceV2(input, executeStructured, firstTools && input.session?.revision === 0 && !input.session?.currentOutfit?.itemIds?.length && plainAdviceStreamEligibleV2(input) ? plainAdviceStream : null);
         if (direct) return direct;
       }
       const qaNewModel = takePlannerQa && (personalOutfit || implicitVisit) && !quickAdvice && !input.runtimeConstraints?.structuralRepair &&
@@ -366,6 +386,7 @@ function createOpenAiOneBrainModelPortV2({executeStructured, userStylePreference
 }
 
 module.exports = {
+  plainAdviceStreamEligibleV2,
   ONE_BRAIN_MAX_MODEL_CALLS,
   createOpenAiOneBrainModelPortV2,
   oneBrainPromptV2,

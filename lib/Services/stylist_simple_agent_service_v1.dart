@@ -319,6 +319,7 @@ class StylistSimpleAgentServiceV1 {
         'message': message,
         'supportsIndependentDisplayItems': true,
         if (supportsSemanticStreamV1) 'supportsSemanticStreamV1': true,
+        if (supportsSemanticStreamV1) 'supportsPlainAdviceStreamV1': true,
         'history': history,
         'currentOutfitItemIds': currentOutfitItemIds,
         if (referencedWardrobeItemIds.isNotEmpty)
