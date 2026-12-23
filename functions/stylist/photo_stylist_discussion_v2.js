@@ -33,7 +33,7 @@ function targetCategoryV2(text) {
   if (/\b(?:bund\w*|kabat\w*|sak[oa]\w*|plast\w*)\b/u.test(relevant)) return "outerwear";
   if (/\b(?:mikin\w*|svetr\w*|kardigan\w*)\b/u.test(relevant)) return "layer";
   if (/\b(?:trick\w*|kosel\w*|tielk\w*|bluz\w*)\b/u.test(relevant)) return "top";
-  if (/\b(?:opas\w*|kabel\w*|dopln\w*|ciapk\w*)\b/u.test(relevant)) return "accessory";
+  if (/\b(?:opas\w*|kabel\w*|task\w*|batoh\w*|crossbody|dopln\w*|ciapk\w*|hodink\w*)\b/u.test(relevant)) return "accessory";
   return null;
 }
 
@@ -49,6 +49,9 @@ function classifyPhotoTurnV2({message, askOccasion = false, wardrobeAccess = fal
   const search = /\b(?:najst|najdi|najdes|hladaj|hladat|hladas|pozri|pozriet|pozries|prehladaj|prehladas|zohnat|zohnas|kupit|kupim|vyhladat|vyhladas|odporuc|odporucit|odporucis|ukaz|ukazes)\b/u.test(text);
   const shop = !negative && (merchant && search ||
     /\b(?:kde|chcem|potrebujem|chcel by som|chcela by som)\s+(?:si\s+)?kupit\b/u.test(text));
+  const purchaseAdvice = /\b(?:aku|aky|ake|ktoru|ktory|ktore|co)\b[^.!?]{0,130}\b(?:kupit|kupil|kupila|zaobstarat|zadovazit)\b/u.test(text) &&
+    !/\b(?:najdi|najdes|najst|hladaj|hladat|hladas|pozri|pozriet|pozries|prehladaj|prehladas|vyhladat|vyhladas)\b/u.test(text);
+  if (!negative && purchaseAdvice && !/\b(?:zo|z|v)\s+(?:mojho\s+|mojom\s+)?satnik\w*\b/u.test(text)) return {kind: "purchase_advice", target};
   if (shop) return {kind: shoppingEnabled ? "shop_preview" : "shop_off", target};
   const owned = /\b(?:zo|z|v)\s+(?:mojho\s+|mojom\s+)?satnik\w*\b/u.test(text);
   const targetedAlternatives = target && /\b(?:ktor[eyau]\w*|ine|iny|nahrad\w*|vyber\w*|vymen\w*|lepsi\w*)\b/u.test(text);
@@ -101,7 +104,7 @@ function photoVisibleTextV2(value, refs) {
   let text = String(value || "");
   for (const [ref, item] of refs) for (const id of [ref, item.id]) {
     if (!id) continue;
-    const escaped = String(id).replace(/[.*+?^${}()|[\]\\]/g, "\\async function runPhotoStylistTurnV2({uid, bucket, data, wardrobeTool, complete, sanitize = (x) => x}) {");
+    const escaped = String(id).replace(/[.*+?^${}()|[\]\\]/g, c => "\\" + c);
     text = text.replace(new RegExp("\\s*[([]\\s*(?:ID\\s*[:=]\\s*)?" + escaped + "\\s*[)\\]]", "gi"), "")
       .replace(new RegExp("(?<![A-Za-z0-9_-])"+escaped+"(?![A-Za-z0-9_-])", "gi"), boundedText(item.name, 120) || "");
   }
@@ -109,11 +112,32 @@ function photoVisibleTextV2(value, refs) {
     .replace(/\bwardrobe_ref_\d+\b/gi, "").replace(/ +([,.!?])/g,"$1").trim();
 }
 
+const PHOTO_PURCHASE_OFFER_V2 = "Chceš, aby som pozrel vhodné kúsky v partnerských obchodoch?";
+function photoPurchaseOfferFollowupV2(data) {
+  const history=Array.isArray(data.history)?data.history:[];
+  const latestAssistant=history.findLastIndex(line=>line?.role==="assistant");
+  if(latestAssistant<0||!String(history[latestAssistant]?.content||"").endsWith(PHOTO_PURCHASE_OFFER_V2))return null;
+  const raw=boundedText(data.message), text=folded(raw);
+  if(/^(?:nie|nechcem|netreba|nemusis|zatial nie|dakujem ale nie|nie dakujem)\b/u.test(text))return {reply:"Jasné, nič v obchodoch nehľadám."};
+  if(!/^(?:ano|hej|jasne|mozes|skus|pozri|najdi|hladaj|chcem|dobre)\b/u.test(text))return null;
+  if(!data.shoppingEnabled)return {reply:"Vyhľadávanie v obchodoch tu zatiaľ nie je zapnuté."};
+  const prior=history.slice(0,latestAssistant).findLast(line=>line?.role==="user");
+  const target=targetCategoryV2(prior?.content);
+  const specific=folded(prior?.content);
+  const labels={bottom:"nohavice",footwear:"topanky",outerwear:"bundu",layer:"mikinu",top:"tricko",accessory:/\b(?:kabel\w*|task\w*|crossbody)\b/u.test(specific)?"kabelku":"doplnok"};
+  if(!target||!labels[target]) return {reply:"Jasné. Ktorý konkrétny kúsok mám hľadať?"};
+  const intake=directPartnerIntakeV2("Najdi "+labels[target]+" v obchodoch. "+raw);
+  return {reply:intake?.reply||"Rozumiem, chceš pripraviť nákupný náhľad. Reálne obchody som zatiaľ neprehľadal."};
+}
+
+
 async function runPhotoStylistTurnV2({uid, bucket, data, wardrobeTool, complete, sanitize = (x) => x}) {
   const message = boundedText(data.message);
   const image = ownedPhotoUrlV2(boundedText(data.imageUrl, 2000), uid, bucket);
   const base = {action: "rate_photo", photoDiscussionV2: true, suggestedItems: [], offerWardrobe: false};
   if (!image) return {...base, reply: "Túto fotku neviem otvoriť. Skús ju priložiť znova."};
+  const answeredOffer = photoPurchaseOfferFollowupV2(data);
+  if (answeredOffer) return {...base,...answeredOffer};
   const plan = classifyPhotoTurnV2(data);
   if (plan.kind === "occasion") {
     return {...base, photoAwaitsOccasion: true,
@@ -151,6 +175,8 @@ async function runPhotoStylistTurnV2({uid, bucket, data, wardrobeTool, complete,
     (startsWithRating || folded(previous).startsWith("na aku prilezitost je ten outfit"));
   const turnBrief = ratingOnly ?
     "IBA HODNOTENIE: najviac dve krátke vety. Začni prirodzeným dojmom, potom ho podlož konkrétnymi viditeľnými kúskami. Nepridávaj žiadnu radu na výmenu, hodinky, doplnok ani nákup. Po hodnotení skonči." :
+    plan.kind === "purchase_advice" ?
+      "RADA PRED KÚPOU: podľa fotky odporuč konkrétny druh, farbu, strih alebo veľkosť kúsku, vysvetli prečo ladí a čo bude praktické. Nepoužívaj šatník ani nevymýšľaj produkty. Otázku na vyhľadávanie pridá aplikácia." :
     plan.kind === "owned" ?
       "VÝBER ZO ŠATNÍKA: pomenuj svoj prvý výber, zdôvodni ho farbou, strihom alebo príležitosťou. Druhý má zmysel iba s jasným rozdielom. Zvyšok outfitu nemeň." :
     askedForChange && plan.kind === "advice" ?
@@ -183,6 +209,9 @@ async function runPhotoStylistTurnV2({uid, bucket, data, wardrobeTool, complete,
   }
   const preview = offerMessageV2(plan, message);
   if (preview) reply += " " + preview;
+  if (plan.kind === "purchase_advice" && data.shoppingEnabled) {
+    return {...base,reply:reply + "\n\n" + PHOTO_PURCHASE_OFFER_V2,quickReplyMode:"photo_yes_no"};
+  }
   return {...base, reply, suggestedItems: ids.map((id) => materializeStylistCardItemV2(references.get(id)))};
 }
 

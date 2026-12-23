@@ -258,3 +258,15 @@ test("photo styling brief distinguishes a same-role replacement from incompatibl
  assert.match(prompt,/náhradu existujúceho kúsku, nie ako druhú rovnakú vrstvu/u);
  assert.match(prompt,/nevymýšľaj chybu/u);assert.match(prompt,/neovereného materiálu/u);assert.match(prompt,/aplikácia pridá presný nákupný náhľad/u);
 });
+
+
+test("purchase advice wants a specific accessory without reading wardrobe and asks before preview",async()=>{
+ const message="Aku muzsku kabelku by som si mal kupit ku tomuto outfitu?";
+ assert.equal(classifyPhotoTurnV2({message,askOccasion:true,shoppingEnabled:true}).kind,"purchase_advice");
+ const f=fixture({modelReply:{reply:"Hodila by sa cierna crossbody taska v mensom formate.",suggestedItemIds:[]}});
+ const result=await f.run(message,{askOccasion:true});assert.match(result.reply,/cierna crossbody/);assert.match(result.reply,/partnerských obchodoch\?/);assert.equal(result.quickReplyMode,"photo_yes_no");assert.equal(f.calls.wardrobe.length,0);
+ const history=[{role:"user",content:message},{role:"assistant",content:result.reply}];
+ const yes=await f.run("Ano, ale iba v obchode Nike.",{history});assert.match(yes.reply,/iba v obchode Nike/);assert.match(yes.reply,/neprehľadal/);assert.equal(f.calls.vision.length,1);
+ const no=await f.run("Nie dakujem.",{history});assert.match(no.reply,/nič.*nehľadám/);assert.equal(f.calls.vision.length,1);
+ assert.equal(classifyPhotoTurnV2({message:"Ktore gate z mojho satnika?",shoppingEnabled:true}).kind,"owned");
+});
