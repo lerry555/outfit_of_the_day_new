@@ -102,6 +102,7 @@ module.exports.stylistChatV2 = functions
     handlerFactory: createStylistChatV2Handler,
     plannerQaGrant: process.env.STYLIST_V2_PLANNER_QA_GRANT,
     selectorQaGrant: process.env.STYLIST_V2_SELECTOR_QA_GRANT,
+    selectorPrefixQaGrant: process.env.STYLIST_V2_SELECTOR_PREFIX_QA_GRANT,
     newDirectPlannerEnabled: process.env.STYLIST_V2_NEW_DIRECT_PLANNER === "true",
     explicitEventQuestionFastPathEnabled: process.env.STYLIST_V2_EVENT_QUESTION_FAST_PATH === "true",
     db,

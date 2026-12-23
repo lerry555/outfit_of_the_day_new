@@ -225,6 +225,7 @@ function createStylistChatV2Handler({
   modelDeadlineOptions = {},
   plannerQaGrant = null,
   selectorQaGrant = null,
+  selectorPrefixQaGrant = null,
   newDirectPlannerEnabled = false, explicitEventQuestionFastPathEnabled = false,
   wardrobeToolFactory = null,
   shoppingToolFactory = null,
@@ -238,7 +239,8 @@ function createStylistChatV2Handler({
   const repository = repositoryOverride || createFirestoreStylistSessionRepositoryV2(db, {now: clock});
   const recordUsage = brainFactory ? null : createAiUsageRecorderV1({db, logger});
   const plannerQa = createPlannerQaV2(plannerQaGrant, {db, clock, logger});
-  const selectorQa = !plannerQaGrant ? createSelectorQaV2(selectorQaGrant, {db, clock, logger}) : null;
+  const selectorQa = !plannerQaGrant ? createSelectorQaV2(selectorQaGrant,
+    {db, clock, logger, prefixGrant: selectorPrefixQaGrant}) : null;
   const catalogOrchestrator = livePartnerSearchEnabled !== true || shoppingToolFactory ? null :
     createShoppingOrchestrator({
     repository: createFirestoreCatalogSearchRepository(db),
@@ -395,10 +397,11 @@ function createStylistChatV2Handler({
       const selector = useSelectionArchitecture ? (selectorFactory ?
         selectorFactory({uid, turnId, data}) : createOpenAiOutfitSelectorV2({
           executeStructured: executeForStage("stylist_v2_selector"), logger,
-          takeSelectorQa: checkSelectorQa ? () => {
+          takeSelectorQa: checkSelectorQa ? (getInputDigest) => {
             if (!selectorCreatedHere) return false;
             selectorCreatedHere = false;
-            return selectorQa({auth: context.auth, data, sessionId, turnId, message});
+            return selectorQa({auth: context.auth, data, sessionId, turnId, message,
+              selectorInputDigest: selectorPrefixQaGrant ? getInputDigest() : null});
           } : null,
         })) : null;
       const judge = useSelectionArchitecture ? (judgeFactory ?

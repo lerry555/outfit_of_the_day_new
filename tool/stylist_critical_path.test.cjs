@@ -22,7 +22,7 @@ const stageNames = ["one_brain_tools", "outfit_selection", "outfit_quality_judgm
 const times = [5000, 9000, 5000, 2500];
 const spin = () => new Promise(setImmediate);
 function fixture(t, {activity = "concert", environment = null, repair = false, rejected = false, noBrief = null, noCorrectionSummary = false,
-  block = null, geo = city, weatherFailure = false, weatherOverrides = {}, firstVenueFastPath = false, selectionGaps = null} = {}) {
+  block = null, geo = city, weatherFailure = false, weatherOverrides = {}, firstVenueFastPath = false, selectionGaps = null, selectorPrefixQaGrant = null} = {}) {
   t.mock.timers.enable({apis: ["Date", "setTimeout"], now: start});
   clearWardrobeCacheV2();
   const rows = wardrobe(), item = n => rows[n].id;
@@ -32,7 +32,7 @@ function fixture(t, {activity = "concert", environment = null, repair = false, r
   const log = (name, data) => events.push({name, data});
   let original, question, counter = 0, selections = 0, reviews = 0;
   const handler = createGroundedStylistChatV2Handler({
-    db, sessionRepository: repository, clock: Date.now, newDirectPlannerEnabled: true, explicitEventQuestionFastPathEnabled: firstVenueFastPath,
+    db, sessionRepository: repository, clock: Date.now, newDirectPlannerEnabled: true, explicitEventQuestionFastPathEnabled: firstVenueFastPath, selectorPrefixQaGrant,
     admin: {messaging: () => ({sendEachForMulticast: async () => io.push("push")})},
     logger: {info: log, warn: log}, resolveOpenAISecret: () => "offline",
     locationResolver: {resolve: async q => {
@@ -468,3 +468,17 @@ test("accepted indoor concert outfit with a logo comment must not advertise a ne
   assert.equal((await f.state()).conversationMemory.pendingAction,null);
   assert.deepEqual(f.calls.map(c=>c.name),stageNames.slice(1));
 });
+
+for (const grant of ["malformed", JSON.stringify({uid:"another-owner", runId:"f".repeat(32),
+  layout:"prefix_30m_v3_control", startsAtMs:start-1000, expiresAtMs:start+500000,
+  messageSha256:createHash("sha256").update(literalEvent).digest("hex")}),
+  JSON.stringify({uid:"demo", runId:"f".repeat(32), layout:"prefix_30m_v3_control",
+  startsAtMs:start-500000, expiresAtMs:start-1, messageSha256:createHash("sha256").update(literalEvent).digest("hex")})]) {
+  test("prefix grant cannot disable ordinary explicit venue clarification", async t => {
+    const f = fixture(t, {firstVenueFastPath:true, noBrief:"clarify", selectorPrefixQaGrant:grant});
+    const result = await f.send(literalEvent);
+    assert.equal(result.action,"clarify");
+    assert.equal(f.calls.length,0);
+    assert.equal(f.forecasts.length,0);
+  });
+}

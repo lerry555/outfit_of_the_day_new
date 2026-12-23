@@ -877,10 +877,14 @@ function createOpenAiSimpleAgentExecutorV1({
   }
   const traceV2 = feature.startsWith("stylist_v2_");
   return async function executeModel(input, {modelAttempt = 1, signal, maxProviderAttempts = 2} = {}) {
-    const requestBody = JSON.stringify({
+    const trial = feature === "stylist_v2_selector" && input.schemaName === "stylist_v2_outfit_selection" &&
+      input.model === "gpt-5.6-terra" && modelAttempt === 1 && typeof input.takeSelectorPrefix === "function" &&
+      input.takeSelectorPrefix();
+    const encode = (prefix) => JSON.stringify({
       model: input.model,
       ...(Array.isArray(input.input) ? {
-        input: input.input,
+        input: prefix || input.input,
+        ...(prefix ? {prompt_cache_options: {mode: "explicit", ttl: "30m"}} : {}),
         ...(feature === "stylist_v2_quality_judge" && input.disableJudgePromptCache === true ?
           {prompt_cache_options: {mode: "explicit"}} : {}),
       } : buildCachedSimpleAgentInputV1(input, cacheScope)),
@@ -900,7 +904,10 @@ function createOpenAiSimpleAgentExecutorV1({
       },
       store: false,
     });
+    const requestBody = encode(null);
     for (let providerAttempt = 1; providerAttempt <= maxProviderAttempts; providerAttempt += 1) {
+      // A transport retry keeps the baseline input, TTL and cost accounting.
+      const prefixCache = providerAttempt === 1 && Array.isArray(trial);
       // Cancellation during backoff is not another attempted request or receipt.
       if (traceV2) signal?.throwIfAborted();
       const eventId = randomUUID();
@@ -916,8 +923,9 @@ function createOpenAiSimpleAgentExecutorV1({
             providerStatus: response?.status ?? null,
             latencyMs: Date.now() - started,
             ...(traceV2 ? {headersMs, providerProcessingMs} : {}),
+            ...(prefixCache ? {selectorCacheLayout: "prefix_30m"} : {}),
             ...openAiUsageV1({model, usage: json?.usage,
-              cacheRetention: Array.isArray(input.input) ? null : "30m"}),
+              cacheRetention: Array.isArray(input.input) && !prefixCache ? null : "30m"}),
           });
         } catch (_) {
           safeLog(logger, "warn", "AI_USAGE_RECORD_FAILED", {eventId});
@@ -958,7 +966,7 @@ function createOpenAiSimpleAgentExecutorV1({
           ...(traceV2 ? {"X-Client-Request-Id": eventId} : {}),
           Authorization: `Bearer ${resolveOpenAISecret()}`,
         },
-        body: requestBody,
+        body: prefixCache ? encode(trial) : requestBody,
           ...(signal ? {signal} : {}),
         }));
         if (traceV2) {
@@ -986,6 +994,15 @@ function createOpenAiSimpleAgentExecutorV1({
           details.providerStatus === 409 ||
           (details.providerStatus === 429 && !permanentQuotaFailure) ||
           (details.providerStatus != null && details.providerStatus >= 500);
+        // Only the experimental cache fields may trigger a standard-layout
+        // fallback on an otherwise non-retryable HTTP 400. Never log raw error text.
+        const cacheParam = safeMap(safeMap(json).error).param;
+        const cacheLayoutRejected = prefixCache && details.providerStatus === 400 &&
+          typeof cacheParam === "string" && /^(?:prompt_cache_options(?:\.(?:mode|ttl))?|input\[\d+\]\.content\[\d+\]\.prompt_cache_breakpoint(?:\.mode)?)$/.test(cacheParam);
+        if (providerAttempt < maxProviderAttempts && cacheLayoutRejected) {
+          safeLog(logger, "warn", "STYLIST_V2_SELECTOR_PREFIX_FALLBACK", {providerStatus: 400});
+          continue;
+        }
         if (providerAttempt < maxProviderAttempts && retryable) {
           safeLog(logger, "warn", "SIMPLE_AGENT_PROVIDER_RETRY", {
             providerAttempt,

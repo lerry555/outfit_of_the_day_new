@@ -9,25 +9,30 @@ const ALLOCATION_MS = 1200;
 
 // Only the operator's expiring server setting and the verified Firebase Auth
 // identity authorize this test. No account claims or client-controlled flags.
-// The two Admin-only documents record consumption only.
+// The Admin-only immutable documents record consumption only.
 function createPlannerQaV2(raw, {db, clock = Date.now, logger, kind = "planner"} = {}) {
-  if (!["planner", "selector"].includes(kind)) return null;
-  const collection = kind === "selector" ? "stylistSelectorQaV2Server" : "stylistPlannerQaV2Server";
-  const logKey = kind === "selector" ? "STYLIST_V2_SELECTOR_QA" : "STYLIST_V2_PLANNER_QA";
+  if (!["planner", "selector", "selector_prefix"].includes(kind)) return null;
+  const prefix = kind === "selector_prefix";
+  const collection = kind === "planner" ? "stylistPlannerQaV2Server" : "stylistSelectorQaV2Server";
+  const logKey = prefix ? "STYLIST_V2_SELECTOR_PREFIX_QA" :
+    kind === "selector" ? "STYLIST_V2_SELECTOR_QA" : "STYLIST_V2_PLANNER_QA";
   if (typeof raw !== "string" || !raw || raw.length > 1024) return null;
   let grant;
   try { grant = JSON.parse(raw); } catch (_) { return null; }
-  if (!grant || Object.keys(grant).sort().join() !== "expiresAtMs,messageSha256,runId,startsAtMs,uid") return null;
+  const keys = prefix ? "expiresAtMs,layout,messageSha256,runId,startsAtMs,uid" :
+    "expiresAtMs,messageSha256,runId,startsAtMs,uid";
+  if (!grant || Object.keys(grant).sort().join() !== keys ||
+      (prefix && grant.layout !== "prefix_30m_v3_control")) return null;
   const {uid, runId, startsAtMs, expiresAtMs, messageSha256} = grant;
   if (typeof uid !== "string" || !/^[a-zA-Z0-9_-]{1,128}$/.test(uid) ||
       typeof runId !== "string" || !/^[a-f0-9]{32}$/.test(runId) || !digest(messageSha256) ||
       !Number.isSafeInteger(startsAtMs) || startsAtMs <= 0 || !Number.isSafeInteger(expiresAtMs) ||
       expiresAtMs - startsAtMs > WINDOW_MS || expiresAtMs - startsAtMs <= CALLABLE_MS) return null;
 
-  const binding = sha(JSON.stringify([uid, runId, startsAtMs, expiresAtMs, messageSha256]));
+  const grantBinding = sha(JSON.stringify([uid, runId, startsAtMs, expiresAtMs, messageSha256]));
   const open = (now) => Number.isSafeInteger(now) && now >= startsAtMs && now + CALLABLE_MS < expiresAtMs;
   let exhausted = false; // Deny-only warm cache. A cold instance must still check the ledger.
-  return async ({auth, data, sessionId, turnId, message}) => {
+  return async ({auth, data, sessionId, turnId, message, selectorInputDigest}) => {
     const token = auth?.token;
     const provider = token?.firebase?.sign_in_provider;
     if (exhausted || auth?.uid !== uid || token?.sub !== uid ||
@@ -41,6 +46,10 @@ function createPlannerQaV2(raw, {db, clock = Date.now, logger, kind = "planner"}
         data.referencedWardrobeItemIds != null || data.currentSelectionReasons != null ||
         message !== data.message || typeof message !== "string" || sha(message) !== messageSha256) return false;
 
+    // For this pilot every turn must carry exactly the same independent
+    // server-built selector input. No client fields or raw inputs in the ledger.
+    if (prefix && !digest(selectorInputDigest)) return false;
+    const binding = prefix ? sha(JSON.stringify([grantBinding, grant.layout, selectorInputDigest])) : grantBinding;
     const chat = sha(sessionId), turn = sha(turnId);
     const start = clock();
     const timely = (now) => open(now) && now >= start && now - start < ALLOCATION_MS;
@@ -52,17 +61,30 @@ function createPlannerQaV2(raw, {db, clock = Date.now, logger, kind = "planner"}
       // Only a confirmed winner may use its slot. On a race or uncertain commit
       // never advance to the other slot, retry, or send a shadow model request.
       const reserve = (async () => {
-        const [first, second] = await db.getAll(a, b);
+        const controlSlot = prefix ? slots.doc("C") : null;
+        const [first, second, control] = await db.getAll(a, b, ...(controlSlot ? [controlSlot] : []));
         if (second.exists === true) exhausted = true;
         if (closed || !timely(clock()) || second.exists !== false) return null;
         const record = {binding, chat, turn};
+        const sameBindingNewTurn = (snapshot) => {
+          const prev = snapshot?.data();
+          return snapshot?.exists === true && prev?.binding === binding && digest(prev.chat) && digest(prev.turn) &&
+            Object.keys(prev).length === 3 && prev.chat !== chat && prev.turn !== turn;
+        };
+        if (prefix) {
+          // C is the ordinary production request; A and B are explicit-cache
+          // attempts. All three are bound to the exact same server-built input.
+          if (control?.exists === false && first.exists === false) {
+            await controlSlot.create(record);
+            return "C";
+          }
+          if (!sameBindingNewTurn(control)) return null;
+        }
         if (first.exists === false) {
           await a.create(record);
           return "A";
         }
-        const prev = first.data();
-        if (first.exists !== true || prev?.binding !== binding || !digest(prev.chat) || !digest(prev.turn) ||
-            Object.keys(prev).length !== 3 || prev.chat === chat || prev.turn === turn) return null;
+        if (!sameBindingNewTurn(first)) return null;
         await b.create(record);
         exhausted = true;
         return "B";
@@ -73,6 +95,8 @@ function createPlannerQaV2(raw, {db, clock = Date.now, logger, kind = "planner"}
       const finished = clock();
       if (!slot || !timely(finished)) return false;
       logger?.info?.(logKey, {slot, allocationMs: finished - start});
+      // Cold and repeat must share one layout. Never return a model-switching "B".
+      if (prefix) return "prefix_" + slot;
       return kind === "selector" ? slot : slot === "B";
     } catch (_) {
       return false;
@@ -83,8 +107,9 @@ function createPlannerQaV2(raw, {db, clock = Date.now, logger, kind = "planner"}
   };
 }
 
-function createSelectorQaV2(raw, options) {
-  return createPlannerQaV2(raw, {...options, kind: "selector"});
+function createSelectorQaV2(raw, {prefixGrant, ...options} = {}) {
+  if (raw && prefixGrant) return null;
+  return createPlannerQaV2(prefixGrant || raw, {...options, kind: prefixGrant ? "selector_prefix" : "selector"});
 }
 
 module.exports = {createPlannerQaV2, createSelectorQaV2};

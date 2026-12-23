@@ -153,6 +153,20 @@ function selectorInputV2(selectionContext, feedback = null, {compact = false} = 
   ];
 }
 
+// Derive the QA layout entirely from the same serialized input that was
+// bound to the owner slot. Keep the baseline immutable for every retry.
+function prefixInputV2(input) {
+  const [system, user] = input;
+  const [payload, ...photos] = user.content;
+  const {candidateItems, ...turn} = JSON.parse(payload.text);
+  const last = photos.pop();
+  return [system, {...user, content: [
+    {...payload, text: JSON.stringify({candidateItems})},
+    ...photos, {...last, prompt_cache_breakpoint: {mode: "explicit"}},
+    {type: "input_text", text: JSON.stringify(turn)},
+  ]}];
+}
+
 // Narrow first pass only: keep the same model, every candidate and visual,
 // all structural checks, and the independent medium-effort quality Judge.
 // Non-trivial outfits and any selector/judge retry keep the original setting.
@@ -187,12 +201,20 @@ function createOpenAiOutfitSelectorV2({executeStructured, logger = console, env 
       // A server-side, account-bound one-turn grant can compare the first full
       // visual selection only. Edits, repairs, candidates, images, independent
       // review, schema and reasoning effort remain identical in both arms.
-      const qaSlot = !single && !pinned && !compact && attempt === 1 && !feedback &&
-        selectionContext.selection.action === "generate_outfit" && typeof takeSelectorQa === "function" &&
-        await Promise.resolve().then(() => takeSelectorQa()).catch(() => false);
-      const model = qaSlot === "B" ? "gpt-6.1-terra" : SELECTOR_MODEL;
       const reasoningEffort = attempt === 1 && (single || routineNewOutfitV2(selectionContext)) ?
         "low" : SELECTOR_REASONING_EFFORT;
+      const input = selectorInputV2(selectionContext, feedback, {compact});
+      const fullSample = selectionContext.visualEvidence?.length === 24 &&
+        selectionContext.selection.candidateItems?.length === 48;
+      const qaInputDigest = () => createHash("sha256").update(JSON.stringify([SELECTOR_MODEL, reasoningEffort, SELECTOR_SCHEMA, input])).digest("hex");
+      const qaSlot = !single && !pinned && !compact && attempt === 1 && !feedback &&
+        selectionContext.selection.action === "generate_outfit" && typeof takeSelectorQa === "function" &&
+        await Promise.resolve().then(() => takeSelectorQa(() => fullSample ? qaInputDigest() : null)).catch(() => false);
+      const model = qaSlot === "B" ? "gpt-6.1-terra" : SELECTOR_MODEL;
+      const prefixCache = fullSample && ["prefix_A", "prefix_B"].includes(qaSlot);
+      // The stage deadline wrapper may call the executor twice with this same
+      // spec. A grant buys at most one physical variant attempt, even on timeout.
+      let prefixInput = prefixCache ? prefixInputV2(input) : null;
       try {
         const raw = await executeStructured({
           model,
@@ -205,7 +227,12 @@ function createOpenAiOutfitSelectorV2({executeStructured, logger = console, env 
           // model's reasoning. A 1000-token cap truncated a production reply,
           // making a second full selection necessary. Keep narrow edits capped.
           maxOutputTokens: !single && !pinned ? 1600 : 1000,
-          input: selectorInputV2(selectionContext, feedback, {compact}),
+          input,
+          ...(prefixCache ? {takeSelectorPrefix() {
+            const once = prefixInput;
+            prefixInput = null;
+            return once;
+          }} : {}),
         }, {modelAttempt: attempt, ...(qaSlot === "B" ? {directSelectorQaFallback: true} : {}), ...(signal ? {signal} : {})});
         if (pinned) return resolvePinnedChoicesV2(selectionContext.selection, raw);
         if (!single) return compact ? fromCompactSelectorV2(raw) : raw;
@@ -223,7 +250,7 @@ function createOpenAiOutfitSelectorV2({executeStructured, logger = console, env 
           reasoningEffort,
           attempt,
           ...(compact ? {compactInitialSelector: true} : {}),
-          ...(["A", "B"].includes(qaSlot) ? {qaSlot, qaCandidateFingerprint: createHash("sha256").update(JSON.stringify([selectionContext.selection.candidateItems, selectionContext.visualEvidence])).digest("hex")} : {}),
+          ...(["A", "B", "prefix_C"].includes(qaSlot) || prefixCache ? {qaSlot, ...(qaSlot.startsWith("prefix_") ? {qaInputDigest: qaInputDigest()} : {}), qaCandidateFingerprint: createHash("sha256").update(JSON.stringify([selectionContext.selection.candidateItems, selectionContext.visualEvidence])).digest("hex")} : {}),
           candidateCount: selectionContext.selection?.candidateItems?.length || 0,
           verifiedWardrobeGap: Boolean(selectionContext.selection?.verifiedWardrobeGap),
           visualEvidenceCount: selectionContext.visualEvidence?.length || 0,

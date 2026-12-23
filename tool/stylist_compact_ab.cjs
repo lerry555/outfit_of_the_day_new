@@ -83,6 +83,7 @@ async function simulate(name, incoming, server = {}) {
   const sessionRepository = createServerOnlyFirestoreStylistSessionRepositoryV2(db, {now: clock});
   const admin = {messaging: () => ({sendEachForMulticast: async () => {io.push("push");}})};
   const log = (key, value) => {
+    server.onEvent?.(key, value);
     if (key === "STYLIST_V2_PLANNER_QA") server.onAllocation?.(value);
     if (key === "STYLIST_V2_SELECTOR_LATENCY") events.push(!!value.compactInitialSelector);
   };
@@ -93,9 +94,13 @@ async function simulate(name, incoming, server = {}) {
     try {
       assert.equal(new URL(url).hostname, "api.openai.com");
       const body = JSON.parse(init.body);
+      server.onRequest?.(body);
       const stage = body.text.format.name.replace(/^stylist_v2_/, "");
       const content = body.input.at(-1).content;
       const data = JSON.parse(typeof content === "string" ? content : content[0].text);
+      if (stage === "outfit_selection" && content.at(-2)?.prompt_cache_breakpoint) {
+        Object.assign(data, JSON.parse(content.at(-1).text));
+      }
       const images = Array.isArray(content) ? content.filter(x => x.type === "input_image").length : 0;
       const selection = ["outfit_selection", "compact_outfit_selection"].includes(stage);
       const first = selection && ++selected === 1;
@@ -146,7 +151,8 @@ async function simulate(name, incoming, server = {}) {
       } else if (stage === "language") {
         output = {assistantText: "Košeľa dodá outfitu eleganciu. Tenisky sú menej spoločenské."};
       } else throw new Error("unexpected stage");
-      return {status: 200, ok: true, json: async () => ({status: "completed", output_text: JSON.stringify(output)})};
+      return {status: 200, ok: true, json: async () => ({status: "completed", output_text: JSON.stringify(output),
+        ...(server.syntheticUsage ? {usage: server.syntheticUsage} : {})})};
     } catch (error) {
       errors.push(error);
       throw error;
@@ -169,6 +175,8 @@ async function simulate(name, incoming, server = {}) {
   const callable = functions.region("us-east1").runWith({timeoutSeconds: 120, memory: "512MB"})
     .https.onCall(createGroundedStylistChatV2Handler({db, admin, clock, sessionRepository, fetchImpl,
       plannerQaGrant: server.plannerQaGrant,
+      selectorQaGrant: server.selectorQaGrant, selectorPrefixQaGrant: server.selectorPrefixQaGrant,
+      newDirectPlannerEnabled: server.newDirectPlannerEnabled,
       resolveOpenAISecret: () => "offline", locationResolver, weatherTool, logger: {info: log, warn: log}}));
   const invoke = () => callable.run(payload, {auth: {uid: "demo", token: server.token}});
   const response = await invoke();
