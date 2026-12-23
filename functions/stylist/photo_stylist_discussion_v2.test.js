@@ -26,7 +26,7 @@ function fixture({modelReply, wardrobe = items} = {}) {
     async complete(messages) {
       calls.vision.push(messages);
       return modelReply || {reply: "K olivovej mikine a svetlým rifliam by som zvolil krátku tmavomodrú bundu.",
-        suggestedItemIds: ["owned-chinos", "outside", "owned-jacket", "owned-chinos"]};
+        suggestedItemIds: ["wardrobe_ref_1", "outside", "owned-jacket", "wardrobe_ref_1"]};
     },
   })};
 }
@@ -192,7 +192,7 @@ test("photo wardrobe recommendation can resolve an owned pair after the legacy f
   const wardrobe = Array.from({length: 70}, (_, i) => ({
     id: 'real-' + i, name: "Rifle " + i, bodySlots: ["lower_body"],
   }));
-  const f = fixture({wardrobe, modelReply: {reply: "Tieto rifle.", suggestedItemIds: ["real-68"]}});
+  const f = fixture({wardrobe, modelReply: {reply: "Tieto rifle.", suggestedItemIds: ["wardrobe_ref_69"]}});
   const r = await f.run("Ktoré gate z môjho šatníka?");
   assert.deepEqual(r.suggestedItems.map((i) => i.id), ["real-68"]);
 });
@@ -224,4 +224,13 @@ test("an answer to the occasion question is a rating, but its follow-up can requ
   assert.match(prompts[1], /JEDNA ÚPRAVA/u);
   assert.doesNotMatch(prompts[1], /IBA HODNOTENIE/u);
   assert.match(prompts[2], /VÝBER ZO ŠATNÍKA/u);
+});
+
+
+test("photo selected item reference never reaches visible reply, and model never gets the real document ID",async()=>{
+ const wardrobe=[{id:"FakeTestItemA2B3C4D5E",name:"Cierne kratasy",bodySlots:["lower_body"]}];
+ const f=fixture({wardrobe,modelReply:{reply:"Vybral by som cierne kratasy (wardrobe_ref_1). Ladia farbou. (ID: FakeTestItemA2B3C4D5E)",suggestedItemIds:["wardrobe_ref_1"]}});
+ const result=await f.run("Ktore kratasy z mojho satnika?",{history:[{role:"assistant",content:"Cierne kratasy (FakeTestItemA2B3C4D5E)"}]});
+ assert.equal(result.suggestedItems[0].id,wardrobe[0].id);assert.doesNotMatch(result.reply,/wardrobe_ref|FakeTestItemA2B3C4D5E/);assert.match(result.reply,/Ladia farbou/);
+ const payload=JSON.parse(f.calls.vision[0][1].content[0].text);assert.equal(payload.wardrobe[0].id,"wardrobe_ref_1");assert.doesNotMatch(JSON.stringify(payload),/FakeTestItemA2B3C4D5E/);
 });

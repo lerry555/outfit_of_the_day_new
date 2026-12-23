@@ -85,6 +85,20 @@ function offerMessageV2(plan, message) {
   return "Reálne obchody som neprehľadal. Zatiaľ je to iba nákupný náhľad.";
 }
 
+// Model-visible references are temporary and not Firestore document IDs.
+// A final prose guard also handles a model that repeats the reference.
+function photoVisibleTextV2(value, refs) {
+  let text = String(value || "");
+  for (const [ref, item] of refs) for (const id of [ref, item.id]) {
+    if (!id) continue;
+    const escaped = String(id).replace(/[.*+?^${}()|[\]\\]/g, "\\async function runPhotoStylistTurnV2({uid, bucket, data, wardrobeTool, complete, sanitize = (x) => x}) {");
+    text = text.replace(new RegExp("\\s*[([]\\s*(?:ID\\s*[:=]\\s*)?" + escaped + "\\s*[)\\]]", "gi"), "")
+      .replace(new RegExp("(?<![A-Za-z0-9_-])"+escaped+"(?![A-Za-z0-9_-])", "gi"), boundedText(item.name, 120) || "");
+  }
+  return text.replace(/\s*[([]\s*(?:ID\s*[:=]\s*)?wardrobe_ref_\d+\s*[)\]]/gi, "")
+    .replace(/\bwardrobe_ref_\d+\b/gi, "").replace(/ +([,.!?])/g,"$1").trim();
+}
+
 async function runPhotoStylistTurnV2({uid, bucket, data, wardrobeTool, complete, sanitize = (x) => x}) {
   const message = boundedText(data.message);
   const image = ownedPhotoUrlV2(boundedText(data.imageUrl, 2000), uid, bucket);
@@ -115,10 +129,11 @@ async function runPhotoStylistTurnV2({uid, bucket, data, wardrobeTool, complete,
     wardrobe = (await wardrobeTool.retrieve(query))
       .filter((i) => i?.id && photoCategoryMatchesV2(i, plan.target)).slice(0, plan.target ? 120 : 60);
   }
-  const compactWardrobe = wardrobe.map(({id, name, category, canonicalType, bodySlots, colors, patterns, styles, formality}) =>
+  const references = new Map(wardrobe.map((item, index) => ["wardrobe_ref_" + (index + 1), item]));
+  const compactWardrobe = Array.from(references, ([id, {name, category, canonicalType, bodySlots, colors, patterns, styles, formality}]) =>
     ({id, name, category, canonicalType, bodySlots, colors, patterns, styles, formality}));
   const questions = (Array.isArray(data.history) ? data.history : []).filter((line) => line?.role === "user" || line?.role === "assistant")
-    .slice(-12).map((line) => ({role: line.role, content: boundedText(line.content, 600)}));
+    .slice(-12).map((line) => ({role: line.role, content: photoVisibleTextV2(boundedText(line.content, 600), references)}));
   const previous = questions.filter((line) => line.role === "assistant").at(-1)?.content || "";
   const startsWithRating = /\b(?:ohodnot\w*|zhodnot\w*|hodnotenie)\b/u.test(folded(message));
   const askedForChange = /\b(?:vyleps\w*|zleps\w*|zmen\w*|prida\w*|uprav\w*|nahrad\w*)\b/u.test(folded(message));
@@ -138,7 +153,7 @@ async function runPhotoStylistTurnV2({uid, bucket, data, wardrobeTool, complete,
     "Zvyčajne stačia dve až štyri krátke vety. Pri obyčajnom hodnotení netlač zmeny ani nákup. Ak si vypýta vylepšenie, vyber jednu konkrétnu zmenu na viditeľnom outfite a vysvetli, čo sa ňou zlepší práve tu. Daj prednosť strihu, dĺžke, proporciám a kontrastu pred generickými doplnkami.",
     "Pri odporúčaní nevypisuj len názvy. Spoj odporúčaný kúsok s niečím, čo na fotke skutočne vidíš, a stručne vysvetli, prečo k tomu ladí alebo prečo lepšie sedí k príležitosti. Najlepší kúsok daj prvý; druhý len ak ponúka naozaj iný vzhľad. Keď sa pýta len na jeden diel, venuj sa len jemu a zvyšok nechaj.",
     "Nadväzuj na už uvedenú príležitosť. Nepýtaj sa znova na údaje, ktoré už poznáš, a neopakuj pochvalu alebo radu z predošlej správy. Ak sa na už spomínanú zmenu dopytuje, pridaj užitočný detail alebo porovnanie, nie tú istú vetu inými slovami.",
-    "Pri owned vyber 1 až 3 presné ID iba z uvedeného šatníka; ak vhodný kúsok medzi nimi nie je, povedz to. Nenavrhuj pri tejto vetve vymyslené konkrétne kusy.",
+    "Pri owned vyber 1 až 3 presné ID iba z uvedeného šatníka; ak vhodný kúsok medzi nimi nie je, povedz to. Nenavrhuj pri tejto vetve vymyslené konkrétne kusy. Referencie patria iba do suggestedItemIds, v reply píš výlučne zrozumiteľné názvy oblečenia, nikdy ID ani internú referenciu.",
     "Pri shop_preview alebo shop_off opíš strih, farbu a praktické vlastnosti, ktoré by sa hodili k viditeľným kúskom. Netvrď, že si hľadal, našiel alebo videl ceny/sklad/obchody. Žiadne produkty ani odkazy.",
     "Príklad tónu (nevkladaj tieto fakty do odpovede): «Na obed s kolegami to funguje. Tmavá košeľa s béžovými nohavicami pôsobí upravene a voľnejší strih tomu necháva ležérnosť.» Nezačínaj učebnicovo «Tvoj outfit na túto príležitosť...» a nepoužívaj vatu typu «skvelý základ» či «štýlový vzhľad».",
     turnBrief,
@@ -148,16 +163,15 @@ async function runPhotoStylistTurnV2({uid, bucket, data, wardrobeTool, complete,
     {type: "text", text: JSON.stringify({message, plan, history: questions, wardrobe: compactWardrobe})},
     {type: "image_url", image_url: {url: image, detail: "low"}},
   ]}]);
-  const byId = new Map(wardrobe.map((item) => [item.id, item]));
-  const ids = [...new Set(Array.isArray(raw?.suggestedItemIds) ? raw.suggestedItemIds.filter((id) => typeof id === "string" && byId.has(id)) : [])].slice(0, 3);
-  let reply = sanitize(boundedText(raw?.reply, 1200));
+  const ids = [...new Set(Array.isArray(raw?.suggestedItemIds) ? raw.suggestedItemIds.filter((id) => typeof id === "string" && references.has(id)) : [])].slice(0, 3);
+  let reply = photoVisibleTextV2(sanitize(boundedText(raw?.reply, 1200)), references);
   if (!reply) reply = "Fotku teraz neviem dobre zhodnotiť. Skús mi otázku položiť ešte raz.";
   if (plan.kind === "owned" && !ids.length) {
     reply = "V šatníku som nenašiel vhodný kúsok, ktorý by som ti vedel k fotke odporučiť.";
   }
   const preview = offerMessageV2(plan, message);
   if (preview) reply += " " + preview;
-  return {...base, reply, suggestedItems: ids.map((id) => materializeStylistCardItemV2(byId.get(id)))};
+  return {...base, reply, suggestedItems: ids.map((id) => materializeStylistCardItemV2(references.get(id)))};
 }
 
 module.exports = {ownedPhotoUrlV2, classifyPhotoTurnV2, targetCategoryV2, photoCategoryMatchesV2, runPhotoStylistTurnV2};
