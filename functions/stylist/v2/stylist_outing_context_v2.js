@@ -158,7 +158,10 @@ function prepareOutingV2({request, state, original, envelope, pending, dispositi
     /\b(?:idem|pojdem|skocim|vyrazim|chystam sa|cestujem|letim|mame ist|ideme|pojdeme)\b/.test(text) &&
     !/\b(?:keby|hypoteticky|mozno|nepojdem|nejdem)\b/.test(text) &&
     !explicitIndoorTravelOptOutV2(input) &&
-    (Boolean(trustedLocation) || /\b(?:v|vo|do|pri)\s+\p{Lu}[\p{L}.'-]+/u.test(input));
+    (Boolean(trustedLocation) || /\b(?:v|vo|do|pri)\s+\p{Lu}[\p{L}.'-]+/u.test(input) ||
+      (context.currentLocationObservation?.source === "device_gps" &&
+        recommendationMentionsCityV2(input, context.currentLocationObservation.label?.split(",")[0])) ||
+      Boolean(envelope.requests?.some(entry => entry.tool === "location") && outingPlaceV2(input, false, null)));
   if (!followup && !correction && (!concrete || sensitive || travel && !event && trustedLocation || !event && !setting &&
       !routine && !scheduledVisit && plan.groundingRequirements?.weatherLocationField !== "currentLocationObservation")) return null;
   if (correction && (sensitive || !setting && !previous.activity)) return null;
@@ -224,7 +227,7 @@ function prepareOutingV2({request, state, original, envelope, pending, dispositi
   context.groundingRequirements = {weatherRequired: !skipWeather, weatherLocationField: skipWeather ? null : field, terrainRequiredFields: []};
   if (skipWeather || !context[field] || indoor && previous.environment !== "indoor") context.weather = null;
   const venueUnknown = isEvent && !sportsEvent && !context.environment;
-  return {field, followup, correction, kind, indoor, skipWeather, venueUnknown, sportsEvent, place};
+  return {field, followup, correction, kind, indoor, skipWeather, venueUnknown, sportsEvent, place, scheduledVisit};
 }
 
 // A single missing fact can be requested without invoking a planning model.
@@ -271,4 +274,4 @@ function completePavedFestivalPlanV2({request, parsedDate, providedClock, truste
       {tool: "wardrobe", scope: "full_relevant", category: null, editScope: null}]};
 }
 
-module.exports = {prepareOutingV2, outingQuestionV2, venueFactsV2, directOutingTimeV2, completePavedFestivalPlanV2, explicitIndoorTravelOptOutV2, recommendationMentionsCityV2, explicitEventVenueQuestionPlanV2};
+module.exports = {prepareOutingV2, outingQuestionV2, venueFactsV2, outingPlaceV2, directOutingTimeV2, completePavedFestivalPlanV2, explicitIndoorTravelOptOutV2, recommendationMentionsCityV2, explicitEventVenueQuestionPlanV2};

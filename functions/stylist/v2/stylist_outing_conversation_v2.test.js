@@ -17,7 +17,7 @@ const clothes = [
   {id: "trail", category: "footwear", bodySlots: ["feet"], canonicalType: "hiking_shoes"},
 ];
 
-function conversation({device = gps, activity = "casual", ask = true, advice = false, fuzzyFestivalPlace = false, shoppingEnabled = false, contextualCue = null, contextualProof = false, plannedWeather = true, plannedEnvironment = null} = {}) {
+function conversation({device = gps, activity = "casual", ask = true, advice = false, fuzzyFestivalPlace = false, shoppingEnabled = false, contextualCue = null, contextualProof = false, plannedWeather = true, plannedEnvironment = null, ambiguousMartin = false} = {}) {
   const uid = "fixture";
   const chatId = "outing";
   const repo = createMemoryStylistSessionRepositoryV2({now: clock});
@@ -30,8 +30,15 @@ function conversation({device = gps, activity = "casual", ask = true, advice = f
       return contextualProof && cue === "Chelsea" && ambiguous.label === "London" ?
         {label: "London", providerId: "london-gb", lat: 51.5, lng: -0.12,
           granularity: "locality", timezone: "Europe/London", countryCode: "GB"} : null;
-    }, async resolve(query) {
+    }, async resolve(query, options) {
       calls.geo.push(query);
+      if (ambiguousMartin && /^(?:Martine|Martin)$/iu.test(query)) {
+        return options?.nearbyObservation ? {label: "Martin", providerId:"martin-sk", lat:49.06,lng:18.92,
+          granularity:"locality", timezone:"Europe/Bratislava", countryCode:"SK"} :
+          {label:"Martin",providerId:"ambiguous:sk:us",granularity:"ambiguous"};
+      }
+      if (ambiguousMartin && query === scopedLocationQueryV2("Martin", "SK")) return {label:"Martin",providerId:"martin-sk",lat:49.06,lng:18.92,
+        granularity:"locality",timezone:"Europe/Bratislava",countryCode:"SK"};
       if (/^(?:londyne|london)$/iu.test(query)) return {label: "London", providerId: "ambiguous:gb:ca", granularity: "ambiguous"};
       if (query === scopedLocationQueryV2("Manchesteru", "GB") || query === scopedLocationQueryV2("Manchester", "GB")) {
         return {label: "Manchester", providerId: "manchester-gb", lat: 53.48, lng: -2.24, granularity: "locality",
@@ -563,4 +570,32 @@ test("an unresolved named scheduled destination never becomes the phone GPS city
   assert.equal(calls.weather.length, 0);
   assert.equal(result.action, "clarify");
   assert.equal(calls.selections.length, 0);
+});
+
+
+test("scheduled visit uses nearby verified GPS only as a disambiguation hint and retains the actual occasion on country follow-up", async () => {
+  const message = "Dnes o 18:00 idem na rodinnu oslavu do restauracie v Martine. Nie je predpisany dress code.";
+  const config = {activity:"family_celebration", ask:false, plannedWeather:false, plannedEnvironment:"indoor", ambiguousMartin:true};
+  const local = conversation(config);
+  const first = await local.send(message);
+  assert.equal(first.action, "generate_outfit", JSON.stringify(first));
+  assert.equal(local.calls.weather[0][0], "Martin");
+  assert.match(local.calls.selections.at(-1).intentSummary, /rodinnu oslavu do restauracie/);
+  const lowercase = conversation({...config, device:{...gps, userGpsLocation:"Martin"}});
+  const lower = await lowercase.send(message.replace("Martine", "martine"));
+  assert.equal(lower.action,"generate_outfit",JSON.stringify(lower));
+  assert.equal(lowercase.calls.weather[0][0],"Martin");
+  const remote = conversation({...config, device:{}});
+  const question = await remote.send(message);
+  assert.equal(question.action, "clarify");
+  assert.match(question.reply, /Martin/);
+  assert.equal(remote.calls.weather.length, 0);
+  assert.match((await remote.state()).conversationMemory.outfitBrief.summary, /rodinnu oslavu do restauracie/);
+  const done = await remote.send("Na Slovensku.");
+  assert.equal(done.action, "generate_outfit", JSON.stringify(done));
+  assert.deepEqual(remote.calls.weather, [["Martin","2026-07-13","evening",false]]);
+  assert.match(remote.calls.selections.at(-1).intentSummary, /rodinnu oslavu do restauracie/);
+  assert.match(remote.calls.selections.at(-1).intentSummary, /Nie je predpisany dress code/);
+  assert.equal(remote.calls.plans, 1);
+  assert.equal(remote.calls.judges, 1);
 });

@@ -62,3 +62,14 @@ test("tool execution passes nearby GPS only for the explicit named event and res
     }
   }
 });
+
+
+test("explicit city before another sentence remains usable without inferring a remote destination", () => {
+  const destination = {...locationRequest, targetField:"destination"};
+  const userInput = "Dnes o 18:00 idem na rodinnu oslavu do restauracie v Martine. Nie je predpisany dress code.";
+  assert.equal(nearbyNamedEventCueV2({locationRequest:destination,observation,userInput,allowLocalDestination:true}),observation);
+  assert.equal(nearbyNamedEventCueV2({locationRequest:destination,observation,userInput}),null);
+  for(const sentence of ["Zajtra letim na akciu v Martine. Cestu neries.", "Idem na oslavu v Martine v USA. Chcem koselu.", "Idem na oslavu v Martine. Nakoniec v Prahe.", "Idem do restauracie v Prahe. Chcem smart casual."]){
+    assert.equal(nearbyNamedEventCueV2({locationRequest:destination,observation,userInput:sentence,allowLocalDestination:true}),null,sentence);
+  }
+});

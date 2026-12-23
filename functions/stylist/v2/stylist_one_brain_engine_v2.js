@@ -33,7 +33,7 @@ const {
 const {locationIsTooBroadForWeatherV2, localCountryLocationHintV2, matchesWeatherWindowV2, validCoordinatesV2} = require("./open_meteo_ports_v2");
 const {applyDestinationDateV2, explicitPeriodV2, explicitTerrainHazardsV2,
   outdoorPlaceV2} = require("./stylist_outdoor_context_v2");
-const {prepareOutingV2, outingQuestionV2, venueFactsV2, directOutingTimeV2, completePavedFestivalPlanV2, explicitIndoorTravelOptOutV2, recommendationMentionsCityV2, explicitEventVenueQuestionPlanV2} = require("./stylist_outing_context_v2");
+const {prepareOutingV2, outingQuestionV2, venueFactsV2, outingPlaceV2, directOutingTimeV2, completePavedFestivalPlanV2, explicitIndoorTravelOptOutV2, recommendationMentionsCityV2, explicitEventVenueQuestionPlanV2} = require("./stylist_outing_context_v2");
 const {categoryMatches} = require("./firestore_wardrobe_tool_v2");
 const {routineHomeOutfitV2} = require("./stylist_selection_context_v2");
 const {groundCasualWorkSneakerV2} = require("./stylist_indoor_compromise_v2");
@@ -849,20 +849,18 @@ function broadLocationClarificationDecisionV2(locationRequest, toolResults, resu
 
 // A nearby exact locality named by the user is a ranking hint, never a
 // substitution for the destination or a country explicitly supplied by them.
-function nearbyNamedEventCueV2({locationRequest, observation, userInput, pendingLocationParent}) {
-  if (locationRequest?.targetField !== "eventLocation" || pendingLocationParent ||
+function nearbyNamedEventCueV2({locationRequest, observation, userInput, pendingLocationParent, allowLocalDestination = false}) {
+  if (!(locationRequest?.targetField === "eventLocation" || allowLocalDestination && locationRequest?.targetField === "destination") || pendingLocationParent ||
       locationRequest.correction || observation?.source !== "device_gps" ||
       !validCoordinatesV2(observation.lat, observation.lng)) return null;
   const raw = String(userInput || "").trim();
   const normalized = normalizeConversationTextV2(raw);
-  if (/\b(?:cestujem|cestujeme|letim|letime|prilet|odlet|v zahranici|pardon|prepac|oprava|nakoniec|nie v|nie vo|nie pri)\b/u.test(normalized)) return null;
+  if (/\b(?:cestujem|cestujeme|letim|letime|prilet|odlet|v zahranici|pardon|prepac|oprava|nakoniec|nie v|nie vo|nie pri|alebo|mozno|neviem ci)\b/u.test(normalized)) return null;
   const scope = locationRegionScopeV2(locationRequest.query);
   if (scope.countryCode || scope.region || !scope.query) return null;
-  // A bounded explicit locality phrase, e.g. 'v Martine' or 'v Londyne'.
-  // Do not infer this hint merely because the model proposed the GPS city.
-  const explicit = raw.match(/(?:^|\s)(?:v|vo|pri)\s+([\p{L}\p{M}][\p{L}\p{M} .'-]{0,80})[!?]?$/iu);
-  if (!explicit) return null;
-  const spoken = outdoorPlaceV2(explicit[0].trim(), {pendingPlace: true, proposedQuery: scope.query});
+  // Use the last bounded explicitly named place, including when a later
+  // sentence adds an unrelated dress code. Do not rank a planner-only guess.
+  const spoken = outingPlaceV2(raw, false, scope.query);
   if (!spoken || spoken.countryCode || spoken.correction || locationRegionScopeV2(spoken.query).region) return null;
   const normalizeCandidates = name => semanticLocationQueryCandidatesV2(name).map(normalizeConversationTextV2);
   const candidates = normalizeCandidates(scope.query);
@@ -894,7 +892,8 @@ async function executeRequestedToolsV2({envelope, state, wardrobeTool, locationR
       const localOutdoor = locationRequest.targetField === "destination" &&
         ["foraging", "sledding", "outdoor_terrain"].includes(workingState.context.activity?.id);
       const eventCue = nearbyNamedEventCueV2({locationRequest,
-        observation: workingState.context.currentLocationObservation, userInput, pendingLocationParent});
+        observation: workingState.context.currentLocationObservation, userInput, pendingLocationParent,
+        allowLocalDestination: outing?.kind === "local"});
       const nearbyObservation = localOutdoor ? workingState.context.currentLocationObservation : eventCue;
       resolved = broadConversationLocationV2(locationRequest.query) ||
         await locationResolver.resolve(locationRequest.query, nearbyObservation ? {nearbyObservation} : undefined);
@@ -2129,10 +2128,15 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
           requests: [{tool: "wardrobe", scope: "full_relevant", category: null, editScope: null}],
         };
       } else if (resolvedLocationFollowup) {
+        // This is a verified location-only refinement, not a new occasion.
+        // Do not feed just "Na Slovensku" to the selector and language model.
+        const previousBrief = workingState.conversationMemory.outfitBrief;
         toolEnvelope = {
           kind: "tool_request",
           pendingReplyDisposition: "none",
           selectionAction: "generate_outfit",
+          selectionIntentSummary: previousBrief?.summary || null,
+          selectionConstraints: previousBrief?.constraints || [],
           requests: [{tool: "wardrobe", scope: "full_relevant", category: null, editScope: null}],
         };
       } else if (hikeDepartureUsesFullDay || confirmedHikeCorrection) {
@@ -2293,7 +2297,12 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
         envelope: toolEnvelope, pending: pendingQuestionAtBrain, disposition: pendingDisposition,
         parsedDate, providedClock, trustedLocation: trustedExplicitLocation, now: clock()});
     if (outing) {
-      let brief = (outing.followup ? workingState.conversationMemory.outfitBrief :
+      const actualVisitText = originalMessage || request.latestUserInput;
+      const visitBrief = outing.scheduledVisit && !outing.followup && !outing.correction &&
+        !request.referencedWardrobeItemIds?.length && !request.referenceItems?.length &&
+        !request.explicitUiActionId && actualVisitText.length <= 800 ?
+        {summary: actualVisitText, constraints: [], source: "user_request"} : null;
+      let brief = (outing.followup ? workingState.conversationMemory.outfitBrief : visitBrief ||
         !effectiveToolEnvelope.selectionIntentSummary &&
           firstEventBriefV2(outing, request, originalMessage, originalState, toolEnvelope)) || {};
       // A richer reply can revise the initial request. Use the planner's
