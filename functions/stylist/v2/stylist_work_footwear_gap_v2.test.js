@@ -79,7 +79,7 @@ function proposal(ids = outfit, disclose = true) {
 // Real callable, model request builders, validation, wardrobe projection and materialization.
 // All transport is in memory. A scripted provider tests the contract, not model behavior.
 function fixture({shoppingEnabled = false, rows = wardrobe, count = rows.length, select = () => proposal(), judge = () => pass,
-  outage = () => false, hangBeforeHeaders = null,
+  outage = () => false, hangBeforeHeaders = null, planner = null,
   language = "Košeľa ladí so sivými nohavicami. " + disclosure} = {}) {
   clearWardrobeCacheV2();
   const calls = [], docs = rows.map((row) => ({id: row.id, exists: true, data: () => row}));
@@ -115,7 +115,7 @@ function fixture({shoppingEnabled = false, rows = wardrobe, count = rows.length,
       }
       if (outage(stage, index)) return {ok: false, status: 429,
         json: async () => ({error: {type: "insufficient_quota", code: "insufficient_quota"}})};
-      const response = stage === "outfit_selection" ? select(index, data) :
+      const response = stage === "one_brain_tools" && planner ? planner(data) : stage === "outfit_selection" ? select(index, data) :
         stage === "outfit_quality_judgment" ? judge(index, data) :
           stage === "language" ? {assistantText: language} : assert.fail("unexpected provider stage");
       return {ok: true, status: 200, json: async () => ({status: "completed", output_text: JSON.stringify(response)})};
@@ -643,4 +643,148 @@ test("accepted verified formal-footwear gap still offers concrete shopping if se
   assert.deepEqual(f.calls.map(({stage}) => stage), ["outfit_selection", "outfit_quality_judgment", "language"]);
   assert.match(reply.quickReplyPrompt || "", /poltop/u);
   assert.equal(reply.quickReplyMode, "yes_no");
+});
+
+
+const explicitDinner = "Co si mam obliect na firemnu veceru v restauracii s dress codom business formal? Cestu neries.";
+const explicitGap = {...gap,presentation:"noncompliant_alternative"};
+function dinnerPlan(data) {
+  return {kind:"tool_request",action:"none",assistantText:"",clarificationField:null,clarificationQuestion:null,
+    scenarioMode:"current",scenarioReferenceId:null,locationQuery:null,locationTargetField:"none",wardrobeScope:"full_relevant",wardrobeCategory:null,
+    replaceItemIds:[],retainItemIds:[],allowedSlots:[],allowedCategories:[],allowRemovalOnly:false,
+    selectionAction:"generate_outfit",selectionIntentSummary:data.request.latestUserInput,selectionConstraints:["dress code business formal"],
+    patch:{activityId:"dinner",activityLabel:"firemna vecera",dateKey:null,timeWindowKey:null,environment:"indoor",
+      terrainSurface:"unknown",terrainDifficulty:"unknown",terrainCondition:"unknown",replaceGroundingRequirements:true,weatherRequired:false,weatherLocationField:"none",terrainRequiredFields:[]}};
+}
+
+test("explicit business formal at a corporate dinner with confirmed gaps shows reviewed items only, never compliant outfit", async () => {
+  const f=fixture({planner:dinnerPlan,shoppingEnabled:true,rows:indoorRows,select:()=>proposal(),judge:(i,data)=>{
+    assert.deepEqual(data.contract.verifiedWardrobeGap,explicitGap);
+    assert.ok(data.selection.compromises.some(line=>line.includes("business formal")));
+    return pass;
+  }});
+  const result=await f.send(explicitDinner,"dinner");
+  assert.equal(result.action,"show_items");
+  assert.deepEqual(result.displayItemIds.toSorted(),outfit.toSorted());
+  assert.deepEqual(result.resultingOutfitItemIds,[]);
+  assert.equal(result.outfitChanged,false);
+  assert.match(result.reply,/business formal/u);
+  assert.match(result.reply,/nie je outfit, ktor\u00fd sp\u013a\u0148a dress code/u);
+  assert.match(result.reply,/tenisky.*pr\u00edli\u0161 le\u017e\u00e9rne/u);
+  assert.match(result.reply,/sako/u);
+  assert.match(result.quickReplyPrompt,/poltop\u00e1nky/u);
+  assert.deepEqual(f.calls.map(c=>c.stage),["outfit_selection","outfit_quality_judgment"]);
+  assert.match(f.calls[0].system,/partial alternative/i);
+  assert.match(f.calls[1].system,/NOT a compliant outfit/);
+});
+
+test("two rejected business-formal reviews still explain real shortfall, no rejected outfit or false compliance", async () => {
+  const f=fixture({planner:dinnerPlan,shoppingEnabled:true,rows:indoorRows,select:i=>i?proposal(["shirt","trousers","sneakers"]):proposal(["tee","trousers","sneakers"]),judge:()=>retry});
+  const result=await f.send(explicitDinner,"dinner");
+  assert.equal(result.action,"chat");
+  assert.deepEqual(result.displayItemIds,[]);
+  assert.deepEqual(result.resultingOutfitItemIds,[]);
+  assert.match(result.reply,/neviem odporu\u010di\u0165 kombin\u00e1ciu, ktor\u00e1 tento dress code sp\u013a\u0148a/u);
+  assert.doesNotMatch(result.reply,/nepodarilo spo\u013eahlivo overi\u0165/u);
+  assert.match(result.quickReplyPrompt,/poltop\u00e1nky/u);
+});
+
+test("explicit business formal exception requires complete inventory and neither other dress codes nor restrictive footwear", async () => {
+  const {db,uid}=fixture({rows:indoorRows});
+  const tool=createFirestoreWardrobeToolV2({db,uid});
+  const items=await tool.retrieve({scope:"full_relevant"});
+  const context={activity:{id:"dinner",source:"user"},environment:"indoor"};
+  const input={action:"generate_outfit",request:{latestUserInput:explicitDinner},wardrobeItems:items,session:{context},requestedConstraints:["dress code business formal"],logger:{}};
+  const read=(patch={})=>buildSelectionContextV2({...input,...patch}).selection.verifiedWardrobeGap;
+  assert.deepEqual(read(),explicitGap);
+  for(const latestUserInput of ["Co si mam obliect ako business formal alebo casual?","Co mam obliect? Nechcem business formal.","Co si mam obliect na dress code black tie alebo business formal?","Co si mam obliect na business formal bez tenisiek?","Co si mam obliect na business formal? Spolocenske topanky su povinne.","Co znamena business formal outfit?"]) {
+    assert.equal(read({request:{latestUserInput}}),undefined,latestUserInput);
+  }
+  assert.equal(read({wardrobeItems:structuredClone(items)}),undefined);
+  assert.equal(read({session:{context:{...context,environment:"outdoor"}}}),undefined);
+  assert.equal(read({session:{context:{...context,weather:{snapshot:{}}}}}),undefined);
+  assert.equal(read({request:{latestUserInput:explicitDinner,referencedWardrobeItemIds:["shirt"]}}),undefined);
+});
+
+
+test("corporate dinner clarifies formality once and retains a business formal answer", async () => {
+  const f=fixture({rows:indoorRows,shoppingEnabled:true});
+  const ask=await f.send("Co si mam obliect na firemnu veceru?","dinner2");
+  assert.equal(ask.action,"clarify");
+  assert.match(ask.reply,/form\u00e1lne/u);
+  assert.equal(f.calls.length,0);
+  const reply=await f.send("Business formal. Cestu neries.","dinner2");
+  assert.equal(reply.action,"show_items");
+  assert.deepEqual(reply.displayItemIds.toSorted(),outfit.toSorted());
+  assert.deepEqual(f.calls[0].data.verifiedWardrobeGap,explicitGap);
+  assert.deepEqual(f.calls.map(c=>c.stage),["outfit_selection","outfit_quality_judgment"]);
+});
+
+test("explicit business formal applies to a different known indoor occasion routed by the planner", async () => {
+  const f=fixture({planner:dinnerPlan,rows:indoorRows});
+  const reply=await f.send("Co si mam obliect na konferenciu s business formal? Cestu neries.","conference");
+  assert.equal(reply.action,"show_items");
+  assert.deepEqual(f.calls[1].data.verifiedWardrobeGap,explicitGap);
+  assert.deepEqual(reply.resultingOutfitItemIds,[]);
+});
+
+
+test("business formal independently proves a missing tailored layer even if dress shoes exist", async () => {
+  const ids=["shirt","trousers",formal.id];
+  const f=fixture({rows:[...wardrobe,formal],shoppingEnabled:true,select:()=>proposal(ids,false)});
+  const reply=await f.send(explicitDinner,"only-sako");
+  assert.equal(reply.action,"show_items");
+  assert.deepEqual(reply.displayItemIds.toSorted(),ids.toSorted());
+  assert.deepEqual(reply.resultingOutfitItemIds,[]);
+  assert.equal(f.calls[0].data.verifiedWardrobeGap.role,"tailored_outer");
+  assert.equal(f.calls[0].data.verifiedTailoringGap.evidence,"complete_wardrobe_no_tailored_layer");
+  assert.match(reply.reply,/chy\u0301ba|ch\u00fdba vhodn\u00e9 sako/u);
+  assert.doesNotMatch(reply.reply,/ch\u00fdba spolo\u010densk\u00e1 obuv|tenisky/u);
+  assert.match(reply.quickReplyPrompt,/sako/u);
+});
+
+test("business formal with existing jacket does not invent a jacket shortage, with both roles normal review", async () => {
+  const blazer=item("blazer","blazer",7,"Tmave sako");
+  const ids=["blazer","shirt","trousers","sneakers"];
+  const footwearGap=fixture({rows:[...wardrobe,blazer],select:()=>proposal(ids)});
+  const partial=await footwearGap.send(explicitDinner,"only-shoes");
+  assert.equal(partial.action,"show_items");
+  assert.equal(footwearGap.calls[0].data.verifiedWardrobeGap.role,"feet");
+  assert.equal(footwearGap.calls[0].data.verifiedTailoringGap,undefined);
+  assert.doesNotMatch(partial.reply,/ch\u00fdba[^.!?]*sako/u);
+  const allIds=["blazer","shirt","trousers",formal.id];
+  const complete=fixture({rows:[...wardrobe,blazer,formal],select:()=>proposal(allIds,false),language:"Sako a kosela spolu ladia."});
+  const reply=await complete.send(explicitDinner,"complete");
+  assert.equal(complete.calls[0].data.verifiedWardrobeGap,undefined);
+  assert.equal(reply.action,"generate_outfit");
+  assert.deepEqual(reply.displayItemIds.toSorted(),allIds.toSorted());
+});
+
+test("tailoring knowledge cannot come from an incomplete read, an unknown layer or filtered candidates", async () => {
+  const bad=[{rows:[...wardrobe,formal],count:201},{rows:[...wardrobe,formal,{...item("mystery","hoodie",3,"mozno elegantne sako"),formality:null}]}];
+  for(const options of bad) {
+    const f=fixture({...options,select:()=>proposal(["shirt","trousers",formal.id],false)});
+    await f.send(explicitDinner);
+    assert.equal(f.calls[0].data.verifiedWardrobeGap,undefined);
+  }
+});
+
+
+test("explicit business formal verified gap stays useful when model is unavailable or both selectors are invalid", async () => {
+  for(const options of [{outage:stage=>stage==="outfit_selection"},{select:()=>proposal([],false)}]) {
+    const f=fixture({rows:indoorRows,shoppingEnabled:true,...options});
+    const reply=await f.send(explicitDinner);
+    assert.equal(reply.action,"chat");
+    assert.deepEqual(reply.displayItemIds,[]);
+    assert.match(reply.reply,/ch\u00fdba spolo\u010densk\u00e1 obuv a vhodn\u00e9 sako/u);
+    assert.match(reply.quickReplyPrompt,/poltop\u00e1nky/u);
+  }
+});
+
+test("explicit business formal never offers shops when user declines shopping", async () => {
+  const f=fixture({rows:indoorRows,shoppingEnabled:true});
+  const reply=await f.send(explicitDinner+" Nechcem nakupovat.");
+  assert.equal(reply.action,"show_items");
+  assert.deepEqual(reply.displayItemIds.toSorted(),outfit.toSorted());
+  assert.ok(!reply.quickReplyPrompt);
 });

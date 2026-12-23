@@ -8,7 +8,7 @@ const SPORT = /\b(?:na (?:futbal\w*|hokej\w*|basketbal\w*|rugby)|zapas\w*|stadio
 const NEUTRAL = /\b(?:nikomu|neutraln\w*|len divak|bez klubov\w*|nefandim|je mi to jedno|neviem)\b/u;
 const TEAM = /\b(?:fandim\w*|drzim palce|som fanusik\w*|chelsea|manchester united|man united|man utd|manutd|liverpool\w*|arsenal\w*|barcelon\w*|real madrid|bayern\w*|dortmund\w*|spart\w*|slovan\w*|inter milan|maju hrat|newcastle\w*)\b/u;
 const PAIR = /\b(?:proti|vs|versus)\b/u;
-const DRESS = /\b(?:dress code|dresscode|oblecenie ma byt|black tie|white tie|smart casual|business casual|formaln\w*|neformaln\w*|bez pravidiel|bez dress|elegantn\w*|na pozvank\w*|vsetci (?:mame|maju)|musime|musi byt)\b/u;
+const DRESS = /\b(?:dress (?:cod\w*|kod\w*)|dresscode|oblecenie ma byt|black tie|white tie|smart casual|business casual|business formal|formaln\w*|neformaln\w*|bez pravidiel|bez dress|elegantn\w*|na pozvank\w*|vsetci (?:mame|maju)|musime|musi byt)\b/u;
 const COLORS = Object.freeze([
   {key: "beige", label: "béžová", test: /\b(?:bezov\w*|beige)\b/u},
   {key: "black", label: "čierna", test: /\b(?:ciern\w*|black)\b/u},
@@ -23,7 +23,7 @@ function occasionKindV2(input) {
   if (!OUTFIT.test(x)) return null;
   if (SPORT.test(x) && !/\b(?:hrat|hram|trening\w*)\b/u.test(x)) return "team";
   if (/\b(?:svadb\w*|wedding)\b/u.test(x)) return "dress";
-  if (/\b(?:pohovor\w*|pracovn\w+ vecer\w*)\b/u.test(x)) return "formality";
+  if (/\b(?:pohovor\w*|(?:pracovn\w+|firemn\w+|sluzobn\w+|spolocnostn\w+) vecer\w*|(?:corporate|work|business) dinner)\b/u.test(x)) return "formality";
   if (/\b(?:gala|galavecer\w*|vecier\w*)\b/u.test(x) && /\b(?:black|white) tie\b/u.test(x)) return "dress";
   if (/\b(?:tematick\w+ (?:party|vecier\w*|oslava|koncert)|kostymov\w*)\b/u.test(x)) return "theme";
   if (/\b(?:festival\w*|open air|zahradn\w+ slavnost)\b/u.test(x) &&

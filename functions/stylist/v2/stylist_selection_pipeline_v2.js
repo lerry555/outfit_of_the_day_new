@@ -201,6 +201,12 @@ function createStylistSelectionPipelineV2({selector, judge, logger = console,
   return Object.freeze({
     async resolve(input) {
       const context = buildSelectionContextV2({...input, logger, visualEvidenceLimit});
+      const explicitDressGap = context.selection.verifiedWardrobeGap?.presentation === "noncompliant_alternative";
+      const partialUnavailable = (reason) => {
+        logger?.info?.("STYLIST_V2_VERIFIED_DRESS_GAP_ONLY", {reason});
+        return {selection:deepFreeze({selectedItemIds:[],selectionReasons:[],compromises:[],missingWardrobeNeeds:[],
+          qualityReviewUnresolved:true,qualityReviewUnavailable:true}),context};
+      };
       const policy = indoorFormalCompromiseV2(context);
       const local = policy?.fallback || homeCompromiseV2(context, input.request);
       const localKind = policy?.fallback ? "formal_footwear" : "home";
@@ -259,6 +265,10 @@ function createStylistSelectionPipelineV2({selector, judge, logger = console,
           throw Object.assign(new Error("pin_declined"), {code: "pin_declined"});
         }
         const normalized = normalizeSelectionV2(raw, context);
+        if (context.selection.verifiedWardrobeGap?.presentation === "noncompliant_alternative" && context.selection.verifiedWardrobeGap.role === "feet") {
+          normalized.compromises = list(["Dress code business formal nie je splnený: v šatníku chýba spoločenská obuv.", ...normalized.compromises], 8);
+          normalized.missingWardrobeNeeds = list(["Spoločenské poltopánky", ...normalized.missingWardrobeNeeds], 8);
+        }
         if (context.selection.verifiedTailoringGap) {
           normalized.compromises = list([TAILORING_LIMIT, ...normalized.compromises], 8);
           normalized.missingWardrobeNeeds = list(["Spoločenské sako", ...normalized.missingWardrobeNeeds], 8);
@@ -270,6 +280,7 @@ function createStylistSelectionPipelineV2({selector, judge, logger = console,
         selection = await choose({attempt: 1});
       } catch (error) {
         if (hasFallback && transient(error)) return fallback("initial_selection_unavailable");
+        if (explicitDressGap && transient(error)) return partialUnavailable("initial_selection_unavailable");
         throw error;
       }
       let validation = validateSelectionV2(selection, context);
@@ -285,6 +296,7 @@ function createStylistSelectionPipelineV2({selector, judge, logger = console,
         } catch (error) {
           observation.failed();
           if (hasFallback && transient(error)) return fallback("selection_repair_unavailable");
+          if (explicitDressGap && transient(error)) return partialUnavailable("selection_repair_unavailable");
           throw error;
         }
         observation.selected(selection);
@@ -294,6 +306,7 @@ function createStylistSelectionPipelineV2({selector, judge, logger = console,
           logger?.warn?.("STYLIST_V2_SELECTOR_VALIDATION_REJECTED", {attempt: 2, action: context.selection.action,
             codes: [...new Set(validation.errors.map((code) => code.split(":")[0]))]});
           if (hasFallback) return fallback("no_valid_selection");
+          if (explicitDressGap) return partialUnavailable("no_valid_selection");
           const error = new Error("selector_validation_failed");
           error.code = "selector_validation_failed";
           error.validationErrors = validation.errors;
@@ -310,6 +323,7 @@ function createStylistSelectionPipelineV2({selector, judge, logger = console,
       } catch (error) {
         observation?.failed();
         if (hasFallback && transient(error)) return fallback("review_unavailable");
+        if (explicitDressGap && transient(error)) return partialUnavailable("review_unavailable");
         if (isStylistModelDeadlineV2(error)) throw error;
         if (pinned && error?.code === "simple_agent_provider_failed" && error.providerStatus === 429) throw error;
         if (pinned) throw Object.assign(new Error("pin_review_unavailable"), {code: "pin_review_unavailable"});
@@ -357,6 +371,7 @@ function createStylistSelectionPipelineV2({selector, judge, logger = console,
         } catch (error) {
           observation?.failed();
           if (hasFallback && transient(error)) return fallback("review_repair_unavailable");
+          if (explicitDressGap && transient(error)) return partialUnavailable("review_repair_unavailable");
           if (isStylistModelDeadlineV2(error)) throw error;
           logger?.warn?.("STYLIST_V2_SELECTOR_RETRY_FALLBACK", {code: "retry_unavailable"});
         }

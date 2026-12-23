@@ -174,7 +174,7 @@ function partnerSearchDetailV2(need, context, outfit) {
       top: /\b(?:trick\w*|kosel\w*|mikin\w*|termovrstv\w*|sweater|shirt|thermal top)\b/u,
       bottom: /\b(?:nohavic\w*|rifl\w*|pants|trousers)\b/u}[need];
     const matching = missing.filter(line => rolePattern.test(line));
-    if (["work_event", "wedding", "theatre", "theater"].includes(context?.activity?.id) &&
+    if ((outfit?.verifiedExplicitBusinessFormal === true || ["work_event", "wedding", "theatre", "theater"].includes(context?.activity?.id)) &&
         matching.some(line => /\b(?:formal\w*|spolocensk\w*|dress shirt|dress pants|tailored|sako|blazer)\b/u.test(line))) return {outerwear:"formal_layer",top:"formal_top",bottom:"formal_bottom"}[need];
     const has = pattern => !outfit || matching.some(line => pattern.test(line));
     const rain = /\b(?:nepremok\w*|vodoodol\w*|dazd\w*|rain|waterproof)\b/u;

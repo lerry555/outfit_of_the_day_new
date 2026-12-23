@@ -23,7 +23,7 @@ const INDOOR_OCCASION_FOOTWEAR_V2 =
   "For a dressy indoor occasion, prefer a known simple closed sneaker over a visibly insulated, chunky or documented casual winter boot when both are wardrobe compromises and no actual outdoor condition requires the boot. Do not invent a cold or wet journey as justification. Neither shoe satisfies a strict dress code that requires dress shoes. Known snow, ice, a substantive outdoor segment, or real forecast cold and snow still require suitable travel footwear. A dressy indoor occasion does not turn a winter boot into a formal shoe. If footwear for the journey and venue differs, explain the need to change shoes; name a second owned pair only if verified by wardrobe evidence, never present an unowned item as selected. Do not claim a sole or material has capabilities that are not established.";
 
 function indoorFormalCompromiseV2(context) {
-  if (!context.selection?.verifiedWardrobeGap) return null;
+  if (!context.selection?.verifiedWardrobeGap || context.selection.verifiedWardrobeGap.presentation === "noncompliant_alternative") return null;
   const c = context.selection;
   const text = normalize(c.intentSummary);
   if (c.referenceItemIds?.length || c.pinnedEdit || c.requestedConstraints?.some((x) =>

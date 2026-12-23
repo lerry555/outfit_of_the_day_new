@@ -75,6 +75,7 @@ function optionalForecastClothingSwapV2(context, selection, byId) {
 function focusedJudgeAllowedV2(selectionContext, selection) {
   const contract = selectionContext.selection || {};
   const {activity, environment, terrain, weather, groundingRequirements} = contract.context || {};
+  if (contract.verifiedWardrobeGap?.presentation === "noncompliant_alternative") return false;
   if (Object.values(terrain || {}).some(Boolean)) return false;
   if (contract.action === "edit_outfit" && !selectionContext.singleReplacement) return false;
   const riskText = [activity?.id, activity?.label, contract.intentSummary, ...(contract.requestedConstraints || []),
@@ -184,10 +185,11 @@ function judgeInputV2(selectionContext, selection, {focused = false, compactFull
   const formalInstruction = formalEvidence ? "\nYou see the chosen pieces and every available footwear photo. All candidate metadata is available. Review the entire outfit with the same standards. If a non-footwear alternative's photo could materially change the verdict, key evidence is missing, or you cannot decide confidently, return review_full with an empty problems array and null retryGuidance. Return retry only for a material problem demonstrated by the available evidence." : "";
   return [
     {role: "system", content: [{type: "input_text", text: judgePromptV2() + editFocus + focusInstruction + formalInstruction + (guidance ? "\n" + guidance : "") +
-      (selectionContext.selection?.verifiedWardrobeGap ?
+      (selectionContext.selection?.verifiedWardrobeGap?.presentation === "noncompliant_alternative" ?
+        "\nThe requested business formal standard cannot be satisfied because server-verified complete wardrobe has no " + (selectionContext.selection.verifiedWardrobeGap.role === "feet" ? "formal footwear" : "tailored outer layer") + ". You are reviewing an OWNED PARTIAL ALTERNATIVE, NOT a compliant outfit. Approve only the best wearable, explicitly noncompliant alternative with actual verified gap disclosed and all other requirements, outfit quality and reasons upheld. A pass never certifies dress-code compliance. If tailored outerwear is independently verified absent, disclose that too; otherwise evaluate it normally. If formal footwear exists, choose it and reject casual shoes. Reject any other material mismatch, misleading claim or available more appropriate candidate." : selectionContext.selection?.verifiedWardrobeGap ?
         "\nverifiedWardrobeGap potvrdzuje iba chýbajúcu spoločenskú obuv. Porovnaj všetky páry vrátane tých bez fotky. Ak je jedinou výhradou nedosiahnuteľná formálnosť obuvi, daj pass len pri najlepšom použiteľnom páre s jasne priznaným obmedzením a bez ďalších chýb. Lepšia alternatíva, nejasnosť, nepravdivý dôvod, porušenie bezpečnosti, povinného dress codu, požiadavky či iná vecná chyba stále vyžadujú retry." : "") +
       (selectionContext.selection?.verifiedTailoringGap ?
-        "\nThe additional verifiedTailoringGap independently establishes that tailored outerwear is absent. If the only gaps are both verified and disclosed (formal shoes and a tailored jacket), review whether this is the best wearable partial alternative without asking for different items merely to fill the unavailable roles. A pass confirms only that limited alternative, not a fully formal outfit. Keep checking shirt, trousers, footwear, palette, every requirement and all reasons. Return retry for a better owned alternative, undisclosed material gap, misleading rationale or any other material error." : "") +
+        "\nThe verifiedTailoringGap independently establishes that tailored outerwear is absent. If the only gap or gaps are verified and disclosed (tailored jacket" + (selectionContext.selection?.verifiedWardrobeGap?.role === "feet" ? " and formal shoes" : "; review available footwear normally") + "), review whether this is the best wearable partial alternative without asking for different items merely to fill unavailable roles. A pass confirms only that limited alternative, not a fully formal outfit. Keep checking shirt, trousers, footwear, palette, every requirement and all reasons. Return retry for a better owned alternative, undisclosed material gap, misleading rationale or any other material error." : "") +
       (selectionContext.selection?.pinnedEdit ?
         "\nThe pinned ID is immutable. A partial edit is allowed. Review actual changes in the original context and safety of the whole outfit. If one replacement fails, specify it and keep the viable changes. Do not retry just to change a retained item." : "")}]},
     {role: "user", content: [
@@ -218,7 +220,7 @@ function createOpenAiOutfitQualityJudgeV2({executeStructured, logger = console, 
         const gap = contract.verifiedWardrobeGap;
         const compactFull = !focused && !formalEvidence && env.STYLIST_V2_COMPACT_FORMAL_JUDGE === "true" &&
           contract.action === "generate_outfit" && !contract.pinnedEdit && !selectionContext.singleReplacement &&
-          gap?.role === "feet" && gap.target === "business_formal" && gap.evidence === "complete_wardrobe_casual_only" &&
+          gap?.role === "feet" && gap.target === "business_formal" && gap.evidence === "complete_wardrobe_casual_only" && !gap.presentation &&
           context.activity?.id === "work_event" && context.activity.source === "user" &&
           (!context.environment || context.environment === "indoor") &&
           !context.weather && !context.groundingRequirements?.weatherRequired &&
@@ -263,7 +265,7 @@ function createOpenAiOutfitQualityJudgeV2({executeStructured, logger = console, 
       if (!forceFull && env.STYLIST_V2_FORMAL_FOOTWEAR_JUDGE === "true" &&
           contract.action === "generate_outfit" && !contract.pinnedEdit && !selectionContext.singleReplacement &&
           !contract.referenceItemIds?.length &&
-          gap?.role === "feet" && gap.target === "business_formal" && gap.evidence === "complete_wardrobe_casual_only" &&
+          gap?.role === "feet" && gap.target === "business_formal" && gap.evidence === "complete_wardrobe_casual_only" && !gap.presentation &&
           context.activity?.id === "work_event" && context.activity.source === "user" &&
           (!context.environment || context.environment === "indoor") && !context.weather &&
           !context.groundingRequirements?.weatherRequired && !Object.values(context.terrain || {}).some(Boolean)) {

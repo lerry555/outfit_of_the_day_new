@@ -139,8 +139,9 @@ function selectorInputV2(selectionContext, feedback = null, {compact = false} = 
     {role: "system", content: [{type: "input_text", text: prompt + repairInstruction +
       (compact ? "\nReturn items in outfit order, exactly one {itemId, reason} entry per selected garment. Do not output separate selectedItemIds or selectionReasons arrays." : "") +
       (selectionContext.selection.verifiedTailoringGap ?
-        "\nverifiedTailoringGap means a tailored jacket is absent. Choose the most suitable owned shirt and trousers and disclose both absent roles. Do not select a casual jacket merely to fill the role. Do not call it a fully formal outfit." : "") +
-      (selectionContext.selection.verifiedWardrobeGap ?
+        "\nverifiedTailoringGap means a tailored jacket is absent. Choose the most suitable owned shirt and trousers and disclose the absent tailored layer" + (selectionContext.selection.verifiedWardrobeGap?.role === "feet" ? " and the verified footwear gap" : "; assess owned footwear normally") + ". Do not select a casual jacket merely to fill the role. Do not call it a fully formal outfit." : "") +
+      (selectionContext.selection.verifiedWardrobeGap?.presentation === "noncompliant_alternative" ?
+      "\nThe requested business formal standard cannot be met: server-verified complete wardrobe lacks " + (selectionContext.selection.verifiedWardrobeGap.role === "feet" ? "formal footwear; prefer simple closed casual sneakers over casual winter boots where no actual outdoor condition requires the boots" : "a tailored outer layer; choose suitable owned formal footwear and do not invent a blazer") + ". Select the most stylish wearable owned partial alternative, not a dress-code-compliant outfit. Explain the verified shortfall explicitly and retain every other requirement. Never invent or promote an owned casual piece to formalwear." : selectionContext.selection.verifiedWardrobeGap ?
       "\nPodľa verifiedWardrobeGap v úplnom šatníku chýba spoločenská obuv. Porovnaj všetky páry aj bez fotky. Vyber najlepší použiteľný kompromis, pomenuj nedostatok v dôvode aj v compromises. Nevydávaj obuv za formálnu. Ostatné kúsky, bezpečnosť a povinné požiadavky posúď bez úľav." : "")}]},
     {role: "user", content: [
       {type: "input_text", text: JSON.stringify({

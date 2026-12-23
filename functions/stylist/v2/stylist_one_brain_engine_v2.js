@@ -1202,6 +1202,36 @@ async function selectionDecisionV2({selectionPipeline, languageGenerator, action
   }
   const selection = groundCasualWorkSneakerV2({action, context: workingState.context,
     intent: eventIntent, selection: resolved.selection, wardrobeItems});
+  if (resolved.context?.selection?.verifiedWardrobeGap?.presentation === "noncompliant_alternative") {
+    // This is a mandatory dress code, not a preference. Even a passed quality
+    // review confirms only a wearable PARTIAL alternative, never compliance.
+    const reviewed = !selection.qualityReviewUnresolved && !selection.qualityReviewUnavailable && !selection.localCompromise;
+    const ids = reviewed ? [...selection.selectedItemIds] : [];
+    const selected = wardrobeItems.filter(item => ids.includes(item.id));
+    const top = selected.find(item => item.canonicalType === "dress_shirt");
+    const lower = selected.find(item => item.bodySlots?.includes("lower_body"));
+    const shoe = selected.find(item => item.bodySlots?.includes("feet"));
+    const lacksFootwear = resolved.context.selection.verifiedWardrobeGap.role === "feet";
+    const lacksTailoring = Boolean(resolved.context.selection.verifiedTailoringGap);
+    const missing = !lacksFootwear ? "vhodn\u00e9 sako" : lacksTailoring ? "spolo\u010densk\u00e1 obuv a vhodn\u00e9 sako" : "spolo\u010densk\u00e1 obuv";
+    const garmentNames = ids.map(id => itemLabel(wardrobeItems.find(item => item.id === id))).filter(Boolean);
+    const listNames = garmentNames.length > 1 ? garmentNames.slice(0,-1).join(", ") + " a " + garmentNames.at(-1) : garmentNames.join("");
+    const introduction = "Ak chce\u0161 dodr\u017ea\u0165 business formal, volil by som form\u00e1lne zladen\u00e9 oble\u010denie a spolo\u010densk\u00fa obuv. V tvojom \u0161atn\u00edku ch\u00fdba " + missing + ".";
+    const alternative = reviewed ? " Z tvojho \u0161atn\u00edka ti ukazujem najbli\u017e\u0161iu overen\u00fa kombin\u00e1ciu: " + listNames + "." +
+      (top && lower ? " Ko\u0161e\u013ea s nohavicami p\u00f4sob\u00ed upravene, no" : " No") +
+      (!lacksFootwear ? " bez vhodn\u00e9ho saka nem\u00e1 kombin\u00e1cia predp\u00edsan\u00fa form\u00e1lnos\u0165." :
+        shoe?.canonicalType === "sneakers" ? " tenisky s\u00fa na t\u00fato form\u00e1lnu pr\u00edle\u017eitos\u0165 pr\u00edli\u0161 le\u017e\u00e9rne." : " vybran\u00e1 obuv predp\u00edsan\u00fa form\u00e1lnos\u0165 nesp\u013a\u0148a.") +
+      " Toto nie je outfit, ktor\u00fd sp\u013a\u0148a dress code." :
+      " Z dostupn\u00fdch k\u00faskov ti preto neviem odporu\u010di\u0165 kombin\u00e1ciu, ktor\u00e1 tento dress code sp\u013a\u0148a.";
+    const shoppingDeclined = /\b(?:nechcem (?:nic )?(?:kupovat|nakupovat|objednavat)|nehladaj (?:v )?obchod\w*|nepozeraj (?:v )?obchod\w*|len zo satnika|iba zo satnika|bez nakupu)\b/u.test(normalizeConversationTextV2(request.latestUserInput));
+    const offer = request.clientCapabilities.shoppingEnabled === true && !shoppingDeclined ? outfitPartnerOfferV2(lacksFootwear ? "shoes" : "outerwear", workingState.context,
+      ids, wardrobeItems, {missingWardrobeNeeds:[lacksFootwear ? "Spolo\u010densk\u00e9 poltop\u00e1nky" : "Spolo\u010densk\u00e9 sako"],compromises:[],verifiedExplicitBusinessFormal:true}) : null;
+    if (offer) workingState.conversationMemory.pendingAction = offer.pending;
+    return {action: reviewed ? "show_items" : "chat", assistantText:introduction + alternative +
+      " Ak je dress code povinn\u00fd, ch\u00fdbaj\u00face k\u00fasky by som si pred akciou zaobstaral alebo po\u017ei\u010dal.",
+      ...(offer ? {quickReplies:offer.quickReplies,quickReplyPrompt:offer.prompt} : {}),
+      display:{kind: reviewed ? "items" : "none",itemIds:ids}};
+  }
   if (selection.localCompromise && selection.localKind === "home") {
     return {action: "show_items",
       assistantText: "Na oddych doma skús tieto pohodlné kúsky zo svojho šatníka. Je to jednoduchý záložný návrh, keďže podrobnejší výber teraz nie je k dispozícii.",
