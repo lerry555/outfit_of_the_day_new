@@ -53,7 +53,7 @@ class PartnerWebResultCard extends StatelessWidget {
         ),
         const SizedBox(height: 4),
         if (results.searchedStores.isNotEmpty)
-          Text(results.searchedStores.join(' · '), style: secondary),
+          Text('Povolené obchody: ${results.searchedStores.join(' · ')}', style: secondary),
         const SizedBox(height: 5),
         if (results.status == 'empty')
           Text(

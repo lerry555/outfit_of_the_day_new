@@ -1775,7 +1775,10 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
       }
       if (preview?.kind === PARTNER_PREVIEW && attached.length) workingState.conversationMemory.pendingAction = null;
       if (request.clientCapabilities.shoppingEnabled === true) {
-        const intake = directPartnerIntakeV2(request.latestUserInput, request.referenceItems || []);
+        const directRefs=request.referenceItems||[];
+        const refersToOutfit=!directRefs.length && /\b(?:k|ku|do)\s+(?:tomuto|tomu|poslednemu|aktualnemu|tento|tomuto mojmu)\s+outfitu\b/u.test(normalizeConversationTextV2(request.latestUserInput));
+        const outfitRefs=refersToOutfit?(workingState.currentOutfit.itemIds||[]).slice(0,6).map(id=>({id})):[];
+        const intake = directPartnerIntakeV2(request.latestUserInput, directRefs.length?directRefs:outfitRefs, outfitRefs.length?"outfit":"attached");
         if (intake) {
           workingState.conversationMemory.pendingAction = intake.pending || null;
           return commitResultV2({durableRepository, uid, request, originalState, workingState,

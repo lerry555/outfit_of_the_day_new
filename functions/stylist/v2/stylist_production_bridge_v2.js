@@ -211,7 +211,7 @@ function legacyCompatibleResponse({result, sessionId, wardrobeTool, supportsInde
         text.replace(/partnerských obchodoch/gi,"testovacích obchodoch").replace(/partnerské obchody/gi,"testovacie obchody").replace(/zapojených obchodoch/gi,"testovacích obchodoch") : text;
       let displayText=testLabel(result.assistantText);
       if (supportsPartnerWebResults && webResult?.testMode === true && webResult.status === "results") {
-        displayText="Našiel som tieto možnosti v testovacom vyhľadávaní. Cenu a dostupnosť si ešte skontroluj priamo na stránke obchodu.";
+        displayText=webResult.products.length===1?"Našiel som jednu možnosť, ktorá vyzerá vhodne. Pozri si jej podrobnosti.":"Našiel som "+webResult.products.length+" možnosti, ktoré stoja za zváženie. Pozri si rozdiely medzi nimi.";
       }
       const orderedResultingItems = sortStylistItemsV2(resultingItems);
       const rawDisplayIds = ["outfit", "items"].includes(result.display?.kind) ? uniqueIds(result.display.itemIds, result.styleConsultation?200:12) : [];

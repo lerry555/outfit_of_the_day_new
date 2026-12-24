@@ -224,3 +224,22 @@ test("actual V2 callable denial and old APK do not begin any paid search",async(
   assert.equal(other.calls.length,0);assert.match(notOwner.reply,/nepreh\u013eadal/);
   const off=callableFixture({enabled:false});await off.send("Chcem kupit mokasiny velkost 42");assert.equal(off.calls.length,0);
 });
+test("live-shaped hiking cards explain verified differences without repeating generic fit",()=>{
+  const candidate={...productUrl(decathlon),citationTitle:title(decathlon)};
+  const normal=productEvidence(candidate,html(decathlonGroup),{category:"hiking_shoes",criteria:[]},"men");
+  assert.match(normal.reason,/nepremokavosť.*daždivé túry/u);
+  const winter={...decathlonProduct,name:"Pánska zimná nepremokavá turistická obuv"};
+  const cold=productEvidence(candidate,html(winter),{category:"hiking_shoes",criteria:[]},"men");
+  assert.match(cold.reason,/chladné túry/u);
+  assert.notEqual(normal.reason,cold.reason);
+});
+test("direct search referenced current outfit keeps only authorized owned palette",async()=>{
+  const f=callableFixture();
+  const initial=await f.send("Najdi mi mokasiny k tomuto outfitu v obchode Reserved");
+  assert.equal(initial.action,"chat"); assert.equal(f.calls.length,0);
+  const response=await f.send("42");
+  assert.equal(response.action,"shop");
+  assert.deepEqual(f.calls[0].query.referenceItemIds,["item"]);
+  assert.deepEqual(f.calls[0].outfitItems.map(x=>x.id),["item"]);
+  assert.deepEqual(response.resultingOutfitItemIds,["item"]);
+});

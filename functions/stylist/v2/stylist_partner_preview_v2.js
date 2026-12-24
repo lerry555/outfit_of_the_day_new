@@ -316,7 +316,7 @@ function categoryFromRequestV2(text) {
   return "unspecified";
 }
 
-function directPartnerIntakeV2(message, references = []) {
+function directPartnerIntakeV2(message, references = [], referenceSource = "attached") {
   const text = norm(message);
   if (!text || /\b(?:nie|nechcem|nehladaj|nepozeraj|bez nakupu|len zo satnika|v mojom satniku|zo satnika)\b/u.test(text)) return null;
   const wantsSearch = /\b(?:potrebujem|chcem|chcel by som|chcela by som|vies mi|pomoz mi)\s+(?:mi\s+)?(?:najst|vyhladat|pohladat|hladat|zohnat)\b/u.test(text) ||
@@ -332,7 +332,7 @@ function directPartnerIntakeV2(message, references = []) {
   const need = categoryFromRequestV2(text);
   const offer = partnerOfferV2(need);
   const referenceItemIds = references.map((item) => item.id);
-  const pending = {...offer.pending, referenceItemIds, referenceSource: references.length?"attached":null,
+  const pending = {...offer.pending, referenceItemIds, referenceSource: references.length?referenceSource:null,
     filters:{...offer.pending.filters,...Object.fromEntries(Object.entries(requested).filter(([,value])=>value!=null))}};
   if (shopping) {
     return partnerPreviewTurnV2({...pending, stage: need === "unspecified" ? "category" : "consent"},
@@ -340,11 +340,11 @@ function directPartnerIntakeV2(message, references = []) {
   }
   if (need === "unspecified") {
     return {reply: references.length ?
-      "Čo chceš k priloženým kúskom doladiť? A mám hľadať v tvojom šatníku alebo v partnerských obchodoch?" :
+      (referenceSource==="outfit"?"Čo chceš k outfitu doladiť? Mám hľadať v tvojom šatníku alebo v partnerských obchodoch?":"Čo chceš k priloženým kúskom doladiť? A mám hľadať v tvojom šatníku alebo v partnerských obchodoch?") :
       "Čo presne hľadáš? Mám pozrieť tvoj šatník alebo partnerské obchody?", pending};
   }
   return {reply: references.length ?
-    "Rozumiem, má to ladiť s priloženými kúskami." : "Jasné, môžem pozrieť možnosti.",
+    (referenceSource==="outfit"?"Rozumiem, má to ladiť s aktuálnym outfitom.":"Rozumiem, má to ladiť s priloženými kúskami.") : "Jasné, môžem pozrieť možnosti.",
     pending, quickReplies: offer.quickReplies, quickReplyPrompt: offer.prompt};
 }
 

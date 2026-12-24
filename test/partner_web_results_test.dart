@@ -263,6 +263,7 @@ void main() {
       );
       expect(visited, isEmpty);
       expect(find.text('Výsledky z testovacích obchodov'), findsOneWidget);
+      expect(find.textContaining('Povolené obchody:'), findsOneWidget);
       expect(find.text('Cena neoverená'), findsOneWidget);
       expect(find.text('Dostupnosť veľkosti neoverená'), findsOneWidget);
       expect(find.text('49,99 €'), findsOneWidget);

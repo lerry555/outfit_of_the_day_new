@@ -277,7 +277,15 @@ function productEvidence(candidate, html, query, audience) {
   let reason=criteria.includes("canonical_type:loafers")?"Mokasíny sú klasickejšia voľba k elegantnému outfitu.":
     criteria.includes("trail_traction")?"Opis uvádza priľnavosť potrebnú do terénu.":
     criteria.some(k=>k==="rain_resistant"||k==="rain_protection")?"Opis uvádza odolnosť voči dažďu.":
-    criteria.some(k=>k.startsWith("color:"))?"Typom a uvedenou farbou zodpovedá zadaniu.":"Typom zodpovedá tomu, čo hľadáš.";
+    criteria.some(k=>k.startsWith("color:"))?"Typom a uvedenou farbou zodpovedá zadaniu.":null;
+  if(!reason && query.category==="hiking_shoes") {
+    const winter=/\b(?:zimn\w*|snow)\b/u.test(mainEvidence);
+    const wet=factTests.rain_resistant.test(evidence)&&!/\b(?:nie (?:je|su)|bez|not)\s+(?:nepremok\w*|vodoodol\w*|waterproof|membran\w*)\b/u.test(evidence);
+    if(winter)reason="Zimný model by som zvažoval najmä na chladné túry."+(wet?" Výrobca uvádza nepremokavosť.":"");
+    else if(wet)reason="Uvedená nepremokavosť je výhodou na daždivé túry.";
+    else if(/\bnizk\w*\b/u.test(mainEvidence))reason="Nízky strih je praktická možnosť na nenáročnú turistiku.";
+  }
+  reason ||= "Typom zodpovedá tomu, čo hľadáš.";
   if(Array.isArray(query.palette)&&query.palette.some(c=>verifiedColors.includes(c)))reason+=" Farbou nadväzuje na zvolené kúsky.";
   if(targetAudience&&!verifiedAudience)reason+=" Pánske/dámske zaradenie však neviem potvrdiť.";
   return {name,store:candidate.store.name,url:candidate.url,
@@ -311,7 +319,7 @@ function citationOnlyProduct(candidate,query,audience) {
   return {name,store:candidate.store.name,url:candidate.url,
     ...(citeBrand?{brand:citeBrand}:{}),...(candidate.citedImage?{imageUrl:candidate.citedImage}:{}),
     ...(query.size?.value!=null?{sizeText:"EU "+String(query.size.value).replace(".",",")+" – dostupnosť neoverená"}:{}),
-    reason:"Podľa názvu zodpovedá zadaniu. Cenu a dostupnosť si over na stránke."+(targetAudience&&!verifiedAudience?" Pánske/dámske zaradenie neviem potvrdiť.":"")};
+    reason:(criteriaV2(query.criteria).includes("canonical_type:loafers")?"Mokasíny sú elegantnejšou alternatívou k športovým teniskám.":"Podľa názvu zodpovedá zadaniu.")+" Obchod neumožnil overiť cenu ani dostupnosť."+(targetAudience&&!verifiedAudience?" Pánske/dámske zaradenie neviem potvrdiť.":"")};
 }
 async function verifiedProduct(candidate, query, audience, fetchImpl, signal) {
   try {
