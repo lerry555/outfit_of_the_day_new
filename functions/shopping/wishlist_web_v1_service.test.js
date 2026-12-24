@@ -229,3 +229,10 @@ test("group-only Decathlon URL cannot choose a default color without explicit co
   assert.deepEqual(exactProductEvidence(productUrl(base),html(p)),{ok:false,ambiguous:true});
   assert.equal(exactProductEvidence(productUrl(base),html({...p,color:"black"})).ok,true);
 });
+test("editing only target price while evidence stale preserves already announced size and never repeats it",async()=>{
+  const f=fixture(),t=await track(f);
+  f.setFacts(goodFacts(20,"InStock"));await t.refresh();assert.equal(f.pushes.length,1);
+  f.setFacts({ok:false});await t.refresh();
+  await f.send("UPDATE",{itemId:t.itemId,enabled:true,size:"S",targetPriceMinor:1500});
+  f.setFacts(goodFacts(20,"InStock"));assert.equal((await t.refresh()).status,"amber");assert.equal(f.pushes.length,1);
+});

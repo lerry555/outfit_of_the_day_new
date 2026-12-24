@@ -232,8 +232,12 @@ function updateSettings(item, data, now) {
     settingsRevision:item.settingsRevision+1,highlight:false,event:null};
   // Baseline current verified facts without announcing an artificial change.
   const current=evaluate(next,now);
-  next.reliablePrice=current.priceState;
-  next.reliableSize=current.sizeState;
+  // Updating the other condition while the source is stale must not erase
+  // the last reliable evidence for an unchanged condition and re-notify.
+  const sameSize=item.enabled&&next.enabled&&item.size===next.size;
+  const samePrice=sameSize&&item.targetPriceMinor===next.targetPriceMinor;
+  next.reliablePrice=samePrice&&current.priceState==="unknown"?item.reliablePrice:current.priceState;
+  next.reliableSize=sameSize&&current.sizeState==="unknown"?item.reliableSize:current.sizeState;
   return next;
 }
 function initialState() {return {items:[], day:null, fetchCount:0};}
