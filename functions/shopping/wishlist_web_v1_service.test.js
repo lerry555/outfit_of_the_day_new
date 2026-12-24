@@ -216,3 +216,16 @@ test("explicit retryable zero delivery retries same event only; uncertain send n
   assert.equal(await push("owner",t.itemId,f.pushes[0][2]),"delivered");assert.equal(message.notification.imageUrl,image);
   assert.equal(message.android.notification.tag,f.pushes[0][2].eventId);assert.equal(message.data.type,"WISHLIST_WEB_V1_ITEM");assert.equal(message.data.wishlistItemId,t.itemId);
 });
+test("explicit merchant access denial suspends automatic checks until a successful manual check",async()=>{
+  const f=fixture({initialFacts:{ok:false,blocked:true}}),t=await track(f);
+  assert.equal(t.item.pollingSuspended,true);assert.equal(t.item.status,"unknown");
+  f.advance(POLL_MS+1);assert.equal((await f.service.poll()).checked,0);assert.equal(f.calls.length,1);
+  f.setFacts(goodFacts(20));assert.equal((await t.refresh()).pollingSuspended,false);
+  f.advance(POLL_MS+1);assert.equal((await f.service.poll()).checked,1);
+});
+test("group-only Decathlon URL cannot choose a default color without explicit color or variant path",()=>{
+  const base="https://www.decathlon.sk/p/panska-obuv/352773";
+  const p={"@type":"Product",name:"Obuv",offers:{"@type":"Offer",url:base,price:35.95,priceCurrency:"EUR"}};
+  assert.deepEqual(exactProductEvidence(productUrl(base),html(p)),{ok:false,ambiguous:true});
+  assert.equal(exactProductEvidence(productUrl(base),html({...p,color:"black"})).ok,true);
+});

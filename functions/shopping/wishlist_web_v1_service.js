@@ -26,7 +26,7 @@ function sizeKey(value) {
   let key = String(value).normalize("NFC").trim().toUpperCase().replace(/\s+/g," ").replace(/,/g,".");
   // Normalize only the explicitly equivalent European size notation. UK/US
   // are not mapped to EU, nor are alpha and numeric sizes inferred.
-  key = key.replace(/^EU\s+(?=\d)/,"").replace(/(?<=\d)\s+EU$/,"");
+  key = key.replace(/^EU\s*(?=\d)/,"").replace(/(?<=\d)\s*EU$/,"");
   if (!key || key.length > 30 || !/^[A-Z0-9][A-Z0-9 .\/-]*$/.test(key)) return null;
   return key;
 }
@@ -73,6 +73,12 @@ function exactProductEvidence(candidate, html) {
     return {ok:false,ambiguous:true};
   }
   const color=colours[0] || safeText(allOffers.find(o=>safeText(o.itemOffered?.color,70))?.itemOffered?.color,70) || null;
+  // A Decathlon group-only URL without an explicit colour may switch to
+  // another default variant. Require the exact variant link instead.
+  if(candidate.store.id==="decathlon_sk"&&!color) {
+    const path=new URL(candidate.url).pathname.replace(/\/$/,"");
+    if(!/\/\d+\/[a-z0-9]+$/i.test(path)&&!/^\/p\/\d+-\d+-/.test(path))return {ok:false,ambiguous:true};
+  }
   const images=list(p.image).map(i=>typeof i==="string"?i:i?.contentUrl||i?.url).map(i=>verifiedImage(i,candidate.store)).filter(Boolean);
   const observed=allOffers.map(o=>{
     const specification=o.priceSpecification?.["@type"]==="UnitPriceSpecification"?o.priceSpecification:{};
@@ -108,6 +114,7 @@ async function verifyWishlistUrl(candidate,{fetchImpl=fetch,verifyMs=GET_MS}={})
         headers:{accept:"text/html,application/xhtml+xml","accept-language":"sk-SK,sk;q=0.9"},
       });
       if(response.url && productUrl(response.url,[candidate.store])?.url!==candidate.url)return {ok:false};
+      if([401,403].includes(response.status))return {ok:false,blocked:true};
       const html=await readBoundedHtml(response);
       return html?exactProductEvidence(candidate,html):{ok:false};
     },verifyMs);
@@ -156,7 +163,8 @@ function publicItem(item, now) {
     previewOnly:!item.facts&&!!item.preview,
     currency:"EUR", size:item.size??null,targetPriceMinor:item.targetPriceMinor??null,
     enabled:item.enabled===true, ...state, checkedAt:item.checkedAt??null,
-    lastAttemptAt:item.lastAttemptAt??null, highlight:item.highlight===true&&state.status==="green",
+    lastAttemptAt:item.lastAttemptAt??null, pollingSuspended:item.pollingSuspended===true,
+    nextManualRefreshAt:item.lastAttemptAt==null?null:item.lastAttemptAt+REFRESH_MS, highlight:item.highlight===true&&state.status==="green",
     availableSizes:state.stale?[]:(item.facts?.sizeFacts||[]).filter(s=>s.state==="met").map(s=>s.size),
     knownSizes:(item.facts?.sizeFacts||[]).map(s=>s.size),
   };
@@ -190,7 +198,8 @@ function applyFacts(item, facts, now, {allowAlert=true}={}) {
   next.lease=null;
   next.pendingAdd=false;
   next.lastAttemptSucceeded=!!accepted;
-  if(!accepted) return next;
+  if(!accepted){if(facts?.blocked===true)next.pollingSuspended=true;return next;}
+  next.pollingSuspended=false;
   next.facts=accepted;
   next.checkedAt=now;
   const current=evaluate(next,now);
@@ -314,6 +323,8 @@ function createWishlistWebService({repository,ownerUid,pilotEnabled=false,pollin
     const claim=await repository.mutate(uid,state=>{
       let item=getItem(state,itemId);
       if(kind==="add") {
+        // Recover abandoned ADD placeholders after an expired ingress lease.
+        state.items=state.items.filter(i=>!i.pendingAdd||i.itemId===itemId||i.lease?.expiresAt>now);
         if(item&&!item.pendingAdd)return output({existing:item});
         if(item?.lease?.expiresAt>now) return output({busy:true});
         if(!item) {
@@ -327,7 +338,7 @@ function createWishlistWebService({repository,ownerUid,pilotEnabled=false,pollin
         }
       } else {
         if(!item||item.pendingAdd)fail("WISHLIST_NOT_FOUND");
-        if(kind==="poll"&&!item.enabled)return output({existing:item});
+        if(kind==="poll"&&(!item.enabled||item.pollingSuspended))return output({existing:item});
         if(item.lease?.expiresAt>now)return output({busy:true,item});
         const age=item.lastAttemptAt==null?Infinity:now-item.lastAttemptAt;
         if(age<(kind==="poll"?POLL_MS:REFRESH_MS))return output({existing:item});
@@ -404,7 +415,7 @@ function createWishlistWebService({repository,ownerUid,pilotEnabled=false,pollin
     async poll() {
       if(!authorized(ownerUid)||pollingEnabled!==true)return {status:"disabled",checked:0};
       const state=await repository.read(ownerUid), now=clock();
-      const items=state.items.filter(i=>!i.pendingAdd&&i.enabled&&
+      const items=state.items.filter(i=>!i.pendingAdd&&i.enabled&&!i.pollingSuspended&&
         (i.lastAttemptAt==null||now-i.lastAttemptAt>=POLL_MS)).sort((a,b)=>(a.lastAttemptAt||0)-(b.lastAttemptAt||0));
       let checked=0;
       // One owner only; hard daily count plus per-item lease, no scan of users.

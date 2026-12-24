@@ -159,7 +159,7 @@ module.exports.wishlistWebV1 = functions.region("us-east1").runWith({
 });
 module.exports.wishlistWebV1Poll = functions.region("us-east1").runWith({
   timeoutSeconds:180,memory:"256MB",maxInstances:1,
-}).pubsub.schedule("every 1 hours").onRun(()=>wishlistWebService().poll());
+}).pubsub.schedule("0 * * * *").onRun(()=>wishlistWebService().poll());
 
 module.exports.catalogPhotoOnWardrobeCreate = functions.region("us-central1").storage.object()
   // Dependency construction touches the Storage bucket and must happen at
