@@ -281,7 +281,9 @@ class _WishlistWebScreenState extends State<WishlistWebScreen>
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          'Vlož odkaz z obchodu alebo si ulož odporúčaný kúsok srdiečkom v chate.',
+                          ShoppingUiFeatureFlags.mayExposeMarketplace
+                              ? 'Vlož odkaz z obchodu alebo si ulož kúsok srdiečkom v Markete či v chate.'
+                              : 'Vlož odkaz z obchodu alebo si ulož odporúčaný kúsok srdiečkom v chate.',
                           textAlign: TextAlign.center,
                           style: TextStyle(color: palette.textSecondary),
                         ),
