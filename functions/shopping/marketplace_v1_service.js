@@ -171,7 +171,13 @@ function createMarketplaceService({repository,ownerUid,pilotEnabled=false,catalo
     const uid=auth?.uid;
     if(!uid)fail("UNAUTHENTICATED");
     if(!pilotEnabled||!ownerUid||uid!==ownerUid)fail("PILOT_DISABLED");
-    const catalog=await catalogProvider(),op=request?.operation;
+    const op=request?.operation;
+    if(op==="PUBLIC_SEARCH"){
+      const {searchPublicPreview}=require("./marketplace_public_preview");
+      try {return searchPublicPreview(request.query);}
+      catch(error){if(["INVALID_FILTER","CATALOG_CHANGED"].includes(error.message))fail(error.message);throw error;}
+    }
+    const catalog=await catalogProvider();
     if(op==="SEARCH")return {...buildMarketplacePage({catalog,rawQuery:request.query,demo:true}),savedIds:await repository.list(uid)};
     if(op==="SAVED"){
       const savedIds=await repository.list(uid),ids=new Set(savedIds);

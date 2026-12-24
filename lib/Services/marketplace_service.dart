@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
+import '../models/partner_web_results.dart';
 
 class MarketProduct {
   const MarketProduct({
@@ -15,14 +16,19 @@ class MarketProduct {
     required this.store,
     required this.priceMinor,
     required this.sizes,
+    this.publicProduct,
+    this.checkedAt,
   });
   final String id, name, brand, category, color, colorLabel, audience, store;
   final int priceMinor;
   final Map<String, String> sizes;
+  final PartnerWebProduct? publicProduct;
+  final int? checkedAt;
+  bool get isPublic => publicProduct != null;
 
   static MarketProduct? parse(Object? raw) {
     if (raw is! Map ||
-        raw['demo'] != true ||
+        (raw['demo'] != true && raw['publicPreview'] != true) ||
         raw['currency'] != 'EUR' ||
         raw['id'] is! String ||
         raw['priceMinor'] is! num)
@@ -31,6 +37,14 @@ class MarketProduct {
     if (!price.isFinite || price < 0 || price != price.toInt()) return null;
     String str(String key) => (raw[key] is String ? raw[key] as String : '');
     if (str('id').isEmpty || str('name').isEmpty || str('store').isEmpty)
+      return null;
+    final publicProduct = raw['publicPreview'] == true && raw['demo'] == false
+        ? PartnerWebProduct.parse(raw)
+        : null;
+    if (raw['demo'] != true &&
+        (publicProduct == null ||
+            publicProduct.imageUrl == null ||
+            raw['checkedAt'] is! num))
       return null;
     final sizes = <String, String>{};
     if (raw['sizes'] is List) {
@@ -53,6 +67,8 @@ class MarketProduct {
       store: str('store'),
       priceMinor: price.toInt(),
       sizes: sizes,
+      publicProduct: publicProduct,
+      checkedAt: (raw['checkedAt'] as num?)?.toInt(),
     );
   }
 
@@ -68,15 +84,22 @@ class MarketplacePage {
     required this.total,
     required this.nextOffset,
     required this.cursor,
+    this.publicPreview = false,
+    this.checkedAt,
+    this.sizeUnknownCount = 0,
   });
   final List<MarketProduct> items;
   final Map<String, dynamic> options;
   final Set<String> savedIds;
   final int? total, nextOffset;
   final String cursor;
+  final bool publicPreview;
+  final int? checkedAt;
+  final int sizeUnknownCount;
 
   factory MarketplacePage.fromMap(Map data) {
-    if (data['demo'] != true) throw StateError('Neplatný testovací katalóg.');
+    if (data['demo'] != true && data['publicPreview'] != true)
+      throw StateError('Neplatný testovací katalóg.');
     return MarketplacePage(
       items: MarketProduct.parseList(data['items']),
       options: data['options'] is Map
@@ -86,6 +109,9 @@ class MarketplacePage {
       total: (data['total'] as num?)?.toInt(),
       nextOffset: (data['nextOffset'] as num?)?.toInt(),
       cursor: data['cursor']?.toString() ?? '',
+      publicPreview: data['publicPreview'] == true,
+      checkedAt: (data['checkedAt'] as num?)?.toInt(),
+      sizeUnknownCount: (data['sizeUnknownCount'] as num?)?.toInt() ?? 0,
     );
   }
 }
@@ -106,7 +132,9 @@ class MarketplaceService implements MarketplaceGateway {
         await (_functions ?? FirebaseFunctions.instanceFor(region: 'us-east1'))
             .httpsCallable('marketplaceDemoV1')
             .call(data);
-    if (result.data is! Map || (result.data as Map)['demo'] != true) {
+    if (result.data is! Map ||
+        ((result.data as Map)['demo'] != true &&
+            (result.data as Map)['publicPreview'] != true)) {
       throw StateError('Neplatný testovací katalóg.');
     }
     return result.data as Map;
@@ -115,7 +143,7 @@ class MarketplaceService implements MarketplaceGateway {
   @override
   Future<MarketplacePage> search(Map<String, dynamic> query) async =>
       MarketplacePage.fromMap(
-        await _call({'operation': 'SEARCH', 'query': query}),
+        await _call({'operation': 'PUBLIC_SEARCH', 'query': query}),
       );
   @override
   Future<List<MarketProduct>> saved() async =>

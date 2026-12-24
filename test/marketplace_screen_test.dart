@@ -169,6 +169,36 @@ void main() {
       );
     },
   );
+  test(
+    'public product keeps exact verified source photo and live wishlist link',
+    () {
+      final raw = <String, dynamic>{
+        'demo': false,
+        'publicPreview': true,
+        'id': 'good',
+        'currency': 'EUR',
+        'priceMinor': 495,
+        'checkedAt': 1798109710580,
+        'name': 'Biele tričko',
+        'store': 'Decathlon',
+        'url':
+            'https://www.decathlon.sk/p/panske-bavlnene-fitness-tricko-sportee-100-biele/303213/c227m8667940',
+        'imageUrl': 'https://contents.mediadecathlon.com/p123/test.jpg',
+        'sizes': [],
+      };
+      final product = MarketProduct.parse(raw);
+      expect(product?.isPublic, true);
+      expect(product?.publicProduct?.store, 'Decathlon');
+      expect(product?.sizes, isEmpty);
+      expect(
+        MarketProduct.parse({
+          ...raw,
+          'imageUrl': 'https://evil.example/garment.jpg',
+        }),
+        isNull,
+      );
+    },
+  );
   test('favorites never leak across account change', () async {
     final gateway = FakeMarket();
     String? owner = 'one';

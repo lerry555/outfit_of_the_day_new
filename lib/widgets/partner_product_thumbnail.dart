@@ -13,10 +13,14 @@ class PartnerProductThumbnail extends StatefulWidget {
     required this.imageUrl,
     this.width = 66,
     this.height = 76,
+    this.decodeWidth = 132,
+    this.decodeHeight = 152,
   });
   final String store;
   final String? imageUrl;
   final double width, height;
+  final int decodeWidth;
+  final int? decodeHeight;
   @override
   State<PartnerProductThumbnail> createState() =>
       _PartnerProductThumbnailState();
@@ -114,8 +118,8 @@ class _PartnerProductThumbnailState extends State<PartnerProductThumbnail> {
                   : Image.memory(
                       snapshot.data!,
                       fit: BoxFit.contain,
-                      cacheWidth: 132,
-                      cacheHeight: 152,
+                      cacheWidth: widget.decodeWidth,
+                      cacheHeight: widget.decodeHeight,
                       excludeFromSemantics: true,
                       errorBuilder: (_, __, ___) => placeholder,
                     ),

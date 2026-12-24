@@ -1,4 +1,7 @@
 import 'dart:async';
+import 'package:url_launcher/url_launcher.dart';
+import '../../widgets/partner_product_thumbnail.dart';
+import '../../widgets/wishlist_web_heart.dart';
 import 'package:flutter/material.dart';
 import '../../Services/marketplace_service.dart';
 import '../../Services/wishlist_web_service.dart';
@@ -23,6 +26,9 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
   Map<String, dynamic> options = {};
   List<MarketProduct> products = [];
   int? total, nextOffset;
+  bool publicPreview = false;
+  int? checkedAt;
+  int sizeUnknownCount = 0;
   String cursor = '';
   bool loading = true;
   Object? error;
@@ -67,10 +73,14 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
       });
       if (!mounted || token != revision || owner != favorites.sessionKey())
         return;
-      favorites.observePage(page.savedIds, owner, favRev);
+      if (!page.publicPreview)
+        favorites.observePage(page.savedIds, owner, favRev);
       setState(() {
         products = [if (more) ...products, ...page.items];
         options = page.options;
+        publicPreview = page.publicPreview;
+        checkedAt = page.checkedAt;
+        sizeUnknownCount = page.sizeUnknownCount;
         total = page.total;
         nextOffset = page.nextOffset;
         cursor = page.cursor;
@@ -93,6 +103,7 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
       } else {
         filters[key] = value;
       }
+      if (key == 'size' && value == null) filters.remove('includeUnknown');
       if (key == 'category') {
         final sizes = _sizesFor(options, value);
         if (filters['size'] != null && !sizes.contains(filters['size']))
@@ -107,7 +118,11 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
     final result = await showModalBottomSheet<Map<String, dynamic>>(
       context: context,
       isScrollControlled: true,
-      builder: (_) => _MarketFilters(options: options, initial: filters),
+      builder: (_) => _MarketFilters(
+        options: options,
+        initial: filters,
+        publicPreview: publicPreview,
+      ),
     );
     if (result == null || !mounted) return;
     setState(() => filters = result);
@@ -120,8 +135,9 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
         key,
       ).where((e) => e['id'] == id).firstOrNull?['label']?.toString() ??
       id;
-  int get activeFilters =>
-      filters.keys.where((k) => k != 'category' && k != 'sort').length;
+  int get activeFilters => filters.keys
+      .where((k) => k != 'category' && k != 'sort' && k != 'includeUnknown')
+      .length;
   @override
   Widget build(BuildContext context) {
     final p = AppSurfacePalette.of(context);
@@ -169,7 +185,10 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        'Ukážkový katalóg · ceny, obrázky a skladové zásoby sú simulované.',
+                        publicPreview
+                            ? 'Skúšobný výber reálnych produktov · ceny pri kontrole ' +
+                                  _dateLabel(checkedAt)
+                            : 'Ukážkový katalóg · ceny, obrázky a skladové zásoby sú simulované.',
                         style: TextStyle(color: p.textSecondary, fontSize: 12),
                       ),
                       const SizedBox(height: 14),
@@ -261,6 +280,13 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
                                     'Veľkosť ' + filters['size'].toString(),
                                   ),
                                   onDeleted: () => setFilter('size', null),
+                                ),
+                              if (filters['size'] != null &&
+                                  filters['includeUnknown'] == true)
+                                InputChip(
+                                  label: const Text('Aj neoverené'),
+                                  onDeleted: () =>
+                                      setFilter('includeUnknown', null),
                                 ),
                               if (filters['color'] != null)
                                 InputChip(
@@ -371,6 +397,29 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
                     ),
                   ),
                 ),
+              if (publicPreview &&
+                  !loading &&
+                  filters['size'] != null &&
+                  sizeUnknownCount > 0 &&
+                  filters['includeUnknown'] != true)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 18,
+                      vertical: 6,
+                    ),
+                    child: TextButton.icon(
+                      key: const Key('market-include-unknown'),
+                      onPressed: () => setFilter('includeUnknown', true),
+                      icon: const Icon(Icons.help_outline),
+                      label: Text(
+                        'Zobraziť aj ' +
+                            _countLabel(sizeUnknownCount) +
+                            ' s neoverenou veľkosťou',
+                      ),
+                    ),
+                  ),
+                ),
               if (!loading && error == null && products.isEmpty)
                 SliverToBoxAdapter(
                   child: Padding(
@@ -438,6 +487,30 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
   }
 }
 
+String _dateLabel(int? timestamp) {
+  if (timestamp == null) return 'neznáma';
+  final d = DateTime.fromMillisecondsSinceEpoch(timestamp).toLocal();
+  return '${d.day}. ${d.month}. ${d.hour}:${d.minute.toString().padLeft(2, '0')}';
+}
+
+class _MarketImage extends StatelessWidget {
+  const _MarketImage({required this.product});
+  final MarketProduct product;
+  @override
+  Widget build(BuildContext context) {
+    final source = product.publicProduct;
+    if (source == null) return MarketGarmentArt(product: product);
+    return PartnerProductThumbnail(
+      store: source.store,
+      imageUrl: source.imageUrl,
+      width: double.infinity,
+      height: double.infinity,
+      decodeWidth: 550,
+      decodeHeight: null,
+    );
+  }
+}
+
 String _countLabel(int count) =>
     '$count ${count == 1
         ? 'produkt'
@@ -461,8 +534,13 @@ List<Map<String, dynamic>> _choices(Map<String, dynamic> options, String key) {
 }
 
 class _MarketFilters extends StatefulWidget {
-  const _MarketFilters({required this.options, required this.initial});
+  const _MarketFilters({
+    required this.options,
+    required this.initial,
+    required this.publicPreview,
+  });
   final Map<String, dynamic> options, initial;
+  final bool publicPreview;
   @override
   State<_MarketFilters> createState() => _MarketFiltersState();
 }
@@ -589,6 +667,16 @@ class _MarketFiltersState extends State<_MarketFilters> {
                 'Veľkosť',
                 rawSizes.map((s) => {'id': s, 'label': s}).toList(),
               ),
+              if (widget.publicPreview && values['size'] != null)
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Zahrnúť aj neoverené veľkosti'),
+                  subtitle: const Text('Nejde o potvrdený sklad.'),
+                  value: values['includeUnknown'] == true,
+                  onChanged: (v) => setState(() {
+                    values['includeUnknown'] = v;
+                  }),
+                ),
               dropdown('color', 'Farba', _choices(widget.options, 'colors')),
               dropdown('store', 'Obchod', _choices(widget.options, 'stores')),
               TextField(
@@ -646,7 +734,7 @@ class MarketProductCard extends StatelessWidget {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  MarketGarmentArt(product: product),
+                  _MarketImage(product: product),
                   Positioned(
                     right: 4,
                     top: 4,
@@ -695,7 +783,12 @@ class MarketProductCard extends StatelessWidget {
                   ),
                   if (selectedSize != null)
                     Text(
-                      'Veľkosť $selectedSize skladom (demo)',
+                      product.isPublic
+                          ? 'Veľkosť $selectedSize: ' +
+                                (product.sizes[selectedSize] == 'AVAILABLE'
+                                    ? 'skladom'
+                                    : 'neoverená')
+                          : 'Veľkosť $selectedSize skladom (demo)',
                       style: TextStyle(color: p.textSecondary, fontSize: 10),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -719,39 +812,49 @@ class MarketHeart extends StatelessWidget {
   final MarketProduct product;
   final MarketplaceFavorites favorites;
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: favorites,
-    builder: (context, _) {
-      final p = AppSurfacePalette.of(context),
-          saved = favorites.contains(product.id);
+  Widget build(BuildContext context) {
+    if (product.publicProduct != null)
       return Material(
-        color: p.surfaceElevated.withValues(alpha: .92),
+        color: AppSurfacePalette.of(
+          context,
+        ).surfaceElevated.withValues(alpha: .92),
         shape: const CircleBorder(),
-        child: IconButton(
-          key: ValueKey('market-heart-' + product.id),
-          tooltip: saved ? 'Odstrániť z wishlistu' : 'Pridať do wishlistu',
-          icon: Icon(
-            saved ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-            color: saved ? const Color(0xFFE45E66) : p.textPrimary,
-          ),
-          onPressed: favorites.busy(product.id)
-              ? null
-              : () async {
-                  try {
-                    await favorites.toggle(product);
-                  } catch (_) {
-                    if (context.mounted)
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Wishlist sa nepodarilo upraviť.'),
-                        ),
-                      );
-                  }
-                },
-        ),
+        child: WishlistWebHeart(product: product.publicProduct!),
       );
-    },
-  );
+    return ListenableBuilder(
+      listenable: favorites,
+      builder: (context, _) {
+        final p = AppSurfacePalette.of(context),
+            saved = favorites.contains(product.id);
+        return Material(
+          color: p.surfaceElevated.withValues(alpha: .92),
+          shape: const CircleBorder(),
+          child: IconButton(
+            key: ValueKey('market-heart-' + product.id),
+            tooltip: saved ? 'Odstrániť z wishlistu' : 'Pridať do wishlistu',
+            icon: Icon(
+              saved ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+              color: saved ? const Color(0xFFE45E66) : p.textPrimary,
+            ),
+            onPressed: favorites.busy(product.id)
+                ? null
+                : () async {
+                    try {
+                      await favorites.toggle(product);
+                    } catch (_) {
+                      if (context.mounted)
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Wishlist sa nepodarilo upraviť.'),
+                          ),
+                        );
+                    }
+                  },
+          ),
+        );
+      },
+    );
+  }
 }
 
 Future<void> showMarketDetail(
@@ -769,7 +872,7 @@ Future<void> showMarketDetail(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            SizedBox(height: 200, child: MarketGarmentArt(product: item)),
+            SizedBox(height: 200, child: _MarketImage(product: item)),
             Row(
               children: [
                 Expanded(child: Text(item.name, style: p.titleLarge)),
@@ -777,13 +880,22 @@ Future<void> showMarketDetail(
               ],
             ),
             Text(
-              [item.brand, item.store, item.colorLabel].join(' · '),
+              [
+                item.brand,
+                item.store,
+                item.colorLabel,
+              ].where((s) => s.isNotEmpty).join(' · '),
               style: TextStyle(color: p.textSecondary),
             ),
             const SizedBox(height: 8),
             Text(wishlistEuro(item.priceMinor), style: p.titleLarge),
             const SizedBox(height: 16),
-            Text('Veľkosti v ukážkovom obchode', style: p.titleMedium),
+            Text(
+              item.isPublic
+                  ? 'Dostupnosť veľkostí'
+                  : 'Veľkosti v ukážkovom obchode',
+              style: p.titleMedium,
+            ),
             const SizedBox(height: 6),
             Wrap(
               spacing: 6,
@@ -810,13 +922,39 @@ Future<void> showMarketDetail(
             ),
             const SizedBox(height: 10),
             Text(
-              '✓ Skladom   × Nedostupné   ? Neoverené',
+              item.isPublic && item.sizes.isEmpty
+                  ? 'Obchod neposkytol overené zásoby jednotlivých veľkostí.'
+                  : '✓ Skladom   × Nedostupné   ? Neoverené',
               style: TextStyle(color: p.textSecondary),
             ),
             const SizedBox(height: 16),
-            const Text(
-              'Ukážkový produkt. Nákup a upozornenia na skutočnú cenu alebo sklad budú dostupné až po pripojení partnera.',
+            Text(
+              item.isPublic
+                  ? 'Cena pri kontrole ' +
+                        _dateLabel(item.checkedAt) +
+                        '. Aktuálnu cenu a veľkosti si over v obchode.'
+                  : 'Ukážkový produkt. Nákup a upozornenia na skutočnú cenu alebo sklad budú dostupné až po pripojení partnera.',
             ),
+            if (item.publicProduct != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: () async {
+                      final uri = Uri.tryParse(item.publicProduct!.url);
+                      if (uri != null)
+                        await launchUrl(
+                          uri,
+                          mode: LaunchMode.externalApplication,
+                        );
+                    },
+                    icon: const Icon(Icons.open_in_new),
+                    label: const Text('Pozrieť v obchode'),
+                  ),
+                ),
+              ),
+
             const SizedBox(height: 10),
             SizedBox(
               width: double.infinity,
@@ -882,7 +1020,7 @@ class _MarketplaceDemoWishlistSectionState
                     leading: SizedBox(
                       width: 64,
                       height: 64,
-                      child: MarketGarmentArt(product: item),
+                      child: _MarketImage(product: item),
                     ),
                     title: Text(item.name),
                     subtitle: Text(
