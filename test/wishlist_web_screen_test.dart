@@ -163,8 +163,9 @@ void main() {
         find.byKey(const ValueKey('wishlist-polling-suspended-a')),
         findsOneWidget,
       );
-      expect(find.text('Čaká na overenie'), findsOneWidget);
-      expect(find.text('Pripravené na kúpu'), findsNothing);
+      expect(find.text('Cena do 10,00 €: zatiaľ neoverená'), findsOneWidget);
+      expect(find.text('Veľkosť S: dostupnosť neoverená'), findsOneWidget);
+      expect(find.text('Veľkosť S je skladom'), findsNothing);
       expect(find.byKey(const ValueKey('wishlist-refresh-a')), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
       ctrl.dispose();
@@ -319,8 +320,8 @@ void main() {
       expect(fake.updated, 1);
       expect(fake.data.single.targetPriceMinor, 1000);
       expect(fake.data.single.size, 'S');
-      expect(find.text('Splnená jedna podmienka'), findsOneWidget);
-      expect(find.text('Veľkosť: S · nedostupná'), findsOneWidget);
+      expect(find.text('Cena je v limite 10,00 €'), findsOneWidget);
+      expect(find.text('Veľkosť S nie je skladom'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('wishlist-open-a')));
       expect(opened, Uri.parse(url));
       await tester.tap(find.byKey(const ValueKey('wishlist-refresh-a')));

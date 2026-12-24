@@ -363,13 +363,6 @@ class _WishlistRow extends StatelessWidget {
         palette.isLight ? const Color(0xFFAA4343) : const Color(0xFFED8989),
       _ => palette.textSecondary,
     };
-    final label = switch (state) {
-      'green' => 'Pripravené na kúpu',
-      'amber' => 'Splnená jedna podmienka',
-      'red' => 'Podmienky zatiaľ nesplnené',
-      'unknown' => 'Čaká na overenie',
-      _ => 'Sledovanie vypnuté',
-    };
     final muted = TextStyle(
       color: palette.textSecondary,
       fontSize: 12,
@@ -456,23 +449,6 @@ class _WishlistRow extends StatelessWidget {
                           fontWeight: FontWeight.w700,
                         ),
                       ),
-                      if (item.targetPriceMinor != null)
-                        _condition(
-                          'Cieľ: ${wishlistEuro(item.targetPriceMinor!)}',
-                          item.enabled
-                              ? (item.isStale ? 'unknown' : item.priceState)
-                              : 'off',
-                          main,
-                        ),
-                      if (item.size != null)
-                        _condition(
-                          'Veľkosť: ${item.size}',
-                          item.enabled
-                              ? (item.isStale ? 'unknown' : item.sizeState)
-                              : 'off',
-                          main,
-                          isSize: true,
-                        ),
                     ],
                   ),
                 ),
@@ -495,26 +471,35 @@ class _WishlistRow extends StatelessWidget {
             ),
             Padding(
               padding: const EdgeInsets.only(top: 9, bottom: 3),
-              child: Row(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(
-                    state == 'green'
-                        ? Icons.check_circle_outline
-                        : Icons.circle,
-                    size: 13,
-                    color: color,
-                  ),
-                  const SizedBox(width: 7),
-                  Expanded(
-                    child: Text(
-                      label,
-                      key: ValueKey('wishlist-status-${item.itemId}'),
-                      style: main.copyWith(
-                        color: color,
-                        fontWeight: FontWeight.w600,
-                      ),
+                  if (item.targetPriceMinor != null)
+                    _condition(
+                      context,
+                      isSize: false,
+                      value: wishlistEuro(item.targetPriceMinor!),
+                      state: item.enabled
+                          ? (item.isStale ? 'unknown' : item.priceState)
+                          : 'off',
+                      style: main,
                     ),
-                  ),
+                  if (item.size != null)
+                    _condition(
+                      context,
+                      isSize: true,
+                      value: item.size!,
+                      state: item.enabled
+                          ? (item.isStale ? 'unknown' : item.sizeState)
+                          : 'off',
+                      style: main,
+                    ),
+                  if (!item.enabled)
+                    Text(
+                      'Sledovanie vypnuté',
+                      key: ValueKey('wishlist-status-${item.itemId}'),
+                      style: muted,
+                    ),
                 ],
               ),
             ),
@@ -589,18 +574,61 @@ class _WishlistRow extends StatelessWidget {
   }
 
   static Widget _condition(
-    String name,
-    String state,
-    TextStyle style, {
-    bool isSize = false,
+    BuildContext context, {
+    required String value,
+    required String state,
+    required TextStyle style,
+    required bool isSize,
   }) {
-    final suffix = switch (state) {
-      'met' => isSize ? 'skladom' : 'splnený',
-      'unmet' => isSize ? 'nedostupná' : 'nad cieľom',
-      'off' => 'nesledované',
-      _ => 'neoverené',
+    final palette = AppSurfacePalette.of(context);
+    final color = switch (state) {
+      'met' =>
+        palette.isLight ? const Color(0xFF287848) : const Color(0xFF72D39A),
+      'unmet' =>
+        palette.isLight ? const Color(0xFFAA4343) : const Color(0xFFED8989),
+      _ => palette.textSecondary,
     };
-    return Text('$name · $suffix', style: style.copyWith(fontSize: 12));
+    final label = isSize
+        ? switch (state) {
+            'met' => 'Veľkosť $value je skladom',
+            'unmet' => 'Veľkosť $value nie je skladom',
+            'off' => 'Zvolená veľkosť: $value',
+            _ => 'Veľkosť $value: dostupnosť neoverená',
+          }
+        : switch (state) {
+            'met' => 'Cena je v limite $value',
+            'unmet' => 'Cena je nad limitom $value',
+            'off' => 'Cieľová cena: $value',
+            _ => 'Cena do $value: zatiaľ neoverená',
+          };
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 3),
+      child: Row(
+        children: [
+          Icon(
+            switch (state) {
+              'met' => Icons.check_circle_outline,
+              'unmet' => Icons.cancel_outlined,
+              'off' => Icons.radio_button_unchecked,
+              _ => Icons.help_outline,
+            },
+            size: 15,
+            color: color,
+          ),
+          const SizedBox(width: 7),
+          Expanded(
+            child: Text(
+              label,
+              style: style.copyWith(
+                color: color,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   static String _timestamp(int ms) {
@@ -817,7 +845,7 @@ class _TrackingEditorState extends State<_TrackingEditor> {
               ),
             const SizedBox(height: 10),
             const Text(
-              'Stačí zadať cenu alebo veľkosť. Upozornenie dostaneš, keď sa zmení splnenie podmienky.',
+              'Stačí zadať cenu alebo veľkosť. Upozorníme ťa, keď cena dosiahne tvoj limit alebo bude veľkosť skladom.',
             ),
             if (_error != null)
               Text(

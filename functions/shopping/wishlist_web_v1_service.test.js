@@ -116,7 +116,7 @@ test("price drops first: amber notification, then size green notification, persi
   assert.equal(f.pushes.length,1);assert.match(f.pushes[0][2].body,/8,50/);assert.match(f.pushes[0][2].body,/S e\u0161te nie je dostupn\u00e1/);
   f.setFacts(goodFacts(8.5,"InStock"));const green=await t.refresh();
   assert.equal(green.status,"green");assert.equal(green.highlight,true);assert.equal(f.pushes.length,2);
-  assert.match(f.pushes[1][2].title,/Obe podmienky/);assert.equal(f.pushes[1][2].imageUrl,image);
+  assert.match(f.pushes[1][2].title,/S skladom za 8,50/);assert.equal(f.pushes[1][2].imageUrl,image);
   const ack=await f.send("ACKNOWLEDGE",{itemId:t.itemId});
   assert.equal(ack.item.highlight,false);assert.equal((await t.refresh()).highlight,false);
   assert.equal(f.pushes.length,2);
@@ -124,10 +124,10 @@ test("price drops first: amber notification, then size green notification, persi
 test("size available first: amber explains still high price; simultaneous change produces a single combined push",async()=>{
   const f=fixture(),t=await track(f);
   f.setFacts(goodFacts(20,"InStock"));assert.equal((await t.refresh()).status,"amber");
-  assert.match(f.pushes[0][2].title,/ve\u013ekos\u0165/);assert.match(f.pushes[0][2].body,/20,00/);
+  assert.match(f.pushes[0][2].title,/Veľkosť S je skladom/);assert.match(f.pushes[0][2].body,/20,00/);
   f.setFacts(goodFacts(8.5,"InStock"));assert.equal((await t.refresh()).status,"green");assert.equal(f.pushes.length,2);
   const both=fixture(),b=await track(both);both.setFacts(goodFacts(8.5,"InStock"));await b.refresh();
-  assert.equal(both.pushes.length,1);assert.match(both.pushes[0][2].title,/Obe podmienky/);
+  assert.equal(both.pushes.length,1);assert.match(both.pushes[0][2].title,/S skladom za 8,50/);
 });
 test("unknown availability never red stock or green, price still may qualify; stale fetch not false/repeated alert",async()=>{
   const f=fixture(),t=await track(f);

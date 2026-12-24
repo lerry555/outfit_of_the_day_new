@@ -175,19 +175,16 @@ function notificationFor(item, priceNew, sizeNew, current) {
   const name=item.facts?.name||"Produkt z "+item.store;
   let title,body;
   if(current.status==="green"&&item.size&&item.targetPriceMinor!=null) {
-    title="Perfektn\u00e9! Obe podmienky s\u00fa splnen\u00e9";
-    body=name+": ve\u013ekos\u0165 "+item.size+" je skladom za "+euro(current.priceMinor)+".";
-  } else if(sizeNew&&priceNew) {
-    title="Wishlist: dobr\u00e9 spr\u00e1vy";
-    body=name+": ve\u013ekos\u0165 "+item.size+" je skladom za "+euro(current.priceMinor)+".";
+    title="Veľkosť "+item.size+" skladom za "+euro(current.priceMinor);
+    body=name+": veľkosť "+item.size+" je skladom a cena "+euro(current.priceMinor)+" je v tvojom limite "+euro(item.targetPriceMinor)+".";
   } else if(sizeNew) {
-    title="Tvoja ve\u013ekos\u0165 je skladom";
+    title="Veľkosť "+item.size+" je skladom";
     body=name+": ve\u013ekos\u0165 "+item.size+" je dostupn\u00e1.";
     if(current.priceState==="unmet")body+=" Cena "+euro(current.priceMinor)+" je zatia\u013e nad tvoj\u00edm cie\u013eom "+euro(item.targetPriceMinor)+".";
     else if(current.priceState==="unknown")body+=" Aktu\u00e1lnu cenu zatia\u013e nevieme overi\u0165.";
   } else {
-    title="Cena dosiahla tvoj cie\u013e";
-    body=name+": cena je "+euro(current.priceMinor)+".";
+    title="Cena je "+euro(current.priceMinor);
+    body=name+": cena je "+euro(current.priceMinor)+", v tvojom limite "+euro(item.targetPriceMinor)+".";
     if(current.sizeState==="unmet")body+=" Ve\u013ekos\u0165 "+item.size+" e\u0161te nie je dostupn\u00e1.";
     else if(current.sizeState==="unknown")body+=" Dostupnos\u0165 ve\u013ekosti "+item.size+" zatia\u013e nevieme overi\u0165.";
   }
