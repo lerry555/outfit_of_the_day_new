@@ -26,6 +26,13 @@ abstract final class ShoppingUiFeatureFlags {
   /// their defaults are true and fixture mode keeps external offer opens safe.
   static bool get mayExposeCatalog => enabled && fixtureMode;
 
+  static const marketplaceDemoEnabled = bool.fromEnvironment(
+    'MARKETPLACE_DEMO_ENABLED',
+    defaultValue: kDebugMode,
+  );
+  static bool get mayExposeMarketplace =>
+      mayExposeWishlistV2 && marketplaceDemoEnabled;
+
   /// Wishlist list / deep-links: never weaker than [mayExposeCatalog].
   static bool get mayExposeWishlistV2 =>
       mayExposeCatalog && wishlistV2ListEnabled;

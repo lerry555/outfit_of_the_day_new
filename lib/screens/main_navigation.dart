@@ -8,6 +8,7 @@ import 'wardrobe_screen.dart';
 import 'add_clothing_screen.dart';
 import 'stylist_chat_screen.dart';
 import 'shopping/wishlist_web_screen.dart';
+import 'shopping/marketplace_screen.dart';
 import '../models/shopping_ui_feature_flags.dart';
 import '../Services/app_notification_router.dart';
 import '../Services/fcm_service.dart';
@@ -23,6 +24,8 @@ const int kStylistIndexedStackIndex = 2;
 const int kStylistBottomBarIndex = 3;
 const int kWishlistStackIndex = 3;
 const int kWishlistBottomBarIndex = 4;
+const int kMarketplaceStackIndex = 4;
+const int kMarketplaceBottomBarIndex = 5;
 
 class MainNavigation extends StatefulWidget {
   const MainNavigation({Key? key}) : super(key: key);
@@ -45,7 +48,7 @@ class _MainNavigationState extends State<MainNavigation> {
   void initState() {
     super.initState();
 
-    _screens = <Widget?>[const HomeScreen(), null, null, null];
+    _screens = <Widget?>[const HomeScreen(), null, null, null, null];
 
     setWardrobeCardImageLoggingEnabled(false);
 
@@ -81,6 +84,8 @@ class _MainNavigationState extends State<MainNavigation> {
         ? kStylistIndexedStackIndex
         : index == kWishlistBottomBarIndex
         ? kWishlistStackIndex
+        : index == kMarketplaceBottomBarIndex
+        ? kMarketplaceStackIndex
         : index;
     setWardrobeCardImageLoggingEnabled(screenIndex == 1);
     _ensureScreenCreated(screenIndex);
@@ -96,6 +101,7 @@ class _MainNavigationState extends State<MainNavigation> {
       1 => const WardrobeScreen(),
       kStylistIndexedStackIndex => const StylistChatScreen(),
       kWishlistStackIndex => const WishlistWebScreen(),
+      kMarketplaceStackIndex => const MarketplaceScreen(),
       _ => const SizedBox.shrink(),
     };
     _screens[index] = created;
@@ -162,6 +168,8 @@ class _MainNavigationState extends State<MainNavigation> {
                   ? kStylistBottomBarIndex
                   : _currentIndex == kWishlistStackIndex
                   ? kWishlistBottomBarIndex
+                  : _currentIndex == kMarketplaceStackIndex
+                  ? kMarketplaceBottomBarIndex
                   : _currentIndex,
               onTap: _onTabTapped,
               type: BottomNavigationBarType.fixed,
@@ -209,6 +217,12 @@ class _MainNavigationState extends State<MainNavigation> {
                           activeIcon: Icon(Icons.favorite_rounded),
                           label: 'Wishlist',
                         ),
+                      if (ShoppingUiFeatureFlags.mayExposeMarketplace)
+                        const BottomNavigationBarItem(
+                          icon: Icon(Icons.storefront_outlined),
+                          activeIcon: Icon(Icons.storefront),
+                          label: 'Market',
+                        ),
                     ]
                   : [
                       BottomNavigationBarItem(
@@ -236,6 +250,12 @@ class _MainNavigationState extends State<MainNavigation> {
                           icon: Icon(Icons.favorite_border_rounded),
                           activeIcon: Icon(Icons.favorite_rounded),
                           label: 'Wishlist',
+                        ),
+                      if (ShoppingUiFeatureFlags.mayExposeMarketplace)
+                        const BottomNavigationBarItem(
+                          icon: Icon(Icons.storefront_outlined),
+                          activeIcon: Icon(Icons.storefront),
+                          label: 'Market',
                         ),
                     ],
             ),

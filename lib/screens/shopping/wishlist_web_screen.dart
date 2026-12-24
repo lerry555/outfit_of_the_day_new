@@ -8,6 +8,7 @@ import '../../models/partner_web_results.dart';
 import '../../widgets/home/home_luxury_palette.dart';
 import '../../widgets/partner_product_thumbnail.dart';
 import 'shopping_wishlist_v2_screen.dart';
+import 'marketplace_screen.dart';
 
 class WishlistWebScreen extends StatefulWidget {
   const WishlistWebScreen({
@@ -255,6 +256,10 @@ class _WishlistWebScreenState extends State<WishlistWebScreen>
                     wishlistError(_controller.error!),
                     style: TextStyle(color: palette.textSecondary),
                   ),
+                if (items.isEmpty &&
+                    widget.showCatalog &&
+                    ShoppingUiFeatureFlags.mayExposeMarketplace)
+                  const MarketplaceDemoWishlistSection(),
                 if (_controller.available &&
                     items.isEmpty &&
                     !_controller.loading &&
@@ -271,7 +276,7 @@ class _WishlistWebScreenState extends State<WishlistWebScreen>
                         const SizedBox(height: 12),
                         if (_adding) const LinearProgressIndicator(),
                         Text(
-                          'Wishlist je zatiaľ prázdny.',
+                          'Zatiaľ nemáš uložený reálny produkt.',
                           style: palette.titleMedium,
                         ),
                         const SizedBox(height: 6),
@@ -316,6 +321,10 @@ class _WishlistWebScreenState extends State<WishlistWebScreen>
                       onRefresh: () => _refresh(item),
                     ),
                   ),
+                if (items.isNotEmpty &&
+                    widget.showCatalog &&
+                    ShoppingUiFeatureFlags.mayExposeMarketplace)
+                  const MarketplaceDemoWishlistSection(),
                 if (items.isNotEmpty)
                   Text(
                     'Potiahni nadol pre načítanie posledných údajov. Zvonček kontroluje podmienky aj pri zatvorenej appke.',

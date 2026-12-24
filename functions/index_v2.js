@@ -161,6 +161,22 @@ module.exports.wishlistWebV1Poll = functions.region("us-east1").runWith({
   timeoutSeconds:180,memory:"256MB",maxInstances:1,
 }).pubsub.schedule("0 * * * *").onRun(()=>wishlistWebService().poll());
 
+const {createMarketplaceService,createMarketplaceFirestoreRepository,MarketplaceError}=require("./shopping/marketplace_v1_service");
+module.exports.marketplaceDemoV1=functions.region("us-east1").runWith({
+  timeoutSeconds:30,memory:"256MB",
+}).https.onCall(async(data,context)=>{
+  const service=createMarketplaceService({repository:createMarketplaceFirestoreRepository(db),
+    ownerUid:process.env.STYLIST_V2_PARTNER_WEB_PILOT_UID||null,
+    pilotEnabled:process.env.MARKETPLACE_DEMO_ENABLED==="true"});
+  try{return await service.dispatch(context.auth,data);}
+  catch(error){
+    if(!(error instanceof MarketplaceError))throw error;
+    const code=error.code==="UNAUTHENTICATED"?"unauthenticated":
+      error.code==="PILOT_DISABLED"?"permission-denied":
+      error.code==="LIMIT"?"resource-exhausted":"invalid-argument";
+    throw new functions.https.HttpsError(code,error.code);
+  }
+});
 module.exports.catalogPhotoOnWardrobeCreate = functions.region("us-central1").storage.object()
   // Dependency construction touches the Storage bucket and must happen at
   // invocation time. Firebase CLI trigger discovery runs without a default
