@@ -110,6 +110,48 @@ class FakeGateway implements WishlistWebGateway {
 }
 
 void main() {
+  testWidgets(
+    'blocked retailer suspends polling and reports unknown instead of green',
+    (tester) async {
+      final parsed = WishlistWebItem.parse({
+        'itemId': 'a',
+        'url': url,
+        'store': 'Decathlon',
+        'name': 'Topánky',
+        'currency': 'EUR',
+        'priceMinor': 850,
+        'checkedAt': DateTime.now().millisecondsSinceEpoch,
+        'enabled': true,
+        'targetPriceMinor': 1000,
+        'size': 'S',
+        'priceState': 'met',
+        'sizeState': 'met',
+        'pollingSuspended': true,
+      })!;
+      expect(parsed.pollingSuspended, true);
+      expect(parsed.effectiveStatus, 'unknown');
+      final fake = FakeGateway()..data.add(parsed);
+      final ctrl = WishlistWebController(
+        gateway: fake,
+        sessionKey: () => 'tester',
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: WishlistWebScreen(controller: ctrl, showCatalog: false),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('wishlist-polling-suspended-a')),
+        findsOneWidget,
+      );
+      expect(find.text('Čaká na overenie'), findsOneWidget);
+      expect(find.text('Pripravené na kúpu'), findsNothing);
+      expect(find.byKey(const ValueKey('wishlist-refresh-a')), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      ctrl.dispose();
+    },
+  );
   test(
     'status derives from enabled conditions, not painted status or stale facts',
     () {

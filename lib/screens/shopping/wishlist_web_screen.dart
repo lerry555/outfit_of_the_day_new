@@ -518,6 +518,15 @@ class _WishlistRow extends StatelessWidget {
                 ],
               ),
             ),
+            if (item.pollingSuspended)
+              Padding(
+                padding: const EdgeInsets.only(top: 5, bottom: 3),
+                child: Text(
+                  'Obchod zatiaľ neumožňuje automatické overenie. Skús neskôr aktualizovať ručne.',
+                  key: ValueKey('wishlist-polling-suspended-${item.itemId}'),
+                  style: muted,
+                ),
+              ),
             if (item.checkedAt != null)
               Text(
                 'Overené: ${_timestamp(item.checkedAt!)}${item.isStale ? ' · posledná kontrola sa nepodarila' : ''}',

@@ -25,18 +25,20 @@ class WishlistWebItem {
     this.highlight = false,
     this.stale = false,
     this.previewOnly = false,
+    this.pollingSuspended = false,
     this.knownSizes = const [],
     this.availableSizes = const [],
   });
   final String itemId, url, name, store;
   final String? imageUrl, size, color;
   final int? priceMinor, targetPriceMinor, checkedAt, lastAttemptAt;
-  final bool enabled, highlight, stale, previewOnly;
+  final bool enabled, highlight, stale, previewOnly, pollingSuspended;
   final String priceState, sizeState, status;
   final List<String> knownSizes, availableSizes;
 
   bool get isStale =>
       stale ||
+      pollingSuspended ||
       (checkedAt != null &&
           DateTime.now().millisecondsSinceEpoch - checkedAt! >=
               const Duration(hours: 8).inMilliseconds);
@@ -80,6 +82,7 @@ class WishlistWebItem {
       highlight: raw['highlight'] == true,
       stale: raw['stale'] == true,
       previewOnly: raw['previewOnly'] == true,
+      pollingSuspended: raw['pollingSuspended'] == true,
       priceState: _state(raw['priceState']),
       sizeState: _state(raw['sizeState']),
       status: _string(raw['status']) ?? 'unknown',
