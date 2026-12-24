@@ -8,6 +8,8 @@ import 'package:flutter/material.dart';
 import '../Services/auth_session.dart';
 import '../app/app_appearance.dart';
 import 'premium_screen.dart';
+import '../Services/ootd_credit_demo_service.dart';
+import 'shopping/ootd_credit_demo_screen.dart';
 import 'style_preferences_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
@@ -188,6 +190,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
             children: [
               _ProfileHeader(displayName: displayName, email: email),
               const SizedBox(height: 18),
+              if (ootdCreditDemoEnabled) ...[
+                _SectionCard(
+                  icon: Icons.account_balance_wallet_outlined,
+                  title: 'OOTD kredity',
+                  subtitle: 'Odporúčania, peňaženka a poukážky • test',
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const OotdCreditDemoScreen(),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
               _SectionCard(
                 icon: Icons.style_outlined,
                 title: 'Štýlové preferencie',

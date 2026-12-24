@@ -177,6 +177,26 @@ module.exports.marketplaceDemoV1=functions.region("us-east1").runWith({
     throw new functions.https.HttpsError(code,error.code);
   }
 });
+// Owner-only simulation. Never consumes real subscription events or issues real vouchers.
+const {CreditDemoError,createCreditDemoService,createFirestoreCreditDemoRepository}=require("./shopping/ootd_credit_demo_v1");
+module.exports.ootdCreditDemoV1=functions.region("us-east1").runWith({
+  timeoutSeconds:15,memory:"256MB",
+}).https.onCall(async(data,context)=>{
+  const service=createCreditDemoService({
+    repository:createFirestoreCreditDemoRepository(db),
+    ownerUid:process.env.STYLIST_V2_PARTNER_WEB_PILOT_UID||null,
+    enabled:process.env.OOTD_CREDIT_DEMO_ENABLED==="true",
+  });
+  try{return await service.dispatch(context.auth,data);}
+  catch(error){
+    if(!(error instanceof CreditDemoError))throw error;
+    const code=error.code==="UNAUTHENTICATED"?"unauthenticated":
+      error.code==="PILOT_DISABLED"?"permission-denied":
+      error.code==="STALE"?"aborted":
+      error.code==="DEMO_LIMIT"?"resource-exhausted":"invalid-argument";
+    throw new functions.https.HttpsError(code,error.code);
+  }
+});
 module.exports.catalogPhotoOnWardrobeCreate = functions.region("us-central1").storage.object()
   // Dependency construction touches the Storage bucket and must happen at
   // invocation time. Firebase CLI trigger discovery runs without a default
