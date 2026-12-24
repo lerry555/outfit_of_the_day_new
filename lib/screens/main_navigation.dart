@@ -25,7 +25,7 @@ const int kStylistBottomBarIndex = 3;
 const int kWishlistStackIndex = 3;
 const int kWishlistBottomBarIndex = 4;
 const int kMarketplaceStackIndex = 4;
-const int kMarketplaceBottomBarIndex = 5;
+const int kMarketplaceBottomBarIndex = 4;
 
 class MainNavigation extends StatefulWidget {
   const MainNavigation({Key? key}) : super(key: key);
@@ -82,10 +82,10 @@ class _MainNavigationState extends State<MainNavigation> {
 
     final screenIndex = index == kStylistBottomBarIndex
         ? kStylistIndexedStackIndex
-        : index == kWishlistBottomBarIndex
-        ? kWishlistStackIndex
         : index == kMarketplaceBottomBarIndex
-        ? kMarketplaceStackIndex
+        ? (ShoppingUiFeatureFlags.mayExposeMarketplace
+              ? kMarketplaceStackIndex
+              : kWishlistStackIndex)
         : index;
     setWardrobeCardImageLoggingEnabled(screenIndex == 1);
     _ensureScreenCreated(screenIndex);
@@ -211,7 +211,8 @@ class _MainNavigationState extends State<MainNavigation> {
                         icon: ShowroomIcon(ShowroomGlyph.stylist),
                         label: 'AI Stylista',
                       ),
-                      if (ShoppingUiFeatureFlags.mayExposeWishlistV2)
+                      if (ShoppingUiFeatureFlags.mayExposeWishlistV2 &&
+                          !ShoppingUiFeatureFlags.mayExposeMarketplace)
                         const BottomNavigationBarItem(
                           icon: Icon(Icons.favorite_border_rounded),
                           activeIcon: Icon(Icons.favorite_rounded),
@@ -245,7 +246,8 @@ class _MainNavigationState extends State<MainNavigation> {
                         activeIcon: Icon(Icons.face_retouching_natural_rounded),
                         label: 'AI Stylista',
                       ),
-                      if (ShoppingUiFeatureFlags.mayExposeWishlistV2)
+                      if (ShoppingUiFeatureFlags.mayExposeWishlistV2 &&
+                          !ShoppingUiFeatureFlags.mayExposeMarketplace)
                         const BottomNavigationBarItem(
                           icon: Icon(Icons.favorite_border_rounded),
                           activeIcon: Icon(Icons.favorite_rounded),

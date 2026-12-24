@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'wishlist_web_screen.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../widgets/partner_product_thumbnail.dart';
 import '../../widgets/wishlist_web_heart.dart';
@@ -10,9 +11,15 @@ import '../../widgets/home/home_luxury_palette.dart';
 import '../../widgets/marketplace_garment_art.dart';
 
 class MarketplaceScreen extends StatefulWidget {
-  const MarketplaceScreen({super.key, this.gateway, this.favorites});
+  const MarketplaceScreen({
+    super.key,
+    this.gateway,
+    this.favorites,
+    this.wishlistBuilder,
+  });
   final MarketplaceGateway? gateway;
   final MarketplaceFavorites? favorites;
+  final WidgetBuilder? wishlistBuilder;
   @override
   State<MarketplaceScreen> createState() => _MarketplaceScreenState();
 }
@@ -158,6 +165,17 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
               label: Text('$activeFilters'),
               child: const Icon(Icons.tune_rounded),
             ),
+          ),
+          IconButton(
+            key: const Key('market-wishlist'),
+            tooltip: 'Wishlist',
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder:
+                    widget.wishlistBuilder ?? (_) => const WishlistWebScreen(),
+              ),
+            ),
+            icon: Icon(Icons.favorite_rounded, color: p.accent, size: 27),
           ),
         ],
       ),

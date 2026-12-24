@@ -76,6 +76,42 @@ class FakeMarket implements MarketplaceGateway {
 }
 
 void main() {
+  testWidgets('header wishlist opens and returns to the same filtered market', (
+    tester,
+  ) async {
+    final gateway = FakeMarket();
+    final favorites = MarketplaceFavorites(
+      gateway: gateway,
+      sessionKey: () => 'owner',
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MarketplaceScreen(
+          gateway: gateway,
+          favorites: favorites,
+          wishlistBuilder: (_) => Scaffold(
+            appBar: AppBar(title: const Text('Wishlist')),
+            body: const Text('Saved items'),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('market-category-t_shirt')));
+    await tester.pumpAndSettle();
+    final requests = gateway.calls.length;
+    expect(find.byKey(const Key('market-wishlist')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('market-wishlist')));
+    await tester.pumpAndSettle();
+    expect(find.text('Saved items'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('Marketplace'), findsOneWidget);
+    expect(gateway.calls.length, requests);
+    expect(gateway.calls.last['category'], 't_shirt');
+    await tester.pumpWidget(const SizedBox());
+    favorites.dispose();
+  });
   testWidgets(
     'category, size, color, max price, search, pagination, and wishlist heart use exact query',
     (tester) async {
