@@ -217,6 +217,15 @@ class _OotdCreditDemoScreenState extends State<OotdCreditDemoScreen> {
     child: child,
   );
 
+  String _paymentCount(Object? count) {
+    final n = (count as num?)?.toInt() ?? 0;
+    return '$n ${n == 1
+        ? 'platba'
+        : n >= 2 && n <= 4
+        ? 'platby'
+        : 'platieb'}';
+  }
+
   Widget _section(AppSurfacePalette p, String title) => Padding(
     padding: const EdgeInsets.only(top: 22, bottom: 10),
     child: Text(title, style: p.titleMedium),
@@ -244,7 +253,12 @@ class _OotdCreditDemoScreenState extends State<OotdCreditDemoScreen> {
         onRefresh: _load,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(18, 12, 18, 24),
+          padding: EdgeInsets.fromLTRB(
+            18,
+            12,
+            18,
+            24 + MediaQuery.viewPaddingOf(context).bottom,
+          ),
           children: [
             _card(
               p,
@@ -501,7 +515,7 @@ class _OotdCreditDemoScreenState extends State<OotdCreditDemoScreen> {
                     ),
                   ),
                   subtitle: Text(
-                    'Testovací mesiac ${row['cycle']}${row['count'] != null ? ' • ${row['count']} platieb' : ''}',
+                    'Testovací mesiac ${row['cycle']}${row['count'] != null ? ' • ${_paymentCount(row['count'])}' : ''}',
                     style: muted,
                   ),
                   trailing: Text(
