@@ -4,6 +4,8 @@ const {createHash, randomUUID} = require("node:crypto");
 const {productUrl, verifiedImage, jsonProducts, readBoundedHtml, deadline, safeText} =
   require("../stylist/v2/stylist_partner_web_v2");
 
+const {supplementalSizeFacts,mergeSizeEvidence}=require("./public_product_sizes_v1");
+
 const MAX_ITEMS = 20;
 const MAX_FETCH_PER_DAY = 120;
 const REFRESH_MS = 15 * 60 * 1000;
@@ -100,7 +102,8 @@ function exactProductEvidence(candidate, html) {
     priceMinor:uniqueKnown(rows.map(r=>r.price)),
   }));
   return {
-    ok:true,name,color,imageUrl:images[0]??null,priceMinor,sizeFacts,
+    ok:true,name,color,imageUrl:images[0]??null,priceMinor,
+    sizeFacts:mergeSizeEvidence(sizeFacts,supplementalSizeFacts(candidate,html,sizeKey)),
     // Optional stable structured identity anchors must never drift silently.
     identity:{color:color?fold(color):null,sku:safeText(p.sku,100)||null,
       productId:safeText(p.productID,100)||null},

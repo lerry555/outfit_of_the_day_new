@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:url_launcher/url_launcher.dart';
 import '../../widgets/partner_product_thumbnail.dart';
 import '../../widgets/wishlist_web_heart.dart';
+import '../../models/partner_web_results.dart';
 import 'package:flutter/material.dart';
 import '../../Services/marketplace_service.dart';
 import '../../Services/wishlist_web_service.dart';
@@ -191,6 +192,14 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
                             : 'Ukážkový katalóg · ceny, obrázky a skladové zásoby sú simulované.',
                         style: TextStyle(color: p.textSecondary, fontSize: 12),
                       ),
+                      if (publicPreview)
+                        Text(
+                          '? neoverené · preškrtnuté: nedostupné',
+                          style: TextStyle(
+                            color: p.textSecondary,
+                            fontSize: 10,
+                          ),
+                        ),
                       const SizedBox(height: 14),
                       TextField(
                         key: const Key('market-search'),
@@ -451,11 +460,15 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
               SliverPadding(
                 padding: const EdgeInsets.symmetric(horizontal: 18),
                 sliver: SliverGrid(
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                     crossAxisCount: 2,
                     crossAxisSpacing: 10,
                     mainAxisSpacing: 12,
-                    mainAxisExtent: 245,
+                    mainAxisExtent: marketCardHeight(
+                      context,
+                      products,
+                      selectedSize: filters['size'] as String?,
+                    ),
                   ),
                   delegate: SliverChildBuilderDelegate(
                     (context, i) => MarketProductCard(
@@ -708,16 +721,143 @@ class _MarketFiltersState extends State<_MarketFilters> {
   }
 }
 
+/// Direct product URL for the private pilot. A future approved affiliate
+/// integration must supply its server-validated outbound link; never append
+/// invented tracking parameters to public merchant URLs.
+Future<bool> openMarketplaceProduct(
+  MarketProduct product, {
+  Future<bool> Function(Uri)? openLink,
+}) async {
+  final source = product.publicProduct;
+  if (source == null) return false;
+  final uri = PartnerWebLinkPolicy.productUri(source.store, source.url);
+  if (uri == null) return false;
+  try {
+    return await (openLink ??
+        (uri) => launchUrl(uri, mode: LaunchMode.externalApplication))(uri);
+  } catch (_) {
+    return false;
+  }
+}
+
+const _sizeFont = 11.0;
+const _sizeSpacing = 7.0;
+String _sizeText(String key, String status) =>
+    status == 'UNKNOWN' ? '$key?' : key;
+List<MapEntry<String, String>> _visibleSizes(
+  MarketProduct product,
+  String? selected,
+) {
+  final sizes = Map<String, String>.of(product.sizes);
+  // A requested size with no evidence is identified as unknown, not as an
+  // offered or available size. The prompt above the price retains that fact.
+  if (selected != null && sizes.isEmpty) return [];
+  return sizes.entries.toList();
+}
+
+double marketCardHeight(
+  BuildContext context,
+  List<MarketProduct> products, {
+  String? selectedSize,
+}) {
+  final width = (MediaQuery.sizeOf(context).width - 46) / 2 - 20;
+  final fontScale = MediaQuery.textScalerOf(context);
+  var maxLines = 1;
+  for (final product in products) {
+    var lines = 1, row = 0.0;
+    for (final size in _visibleSizes(product, selectedSize)) {
+      final painter = TextPainter(
+        text: TextSpan(
+          text: _sizeText(size.key, size.value),
+          style: const TextStyle(
+            fontSize: _sizeFont,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        textScaler: fontScale,
+        textDirection: TextDirection.ltr,
+      )..layout();
+      final itemWidth = painter.width + _sizeSpacing;
+      if (row > 0 && row + itemWidth > width) {
+        lines++;
+        row = 0;
+      }
+      row += itemWidth;
+      painter.dispose();
+    }
+    if (lines > maxLines) maxLines = lines;
+  }
+  return 245 + maxLines * (fontScale.scale(_sizeFont) * 1.3 + 4) + 10;
+}
+
+/// Display all source-reported sizes, no generated size list, and emphasize
+/// the selected size only when that size is actually verified as available.
+class MarketSizeStrip extends StatelessWidget {
+  const MarketSizeStrip({super.key, required this.product, this.selectedSize});
+  final MarketProduct product;
+  final String? selectedSize;
+  @override
+  Widget build(BuildContext context) {
+    final p = AppSurfacePalette.of(context),
+        entries = _visibleSizes(product, selectedSize);
+    if (entries.isEmpty)
+      return Text(
+        selectedSize != null
+            ? 'Veľkosť $selectedSize neoverená'
+            : 'Veľkosti neoverené',
+        style: TextStyle(color: p.textSecondary, fontSize: _sizeFont),
+      );
+    return Wrap(
+      spacing: _sizeSpacing,
+      runSpacing: 3,
+      children: [
+        for (final entry in entries)
+          Semantics(
+            label:
+                entry.key +
+                (entry.value == 'AVAILABLE'
+                    ? ' skladom'
+                    : entry.value == 'UNAVAILABLE'
+                    ? ' nedostupná'
+                    : ' neoverená'),
+            excludeSemantics: true,
+            child: Text(
+              _sizeText(entry.key, entry.value),
+              key: ValueKey('market-size-' + entry.key),
+              style: TextStyle(
+                color: entry.value == 'AVAILABLE' && selectedSize == entry.key
+                    ? p.textPrimary
+                    : entry.value == 'UNAVAILABLE'
+                    ? p.textSecondary.withValues(alpha: .55)
+                    : p.textSecondary,
+                fontWeight:
+                    entry.value == 'AVAILABLE' && selectedSize == entry.key
+                    ? FontWeight.w800
+                    : FontWeight.w500,
+                decoration: entry.value == 'UNAVAILABLE'
+                    ? TextDecoration.lineThrough
+                    : null,
+                fontSize: _sizeFont,
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
 class MarketProductCard extends StatelessWidget {
   const MarketProductCard({
     super.key,
     required this.product,
     required this.favorites,
     this.selectedSize,
+    this.openLink,
   });
   final MarketProduct product;
   final MarketplaceFavorites favorites;
   final String? selectedSize;
+  final Future<bool> Function(Uri)? openLink;
   @override
   Widget build(BuildContext context) {
     final p = AppSurfacePalette.of(context);
@@ -726,7 +866,24 @@ class MarketProductCard extends StatelessWidget {
       borderRadius: BorderRadius.circular(15),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: () => showMarketDetail(context, product, favorites),
+        onTap: () async {
+          if (!product.isPublic) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('Ukážkový produkt nemá skutočný odkaz.'),
+              ),
+            );
+            return;
+          }
+          final opened = await openMarketplaceProduct(
+            product,
+            openLink: openLink,
+          );
+          if (!opened && context.mounted)
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Obchod sa nepodarilo otvoriť.')),
+            );
+        },
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -772,7 +929,9 @@ class MarketProductCard extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
-                  const SizedBox(height: 3),
+                  const SizedBox(height: 5),
+                  MarketSizeStrip(product: product, selectedSize: selectedSize),
+                  const SizedBox(height: 5),
                   Text(
                     wishlistEuro(product.priceMinor),
                     style: TextStyle(
@@ -781,18 +940,6 @@ class MarketProductCard extends StatelessWidget {
                       fontWeight: FontWeight.w700,
                     ),
                   ),
-                  if (selectedSize != null)
-                    Text(
-                      product.isPublic
-                          ? 'Veľkosť $selectedSize: ' +
-                                (product.sizes[selectedSize] == 'AVAILABLE'
-                                    ? 'skladom'
-                                    : 'neoverená')
-                          : 'Veľkosť $selectedSize skladom (demo)',
-                      style: TextStyle(color: p.textSecondary, fontSize: 10),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
                 ],
               ),
             ),

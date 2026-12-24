@@ -24,3 +24,10 @@ test("store filter and price sorting preserve source listing identity, no global
   assert.ok(page.items.every(r=>r.store==="Reserved"));
   assert.deepEqual(page.items.map(v=>v.priceMinor),page.items.map(v=>v.priceMinor).sort((a,b)=>a-b));
 });
+
+test("exact Reserved M available in current checked snapshot, stale stock cannot qualify",()=>{
+  const at=Math.max(...snapshot.products.map(r=>r.checkedAt));
+  const result=searchPublicPreview({store:"reserved_sk",category:"t_shirt",size:"M"},snapshot,at);
+  assert.ok(result.items.some(r=>r.sizes.some(s=>s.size==="M"&&s.state==="AVAILABLE")));
+  assert.equal(searchPublicPreview({store:"reserved_sk",category:"t_shirt",size:"M"},snapshot,at+9*60*60*1000).total,0);
+});

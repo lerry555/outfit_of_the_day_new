@@ -199,6 +199,87 @@ void main() {
       );
     },
   );
+  testWidgets(
+    'all sizes sit above price, available selected size is highlighted, unavailable crossed out',
+    (tester) async {
+      final gateway = FakeMarket(),
+          fav = MarketplaceFavorites(
+            gateway: gateway,
+            sessionKey: () => 'owner',
+          );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              width: 170,
+              height: 300,
+              child: MarketProductCard(
+                product: first,
+                favorites: fav,
+                selectedSize: 'M',
+              ),
+            ),
+          ),
+        ),
+      );
+      final m = tester.widget<Text>(
+        find.byKey(const ValueKey('market-size-M')),
+      );
+      final s = tester.widget<Text>(
+        find.byKey(const ValueKey('market-size-S')),
+      );
+      final l = tester.widget<Text>(
+        find.byKey(const ValueKey('market-size-L')),
+      );
+      expect(m.style!.fontWeight, FontWeight.w800);
+      expect(s.style!.decoration, TextDecoration.lineThrough);
+      expect(l.data, 'L?');
+      expect(
+        tester.getTopLeft(find.byKey(const ValueKey('market-size-M'))).dy,
+        lessThan(tester.getTopLeft(find.text('12,90 €')).dy),
+      );
+      await tester.pumpWidget(const SizedBox());
+      fav.dispose();
+    },
+  );
+  test(
+    'direct outbound opener uses exact verified link, never a fake affiliate redirect',
+    () async {
+      final raw = <String, dynamic>{
+        'demo': false,
+        'publicPreview': true,
+        'id': 'good',
+        'currency': 'EUR',
+        'priceMinor': 495,
+        'checkedAt': 1798109710580,
+        'name': 'Biele tričko',
+        'store': 'Decathlon',
+        'url':
+            'https://www.decathlon.sk/p/panske-bavlnene-fitness-tricko-sportee-100-biele/303213/c227m8667940',
+        'imageUrl': 'https://contents.mediadecathlon.com/p123/test.jpg',
+        'sizes': [],
+      };
+      Uri? opened;
+      expect(
+        await openMarketplaceProduct(
+          MarketProduct.parse(raw)!,
+          openLink: (uri) async {
+            opened = uri;
+            return true;
+          },
+        ),
+        true,
+      );
+      expect(opened.toString(), raw['url']);
+      expect(
+        await openMarketplaceProduct(
+          first,
+          openLink: (_) async => throw StateError('must not launch demo'),
+        ),
+        false,
+      );
+    },
+  );
   test('favorites never leak across account change', () async {
     final gateway = FakeMarket();
     String? owner = 'one';

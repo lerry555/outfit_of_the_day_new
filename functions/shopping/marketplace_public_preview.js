@@ -8,7 +8,7 @@ const categories={t_shirt:"Tričká",dress_shirt:"Košele",hoodie:"Mikiny",jeans
 const colors={white:"Biela",black:"Čierna",navy:"Tmavomodrá",grey:"Sivá",beige:"Béžová",blue:"Modrá",green:"Zelená",red:"Červená",brown:"Hnedá"};
 const audiences={men:"Pánske",women:"Dámske",unisex:"Unisex"};
 const fold=v=>String(v??"").normalize("NFD").replace(/\p{M}/gu,"").toLowerCase().trim();
-function verifiedRows(raw){
+function verifiedRows(raw,now=Date.now()){
   if(raw?.schemaVersion!==1||raw.source!=="MANUALLY_VERIFIED_PUBLIC_PDP_PREVIEW"||!Array.isArray(raw.products))return [];
   const result=new Map();
   for(const entry of raw.products.slice(0,50)){
@@ -22,7 +22,7 @@ function verifiedRows(raw){
     for(const s of Array.isArray(entry.sizeFacts)?entry.sizeFacts:[]){
       const key=sizeKey(s.size);
       if(!key)continue;
-      sizes.push({size:key,state:s.state==="met"?"AVAILABLE":s.state==="unmet"?"UNAVAILABLE":"UNKNOWN"});
+      sizes.push({size:key,state:now-entry.checkedAt>8*60*60*1000?"UNKNOWN":s.state==="met"?"AVAILABLE":s.state==="unmet"?"UNAVAILABLE":"UNKNOWN"});
     }
     result.set(entry.id,{id:entry.id,name,store:c.store.name,storeId:c.store.id,url:c.url,imageUrl:image,
       brand:safeText(entry.brand,80),category:entry.category,color:colors[entry.color]?entry.color:null,
@@ -47,9 +47,9 @@ function options(rows){
     stores:[...new Map(rows.map(r=>[r.storeId,{id:r.storeId,label:r.store}])).values()],
     sizes:[...new Set([...garmentSizes,...shoeSizes,...Object.values(sizesByCategory).flat()])],sizesByCategory};
 }
-function searchPublicPreview(query={},source=snapshot){
+function searchPublicPreview(query={},source=snapshot,now=Date.now()){
   if(!query||typeof query!=="object"||Array.isArray(query))throw Error("INVALID_FILTER");
-  const rows=verifiedRows(source);
+  const rows=verifiedRows(source,now);
   const allow=(v,allowed)=>v==null||v===""?null:typeof v==="string"&&allowed.includes(v)?v:(()=>{throw Error("INVALID_FILTER");})();
   const q={category:allow(query.category,Object.keys(categories)),color:allow(query.color,Object.keys(colors)),
     audience:allow(query.audience,Object.keys(audiences)),store:allow(query.store,rows.map(r=>r.storeId)),
@@ -58,7 +58,7 @@ function searchPublicPreview(query={},source=snapshot){
     includeUnknown:query.includeUnknown===true,search:fold(query.search),offset:query.offset??0};
   if((query.size&&q.size===null)||q.search.length>100||!Number.isSafeInteger(q.offset)||q.offset<0||q.offset%PAGE_SIZE!==0||
     (q.maxPriceMinor!==null&&(!Number.isInteger(q.maxPriceMinor)||q.maxPriceMinor<1||q.maxPriceMinor>1_000_000)))throw Error("INVALID_FILTER");
-  const cursor=createHash("sha256").update(JSON.stringify({...q,offset:0,version:rows.map(r=>[r.id,r.checkedAt])})).digest("hex").slice(0,20);
+  const cursor=createHash("sha256").update(JSON.stringify({...q,offset:0,version:rows.map(r=>[r.id,r.checkedAt,r.sizes])})).digest("hex").slice(0,20);
   if(q.offset&&query.cursor!==cursor)throw Error("CATALOG_CHANGED");
   const matched=rows.filter(r=>(!q.category||r.category===q.category)&&(!q.color||r.color===q.color)&&
     (!q.audience||r.audience===q.audience)&&(!q.store||r.storeId===q.store)&&
