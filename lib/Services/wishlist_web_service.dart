@@ -319,6 +319,7 @@ class WishlistWebController extends ChangeNotifier {
     try {
       final item = await doWork();
       if (!_current(generation)) return null;
+      error = null;
       if (removeId != null) _items.removeWhere((i) => i.itemId == removeId);
       if (item != null) {
         _items.removeWhere((i) => i.itemId == item.itemId);

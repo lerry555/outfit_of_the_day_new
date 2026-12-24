@@ -39,8 +39,13 @@ WishlistWebItem item({
 class FakeGateway implements WishlistWebGateway {
   final List<WishlistWebItem> data = [];
   int added = 0, removed = 0, updated = 0, ack = 0, refreshes = 0;
+  bool failList = false;
   @override
-  Future<List<WishlistWebItem>> list() async => data.toList();
+  Future<List<WishlistWebItem>> list() async {
+    if (failList) throw StateError("temporary error");
+    return data.toList();
+  }
+
   @override
   Future<WishlistWebItem> add(
     String link, {
@@ -110,6 +115,19 @@ class FakeGateway implements WishlistWebGateway {
 }
 
 void main() {
+  test('successful add clears prior temporary list error', () async {
+    final fake = FakeGateway()..failList = true;
+    final ctrl = WishlistWebController(
+      gateway: fake,
+      sessionKey: () => 'tester',
+    );
+    await ctrl.load();
+    expect(ctrl.error, isNotNull);
+    await ctrl.add(url);
+    expect(ctrl.error, isNull);
+    expect(ctrl.items.length, 1);
+    ctrl.dispose();
+  });
   testWidgets(
     'blocked retailer suspends polling and reports unknown instead of green',
     (tester) async {
