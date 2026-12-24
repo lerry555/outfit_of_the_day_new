@@ -30,13 +30,23 @@ function normalizeQuery(raw,catalog){
 }
 function options(catalog){
   const pairs=o=>Object.entries(o).map(([id,label])=>({id,label}));
+  const sorted=values=>[...new Set(values)].sort((a,b)=>{
+    const order=["XS","S","M","L","XL","XXL"];
+    if(order.includes(a)&&order.includes(b))return order.indexOf(a)-order.indexOf(b);
+    return a.localeCompare(b,"sk",{numeric:true});
+  });
+  const sizesByCategory={};
+  const types=new Map(catalog.products.map(p=>[p.productId,p.canonicalType]));
+  const variantTypes=new Map(catalog.variants.map(v=>[v.variantId,types.get(v.productId)]));
+  const offerTypes=new Map(catalog.offers.map(o=>[o.offerId,variantTypes.get(o.variantId)]));
+  for(const s of catalog.sizes){
+    const type=offerTypes.get(s.offerId);
+    if(type)(sizesByCategory[type]??=[]).push(s.normalizedSizeKey);
+  }
+  for(const type of Object.keys(sizesByCategory))sizesByCategory[type]=sorted(sizesByCategory[type]);
   return {categories:pairs(CATEGORIES),colors:pairs(COLORS),audiences:pairs(AUDIENCES),
     stores:catalog.partners.map(p=>({id:p.partnerId,label:p.publicStoreName})),
-    sizes:[...new Set(catalog.sizes.map(s=>s.normalizedSizeKey))].sort((a,b)=>{
-      const order=["XS","S","M","L","XL","XXL"];
-      if(order.includes(a)&&order.includes(b))return order.indexOf(a)-order.indexOf(b);
-      return a.localeCompare(b,"sk",{numeric:true});
-    })};
+    sizes:sorted(catalog.sizes.map(s=>s.normalizedSizeKey)),sizesByCategory};
 }
 function projectOffer({offer,product,variant,catalog,demo}){
   const price=effectivePublicPrice(offer);

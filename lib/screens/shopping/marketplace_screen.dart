@@ -88,10 +88,16 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
   void setFilter(String key, dynamic value) {
     setState(() {
       filters = {...filters};
-      if (value == null)
+      if (value == null) {
         filters.remove(key);
-      else
+      } else {
         filters[key] = value;
+      }
+      if (key == 'category') {
+        final sizes = _sizesFor(options, value);
+        if (filters['size'] != null && !sizes.contains(filters['size']))
+          filters.remove('size');
+      }
     });
     debounce?.cancel();
     unawaited(load());
@@ -215,12 +221,24 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
                           runSpacing: 4,
                           children: [
                             ChoiceChip(
+                              visualDensity: VisualDensity.compact,
+                              materialTapTargetSize:
+                                  MaterialTapTargetSize.shrinkWrap,
+                              labelPadding: const EdgeInsets.symmetric(
+                                horizontal: 2,
+                              ),
                               label: const Text('Všetko'),
                               selected: filters['category'] == null,
                               onSelected: (_) => setFilter('category', null),
                             ),
                             for (final option in choices('categories'))
                               ChoiceChip(
+                                visualDensity: VisualDensity.compact,
+                                materialTapTargetSize:
+                                    MaterialTapTargetSize.shrinkWrap,
+                                labelPadding: const EdgeInsets.symmetric(
+                                  horizontal: 2,
+                                ),
                                 key: ValueKey(
                                   'market-category-' + option['id'].toString(),
                                 ),
@@ -283,10 +301,10 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
                           Expanded(
                             child: Text(
                               total != null
-                                  ? '$total produktov'
+                                  ? _countLabel(total!)
                                   : loading
                                   ? 'Načítavam katalóg…'
-                                  : products.length.toString() + ' produktov',
+                                  : _countLabel(products.length),
                               key: const Key('market-count'),
                               style: TextStyle(
                                 color: p.textSecondary,
@@ -388,7 +406,7 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
                     crossAxisCount: 2,
                     crossAxisSpacing: 10,
                     mainAxisSpacing: 12,
-                    mainAxisExtent: 275,
+                    mainAxisExtent: 245,
                   ),
                   delegate: SliverChildBuilderDelegate(
                     (context, i) => MarketProductCard(
@@ -418,6 +436,21 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
       ),
     );
   }
+}
+
+String _countLabel(int count) =>
+    '$count ${count == 1
+        ? 'produkt'
+        : count >= 2 && count <= 4
+        ? 'produkty'
+        : 'produktov'}';
+
+List<String> _sizesFor(Map<String, dynamic> options, Object? category) {
+  final byType = options['sizesByCategory'];
+  final raw = category != null && byType is Map
+      ? byType[category] ?? options['sizes']
+      : options['sizes'];
+  return raw is List ? raw.whereType<String>().toList() : [];
 }
 
 List<Map<String, dynamic>> _choices(Map<String, dynamic> options, String key) {
@@ -476,10 +509,17 @@ class _MarketFiltersState extends State<_MarketFilters> {
           ),
         ],
         onChanged: (v) => setState(() {
-          if (v == null)
+          if (v == null) {
             values.remove(key);
-          else
+          } else {
             values[key] = v;
+          }
+          if (key == 'category' &&
+              values['size'] != null &&
+              !_sizesFor(widget.options, v).contains(values['size'])) {
+            values.remove('size');
+            resetVersion++;
+          }
         }),
       ),
     );
@@ -505,7 +545,8 @@ class _MarketFiltersState extends State<_MarketFilters> {
 
   @override
   Widget build(BuildContext context) {
-    final p = AppSurfacePalette.of(context), rawSizes = widget.options['sizes'];
+    final p = AppSurfacePalette.of(context),
+        rawSizes = _sizesFor(widget.options, values['category']);
     return SafeArea(
       child: Padding(
         padding: EdgeInsets.only(
@@ -546,9 +587,7 @@ class _MarketFiltersState extends State<_MarketFilters> {
               dropdown(
                 'size',
                 'Veľkosť',
-                rawSizes is List
-                    ? rawSizes.map((s) => {'id': s, 'label': s}).toList()
-                    : [],
+                rawSizes.map((s) => {'id': s, 'label': s}).toList(),
               ),
               dropdown('color', 'Farba', _choices(widget.options, 'colors')),
               dropdown('store', 'Obchod', _choices(widget.options, 'stores')),
@@ -622,7 +661,9 @@ class MarketProductCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    product.store,
+                    product.brand == product.store
+                        ? product.store
+                        : [product.brand, product.store].join(' · '),
                     style: TextStyle(color: p.textSecondary, fontSize: 11),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,

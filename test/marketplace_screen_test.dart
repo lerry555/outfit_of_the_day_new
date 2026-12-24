@@ -90,7 +90,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('2 produktov'), findsOneWidget);
+      expect(find.text('2 produkty'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('market-category-t_shirt')));
       await tester.pumpAndSettle();
       expect(gateway.calls.last['category'], 't_shirt');

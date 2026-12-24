@@ -5,7 +5,7 @@ const {buildMarketplacePage,fixtureCatalog,createMarketplaceService,createMarket
 test("complete multi-store demo catalog uses normalized feeds and deterministic pagination",async()=>{
   const catalog=await fixtureCatalog();
   const first=buildMarketplacePage({catalog});
-  assert.equal(first.demo,true);assert.equal(first.complete,true);assert.equal(first.total,90);
+  assert.equal(first.demo,true);assert.equal(first.complete,true);assert.equal(first.total,90);assert.deepEqual(first.options.sizesByCategory.t_shirt,["XS","S","M","L","XL","XXL"]);assert.ok(first.options.sizesByCategory.sneakers.includes("42"));
   const all=[...first.items];let page=first;
   while(page.nextOffset!==null){
     page=buildMarketplacePage({catalog,rawQuery:{offset:page.nextOffset,cursor:page.cursor}});
