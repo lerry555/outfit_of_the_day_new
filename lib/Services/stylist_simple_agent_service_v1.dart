@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import '../domain/style_preferences/style_preferences_runtime.dart';
 import 'user_style_preferences_reader.dart';
 import '../models/stylist_style_consultation.dart';
+import '../models/partner_web_results.dart';
 
 class StylistSimpleAgentResultV1 {
   const StylistSimpleAgentResultV1({
@@ -22,11 +23,13 @@ class StylistSimpleAgentResultV1 {
     required this.resultingOutfitItems,
     required this.displayItems,
     this.styleConsultation,
+    this.partnerWebResults,
     this.retryableOutfitTimeout = false,
     this.outfitRetryExpiresAtMs,
   });
 
   final StylistStyleConsultation? styleConsultation;
+  final PartnerWebResults? partnerWebResults;
   final bool ok;
   final bool failClosed;
   final bool retryableOutfitTimeout;
@@ -104,6 +107,9 @@ class StylistSimpleAgentResultV1 {
       styleConsultation: data['v2'] == true && data['outfitChanged'] == false &&
           (data['action'] == 'show_items' || (data['action'] == 'chat' && displayIds.isEmpty))
           ? StylistStyleConsultation.parse(data['styleConsultation'], displayIds) : null,
+      partnerWebResults: data['ok'] == true && data['v2'] == true && data['action'] == 'shop' &&
+          data['outfitChanged'] == false && displayIds.isEmpty
+          ? PartnerWebResults.parse(data['partnerWebResults']) : null,
       resultingOutfitItemIds: List<String>.unmodifiable(resultIds), displayItemIds: List<String>.unmodifiable(displayIds),
       outfitChanged: data['outfitChanged'] as bool, quickReplyMode: data['quickReplyMode'] == 'yes_no' ? 'yes_no' : 'none',
       quickReplyPrompt: quickReplyPromptRaw.isEmpty ? null : quickReplyPromptRaw,
@@ -117,6 +123,7 @@ class StylistSimpleAgentResultV1 {
     'quickReplyMode': quickReplyMode, if (quickReplyPrompt != null) 'quickReplyPrompt': quickReplyPrompt,
     'resultingOutfitItems': resultingOutfitItems, 'displayItems': displayItems,
     if (styleConsultation != null) 'styleConsultation': styleConsultation!.toMap(),
+    if (partnerWebResults != null) 'partnerWebResults': partnerWebResults!.toMap(),
     if (failClosed && retryableOutfitTimeout) ...{
       'retryableOutfitTimeout': true,
       'outfitRetryExpiresAtMs': outfitRetryExpiresAtMs,
@@ -339,6 +346,7 @@ class StylistSimpleAgentServiceV1 {
         if (eventContext != null && eventContext.isNotEmpty) 'eventContext': eventContext,
         if (shoppingContext != null && shoppingContext.isNotEmpty) 'shoppingContext': shoppingContext,
         'shoppingEnabled': shoppingEnabled,
+        if (shoppingEnabled) 'supportsPartnerWebResults': true,
         'v2SessionId': targetSessionId,
         'turnId': stableTurnId,
         if (previousSessionId != null) 'previousV2SessionId': previousSessionId,

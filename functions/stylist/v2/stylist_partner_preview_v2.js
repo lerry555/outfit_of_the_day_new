@@ -261,12 +261,17 @@ function filtersFromText(message, {sizeAnswer = false} = {}) {
   // Parse retailer and brand independently. Exclude well-known word boundaries
   // so a clause specifying a shoe size or a second filter is not part of a name.
   const text = raw.normalize("NFD").replace(/\p{M}/gu, "");
-  const boundary = String.raw`(?=\s+(?:a\s+|ale\s+)?(?:len\s+|iba\s+)?(?:znack[ayou]|od\s+znacky|v\s+obchode|velkost\w*|cislo|eu\s+\d)\b|\s+(?:k|ku)\s+(?:nim|nemu|nej|tomu|tejto|tymto|tomuto|mojim|mojej|mojmu|rifliam)\b|\s+aby\b|\s+\d{2}\b|[,;!?]|\.(?:\s|$)|$)`;
+  const boundary = String.raw`(?=\s+(?:a\s+|ale\s+)?(?:len\s+|iba\s+)?(?:znack[ayou]|od\s+znacky|v\s+obchode|velkost\w*|cislo|eu\s+\d|do\s+\d|max(?:imalne)?\s+\d|rozpocet)\b|\s+(?:k|ku)\s+(?:nim|nemu|nej|tomu|tejto|tymto|tomuto|mojim|mojej|mojmu|rifliam)\b|\s+aby\b|\s+\d{2}\b|[,;!?]|\.(?:\s|$)|$)`;
   const grab = (prefix) => {
     const m = new RegExp(prefix + String.raw`\s+([\p{L}\p{N}][\p{L}\p{N} .&'-]{0,59}?)` + boundary, "iu").exec(text);
     return m ? normalizeName(m[1].replace(/\s+$/, "")) : null;
   };
-  const merchant = grab(String.raw`\b(?:v|vo|iba\s+z|len\s+z)\s+(?:obchode|predajni|eshop[e]?|e-shop[e]?)`);
+  let merchant = grab(String.raw`\b(?:v|vo|iba\s+z|len\s+z)\s+(?:obchode|predajni|eshop[e]?|e-shop[e]?)`);
+  // Recognize the four pilot storefront names as exact scopes in natural
+  // sentences. A brand mention ("značka Nike") is not a storefront.
+  const explicitStore = /(?:^|\s)(?:(?:iba|len)\s+(?:(?:v|vo|z|zo)\s+)?(?:(?:obchode|predajni|eshop[e]?|e-shop[e]?)\s+)?|(?:v|vo|z|zo)\s+(?:(?:obchode|predajni|eshop[e]?|e-shop[e]?)\s+)?)(Reserved|H&M|HM|Sportisimo|Decathlon)(?=$|\s|[,.!?;])/iu.exec(text);
+  if(explicitStore)merchant=explicitStore[1];
+  else if(merchant)merchant=merchant.split(/\s+(?:(?:do|max(?:imalne)?|najviac)\s+\d|(?:turistick|zimn|hned|ciern|biel|pansk|damsk|mokasin|topank|tenisk|obuv|bund|nohavic|trick)\w*)\b/iu)[0].trim();
   let brand = grab(String.raw`\b(?:od\s+znacky|znack[ayou])`);
   if (!brand) {
     // "Chcem len topánky Nike" is a brand constraint, not a merchant.
@@ -276,7 +281,26 @@ function filtersFromText(message, {sizeAnswer = false} = {}) {
   const marked = normalized.match(/\b(?:velkost\w*|cislo|eu)\s*[:=]?\s*(\d{2}(?:[.,]\d{1,2})?)\b/u);
   const bare = sizeAnswer && normalized.match(/^(?:mam\s+|nosim\s+)?(\d{2}(?:[.,]\d{1,2})?)(?:\s+eu)?[.!]?$/u);
   const n = Number((marked?.[1] || bare?.[1] || "").replace(",", "."));
-  return {merchant, brand, size: n >= 15 && n <= 55 ? n : null};
+  const budgetMatch=normalized.match(/\b(?:do|max(?:imalne)?|najviac|rozpocet(?: je)?|cena do)\s*[:=]?\s*(\d{1,5}(?:[.,]\d{1,2})?)\s*(?:eur\b|€)/u);
+  const maxPriceEur=Number((budgetMatch?.[1]||"").replace(",","."));
+  const audience=/\b(?:pansk\w*|pre muz\w*|pre chlapa)\b/u.test(normalized)?"men":
+    /\b(?:damsk\w*|pre zen\w*)\b/u.test(normalized)?"women":
+      /\bunisex\b/u.test(normalized)?"unisex":null;
+  const criteria=[];
+  // Only explicit garment qualifiers, not free-form private text. Limit to
+  // the target before a reference ("k týmto rifliam").
+  const term=normalized.split(/\s+(?:k|ku|na zladenie s|aby ladil\w* s)\s+/u)[0];
+  const colors={black:/\bciern\w*\b/u,white:/\bbiel\w*\b/u,red:/\bcerven\w*\b/u,blue:/\bmodr\w*\b/u,navy:/\btmavomodr\w*\b/u,green:/\bzelen\w*\b/u,beige:/\bbezov\w*\b/u,brown:/\bhned\w*\b/u,grey:/\b(?:siv\w*|sed\w*)\b/u,pink:/\bruzov\w*\b/u,yellow:/\bzlt\w*\b/u,orange:/\boranzov\w*\b/u};
+  const types={loafers:/\b(?:mokasin\w*|loafer\w*)\b/u,dress_shoes:/\b(?:spolocensk\w* (?:pol)?topank\w*|poltopank\w*)\b/u,blazer:/\b(?:sak[oaue]|blejzer\w*|blazer)\b/u,polo_shirt:/\bpolo\b/u,sweater:/\b(?:svetr\w*|sveter)\b/u,chinos:/\bchinos?\b/u,dress_shirt:/\bspolocensk\w* kosel\w*\b/u,cardigan:/\b(?:kardigan\w*|cardigan)\b/u,t_shirt:/\btrick\w*\b/u,sneakers:/\btenisk\w*\b/u,hoodie:/\bmikin\w*\b/u,bag:/\b(?:task\w*|kabel\w*)\b/u,jeans:/\brifl\w*\b/u};
+  const matchingColors=Object.entries(colors).filter(([,p])=>p.test(term));
+  const matchingTypes=Object.entries(types).filter(([,p])=>p.test(term));
+  // Ambiguous alternatives must not be encoded as mutually impossible hard
+  // constraints; retain only a single unambiguous qualifier.
+  if(matchingColors.length===1)criteria.push("color:"+matchingColors[0][0]);
+  if(matchingTypes.length===1)criteria.push("canonical_type:"+matchingTypes[0][0]);
+  return {merchant, brand, size: n >= 15 && n <= 55 ? n : null,
+    ...(maxPriceEur>0&&maxPriceEur<=10000?{maxPriceEur}:{}),
+    ...(audience?{audience}:{}),...(criteria.length?{criteria}:{} )};
 }
 
 function categoryFromRequestV2(text) {
@@ -284,11 +308,11 @@ function categoryFromRequestV2(text) {
   const term = norm(text).split(/\s+(?:k|ku|na zladenie s|aby ladil\w* s)\s+/u)[0];
   if (/\b(?:turistick\w*|trekingov\w*)\s+(?:topank\w*|obuv|bot\w*)\b/u.test(term)) return "hiking_shoes";
   if (/\bzimn\w*\s+(?:topank\w*|obuv|cizm\w*)\b/u.test(term)) return "winter_shoes";
-  if (/\b(?:topank\w*|boty|obuv|tenisk\w*|cizm\w*)\b/u.test(term)) return "shoes";
-  if (/\b(?:bund\w*|kabat\w*|plast\w*)\b/u.test(term)) return "outerwear";
-  if (/\b(?:nohavic\w*|rifl\w*|sukn\w*|kratasy)\b/u.test(term)) return "bottom";
-  if (/\b(?:trick\w*|kosel\w*|svetr\w*|mikin\w*|top)\b/u.test(term)) return "top";
-  if (/\b(?:dopln\w*|opas\w*|kabel\w*|satiek)\b/u.test(term)) return "accessory";
+  if (/\b(?:topank\w*|boty|obuv|tenisk\w*|cizm\w*|mokasin\w*|loafer\w*|poltopank\w*)\b/u.test(term)) return "shoes";
+  if (/\b(?:bund\w*|kabat\w*|plast\w*|sak[oaue]|blejzer\w*|blazer)\b/u.test(term)) return "outerwear";
+  if (/\b(?:nohavic\w*|rifl\w*|sukn\w*|kratasy|chinos?)\b/u.test(term)) return "bottom";
+  if (/\b(?:trick\w*|kosel\w*|svetr\w*|sveter|mikin\w*|top|polo|kardigan\w*)\b/u.test(term)) return "top";
+  if (/\b(?:dopln\w*|opas\w*|kabel\w*|task\w*|batoh\w*|satiek)\b/u.test(term)) return "accessory";
   return "unspecified";
 }
 
@@ -298,7 +322,8 @@ function directPartnerIntakeV2(message, references = []) {
   const wantsSearch = /\b(?:potrebujem|chcem|chcel by som|chcela by som|vies mi|pomoz mi)\s+(?:mi\s+)?(?:najst|vyhladat|pohladat|hladat|zohnat)\b/u.test(text) ||
     /^(?:prosim,?\s+)?(?:najdi|vyhladaj|pohladaj|hladaj)\b/u.test(text);
   const storeWords = /\b(?:obchod\w*|eshop\w*|e-shop\w*|predajn\w*)\b/u.test(text);
-  const shopping = /\b(?:kde|chcem|potrebujem|chcel by som|chcela by som|rad by som|rada by som|da sa)\s+(?:si\s+|sa\s+)?(?:kupit|kupim|nakupit|objednat)\b/u.test(text) ||
+  const requested=filtersFromText(message);
+  const shopping = Boolean(requested.merchant && wantsSearch) || /\b(?:kde|chcem|potrebujem|chcel by som|chcela by som|rad by som|rada by som|da sa)\s+(?:si\s+|sa\s+)?(?:kupit|kupim|nakupit|objednat)\b/u.test(text) ||
     /\b(?:kupim kde|kde to kupim)\b/u.test(text) ||
     storeWords && (wantsSearch || /\b(?:pozri|prehladaj|skus pozriet|zhanam|potrebujem|chcem)\b/u.test(text) &&
       !/\b(?:kupil\w*|videl\w*|nosil\w*)\b/u.test(text));
@@ -307,7 +332,8 @@ function directPartnerIntakeV2(message, references = []) {
   const need = categoryFromRequestV2(text);
   const offer = partnerOfferV2(need);
   const referenceItemIds = references.map((item) => item.id);
-  const pending = {...offer.pending, referenceItemIds};
+  const pending = {...offer.pending, referenceItemIds, referenceSource: references.length?"attached":null,
+    filters:{...offer.pending.filters,...Object.fromEntries(Object.entries(requested).filter(([,value])=>value!=null))}};
   if (shopping) {
     return partnerPreviewTurnV2({...pending, stage: need === "unspecified" ? "category" : "consent"},
       message, "partner_preview_yes");
@@ -323,10 +349,11 @@ function directPartnerIntakeV2(message, references = []) {
 }
 
 function materializePartnerQueryV2(pending) {
-  const {merchant, brand, size} = pending.filters;
+  const {merchant, brand, size, maxPriceEur, audience, criteria} = pending.filters;
   const detail = trustedSearchDetailV2(pending.detailKey);
   return {category: pending.need,
-    ...(detail ? {criteria: [...detail.criteria]} : {}),
+    ...((detail?.criteria?.length || criteria?.length) ? {criteria:[...new Set([...(detail?.criteria||[]), ...(criteria||[])])]} : {}),
+    ...(maxPriceEur?{maxPriceEur}:{}), ...(audience?{audience}:{}),
     ...(pending.referenceItemIds?.length ? {referenceItemIds: pending.referenceItemIds} : {}),
     merchantScope: merchant ? {mode: "only", name: merchant} : {mode: "all"},
     brand: brand || null,
@@ -372,14 +399,19 @@ function partnerPreviewTurnV2(pending, message, explicitAction) {
     }
     return null;
   }
-  if (pending.stage === "size" && !skipsSize && !changed.size && !changed.merchant && !changed.brand) {
+  if (pending.stage === "size" && !skipsSize && !changed.size && !changed.merchant && !changed.brand && !changed.maxPriceEur && !changed.criteria && !changed.audience) {
     if (affirm || /^(?:velkost\b|cislo\b|eu\b|\d)/u.test(text)) {
       return {reply: "Akú EU veľkosť mám hľadať? Môžeš napísať aj „bez veľkosti“.", pending};
     }
     return null;
   }
+  const previousCriteria=pending.filters.criteria||[];
+  const newCriteria=changed.criteria||[];
+  const replaceFamilies=new Set(newCriteria.map(v=>v.split(":")[0]));
+  const mergedCriteria=[...new Set([...previousCriteria.filter(v=>!replaceFamilies.has(v.split(":")[0])),...newCriteria])];
   let next = {...pending, filters: {...pending.filters,
-    ...Object.fromEntries(Object.entries(changed).filter(([, value]) => value != null))}};
+    ...Object.fromEntries(Object.entries(changed).filter(([, value]) => value != null)),
+    ...(mergedCriteria.length?{criteria:mergedCriteria}:{})}};
   if (pending.need === "unspecified") {
     const category = categoryFromRequestV2(text);
     if (category === "unspecified") {
@@ -396,8 +428,9 @@ function partnerPreviewTurnV2(pending, message, explicitAction) {
     "iba v obchode " + nameForReply(query.merchantScope.name);
   const brand = query.brand ? ", iba značka " + nameForReply(query.brand) : "";
   const size = query.size ? ", veľkosť EU " + String(query.size.value).replace(".", ",") : "";
+  const budget=query.maxPriceEur ? ", do "+String(query.maxPriceEur).replace(".",",")+" €":"";
   const target = trustedSearchDetailV2(next.detailKey)?.label || NEEDS[query.category].label;
-  return {reply: "Mám to. Hľadal by som " + where + ": " + target + brand + size +
+  return {reply: "Mám to. Hľadal by som " + where + ": " + target + brand + size + budget +
     (query.referenceItemIds?.length ? next.referenceSource === "outfit" ?
       ", aby to ladilo s ostatnými kúskami z outfitu" : ", aby to ladilo s priloženými kúskami" : "") +
     ". Je to test, žiadny obchod som neprehľadal.", pending: null, query};

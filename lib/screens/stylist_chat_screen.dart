@@ -34,6 +34,8 @@ import '../models/stylist_chat_progress.dart';
 import '../widgets/stylist_quick_reply_buttons.dart';
 import '../models/stylist_style_consultation.dart';
 import '../widgets/stylist_style_consultation_card.dart';
+import '../models/partner_web_results.dart';
+import '../widgets/partner_web_result_card.dart';
 import '../widgets/stylist_suggested_item_card.dart';
 import 'clothing_detail_screen.dart';
 import '../utils/bottom_family_guidance.dart';
@@ -114,6 +116,7 @@ class StylistChatMessage {
   final String quickReplyMode;
   final String? quickReplyPrompt;
   final StylistStyleConsultation? styleConsultation;
+  final PartnerWebResults? partnerWebResults;
 
   const StylistChatMessage({
     required this.text,
@@ -133,12 +136,13 @@ class StylistChatMessage {
     this.quickReplyMode = 'none',
     this.quickReplyPrompt,
     this.styleConsultation,
+    this.partnerWebResults,
   });
 
   /// A turn can consist solely of an outfit or uploaded image.
   bool get isPersistable =>
       !ephemeral &&
-      (suggestedItems.isNotEmpty ||
+      (partnerWebResults != null || suggestedItems.isNotEmpty ||
           resultingOutfitItems.isNotEmpty ||
           (imageUrl?.trim().isNotEmpty ?? false) ||
           (text.trim().isNotEmpty &&
@@ -167,6 +171,7 @@ class StylistChatMessage {
       quickReplyMode: quickReplyMode,
       quickReplyPrompt: quickReplyPrompt,
       styleConsultation: styleConsultation,
+      partnerWebResults: partnerWebResults,
     );
   }
 
@@ -193,6 +198,8 @@ class StylistChatMessage {
       if (independentDisplay) 'independentDisplay': true,
       if (!isUser && styleConsultation != null)
         'styleConsultation': styleConsultation!.toMap(),
+      if (!isUser && partnerWebResults != null && suggestedItems.isEmpty)
+        'partnerWebResults': partnerWebResults!.toMap(),
       if (resultingOutfitItems.isNotEmpty)
         'resultingOutfitItems': resultingOutfitItems,
       if (quickReplyMode == 'yes_no' || quickReplyMode == 'photo_yes_no')
@@ -221,8 +228,9 @@ class StylistChatMessage {
                 .map((e) => Map<String, dynamic>.from(e))
                 .toList(growable: false)
           : const <Map<String, dynamic>>[],
-      // Shopping facts are session-local server DTOs. They are intentionally
-      // not restored from client-writable chat documents.
+      // Catalog shopping facts are session-local server DTOs. They are intentionally
+      // not restored from client-writable chat documents. Test web results below
+      // are validated display-only snapshots and confer no shopping authority.
       attachments: const <StylistShoppingAttachment>[],
       wardrobeReferences: isUser && map['wardrobeReferences'] is List
           ? [
@@ -248,6 +256,8 @@ class StylistChatMessage {
           ? StylistStyleConsultation.parse(map['styleConsultation'],
               rawItems is List ? rawItems.whereType<Map>().map((item) => (item['id'] ?? '').toString()) : const <String>[])
           : null,
+      partnerWebResults: !isUser && (rawItems == null || rawItems is List && rawItems.isEmpty)
+          ? PartnerWebResults.parse(map['partnerWebResults']) : null,
       outfitUpdateSlot:
           (map['outfitUpdateSlot'] ?? '').toString().trim().isEmpty
           ? null
@@ -1529,6 +1539,8 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
     final consultation = response['outfitChanged'] == false
         ? StylistStyleConsultation.parse(response['styleConsultation'],
             displayItems.map((item) => (item['id'] ?? '').toString())) : null;
+    final partnerWebResults = response['outfitChanged'] == false && displayItems.isEmpty && consultation == null
+        ? PartnerWebResults.parse(response['partnerWebResults']) : null;
     final resultingIds = resultingItems
         .map((item) => (item['id'] ?? '').toString().trim())
         .where((id) => id.isNotEmpty)
@@ -1550,6 +1562,7 @@ class _StylistChatScreenState extends State<StylistChatScreen> {
           isUser: false,
           suggestedItems: displayItems,
           styleConsultation: consultation,
+          partnerWebResults: partnerWebResults,
           independentDisplay: consultation != null ||
               response['outfitChanged'] == false && displayItems.isNotEmpty,
           resultingOutfitItems: resultingItems,
@@ -5972,6 +5985,7 @@ class _MessageBubble extends StatelessWidget {
     final consultation = !isUser ? message.styleConsultation : null;
     final hasOutfitLayout = hasItems || consultation != null || message.semanticOutfitPreview;
     final hasShoppingAttachments = !isUser && message.attachments.isNotEmpty;
+    final webResults = !isUser ? message.partnerWebResults : null;
     final hasImage =
         message.localImage != null || (message.imageUrl?.isNotEmpty ?? false);
     final hasText = message.text.trim().isNotEmpty;
@@ -5993,7 +6007,7 @@ class _MessageBubble extends StatelessWidget {
           Flexible(
             child: ConstrainedBox(
               constraints: BoxConstraints(
-                maxWidth: hasOutfitLayout ? 440 : (hasShoppingAttachments ? 320 : 280),
+                maxWidth: hasOutfitLayout ? 440 : (hasShoppingAttachments || webResults != null ? 340 : 280),
               ),
               child: Container(
                 width: hasOutfitLayout ? double.infinity : null,
@@ -6113,6 +6127,10 @@ class _MessageBubble extends StatelessWidget {
                         onItemTap: onItemTap,
                         showItemReasons: !hasText,
                       ),
+                    ],
+                    if (webResults != null) ...[
+                      const SizedBox(height: 10),
+                      PartnerWebResultCard(results: webResults),
                     ],
                     if (hasShoppingAttachments) ...[
                       const SizedBox(height: 10),

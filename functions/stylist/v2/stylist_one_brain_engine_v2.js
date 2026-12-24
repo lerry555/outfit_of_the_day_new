@@ -1536,8 +1536,10 @@ async function selectionDecisionV2({selectionPipeline, languageGenerator, action
   return {...decision, assistantText: committedPrefix && !weatherPrefix ? streamTextV2(committedPrefix, assistantText) : assistantText};
 }
 
+const {responseText: partnerWebResponseTextV2, outcome: partnerWebOutcomeV2} = require("./stylist_partner_web_v2");
+
 function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locationResolver,
-  weatherTool, shoppingTool, stylistBrain, selectionPipeline = null, languageGenerator = null,
+  weatherTool, shoppingTool, partnerWebSearch = null, stylistBrain, selectionPipeline = null, languageGenerator = null,
   clarificationLanguage = null, explicitEventQuestionFastPathEnabled = false, reserveSemanticPrefix = null, reserveWeatherFact = null,
   userStylePreferences = null, clock = () => Date.now(), logger = console}) {
   const durableRepository = requirePort(sessionRepository, "sessionRepository");
@@ -1721,6 +1723,29 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
           toolResults:{},wardrobeItems,userStylePreferences,stageSemanticPrefix});
         return commitResultV2({durableRepository,uid,request,originalState,workingState,decision,wardrobeItems,authorizedEditScope:null});
       }
+      // This separate test adapter is only injected by the trusted production
+      // owner gate. A typed, consented query is the sole execution authority;
+      // neither model output nor a client-supplied shopping session can call it.
+      async function finishPartnerIntake(response) {
+        const ordinary = {action:"chat", assistantText:response.reply, display:{kind:"none",itemIds:[]},
+          quickReplies:response.quickReplies||[],quickReplyPrompt:response.quickReplyPrompt||null};
+        if(!response.query || !partnerWebSearch || workingState.shopping.hardConstraints.length) return ordinary;
+        const ids=[...new Set(response.query.referenceItemIds||[])].slice(0,6);
+        let owned=[];
+        if(ids.length) {
+          try {
+            owned=(await wardrobeTool.retrieve({scope:"current_outfit",itemIds:ids}))
+              .filter(i=>ids.includes(i.id));
+          }catch(_){}
+        }
+        let webResult;
+        try {
+          webResult=await partnerWebSearch.search({query:response.query,chatId:request.chatId,turnId:request.turnId,outfitItems:owned});
+        }catch(_){webResult=partnerWebOutcomeV2("unavailable");}
+        return {action:"shop",assistantText:partnerWebResponseTextV2(webResult),display:{kind:"shopping",itemIds:[]},
+          shoppingResult:{candidateIds:[],appliedHardConstraints:[],partnerWebResults:webResult},
+          suppressAutomaticShopping:true};
+      }
       const preview = workingState.conversationMemory.pendingAction;
       if (preview?.kind === PARTNER_PREVIEW && !attached.length) {
         let response = request.clientCapabilities.shoppingEnabled === true ?
@@ -1743,8 +1768,7 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
         if (response) {
           return commitResultV2({
             durableRepository, uid, request, originalState, workingState,
-            decision: {action: "chat", assistantText: response.reply, display: {kind: "none", itemIds: []},
-              quickReplies: response.quickReplies || [], quickReplyPrompt: response.quickReplyPrompt || null},
+            decision: await finishPartnerIntake(response),
             wardrobeItems: [], authorizedEditScope: null, preserveOutfitContext: true,
           });
         }
@@ -1755,8 +1779,7 @@ function createStylistOneBrainEngineV2({sessionRepository, wardrobeTool, locatio
         if (intake) {
           workingState.conversationMemory.pendingAction = intake.pending || null;
           return commitResultV2({durableRepository, uid, request, originalState, workingState,
-            decision: {action: "chat", assistantText: intake.reply, display: {kind: "none", itemIds: []},
-              quickReplies: intake.quickReplies || [], quickReplyPrompt: intake.quickReplyPrompt || null},
+            decision: await finishPartnerIntake(intake),
             wardrobeItems: [], authorizedEditScope: null, preserveOutfitContext: true, preservePendingQuestion: true});
         }
       }

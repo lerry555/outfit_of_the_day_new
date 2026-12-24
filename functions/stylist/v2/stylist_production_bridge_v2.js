@@ -199,11 +199,19 @@ async function sendPushBestEffort({db, admin, uid, notifyJobId, chatId, result})
   } catch (_) {}
 }
 
-function legacyCompatibleResponse({result, sessionId, wardrobeTool, supportsIndependentDisplayItems = false}) {
+function legacyCompatibleResponse({result, sessionId, wardrobeTool, supportsIndependentDisplayItems = false,
+  supportsPartnerWebResults = false, partnerWebPilotActive = false}) {
   return wardrobeTool.materialize(result.resultingOutfit?.itemIds || [], result.resultingOutfit?.selectionReasonsByItemId || {})
     .then(async (resultingItems) => {
       if (result.action === "shop" && result.shoppingResult?.legacyResponse) {
         return {...clone(result.shoppingResult.legacyResponse), v2: true, sessionId, sessionRevision: result.resultingSessionRevision};
+      }
+      const webResult = result.action === "shop" ? result.shoppingResult?.partnerWebResults : null;
+      const testLabel = text=>partnerWebPilotActive&&typeof text==="string" ?
+        text.replace(/partnerských obchodoch/gi,"testovacích obchodoch").replace(/partnerské obchody/gi,"testovacie obchody").replace(/zapojených obchodoch/gi,"testovacích obchodoch") : text;
+      let displayText=testLabel(result.assistantText);
+      if (supportsPartnerWebResults && webResult?.testMode === true && webResult.status === "results") {
+        displayText="Našiel som tieto možnosti v testovacom vyhľadávaní. Cenu a dostupnosť si ešte skontroluj priamo na stránke obchodu.";
       }
       const orderedResultingItems = sortStylistItemsV2(resultingItems);
       const rawDisplayIds = ["outfit", "items"].includes(result.display?.kind) ? uniqueIds(result.display.itemIds, result.styleConsultation?200:12) : [];
@@ -228,15 +236,16 @@ function legacyCompatibleResponse({result, sessionId, wardrobeTool, supportsInde
         modelPath: "stylist_v2",
         sessionId,
         sessionRevision: result.resultingSessionRevision,
-        reply: result.assistantText,
-        stylistComment: result.assistantText,
+        reply: displayText,
+        stylistComment: displayText,
         resultingOutfitItemIds: currentIds,
         displayItemIds: displayIds,
         outfitChanged: ["generate_outfit", "edit_outfit"].includes(result.action),
         quickReplyMode: yesNo ? "yes_no" : "none",
-        quickReplyPrompt: yesNo ? clean(result.quickReplyPrompt, 240) || null : null,
+        quickReplyPrompt: yesNo ? clean(testLabel(result.quickReplyPrompt), 240) || null : null,
         resultingOutfitItems: orderedResultingItems,
         displayItems,
+        ...(webResult?.testMode===true?{partnerWebResults:clone(webResult)}:{}),
         ...(result.styleConsultation?{styleConsultation:{...clone(result.styleConsultation),bestItemIds:result.styleConsultation.bestItemIds.filter(id=>displayIds.includes(id)),compromiseItemIds:result.styleConsultation.compromiseItemIds.filter(id=>displayIds.includes(id))}}:{}),
         action: result.action,
       };

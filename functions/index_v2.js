@@ -108,6 +108,10 @@ module.exports.stylistChatV2 = functions
     semanticStreamEnabled: process.env.STYLIST_V2_SEMANTIC_STREAM === "true",
     weatherFactStreamEnabled: process.env.STYLIST_V2_WEATHER_FACT_STREAM === "true",
     plainAdviceStreamEnabled: process.env.STYLIST_V2_PLAIN_ADVICE_STREAM === "true",
+    // Owner-only, explicitly enabled public-web pilot. The live affiliate
+    // catalog remains independently disabled and its rights gate unchanged.
+    partnerWebPilotEnabled: process.env.STYLIST_V2_PARTNER_WEB_PILOT_ENABLED === "true",
+    partnerWebPilotOwnerUid: process.env.STYLIST_V2_PARTNER_WEB_PILOT_UID || null,
     newDirectPlannerEnabled: process.env.STYLIST_V2_NEW_DIRECT_PLANNER === "true",
     newScheduledPlannerEnabled: process.env.STYLIST_V2_NEW_SCHEDULED_PLANNER === "true",
     explicitEventQuestionFastPathEnabled: process.env.STYLIST_V2_EVENT_QUESTION_FAST_PATH === "true",

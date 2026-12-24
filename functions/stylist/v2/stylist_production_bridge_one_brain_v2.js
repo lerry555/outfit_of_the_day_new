@@ -36,6 +36,7 @@ const {createFirestoreShoppingSessionStore} = require("../../shopping/shopping_s
 const {createShoppingOrchestrator} = require("../../shopping/shopping_orchestration_service");
 const {handleStylistShoppingTurn} = require("../../shopping/stylist_shopping_runtime");
 const {KIND: PARTNER_PREVIEW} = require("./stylist_partner_preview_v2");
+const {createPartnerWebSearchV2,isPartnerWebPilotV2} = require("./stylist_partner_web_v2");
 const {createAiUsageRecorderV1, hashValue} = require("../../costs/ai_usage_v1");
 const {validStreamFinalV2, streamFailureTextV2} = require("./stylist_semantic_stream_v2");
 
@@ -237,6 +238,8 @@ function createStylistChatV2Handler({
   shoppingToolFactory = null,
   // This is a server-side rollout decision. A client flag only enables the dry run.
   livePartnerSearchEnabled = false,
+  partnerWebPilotEnabled = false, partnerWebPilotOwnerUid = null,
+  partnerWebSearchFactory = null,
 } = {}) {
   if (!db || typeof resolveOpenAISecret !== "function") {
     throw new TypeError("stylist_v2_one_brain_production_dependencies_required");
@@ -262,6 +265,9 @@ function createStylistChatV2Handler({
       throw error;
     }
 
+    const supportsPartnerWebResults = data?.supportsPartnerWebResults===true;
+    const partnerWebPilotActive = isPartnerWebPilotV2({enabled:partnerWebPilotEnabled,ownerUid:partnerWebPilotOwnerUid,uid}) &&
+      data?.shoppingEnabled===true && supportsPartnerWebResults;
     const notifyJobId = safeId(data?.notifyJobId);
     const sessionId = safeId(data?.v2SessionId || data?.chatId);
     const previousSessionId = safeId(data?.previousV2SessionId);
@@ -305,7 +311,8 @@ function createStylistChatV2Handler({
         }
         const wardrobeTool = wardrobeToolFactory ? wardrobeToolFactory({uid}) : createFirestoreWardrobeToolV2({db, uid});
         const response = await legacyCompatibleResponse({result: recovered.result, sessionId, wardrobeTool,
-          supportsIndependentDisplayItems: data?.supportsIndependentDisplayItems === true});
+          supportsIndependentDisplayItems: data?.supportsIndependentDisplayItems === true,
+          supportsPartnerWebResults,partnerWebPilotActive});
         await saveJob(response); return response;
       }
       await migrateProvisionalSession({repository, uid, previousSessionId, sessionId});
@@ -529,6 +536,16 @@ function createStylistChatV2Handler({
         shoppingToolFactory ? shoppingToolFactory({uid}) : createShoppingToolV2({uid, orchestrator: catalogOrchestrator}) :
         {async search() {return {candidateIds: [], appliedHardConstraints: [],
           reply: "Vyhľadávanie v partnerských obchodoch je zatiaľ vypnuté.", legacyResponse: null};}};
+      const partnerWebSearch = partnerWebPilotActive ?
+        partnerWebSearchFactory?partnerWebSearchFactory({uid}):createPartnerWebSearchV2({
+          uid,db,logger,fetchImpl,resolveOpenAISecret,clock,
+          recordUsage:event=>{if(recordUsage)usageWrites.push(recordUsage(event).catch(()=>logger?.warn?.("STYLIST_V2_USAGE_WRITE_FAILED")));},
+          audienceReader:async()=>{
+            const snap=await db.collection("users").doc(uid).collection("stylePreferences").doc("main").get();
+            const type=snap.data()?.wardrobeType;
+            return {male:"men",female:"women",unisex:"unisex",men:"men",women:"women"}[type]||null;
+          },
+        }):null;
       // Only the request that won the atomic turn commit emits completion side
       // effects. An identical retry can still get the receipt and outfit cards.
       let committedHere = false;
@@ -631,6 +648,7 @@ function createStylistChatV2Handler({
         locationResolver,
         weatherTool,
         shoppingTool,
+        partnerWebSearch,
         stylistBrain,
         selectionPipeline,
         languageGenerator,
@@ -676,6 +694,7 @@ function createStylistChatV2Handler({
         activeStream.finalResponse : await legacyCompatibleResponse({
         result, sessionId, wardrobeTool,
         supportsIndependentDisplayItems: data?.supportsIndependentDisplayItems === true,
+        supportsPartnerWebResults,partnerWebPilotActive,
       });
       const weather = finalState?.context?.weather || null;
       const weatherField = finalState?.context?.groundingRequirements?.weatherLocationField || null;
