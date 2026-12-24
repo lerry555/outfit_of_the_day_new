@@ -7,6 +7,8 @@ import 'home_screen.dart';
 import 'wardrobe_screen.dart';
 import 'add_clothing_screen.dart';
 import 'stylist_chat_screen.dart';
+import 'shopping/wishlist_web_screen.dart';
+import '../models/shopping_ui_feature_flags.dart';
 import '../Services/app_notification_router.dart';
 import '../Services/fcm_service.dart';
 import '../Services/share_intent_service.dart';
@@ -19,6 +21,8 @@ const int kStylistIndexedStackIndex = 2;
 
 /// Bottom-bar index of the AI Stylist item (Add is 2 and does not switch stack).
 const int kStylistBottomBarIndex = 3;
+const int kWishlistStackIndex = 3;
+const int kWishlistBottomBarIndex = 4;
 
 class MainNavigation extends StatefulWidget {
   const MainNavigation({Key? key}) : super(key: key);
@@ -41,7 +45,7 @@ class _MainNavigationState extends State<MainNavigation> {
   void initState() {
     super.initState();
 
-    _screens = <Widget?>[const HomeScreen(), null, null];
+    _screens = <Widget?>[const HomeScreen(), null, null, null];
 
     setWardrobeCardImageLoggingEnabled(false);
 
@@ -75,6 +79,8 @@ class _MainNavigationState extends State<MainNavigation> {
 
     final screenIndex = index == kStylistBottomBarIndex
         ? kStylistIndexedStackIndex
+        : index == kWishlistBottomBarIndex
+        ? kWishlistStackIndex
         : index;
     setWardrobeCardImageLoggingEnabled(screenIndex == 1);
     _ensureScreenCreated(screenIndex);
@@ -89,6 +95,7 @@ class _MainNavigationState extends State<MainNavigation> {
     final created = switch (index) {
       1 => const WardrobeScreen(),
       kStylistIndexedStackIndex => const StylistChatScreen(),
+      kWishlistStackIndex => const WishlistWebScreen(),
       _ => const SizedBox.shrink(),
     };
     _screens[index] = created;
@@ -153,6 +160,8 @@ class _MainNavigationState extends State<MainNavigation> {
             child: BottomNavigationBar(
               currentIndex: _currentIndex == kStylistIndexedStackIndex
                   ? kStylistBottomBarIndex
+                  : _currentIndex == kWishlistStackIndex
+                  ? kWishlistBottomBarIndex
                   : _currentIndex,
               onTap: _onTabTapped,
               type: BottomNavigationBarType.fixed,
@@ -194,8 +203,14 @@ class _MainNavigationState extends State<MainNavigation> {
                         icon: ShowroomIcon(ShowroomGlyph.stylist),
                         label: 'AI Stylista',
                       ),
+                      if (ShoppingUiFeatureFlags.mayExposeWishlistV2)
+                        const BottomNavigationBarItem(
+                          icon: Icon(Icons.favorite_border_rounded),
+                          activeIcon: Icon(Icons.favorite_rounded),
+                          label: 'Wishlist',
+                        ),
                     ]
-                  : const [
+                  : [
                       BottomNavigationBarItem(
                         icon: Icon(Icons.home_outlined),
                         activeIcon: Icon(Icons.home),
@@ -216,6 +231,12 @@ class _MainNavigationState extends State<MainNavigation> {
                         activeIcon: Icon(Icons.face_retouching_natural_rounded),
                         label: 'AI Stylista',
                       ),
+                      if (ShoppingUiFeatureFlags.mayExposeWishlistV2)
+                        const BottomNavigationBarItem(
+                          icon: Icon(Icons.favorite_border_rounded),
+                          activeIcon: Icon(Icons.favorite_rounded),
+                          label: 'Wishlist',
+                        ),
                     ],
             ),
           ),

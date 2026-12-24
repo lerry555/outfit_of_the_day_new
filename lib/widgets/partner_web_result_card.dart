@@ -1,17 +1,22 @@
-import 'dart:async';
-import 'dart:io';
-import 'dart:typed_data';
-
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../models/partner_web_results.dart';
 import 'home/home_luxury_palette.dart';
+import 'package:outfitofTheDay/Services/wishlist_web_service.dart';
+import 'partner_product_thumbnail.dart';
+import 'wishlist_web_heart.dart';
 
 /// Separate presentation from real partner catalog offers. Nothing here opens
-/// a cart, writes wishlist state or changes the current outfit.
+/// a cart or changes the current outfit. Wishlist saves require explicit tap.
 class PartnerWebResultCard extends StatelessWidget {
-  const PartnerWebResultCard({super.key, required this.results, this.openLink});
+  const PartnerWebResultCard({
+    super.key,
+    required this.results,
+    this.openLink,
+    this.wishlistController,
+  });
   final PartnerWebResults results;
+  final WishlistWebController? wishlistController;
   final Future<bool> Function(Uri)? openLink;
 
   Future<void> _open(BuildContext context, PartnerWebProduct product) async {
@@ -53,7 +58,10 @@ class PartnerWebResultCard extends StatelessWidget {
         ),
         const SizedBox(height: 4),
         if (results.searchedStores.isNotEmpty)
-          Text('Povolené obchody: ${results.searchedStores.join(' · ')}', style: secondary),
+          Text(
+            'Povolené obchody: ${results.searchedStores.join(' · ')}',
+            style: secondary,
+          ),
         const SizedBox(height: 5),
         if (results.status == 'empty')
           Text(
@@ -88,7 +96,10 @@ class PartnerWebResultCard extends StatelessWidget {
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          _PartnerThumbnail(product: product),
+                          PartnerProductThumbnail(
+                            store: product.store,
+                            imageUrl: product.imageUrl,
+                          ),
                           const SizedBox(width: 8),
                           Expanded(
                             child: Column(
@@ -121,6 +132,10 @@ class PartnerWebResultCard extends StatelessWidget {
                               ],
                             ),
                           ),
+                          WishlistWebHeart(
+                            product: product,
+                            controller: wishlistController,
+                          ),
                         ],
                       ),
                       if (product.reason != null) ...[
@@ -146,120 +161,6 @@ class PartnerWebResultCard extends StatelessWidget {
             ),
         ],
       ],
-    );
-  }
-}
-
-/// Never follow an image redirect or download from an unapproved origin.
-/// Missing, blocked and oversized images intentionally use the same fallback.
-class _PartnerThumbnail extends StatefulWidget {
-  const _PartnerThumbnail({required this.product});
-  final PartnerWebProduct product;
-  @override
-  State<_PartnerThumbnail> createState() => _PartnerThumbnailState();
-}
-
-class _PartnerThumbnailState extends State<_PartnerThumbnail> {
-  HttpClient? _client;
-  Future<Uint8List?>? _image;
-
-  @override
-  void initState() {
-    super.initState();
-    _start();
-  }
-
-  @override
-  void didUpdateWidget(covariant _PartnerThumbnail oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.product.imageUrl != widget.product.imageUrl ||
-        oldWidget.product.store != widget.product.store)
-      _start();
-  }
-
-  void _start() {
-    _client?.close(force: true);
-    _client = null;
-    final uri = PartnerWebLinkPolicy.imageUri(
-      widget.product.store,
-      widget.product.imageUrl,
-    );
-    if (uri == null) {
-      _image = null;
-      return;
-    }
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 4);
-    _client = client;
-    _image = _download(uri, client);
-  }
-
-  static Future<Uint8List?> _download(Uri uri, HttpClient client) async {
-    try {
-      return await (() async {
-        final request = await client.getUrl(uri);
-        request.followRedirects = false;
-        request.maxRedirects = 0;
-        final response = await request.close();
-        const limit = 1024 * 1024;
-        final mime = response.headers.contentType?.mimeType;
-        if (response.statusCode != 200 ||
-            response.contentLength > limit ||
-            !const {'image/jpeg', 'image/png', 'image/webp'}.contains(mime))
-          return null;
-        final bytes = BytesBuilder(copy: false);
-        await for (final chunk in response) {
-          if (bytes.length + chunk.length > limit) return null;
-          bytes.add(chunk);
-        }
-        return bytes.isEmpty ? null : bytes.takeBytes();
-      })().timeout(const Duration(seconds: 7));
-    } catch (_) {
-      return null;
-    } finally {
-      client.close(force: true);
-    }
-  }
-
-  @override
-  void dispose() {
-    _client?.close(force: true);
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = AppSurfacePalette.of(context);
-    final placeholder = Semantics(
-      label: 'Fotka nie je k dispozícii',
-      child: Icon(
-        Icons.image_not_supported_outlined,
-        size: 22,
-        color: palette.textSecondary,
-      ),
-    );
-    return Container(
-      width: 66,
-      height: 76,
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: palette.surfaceSoft,
-        borderRadius: BorderRadius.circular(7),
-      ),
-      child: _image == null
-          ? placeholder
-          : FutureBuilder<Uint8List?>(
-              future: _image,
-              builder: (_, snapshot) => snapshot.data == null
-                  ? placeholder
-                  : Image.memory(
-                      snapshot.data!,
-                      fit: BoxFit.contain,
-                      cacheWidth: 132,
-                      cacheHeight: 152,
-                      excludeFromSemantics: true,
-                      errorBuilder: (_, __, ___) => placeholder,
-                    ),
-            ),
     );
   }
 }

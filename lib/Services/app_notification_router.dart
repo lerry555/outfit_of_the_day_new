@@ -16,8 +16,7 @@ class AppNotificationRouter {
     void Function(StylistNotificationIntent)? onSelectStylistTab,
   }) : _wishlist = wishlistRouter ?? WishlistNotificationRouter.instance,
        _isAuthenticated =
-           isAuthenticated ??
-           (() => FirebaseAuth.instance.currentUser != null),
+           isAuthenticated ?? (() => FirebaseAuth.instance.currentUser != null),
        _onSelectStylistTab = onSelectStylistTab;
 
   static final AppNotificationRouter instance = AppNotificationRouter();
@@ -50,6 +49,7 @@ class AppNotificationRouter {
     if (_handlersInstalled) return;
     _handlersInstalled = true;
     FirebaseMessaging.onMessageOpenedApp.listen(_onRemoteMessage);
+    FirebaseMessaging.onMessage.listen(_wishlist.handleForeground);
     FirebaseMessaging.instance.getInitialMessage().then((message) {
       if (message != null) _onRemoteMessage(message);
     });

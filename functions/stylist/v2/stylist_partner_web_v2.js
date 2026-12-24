@@ -431,4 +431,4 @@ function createPartnerWebSearchV2({uid,db,resolveOpenAISecret,fetchImpl=fetch,lo
     }
   }};
 }
-module.exports={MODEL,MAX_TOOL_CALLS,DAILY_LIMIT,testStores,productUrl,verifiedImage,buildSearchRequest,citationProducts,productEvidence,priceFromOffers,createPartnerWebSearchV2,createPartnerWebReservationV2,isPartnerWebPilotV2,responseText,criteriaV2,outcome};
+module.exports={jsonProducts,readBoundedHtml,deadline,safeText,MODEL,MAX_TOOL_CALLS,DAILY_LIMIT,testStores,productUrl,verifiedImage,buildSearchRequest,citationProducts,productEvidence,priceFromOffers,createPartnerWebSearchV2,createPartnerWebReservationV2,isPartnerWebPilotV2,responseText,criteriaV2,outcome};

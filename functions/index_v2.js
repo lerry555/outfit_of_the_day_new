@@ -128,6 +128,39 @@ module.exports.stylistChatV2 = functions
     sessionRepository: createServerOnlyFirestoreStylistSessionRepositoryV2(db),
   }));
 
+// Separate public-product pilot: deterministic HTML evidence, no AI or
+// provider secrets, and a private server-only wishlist owner document.
+const {WishlistWebError,createFirestoreWishlistWebRepository,createWishlistWebService,createWishlistWebPush} =
+  require("./shopping/wishlist_web_v1_service");
+const {createFirestoreWishlistTokenStore} = require("./shopping/notifications/firestore_notification_stores");
+function wishlistWebService() {
+  return createWishlistWebService({
+    repository:createFirestoreWishlistWebRepository(db),
+    ownerUid:process.env.STYLIST_V2_PARTNER_WEB_PILOT_UID||null,
+    pilotEnabled:process.env.WISHLIST_WEB_PILOT_ENABLED==="true",
+    pollingEnabled:process.env.WISHLIST_WEB_POLLING_ENABLED==="true",
+    notify:createWishlistWebPush({messaging:admin.messaging(),tokenStore:createFirestoreWishlistTokenStore(db)}),
+    logger,
+  });
+}
+module.exports.wishlistWebV1 = functions.region("us-east1").runWith({
+  timeoutSeconds:30,memory:"256MB",
+}).https.onCall(async(data,context)=>{
+  try {return await wishlistWebService().dispatch(context.auth,data);}
+  catch(error){
+    if(!(error instanceof WishlistWebError))throw error;
+    const code=error.code==="UNAUTHENTICATED"?"unauthenticated":
+      error.code==="PILOT_DISABLED"?"permission-denied":
+      error.code==="WISHLIST_NOT_FOUND"?"not-found":
+      ["WISHLIST_LIMIT","DAILY_LIMIT"].includes(error.code)?"resource-exhausted":
+      error.code==="ADD_PENDING"?"aborted":"invalid-argument";
+    throw new functions.https.HttpsError(code,error.code);
+  }
+});
+module.exports.wishlistWebV1Poll = functions.region("us-east1").runWith({
+  timeoutSeconds:180,memory:"256MB",maxInstances:1,
+}).pubsub.schedule("every 1 hours").onRun(()=>wishlistWebService().poll());
+
 module.exports.catalogPhotoOnWardrobeCreate = functions.region("us-central1").storage.object()
   // Dependency construction touches the Storage bucket and must happen at
   // invocation time. Firebase CLI trigger discovery runs without a default
